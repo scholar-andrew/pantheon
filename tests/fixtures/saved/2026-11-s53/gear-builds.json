@@ -1,0 +1,59 @@
+{
+    "version":  1,
+    "builds":  [
+                   {
+                       "id":  "keptgear00000001",
+                       "name":  "Kept companion build",
+                       "kind":  "companion",
+                       "item":  "/Lotus/Types/Sentinels/SentinelPowersuits/CarrierPowerSuit",
+                       "mods":  [
+                                    {
+                                        "id":  "/Lotus/Upgrades/Mods/Sentinel/SentinelHealthMod",
+                                        "rank":  10
+                                    },
+                                    null,
+                                    {
+                                        "id":  "/Lotus/Upgrades/Mods/Sentinel/SentinelArmorMod",
+                                        "rank":  3
+                                    }
+                                ],
+                       "frame":  {
+                                     "health":  740,
+                                     "shields":  555,
+                                     "armor":  480
+                                 },
+                       "parts":  {
+                                     "core":  "",
+                                     "gyro":  ""
+                                 },
+                       "savedAt":  1795840631485
+                   },
+                   {
+                       "id":  "gearbuild0000001",
+                       "name":  "Carrier renamed",
+                       "kind":  "companion",
+                       "item":  "/Lotus/Types/Sentinels/SentinelPowersuits/CarrierPowerSuit",
+                       "mods":  [
+                                    {
+                                        "id":  "/Lotus/Upgrades/Mods/Sentinel/SentinelHealthMod",
+                                        "rank":  10
+                                    },
+                                    null,
+                                    {
+                                        "id":  "/Lotus/Upgrades/Mods/Sentinel/SentinelArmorMod",
+                                        "rank":  3
+                                    }
+                                ],
+                       "frame":  {
+                                     "health":  740,
+                                     "shields":  555,
+                                     "armor":  480
+                                 },
+                       "parts":  {
+                                     "core":  "",
+                                     "gyro":  ""
+                                 },
+                       "savedAt":  1795840616120
+                   }
+               ]
+}

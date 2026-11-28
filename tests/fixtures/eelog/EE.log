@@ -1,0 +1,105 @@
+0.435 Sys [Diag]: Build Label: 2026.10.28.09.54 Retail Windows x64 [Stripped]
+0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]
+12.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0
+18.000 Sys [Info]: /Lotus/Levels/Hub/Prefabs/TnoDioramaOrokinMoonA.level(4294967295) finished loading resources, connect mode=0
+26.739 Sys [Info]: Logged in MadeUpTenno
+27.000 Net [Info]: AddSquadMember: MadeUpTenno, mm=ABCDEF0123456789ABCDEF01, squadCount=1
+30.000 Script [Info]: ChatRedux.lua: Chat message from SomeOtherPlayer: hello there
+40.000 Sys [Info]: OnInventoryResults, body size=123456
+50.000 Script [Info]: Background.lua: Failed to generate random mission at SolNode65 (missing tileset)!
+60.000 Sys [Info]: Subscribing for /Lotus/Interface/Menus/LoadOutRedux.swf
+100.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Hydron (Sedna)
+100.001 Script [Info]: ThemedSquadOverlay.lua: Host loading {"difficulty":0.5,"name":"SolNode177"} with MissionInfo:
+info={
+    missionType=MT_DEFENSE
+    faction=FC_GRINEER
+    gameRules=/Lotus/Types/GameRules/MadeUpGameRules
+    difficulty=0
+    missionReward={
+        randomizedItems=/Lotus/Types/Game/MissionDecks/MadeUpDefenseRewards
+    }
+    location=SolNode177
+    levelOverride=/Lotus/Levels/Proc/Grineer/GrineerGalleonDefense
+    minEnemyLevel=34
+    maxEnemyLevel=38
+}
+
+110.000 Sys [Info]: /Lotus/Levels/Proc/Grineer/GrineerGalleonDefense/MadeUpTile.lp(4294967295) finished loading resources, connect mode=0
+111.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_DEFENSE with location SolNode177
+112.000 Net [Info]: GameRulesImpl - changing state from SS_INVALID to SS_WAITING_TO_START
+115.000 Net [Info]: GameRulesImpl - changing state from SS_WAITING_FOR_PLAYERS to SS_STARTED
+200.000 Net [Info]: AddSquadMember: SquadMateName, mm=0123456789ABCDEF01234567, squadCount=2
+400.000 Sys [Info]: Subscribing for /Lotus/Interface/ProjectionRewardChoice.swf
+700.000 Script [Info]: EndOfMatch.lua: Mission Succeeded
+700.001 Sys [Info]: SyndicateXP base for mission: 300
+700.002 Sys [Info]: SyndicateXP base for mission: 300
+700.003 Sys [Info]: Weapon in slot SUIT_SLOT with ID aaaaaaaaaaaaaaaaaaaa1001 has gained 5000 XP
+700.004 Sys [Info]: Weapon in slot LONG_GUN_SLOT with ID AAAAAAAAAAAAAAAAAAAA1002 has gained 2500 XP
+700.010 Script [Info]: EndOfMatch.lua: NotifyTagMultiple(MISSION_REWARD_CREDITS): 9000
+715.000 Net [Info]: GameRulesImpl - changing state from SS_STARTED to SS_ENDING
+720.000 Net [Info]: GameRulesImpl - changing state from SS_ENDING to SS_ENDED
+730.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0
+740.000 Sys [Info]: OnInventoryResults, body size=123999
+800.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Maroo's Bazaar (Mars)
+800.001 Script [Info]: ThemedSquadOverlay.lua: Host loading {"difficulty":0.5,"name":"MarsHUB_HUB"} with MissionInfo:
+info={
+    missionType=MT_PVP
+    faction=FC_OROKIN
+    gameRules=/Lotus/Types/GameRules/LotusHubGameRulesProd
+    difficulty=0
+    location=MarsHUB
+    minEnemyLevel=15
+    maxEnemyLevel=17
+}
+
+810.000 Sys [Info]: /Lotus/Levels/Proc/Hub/RelayStationHubMain/MadeUpRelay.lp(4294967295) finished loading resources, connect mode=0
+811.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_PVP with location MarsHUB
+812.000 Sys [Info]: LotusHub HMSG_JOIN: channel=MARS_AS_EN_0, hubIndex=0, localId=1, location=MarsHUB
+900.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to accept this trade? You are offering
+Ash Prime Systems Blueprint
+Lith A1 Relic x 2
+and will receive from SomeTrader the following:
+Platinum x 25
+, leftItem=/Menu/Confirm_Item_Ok, rightItem=/Menu/Confirm_Item_Cancel)
+905.000 Script [Info]: Dialog.lua: Dialog::CreateOk(description=The trade was successful!, leftItem=/Menu/Confirm_Item_Ok)
+950.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to accept this trade? You are offering
+Platinum x 10
+and will receive from AnotherTrader the following:
+Neurodes x 5
+, leftItem=/Menu/Confirm_Item_Ok, rightItem=/Menu/Confirm_Item_Cancel)
+955.000 Script [Info]: Dialog.lua: Dialog::CreateOk(description=The trade failed., leftItem=/Menu/Confirm_Item_Ok)
+1000.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0
+1060.000 Sys [Info]: Subscribing for /Lotus/Interface/Menus/LoadOutRedux.swf
+1100.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Mantle (Earth) - THE STEEL PATH
+1100.001 Script [Info]: ThemedSquadOverlay.lua: Host loading {"difficulty":0.34999999403954,"name":"SolNode63_Hard"} with MissionInfo:
+info={
+    missionType=MT_CAPTURE
+    difficulty=1
+    missionReward={
+        randomizedItems=/Lotus/Types/Game/MissionDecks/CaptureMissionRewardsA
+    }
+    location=SolNode63
+    levelOverride=/Lotus/Levels/Proc/Grineer/GrineerForestCaptureCaves
+    enemySpec=/Lotus/Types/Game/EnemySpecs/ForestGrineerSquadOne
+    customAdvancedSpawners={
+        /Lotus/Types/Enemies/AdvancedSpawners/LarvlingSpawner
+    }
+    minEnemyLevel=102
+    maxEnemyLevel=104
+    tier=1
+    levelAuras={
+        /Lotus/Upgrades/Mods/DirectorMods/HardModeLevelAura,
+        /Lotus/Upgrades/Mods/DirectorMods/HardModeEnemyLevelAura
+    }
+}
+
+1110.000 Sys [Info]: /Lotus/Levels/Proc/Grineer/GrineerForestCaptureCaves/MadeUpCave.lp(4294967295) finished loading resources, connect mode=0
+1115.000 Net [Info]: GameRulesImpl - changing state from SS_WAITING_FOR_PLAYERS to SS_STARTED
+1180.000 Script [Info]: EndOfMatch.lua: Mission Succeeded
+1180.001 Sys [Info]: SyndicateXP base for mission: 181
+1180.002 Sys [Info]: Weapon in slot SUIT_SLOT with ID aaaaaaaaaaaaaaaaaaaa1001 has gained 3812 XP
+1180.003 Sys [Info]: Weapon in slot SPECIAL_A_SLOT with ID aaaaaaaaaaaaaaaaaaaa1003 has gained 3812 XP
+1180.010 Script [Info]: EndOfMatch.lua: NotifyTagMultiple(MISSION_REWARD_CREDITS): 2200
+1195.000 Net [Info]: GameRulesImpl - changing state from SS_ENDING to SS_ENDED
+1200.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0
+1260.000 Sys [Info]: Subscribing for /Lotus/Interface/Menus/LoadOutRedux.swf

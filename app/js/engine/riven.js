@@ -1,0 +1,107 @@
+// Pantheon engine: riven mods (pure functions, no file or network access).
+// Sources (docs/planning/02-codex.md section 10b):
+// - Stat value = base x 10 x (rank + 1) x 1.2 x L x (0.9 + 0.2 x roll). Disposition was retired in
+//   Hotfix 44.1.3 (2026-10-22): every weapon now uses 1.2 (wiki, Riven Mods, read 2026-11-21).
+//   L by buffs/curse: 2/0 0.99, 2/1 1.2375 (curse -0.495), 3/0 0.75, 3/1 0.9375 (curse -0.75) (same page).
+// - "base" is the per-stat value in DE's ExportUpgrades riven entries (upgradeEntries[].upgradeValues[0]);
+//   x 90 it gives the wiki's rank-8 base table (rifle Damage 0.0183333 x 90 = 165%).
+// - roll = fingerprint Value / 0x3FFFFFFF (community reverse-engineering, research log R15; the same
+//   encoding gives the Kuva bonus, confirmed in game by the owner). Rank scaling (rank + 1) is from the same
+//   reverse-engineering and agrees with the wiki at rank 8.
+'use strict';
+
+(function (global) {
+  const ROLL_MAX = 0x3FFFFFFF;
+  const DISPOSITION = 1.2;
+  const L = { '2/0': [0.99, 0], '2/1': [1.2375, -0.495], '3/0': [0.75, 0], '3/1': [0.9375, -0.75] };
+  const TYPE_FOR_CLASS = { Rifle: 'LotusRifleRandomModRare', Bow: 'LotusRifleRandomModRare', Sniper: 'LotusRifleRandomModRare',
+    Shotgun: 'LotusShotgunRandomModRare', Pistol: 'LotusPistolRandomModRare', Melee: 'PlayerMeleeWeaponRandomModRare', Archgun: 'LotusArchgunRandomModRare' };
+
+  // The riven type a weapon takes, as the tail of its ExportUpgrades uniqueName.
+  function typeFor(weaponClass) { return TYPE_FOR_CLASS[weaponClass] || null; }
+
+  // One stat's value (a fraction, e.g. 1.65 for +165%; faction 0.45 for x1.45; Punch Through 2.7 metres).
+  function statValue(base, rank, buffs, curses, isCurse, roll) {
+    const l = L[buffs + '/' + curses];
+    if (!l) return null;
+    return Number(base) * 10 * (Number(rank) + 1) * DISPOSITION * (isCurse ? l[1] : l[0]) * (0.9 + 0.2 * Number(roll));
+  }
+  function statRange(base, rank, buffs, curses, isCurse) {
+    const a = statValue(base, rank, buffs, curses, isCurse, 0), b = statValue(base, rank, buffs, curses, isCurse, 1);
+    return a == null ? null : [Math.min(a, b), Math.max(a, b)];
+  }
+
+  // How a stat is written on the card, from DE's locTag: percent, faction multiplier or flat.
+  function kindOf(locTag) {
+    const t = String(locTag || '');
+    if (/ Damage to /.test(t)) return 'faction';
+    if (/\|(val|STAT1)\|%/.test(t)) return 'percent';
+    return 'flat';
+  }
+  function label(locTag) {
+    return String(locTag || '').replace(/<[^>]+>/g, '').replace(/^\|(val|STAT1)\|%?s?\s*/, '').replace(/ \(x2 for [^)]+\)$/, '');
+  }
+  // Value as shown in game: "+165.3%", "x1.45", "+2.7".
+  function display(locTag, value) {
+    const k = kindOf(locTag);
+    const r = n => String(Math.round(n * 10) / 10);
+    if (k === 'faction') return 'x' + (Math.round((1 + value) * 100) / 100).toFixed(2);
+    if (k === 'percent') return (value >= 0 ? '+' : '') + r(value * 100) + '%';
+    return (value >= 0 ? '+' : '') + r(value) + (/\|val\|s/.test(locTag) ? 's' : '');
+  }
+  // What the player types (the number on the card) -> value, and back.
+  function fromShown(locTag, shown) {
+    const n = Number(shown);
+    if (!isFinite(n)) return null;
+    const k = kindOf(locTag);
+    return k === 'faction' ? n - 1 : k === 'percent' ? n / 100 : n;
+  }
+  function toShown(locTag, value) {
+    const k = kindOf(locTag);
+    const n = k === 'faction' ? 1 + value : k === 'percent' ? value * 100 : value;
+    return Math.round(n * 1000) / 1000;
+  }
+
+  // The riven as a mod the weapon engine reads. Its text lines use the game's own wording (locTag), so the
+  // usual mod reader applies. Several elements on one riven apply bottom-up (codex 3.5: the last listed
+  // has priority), so element lines are reversed.
+  function toMod(stats, entries) {
+    const byTag = new Map((entries || []).map(e => [e.tag, e]));
+    const lines = [], elements = [];
+    for (const s of stats || []) {
+      const e = byTag.get(s.tag);
+      if (!e) continue;
+      const loc = e.upgradeValues && e.upgradeValues[0] && e.upgradeValues[0].locTag;
+      if (!loc) continue;
+      const k = kindOf(loc);
+      let text;
+      if (k === 'faction') text = 'x' + (1 + s.value) + loc.replace(/^\|val\|/, '');
+      else if (k === 'percent') text = loc.replace(/\|(val|STAT1)\|/, (s.value >= 0 ? '+' : '') + (s.value * 100));
+      else text = loc.replace(/\|(val|STAT1)\|/, (s.value >= 0 ? '+' : '') + s.value);
+      const isElement = /<DT_(FIRE|FREEZE|ELECTRICITY|POISON|GAS|CORROSIVE|VIRAL|RADIATION|EXPLOSION|MAGNETIC)_COLOR>/.test(loc);
+      (isElement ? elements : lines).push(text);
+    }
+    return { name: 'Riven', levelStats: [{ stats: lines.concat(elements.reverse()) }] };
+  }
+
+  // A riven from the account (account.js record with exact rolls) -> stats at a rank.
+  function decode(riven, entries, rank) {
+    const byTag = new Map((entries || []).map(e => [e.tag, e]));
+    const buffs = (riven.buffs || []).length, curses = (riven.curses || []).length;
+    const out = [];
+    const add = (list, isCurse) => {
+      for (const b of list || []) {
+        const e = byTag.get(b.tag);
+        const base = e && e.upgradeValues && e.upgradeValues[0] ? e.upgradeValues[0].value : null;
+        const v = base == null ? null : statValue(base, rank, buffs, curses, isCurse, b.u);
+        if (v != null) out.push({ tag: b.tag, value: v, curse: isCurse, roll: b.u });
+      }
+    };
+    add(riven.buffs, false); add(riven.curses, true);
+    return out;
+  }
+
+  const api = { ROLL_MAX, DISPOSITION, typeFor, statValue, statRange, kindOf, label, display, fromShown, toShown, toMod, decode };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.PantheonRiven = api;
+})(typeof window !== 'undefined' ? window : globalThis);

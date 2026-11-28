@@ -1,0 +1,148 @@
+# Pantheon tray icon (R143). Windows PowerShell 5.1.
+#
+# While the helper runs, an icon in the Windows notification area: Open Pantheon (also a double-click), Phone alerts
+# (on or off, once a topic is set in Kairos), Show / Hide helper window, Quit Pantheon. Its picture is the icon style chosen in\n# Settings (Box.IconPath; the helper changes it when the setting changes). With the icon up, the helper's
+# own console window is put away (PANTHEON_TRAY_HIDE=0 keeps it); Quit stops everything.
+# The icon runs on its own thread (a runspace in single-thread apartment mode, as Windows Forms needs) and talks to
+# the helper only through a synchronized table: it sets Quit or ToggleAlerts, the helper's loop acts on them and
+# fills in AlertsOn, AlertsReady and Tip. No program is started; Windows Forms is part of .NET.
+
+Set-StrictMode -Version 2.0
+
+$script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+function Initialize-PantheonHelperWindow {
+    if (-not ('Pantheon.HelperWindow' -as [type])) {
+        $source = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'PantheonWindow.cs'), $script:Utf8NoBom)
+        Add-Type -TypeDefinition $source -Language CSharp
+    }
+}
+
+$script:TrayScript = {
+    param($Box)
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        Add-Type -AssemblyName System.Drawing
+        [System.Windows.Forms.Application]::EnableVisualStyles()
+        # The icon: the style chosen in Settings (app\icons\pantheon-<style>.ico, at the tray's size); a gold disc
+        # with a P, drawn here, when the file cannot be read.
+        $loadIcon = {
+            param([string]$Path)
+            if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+            try { return (New-Object System.Drawing.Icon($Path, [System.Windows.Forms.SystemInformation]::SmallIconSize)) } catch { return $null }
+        }
+        $bmp = New-Object System.Drawing.Bitmap 32, 32
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+        $g.Clear([System.Drawing.Color]::Transparent)
+        $g.FillEllipse((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 201, 162, 74))), 1, 1, 30, 30)
+        $font = New-Object System.Drawing.Font('Segoe UI', 19, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+        $format = New-Object System.Drawing.StringFormat
+        $format.Alignment = [System.Drawing.StringAlignment]::Center
+        $format.LineAlignment = [System.Drawing.StringAlignment]::Center
+        $g.DrawString('P', $font, (New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 30, 24, 12))), (New-Object System.Drawing.RectangleF 0, 1, 32, 32), $format)
+        $g.Dispose()
+        $drawn = [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
+        $iconPath = [string]$Box.IconPath
+        $icon = & $loadIcon $iconPath
+        if (-not $icon) { $icon = $drawn }
+
+        $tray = New-Object System.Windows.Forms.NotifyIcon
+        $tray.Icon = $icon
+        $tray.Text = 'Pantheon'
+        $menu = New-Object System.Windows.Forms.ContextMenuStrip
+        $open = $menu.Items.Add('Open Pantheon')
+        $open.Font = New-Object System.Drawing.Font($open.Font, [System.Drawing.FontStyle]::Bold)
+        $open.add_Click({ if ($Box.WindowMode) { $Box.OpenWindow = $true } else { Start-Process $Box.Url } })   # plan 25: the own window comes to the front
+        $alerts = New-Object System.Windows.Forms.ToolStripMenuItem 'Phone alerts'
+        $alerts.add_Click({ $Box.ToggleAlerts = $true })
+        [void]$menu.Items.Add($alerts)
+        $window = New-Object System.Windows.Forms.ToolStripMenuItem 'Show helper window'
+        $window.add_Click({ [void][Pantheon.HelperWindow]::Set(-not [Pantheon.HelperWindow]::Visible()) })
+        [void]$menu.Items.Add($window)
+        [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+        $quit = $menu.Items.Add('Quit Pantheon')
+        $quit.add_Click({ $Box.Quit = $true; $tray.Text = 'Pantheon: stopping' })
+        $menu.add_Opening({
+            $alerts.Checked = [bool]$Box.AlertsOn
+            $alerts.Enabled = [bool]$Box.AlertsReady
+            $alerts.Text = $(if ($Box.AlertsReady) { 'Phone alerts' } else { 'Phone alerts (set a topic in Kairos first)' })
+            $window.Visible = [Pantheon.HelperWindow]::Has()
+            $window.Text = $(if ([Pantheon.HelperWindow]::Visible()) { 'Hide helper window' } else { 'Show helper window' })
+        })
+        $tray.ContextMenuStrip = $menu
+        $tray.add_DoubleClick({ if ($Box.WindowMode) { $Box.OpenWindow = $true } else { Start-Process $Box.Url } })
+        $tray.Visible = $true
+
+        $timer = New-Object System.Windows.Forms.Timer
+        $timer.Interval = 1000
+        $timer.add_Tick({
+            if ($Box.Stop) { $timer.Stop(); $tray.Visible = $false; $tray.Dispose(); [System.Windows.Forms.Application]::ExitThread(); return }
+            if ([string]$Box.IconPath -ne $iconPath) {
+                $iconPath = [string]$Box.IconPath
+                $next = & $loadIcon $iconPath
+                if (-not $next) { $next = $drawn }
+                $tray.Icon = $next
+                if ($icon -ne $drawn -and $icon -ne $next) { $icon.Dispose() }
+                $icon = $next
+            }
+            $tip = [string]$Box.Tip
+            if ($tip.Length -gt 63) { $tip = $tip.Substring(0, 63) }
+            if ($tip -and $tray.Text -ne $tip -and -not $Box.Quit) { $tray.Text = $tip }
+            if ($Box.Balloon) {
+                $tray.ShowBalloonTip(8000, 'Pantheon keeps running', [string]$Box.Balloon, [System.Windows.Forms.ToolTipIcon]::Info)
+                $Box.Balloon = ''
+            }
+        })
+        $timer.Start()
+        $Box.Ready = $true
+        [System.Windows.Forms.Application]::Run()
+    } catch {
+        $Box.Error = $_.Exception.Message
+    } finally {
+        $Box.Ended = $true
+    }
+}
+
+function Start-PantheonTray {
+    # Starts the tray icon; returns @{ Box; Shell; Runspace; Handle; Hidden } or throws when it did not come up.
+    param([string]$Url, [string]$IconPath = '', [switch]$HideConsole)
+    Initialize-PantheonHelperWindow
+    $box = [hashtable]::Synchronized(@{ Url = $Url; Ready = $false; Ended = $false; Error = ''; Stop = $false; Quit = $false; ToggleAlerts = $false
+        AlertsOn = $false; AlertsReady = $false; Tip = 'Pantheon'; Balloon = ''; IconPath = $IconPath; WindowMode = $false; OpenWindow = $false })
+    $runspace = [runspacefactory]::CreateRunspace()
+    $runspace.ApartmentState = [System.Threading.ApartmentState]::STA
+    $runspace.ThreadOptions = [System.Management.Automation.Runspaces.PSThreadOptions]::ReuseThread
+    $runspace.Open()
+    $shell = [powershell]::Create()
+    $shell.Runspace = $runspace
+    [void]$shell.AddScript($script:TrayScript.ToString()).AddArgument($box)
+    $handle = $shell.BeginInvoke()
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    while (-not $box.Ready -and -not $box.Ended -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+    if (-not $box.Ready) {
+        $why = $(if ($box.Error) { $box.Error } else { 'it did not start in time' })
+        try { $shell.Stop(); $shell.Dispose(); $runspace.Dispose() } catch { }
+        throw "The tray icon could not start: $why"
+    }
+    $hidden = $false
+    if ($HideConsole -and [Pantheon.HelperWindow]::Has()) {
+        $hidden = [Pantheon.HelperWindow]::Set($false)
+        if ($hidden) { $box.Balloon = 'The helper window is put away. Right-click the Pantheon icon here to open Pantheon, show the window or quit.' }
+    }
+    return [pscustomobject]@{ Box = $box; Shell = $shell; Runspace = $runspace; Handle = $handle; Hidden = $hidden }
+}
+
+function Stop-PantheonTray {
+    # Removes the icon and ends its thread (the helper is stopping; its window closes with it).
+    param($Tray)
+    if (-not $Tray) { return }
+    $Tray.Box.Stop = $true
+    $deadline = [DateTime]::UtcNow.AddSeconds(3)
+    while (-not $Tray.Box.Ended -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+    try { if (-not $Tray.Handle.IsCompleted) { $Tray.Shell.Stop() } } catch { }
+    try { $Tray.Shell.Dispose(); $Tray.Runspace.Dispose() } catch { }
+}
+
+Export-ModuleMember -Function Start-PantheonTray, Stop-PantheonTray, Initialize-PantheonHelperWindow

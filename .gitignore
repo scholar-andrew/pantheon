@@ -1,0 +1,15 @@
+# Local scratch and test output
+/scratch/
+/tests/out/
+/tests/last-pass.json
+/dist/
+*.log
+# Editor files
+.vscode/
+*.swp
+# Python cache
+__pycache__/
+*.pyc
+# A session's own instructions for this PC (never published)
+CLAUDE.local.md
+.claude/

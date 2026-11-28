@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Developer tool: makes app/data/wiki/vendors.json, the "where is it sold, for what, at which rank" table.
+
+Pantheon does not read the wiki's shop pages itself. The owner's other tool, Syndicates & Vendors, already builds
+that data from the wiki's syndicate and vendor pages and links every ware to its game id. This tool converts that
+file (data/syndicate-details.json) into a small table Pantheon ships: only wares that are linked to a game id, and
+only what a goal needs (who sells it, the price, the currency, the rank, whether it is always sold).
+
+    py -3 -I tools/data/update_vendor_table.py [path to syndicate-details.json]
+
+Default input: ../syndicates-vendors/data/syndicate-details.json beside the Pantheon folder.
+Nothing is fetched; one file is read and two are written (vendors.json and the entry in sources.json).
+Content: WARFRAME Wiki, CC BY-NC-SA 3.0 (the same licence as the other tables here).
+"""
+import hashlib
+import io
+import json
+import os
+import sys
+import time
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+OUT = os.path.join(ROOT, 'app', 'data', 'wiki', 'vendors.json')
+SOURCES = os.path.join(ROOT, 'app', 'data', 'wiki', 'sources.json')
+DEFAULT_IN = os.path.abspath(os.path.join(ROOT, '..', 'syndicates-vendors', 'data', 'syndicate-details.json'))
+ROTATIONS = {'permanent': '', 'baro': 'baro', 'event': 'event', 'unknown': 'rotating', 'acrithis': 'rotating', 'steelpath': 'rotating'}
+
+
+def plain(item_id):
+    return str(item_id or '').replace('/Lotus/StoreItems/', '/Lotus/').replace('/Lotus/Types/StoreItems/', '/Lotus/Types/')
+
+
+def convert(details):
+    shops, wares, skipped = {}, [], 0
+    for tag, shop in details.items():
+        if not isinstance(shop, dict) or not isinstance(shop.get('wares'), list):
+            continue
+        shops[tag] = {'name': str(shop.get('name') or tag)}
+        for w in shop['wares']:
+            listed = w.get('types') if isinstance(w.get('types'), list) else []
+            ids = [i for i in listed if isinstance(i, str) and i.startswith('/Lotus/')]
+            product = w.get('product') if isinstance(w.get('product'), str) and w['product'].startswith('/Lotus/') else None
+            cost = w.get('cost')
+            if not ids and not product:
+                skipped += 1
+                continue
+            row = {'s': tag, 'n': str(w.get('name') or ''), 'ids': ids}
+            if product:
+                row['p'] = product
+            if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+                row['c'] = cost
+            if w.get('currency'):
+                row['u'] = str(w['currency'])
+            if isinstance(w.get('rank'), int) and w['rank'] > 0:
+                row['r'] = w['rank']
+                if w.get('rankTitle'):
+                    row['t'] = str(w['rankTitle'])
+            if w.get('vendor'):
+                row['v'] = str(w['vendor'])
+            rot = ROTATIONS.get(str(w.get('rotation')), 'rotating' if w.get('rotation') else '')
+            if rot:
+                row['o'] = rot
+            if isinstance(w.get('extra'), str) and w['extra'].strip():
+                row['x'] = w['extra'].strip()[:160]
+            # A set (armour set, bundle): the ware is every one of its ids together, not any one of them.
+            if w.get('allTypes') and len(ids) > 1:
+                row['a'] = 1
+            if isinstance(w.get('mr'), int) and w['mr'] > 0:
+                row['m'] = w['mr']
+            wares.append(row)
+    return shops, wares, skipped
+
+
+def main():
+    src = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_IN
+    if not os.path.isfile(src):
+        print('Input not found: ' + src)
+        return 2
+    raw = io.open(src, 'rb').read()
+    details = json.loads(raw.decode('utf-8-sig'))
+    shops, wares, skipped = convert(details)
+    if len(wares) < 500:
+        print('Only %d linked wares: refusing to replace the table (the input looks wrong).' % len(wares))
+        return 3
+    now = int(time.time() * 1000)
+    table = {
+        '_licence': 'WARFRAME Wiki (wiki.warframe.com), CC BY-NC-SA 3.0. Shop and vendor pages, as read and linked to game ids by the Syndicates & Vendors tool; see sources.json.',
+        '_source': str(details.get('_source') or ''),
+        '_keys': 's shop, n name, ids game ids, a 1 = a set of all its ids, p what a blueprint builds, c cost, u currency, r rank needed, t rank title, v vendor, o baro / event / rotating (absent = always sold), x note, m mastery rank',
+        'readAt': now,
+        'data': {'shops': shops, 'wares': wares},
+    }
+    with io.open(OUT, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(table, f, ensure_ascii=False, separators=(',', ':'))
+        f.write('\n')
+    # The entry in sources.json (replaced on each run).
+    sources = json.loads(io.open(SOURCES, encoding='utf-8-sig').read())
+    entry = {'table': 'vendors', 'module': 'Syndicate and vendor shop pages (via Syndicates & Vendors: ' + str(details.get('_source') or 'shop data') + ')',
+             'url': 'https://wiki.warframe.com/w/Syndicates', 'readAt': now, 'sha256': hashlib.sha256(raw).hexdigest(), 'entries': len(wares)}
+    sources['sources'] = [s for s in sources.get('sources', []) if s.get('table') != 'vendors'] + [entry]
+    with io.open(SOURCES, 'w', encoding='utf-8', newline='\r\n') as f:
+        json.dump(sources, f, ensure_ascii=False, indent=1)
+        f.write('\n')
+    print('%d shops, %d linked wares written (%d without a game id left out), %d bytes' % (len(shops), len(wares), skipped, os.path.getsize(OUT)))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

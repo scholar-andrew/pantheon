@@ -1,0 +1,114 @@
+{
+ "_about": "Corrections Pantheon applies on top of the wiki snapshot, each with its source. Applied when the wiki tables load (main.js loadWiki); Mimir shows them as corrected. Remove an entry once the wiki's own table has the change.",
+ "enemies": {
+  "Deep Archimedea Void Angel": {
+   "set": { "Stats.Health": 25000 },
+   "was": { "Stats.Health": 12000 },
+   "source": "WARFRAME Wiki, Void Angel page, Patch History, Update 40: \"Archimedia Revival Angel Base Health: 25,000 (was 12,000)\". The wiki's enemy table still lists 12,000.",
+   "readAt": 1795291500000,
+   "request": "R129"
+  }
+ },
+ "_aboutWeapons": "weapons: by DE id, then by the attack's name in weapon-attacks.json; set paths are the row's fields (damage.<type>, falloff.<field>, punchThrough). conflict: the wiki contradicts itself; the value used is named and why. Read 2026-11-25 (plan 20 section 11b item 10, session s35).",
+ "weapons": {
+  "/Lotus/Weapons/Tenno/ThrowingWeapons/StalkerKunai": {
+   "name": "Despair",
+   "attacks": {
+    "Incarnon Form Radial Attack": {
+     "set": { "falloff.EndRange": 4.9 },
+     "was": { "falloff.EndRange": 4 },
+     "conflict": "The Despair Incarnon Genesis page (EVO1) says a 4.9 m blast of 150 Heat after a 0.5 s embed; Module:Weapons/data/secondary has 4 m and 160 Heat with 80% at the edge. The page's radius is used (as the planner did since s34); the table's 160 Heat and falloff are kept (the page gives no falloff).",
+     "source": "WARFRAME Wiki, Despair Incarnon Genesis (EVO1) and Module:Weapons/data/secondary",
+     "readAt": 1795653961800
+    }
+   }
+  },
+  "/Lotus/Weapons/Tenno/Pistols/ConclaveLeverPistol/ConclaveLeverPistol": {
+   "name": "Zylok",
+   "attacks": {
+    "Incarnon Form Radial Attack": {
+     "set": { "falloff.Reduction": 0.4 },
+     "was": { "falloff.Reduction": 0.6 },
+     "conflict": "The Zylok Incarnon Genesis page says a 6 m blast with \"linear Damage Falloff from 100% to 60%\" (60% at the edge); the module's Reduction 0.6 would leave 40%. The page is used.",
+     "source": "WARFRAME Wiki, Zylok Incarnon Genesis (EVO1) and Module:Weapons/data/secondary",
+     "readAt": 1795653961800
+    }
+   }
+  },
+  "/Lotus/Weapons/Tenno/Pistols/PrimeZylok/ZylokPrimePistol": {
+   "name": "Zylok Prime",
+   "attacks": {
+    "Incarnon Form Radial Attack": {
+     "set": { "falloff.Reduction": 0.4 },
+     "was": { "falloff.Reduction": 0.6 },
+     "conflict": "As Zylok: the page's 60% at the edge is used.",
+     "source": "WARFRAME Wiki, Zylok Incarnon Genesis (EVO1)",
+     "readAt": 1795653961800
+    }
+   }
+  },
+  "/Lotus/Weapons/Tenno/Rifle/TennoSniperRifle": {
+   "name": "Vectis",
+   "attacks": {
+    "Incarnon Form": {
+     "set": { "damage.Cold": 150 },
+     "was": { "damage.Cold": 5 },
+     "conflict": "Module:Weapons/data/primary lists 5 Cold for every attack of the base Vectis's form (placeholders); the Vectis Incarnon Genesis page and the Vectis Prime entry give 150. The page is used.",
+     "source": "WARFRAME Wiki, Vectis Incarnon Genesis (EVO1) and Module:Weapons/data/primary",
+     "readAt": 1795653961800
+    },
+    "Incarnon Form Headshot AoE": {
+     "set": { "damage.Cold": 150 },
+     "was": { "damage.Cold": 5 },
+     "conflict": "As above: a headshot's orb bursts in 2 hits of 150 Cold over 6.7 m (the page; it also says 70% falloff, the module none: the module's no falloff is kept). The 2 hits are the planner's rule.",
+     "source": "WARFRAME Wiki, Vectis Incarnon Genesis (EVO1)",
+     "readAt": 1795653961800
+    },
+    "Incarnon Form Embed AoE": {
+     "set": { "damage.Cold": 25, "falloff.EndRange": 0.5 },
+     "was": { "damage.Cold": 5, "falloff.EndRange": 0.15 },
+     "conflict": "A body shot's orb: 2 ticks of 25 Cold in about 0.5 m (the page); the module has 0.15 m. The page is used; the 2 ticks are the planner's rule.",
+     "source": "WARFRAME Wiki, Vectis Incarnon Genesis (EVO1)",
+     "readAt": 1795653961800
+    }
+   }
+  },
+  "/Lotus/Weapons/Tenno/LongGuns/PrimeVectis/PrimeVectisRifle": {
+   "name": "Vectis Prime",
+   "attacks": {
+    "Incarnon Form Embed AoE": {
+     "set": { "falloff.EndRange": 0.5 },
+     "was": { "falloff.EndRange": 0.15 },
+     "conflict": "As Vectis: the page's about 0.5 m is used.",
+     "source": "WARFRAME Wiki, Vectis Incarnon Genesis (EVO1)",
+     "readAt": 1795653961800
+    }
+   }
+  },
+  "/Lotus/Weapons/Tenno/Zariman/LongGuns/PumpShotgun/ZarimanPumpShotgun": {
+   "name": "Felarx",
+   "attacks": {
+    "Incarnon Form": {
+     "set": { "punchThrough": 0.5 },
+     "was": { "punchThrough": null },
+     "conflict": "The Felarx page gives the form 0.5 m punch-through (EVO1) and, under Characteristics, innate infinite body punch-through for the shotgun and the form. The smaller figure is used (no patch note settles it).",
+     "source": "WARFRAME Wiki, Felarx",
+     "readAt": 1795653961800
+    }
+   }
+  }
+ },
+ "_aboutBases": "bases: by DE id; set replaces the base record's damage by type, critical chance and multiplier, status chance and attack speed when DE's export holds a placeholder. Read 2026-11-27 (session s50).",
+ "bases": {
+  "/Lotus/Weapons/Tenno/Melee/Swords/DarkSword/DarkSwordDaggerHybridWeapon": {
+   "name": "Dark Split-Sword",
+   "set": { "damage": { "Puncture": 56, "Radiation": 32, "Slash": 28 }, "criticalChance": 0.25, "criticalMultiplier": 2.5, "procChance": 0.15, "fireRate": 1.17 },
+   "was": { "totalDamage": 10, "criticalChance": 0, "criticalMultiplier": 2, "procChance": 0.1, "fireRate": 1 },
+   "source": "WARFRAME Wiki, Module:Weapons/data/melee, the row \"Dark Split-Sword (Dual Swords)\" (Normal Attack). DE's export lists the weapon once, with 10 damage split in three and no critical chance: a placeholder, since the weapon takes its numbers from the form its stance gives it. The Dual Swords form is used, as for its attacks; the Heavy Blade form (Puncture 78, Radiation 100, Slash 52; 15% critical chance at 2x, 25% status, 0.917 speed) is not modelled.",
+   "readAt": 1795810494769
+  }
+ },
+ "checked": [
+  { "what": "Gammacor Incarnon blast: 660 or 760 Cold", "found": "The page's EVO1 text says 760, but its own patch history (33.6.4) raised it from 620 to 660 (Synoid 760 to 800); the module has 660 and 800. The table is right: no correction.", "readAt": 1795653961800 }
+ ]
+}

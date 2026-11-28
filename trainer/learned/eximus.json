@@ -1,0 +1,10 @@
+{
+ "version": 1,
+ "note": "Eximus names as printed on enemy plates (not in the wiki enemy table, which lists base units). Seen in the owner's trainer recordings (2026-11-21, read from the plates by eye): add names as recordings show them.",
+ "names": [
+  "Volatile Eximus",
+  "Surge Eximus",
+  "Arctic Eximus",
+  "Guardian Eximus"
+ ]
+}

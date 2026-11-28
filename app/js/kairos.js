@@ -1,0 +1,412 @@
+// Kairos: timing. Uses the page's shared helpers and data from main.js (el, api, postJson, catalogue, catalogueById,
+// gameFiles, account, dropIndex, current), Ganesha's goals (app/js/ganesha.js) and the engines PantheonKairos and
+// PantheonGoals. The world comes from the helper's checked view of the world state (/api/world); the checklist's
+// ticks, own tasks and hidden tasks are kept by the helper (/api/kairos).
+'use strict';
+
+let kairosWorld = null;        // { world, fetchedAt } from /api/world; null = not asked yet, false = could not be read
+let kairosWorldAsked = 0;      // when /api/world was last asked (ms)
+let kairosState = null;        // the checklist's stored part; null = not asked yet
+let kairosMessage = '';
+let kairosShowHidden = false;
+let kairosNewName = '', kairosNewPeriod = 'day';
+let kairosNodes = null, kairosNodesFor = null;   // node code -> "Name (Planet)" from the game data
+let kairosTimer = null;
+let kairosTopic = null;         // what is typed in the phone topic box; null = show the saved one
+let kairosPhoneNote = '';
+
+async function loadKairosWorld() {
+  kairosWorldAsked = Date.now();
+  try { const a = await shared('/api/world', () => api('/api/world')); kairosWorld = a && a.world ? a : false; } catch (e) { kairosWorld = false; }
+}
+async function loadKairosState() {
+  try { kairosState = (await api('/api/kairos')).state || {}; } catch (e) { kairosState = {}; kairosMessage = plainProblem('Couldn\'t read your checklist.', e); }
+}
+function kairosRedraw() {
+  if (typeof current === 'undefined' || current !== 'kairos') return;
+  const main = document.getElementById('main');
+  if (main.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && document.activeElement.type !== 'checkbox' && main.dataset.view === 'kairos') return;
+  swapMain(main, renderKairos(), 'kairos');
+}
+function kairosNewId() { let s = 'own'; for (let i = 0; i < 12; i++) s += 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]; return s; }
+function kairosWhen(ms) { return new Date(ms).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+function kairosIn(ms, now) { const s = PantheonKairos.span(ms - now); return s ? 'in ' + s : 'now'; }
+function kairosItemName(id) { return PantheonWatch.itemName(catalogueById, id); }
+function kairosNode(code) {
+  if (!code) return '';
+  if (!kairosNodes || kairosNodesFor !== gameFiles) {
+    kairosNodes = new Map(); kairosNodesFor = gameFiles;
+    for (const r of (gameFiles && gameFiles.ExportRegions && gameFiles.ExportRegions.ExportRegions) || []) kairosNodes.set(r.uniqueName, r.name + (r.systemName ? ' (' + r.systemName + ')' : ''));
+  }
+  return kairosNodes.get(code) || '';
+}
+// The things the goals still need, and the goals' own things: what Kairos looks for in the world (PantheonWatch.wanted,
+// the same rules the helper uses for phone alerts while the page is closed).
+function kairosWanted() {
+  if (typeof PantheonGoals === 'undefined' || !gameFiles || !gameFiles.ExportRecipes || !catalogue || typeof ganeshaGoals === 'undefined' || !ganeshaGoals) return [];
+  return PantheonWatch.wanted(ganeshaGoals, { recipes: gameFiles.ExportRecipes.ExportRecipes || [], byId: catalogueById, account, dropIndex: typeof dropIndex !== 'undefined' ? dropIndex : null });
+}
+function kairosRelicRewards(id) { return PantheonWatch.relicRewards(catalogueById, id); }
+
+// ---------- In progress: invasions, alerts, events and operations, construction (bars) ----------
+function kairosBar(share, label, ticks) {
+  const pct = Math.round(share * 1000) / 10;
+  return el('div', { class: 'progress', role: 'progressbar', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) },
+    el('i', { style: 'width:' + pct + '%' }), ...(ticks || []).map(t => el('span', { class: 'tick' + (t.reached ? ' reached' : ''), style: 'left:' + Math.round(t.share * 1000) / 10 + '%', title: t.title })));
+}
+function kairosRewardList(list) {
+  if (!list || !list.length) return el('span', { class: 'dim' }, 'no reward listed');
+  // (Plan 22, s48: each reward with its picture.)
+  const pic = id => (typeof itemPicture === 'function' && id ? itemPicture(String(id).replace('/Lotus/StoreItems/', '/Lotus/'), 's', '') : null);
+  return el('span', { class: 'reward-list' }, ...list.map((r, i) => el('span', { class: 'reward-item' + (r.wanted ? ' wanted' : '') }, pic(r.item), (r.count > 1 ? r.count.toLocaleString() + ' ' : '') + kairosItemName(r.item) + (r.wanted ? ' (a goal needs it)' : ''))));
+}
+// A faction by its emblem and name (plan 22), or its name alone where the emblem helper is not loaded.
+function kairosFactionMark(code) { const n = kairosFaction(code); return typeof factionBadge === 'function' ? factionBadge(n, 's') : n; }
+function kairosFaction(code) { return code ? String(code).replace(/^FC_/, '').toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).replace(/^Infestation$/, 'Infested') : '?'; }
+function kairosProgressSection(world, now) {
+  const wantedIds = new Set(kairosWanted().map(w => String(w.id).replace('/Lotus/StoreItems/', '/Lotus/')));
+  const p = PantheonKairos.progress(world, now, { isWanted: id => wantedIds.has(String(id).replace('/Lotus/StoreItems/', '/Lotus/')) });
+  // Your own part in each invasion, from the missions Lachesis recorded (R146 4a).
+  const ledger = typeof PantheonAudit !== 'undefined' && typeof accountMissions !== 'undefined' && accountMissions && accountMissions.length ? PantheonAudit.invasionLedger(accountMissions) : null;
+  const mine = id => ledger && id ? ledger.invasions.find(i => i.id === id) : null;
+  const pctText = s => Math.round(s * 100) + '%';
+  const cards = [];
+  for (const v of p.invasions) {
+    const place = kairosNode(v.node) || v.node || 'An invasion';
+    const me = mine(v.id);
+    const card = el('div', { class: 'prog-card' }, el('h3', {}, 'Invasion: ' + place));
+    if (v.infested) {
+      card.append(el('div', { class: 'sides' }, el('span', {}, kairosFaction(v.defender) + ' against the Infested'), el('span', {}, v.defenderShare == null ? '' : pctText(v.defenderShare) + ' cleared')),
+        v.defenderShare == null ? '' : kairosBar(v.defenderShare, place + ': outbreak cleared'),
+        el('p', {}, kairosFaction(v.defender) + ': ', kairosRewardList(v.defenderRewards)));
+    } else {
+      const a = v.attackerShare, d = v.defenderShare;
+      card.append(el('div', { class: 'sides' }, el('span', {}, kairosFactionMark(v.attacker), (a == null ? '' : ' ' + pctText(a))), el('span', {}, (d == null ? '' : pctText(d) + ' '), kairosFactionMark(v.defender))),
+        a == null ? '' : el('div', { class: 'tug', role: 'img', 'aria-label': place + ': ' + kairosFaction(v.attacker) + ' ' + pctText(a) + ', ' + kairosFaction(v.defender) + ' ' + pctText(d) },
+          el('i', { class: 'att', style: 'width:' + Math.round(a * 1000) / 10 + '%' }), el('i', { class: 'def', style: 'width:' + Math.round(d * 1000) / 10 + '%' })),
+        el('ul', {}, el('li', {}, kairosFaction(v.attacker) + ': ', kairosRewardList(v.attackerRewards)), el('li', {}, kairosFaction(v.defender) + ': ', kairosRewardList(v.defenderRewards))));
+    }
+    if (me) {
+      const side = me.side === 'defender' ? kairosFaction(v.defender) : kairosFaction(v.attacker);
+      card.append(el('p', {}, el('b', {}, 'You: '), me.earned ? 'reward earned for the ' + side + '; it comes by inbox when the invasion ends.' : me.runs + ' of ' + PantheonAudit.INVASION_RUNS + ' wins for the ' + side + '.'),
+        el('div', {}, kairosBar(Math.min(1, me.runs / PantheonAudit.INVASION_RUNS), 'Your wins for the ' + side)));
+    }
+    if (v.from) card.append(el('p', { class: 'dim' }, 'Started ' + kairosWhen(v.from) + '. It ends when one side reaches 100%.'));
+    cards.push(card);
+  }
+  // Invasions you earned a reward in that have ended: the reward should now be in the inbox.
+  for (const e of (world.invasionsEnded || [])) {
+    const me = mine(e.id);
+    if (!me || !me.earned) continue;
+    const place = kairosNode(e.node) || e.node || 'An invasion';
+    cards.push(el('div', { class: 'prog-card' }, el('h3', {}, 'Invasion: ' + place + ' (ended)'), kairosBar(1, place + ': ended'),
+      el('p', {}, me.paidAt ? 'Your reward arrived by ' + kairosWhen(me.paidAt) + '.' : 'It has ended: your reward for the ' + (me.side === 'defender' ? 'defenders' : 'attackers') + ' should be in your inbox. Pantheon sees it after your next mission.')));
+  }
+  for (const a of p.alerts) {
+    const place = kairosNode(a.node) || a.node || 'An alert';
+    cards.push(el('div', { class: 'prog-card' }, el('h3', {}, 'Alert: ' + place),
+      el('div', { class: 'sides' }, el('span', {}, PantheonKairos.plainCode(a.type, /^MT_/)), el('span', {}, a.to ? 'ends ' + kairosIn(a.to, now) : '')),
+      a.timeShare == null ? '' : kairosBar(a.timeShare, place + ': time gone'),
+      el('p', {}, 'Reward: ', kairosRewardList(a.rewards)), el('p', { class: 'dim' }, 'The bar shows how much of its time has passed.')));
+  }
+  for (const g of p.goals) {
+    const ticks = g.milestones.filter(m => m.share != null).map(m => ({ share: m.share, reached: m.reached, title: m.at.toLocaleString() }));
+    const card = el('div', { class: 'prog-card' }, el('h3', {}, (g.personal ? 'Event: ' : 'Operation: ') + g.name + (kairosNode(g.node) ? ' (' + kairosNode(g.node) + ')' : '')));
+    if (g.share != null) card.append(el('div', { class: 'sides' }, el('span', {}, (g.personal ? 'Score ' : 'Community ') + (g.count || 0).toLocaleString() + ' of ' + g.goal.toLocaleString()), el('span', {}, pctText(g.share))), kairosBar(g.share, g.name + ': progress', ticks));
+    if (g.health != null) card.append(el('div', { class: 'sides' }, el('span', {}, 'Health left'), el('span', {}, pctText(g.health))), kairosBar(g.health, g.name + ': health left'));
+    if (g.milestones.length) card.append(el('ul', { class: 'ms' }, ...g.milestones.map(m => el('li', {}, (m.reached ? '✓ ' : '○ ') + m.at.toLocaleString() + ': ', kairosRewardList(m.rewards)))));
+    card.append(el('p', {}, 'Reward: ', kairosRewardList(g.rewards)));
+    if (g.timeShare != null) card.append(el('div', { class: 'sides' }, el('span', {}, 'Time gone'), el('span', {}, 'ends ' + kairosIn(g.to, now))), kairosBar(g.timeShare, g.name + ': time gone'));
+    if (g.personal) card.append(el('p', { class: 'dim' }, 'Pantheon can\'t see your own score here. These are the event\'s numbers.'));
+    cards.push(card);
+  }
+  for (const pr of p.projects) {
+    if (!(pr.share > 0)) continue;
+    cards.push(el('div', { class: 'prog-card' }, el('h3', {}, pr.name + ' construction'), el('div', { class: 'sides' }, el('span', {}, 'Built'), el('span', {}, pctText(pr.share))), kairosBar(pr.share, pr.name + ' built'),
+      el('p', { class: 'dim' }, 'At 100% its event starts (' + (pr.name === 'Fomorian' ? 'Fomorian Sabotage' : 'Razorback Armada') + ').')));
+  }
+  if (!cards.length) return null;
+  return el('section', { class: 'section' }, el('h2', {}, 'In progress'), el('div', { class: 'prog-grid' }, ...cards),
+    el('p', { class: 'dim' }, 'Gold marks a reward your goals need.'));
+}
+// Nightwave acts (R147): the running acts from the world state, marked done from the account's act history,
+// named from DE's Nightwave export when Mimir has it (catalogue rows of category 'Nightwave act').
+function kairosActInfo(path) {
+  const row = typeof catalogueById !== 'undefined' && catalogueById ? catalogueById.get(path) : null;
+  return row && row.category === 'Nightwave act' ? { name: row.name, required: row.entry.required || null, standing: row.entry.standing || null } : null;
+}
+function kairosNightwave(world, now) {
+  const nw = typeof account !== 'undefined' && account ? account.nightwave : null;
+  return PantheonKairos.nightwaveActs(world, nw, now, kairosActInfo);
+}
+// One line under the checklist: where the game ticks come from and how fresh they are.
+function kairosGameLine(now) {
+  const facts = typeof account !== 'undefined' && account ? account.kairos : null;
+  if (!facts) return 'Connect AlecaFrame in Muninn and Pantheon ticks what it can see you did in the game. The rest you tick yourself.';
+  if (!facts.known) return 'Pantheon will tick what you did in the game after it next reads your inventory (when AlecaFrame saves it). The rest you tick yourself.';
+  const meta = typeof currentAccountMeta === 'function' ? currentAccountMeta() : null;
+  const at = meta && (Number(meta.sourceTime) || Number(meta.importedAt));
+  return 'Tasks marked "from the game" tick themselves from your inventory' + (at ? ', read ' + fmtAge(at) : '') + '. The rest you tick yourself.' + (facts.nextRefill && facts.nextRefill <= now ? ' Your inventory is from before today\'s reset, so today\'s limits show once you log in.' : '');
+}
+// What the game shows done (plan 21): from the inventory's facts (buildAccount().kairos) and the world state.
+function kairosGame(world, now) {
+  const facts = typeof account !== 'undefined' && account ? account.kairos : null;
+  return PantheonKairos.fromGame(facts, world, now);
+}
+// The Circuit's tiers as small marks: filled when reached, a diamond for an Incarnon adapter reward (named on hover).
+function kairosTiers(tiers) {
+  return el('span', { class: 'tiers', role: 'img', 'aria-label': tiers.filter(x => x.reached).length + ' of ' + tiers.length + ' tiers reached' + (tiers.some(x => x.adapter) ? '; diamonds are Incarnon adapters, hollow until reached' : '') },
+    ...tiers.map((x, i) => {
+      const names = x.items.map(id => kairosItemName(String(id).replace('/Lotus/StoreItems/', '/Lotus/'))).join(', ');
+      return el('span', { class: 'tier' + (x.reached ? ' reached' : '') + (x.adapter ? ' adapter' : ''), title: 'Tier ' + (i + 1) + ' (' + x.xp.toLocaleString() + '): ' + names + (x.reached ? (x.claimed ? ' · claimed' : ' · reached, not claimed yet') : '') }, x.adapter ? (x.reached ? '◆' : '◇') : x.reached ? '●' : '○');
+    }));
+}
+function kairosAdapters(tiers) {
+  const list = tiers.filter(x => x.adapter);
+  if (!list.length) return '';
+  return el('span', { class: 'dim' }, ' · Incarnon adapters: ' + list.map(x => x.items.filter(PantheonKairos.isAdapter).map(id => kairosItemName(String(id).replace('/Lotus/StoreItems/', '/Lotus/'))).join(', ') + (x.reached ? ' ✓' : ' (tier ' + (tiers.indexOf(x) + 1) + ')')).join('; '));
+}
+function kairosFound(world, now) {
+  return world ? PantheonKairos.alerts(world, kairosWanted(), now, { nodeName: kairosNode, itemName: kairosItemName, relicRewards: kairosRelicRewards }) : [];
+}
+// The Home page's card: what is left today and this week, and how many things in the world serve a goal.
+function kairosHomeCard() {
+  const again = () => { if (typeof current !== 'undefined' && current === 'home' && typeof show === 'function') show('home'); };
+  if (kairosState === null) { loadKairosState().then(again); return { value: 'Checking', note: '' }; }
+  if (kairosWorld === null) loadKairosWorld().then(again);
+  if (typeof ganeshaGoals !== 'undefined' && ganeshaGoals === null && typeof loadGaneshaGoals === 'function') loadGaneshaGoals().then(again);
+  const now = Date.now(), world = kairosWorld ? kairosWorld.world : null;
+  const list = PantheonKairos.checklist(kairosState, now, world, kairosNightwave(world, now), kairosGame(world, now)), found = kairosFound(world, now).length;
+  return { value: list.left.day + ' to do today', note: list.left.week + ' this week · daily reset ' + kairosIn(list.ends.day, now) + (found ? ' · ' + found + (found === 1 ? ' thing' : ' things') + ' in the world for your goals' : '') + ' · see Kairos' };
+}
+// Phone alerts (opt-in) are sent by the helper alone (R143): every few minutes, with the page open or closed, by the
+// same rules (app/js/engine/watch.js). /api/kairos/watch says how its last round went.
+let kairosWatchStatus = null;
+async function loadKairosWatch() { try { kairosWatchStatus = (await api('/api/kairos/watch')).watch || null; } catch (e) { kairosWatchStatus = null; } }
+
+// One line on the helper's last watch round: when, how many sent, and when its list of goal needs was worked out.
+function kairosWatchLine(now) {
+  const w = kairosWatchStatus;
+  if (!w) return '';
+  const bits = [];
+  if (w.lastRound) bits.push('Last check ' + PantheonKairos.span(now - w.lastRound) + ' ago: ' + (w.lastFound ? w.lastFound + (w.lastFound === 1 ? ' thing' : ' things') + ' for your goals' : 'nothing for your goals'));
+  if (w.lastSentAt) bits.push('last alert sent ' + kairosWhen(w.lastSentAt));
+  if (w.problem) bits.push('problem: ' + w.problem);
+  return bits.length ? el('p', { class: 'dim', title: w.listAt ? 'Your goals\' needs were worked out ' + kairosWhen(w.listAt) : '' }, bits.join(' · ') + '.') : '';
+}
+
+function renderKairos() {
+  const K = PantheonKairos, now = Date.now();
+  const parts = [el('h1', {}, 'Kairos'), el('p', { class: 'lead' }, 'What resets when, what\'s live in the game this week, and what\'s worth doing now.')];
+  const how = [];   // "How we worked it out" (plain pages, s38): where each part comes from, at the end of the page
+  if (!kairosTimer) kairosTimer = setInterval(() => {
+    if (typeof current === 'undefined' || current !== 'kairos') return;
+    if (Date.now() - kairosWorldAsked > 20 * 60000) loadKairosWorld().then(kairosRedraw); else kairosRedraw();
+  }, 60000);
+  if (kairosWorld === null) { loadKairosWorld().then(kairosRedraw); }
+  if (kairosWatchStatus === null) { kairosWatchStatus = false; loadKairosWatch().then(kairosRedraw); }
+  if (kairosState === null) { loadKairosState().then(kairosRedraw); parts.push(el('p', { class: 'dim' }, 'Reading the checklist…')); return parts; }
+  if (typeof ganeshaGoals !== 'undefined' && ganeshaGoals === null && typeof loadGaneshaGoals === 'function') loadGaneshaGoals().then(kairosRedraw);
+  if (kairosMessage) parts.push(plainStatus(kairosMessage));
+  const world = kairosWorld ? kairosWorld.world : null;
+  if (kairosWorld === false) parts.push(el('p', { role: 'status' }, 'Can\'t reach Warframe\'s live game info right now. Resets and your checklist still work.'));
+  else if (kairosWorld === null) parts.push(el('p', { class: 'dim' }, 'Reading live game info…'));
+  else if (kairosWorld.fetchedAt && now - kairosWorld.fetchedAt > 60 * 60000) parts.push(el('p', { role: 'status' }, 'Live game info is ' + K.span(now - kairosWorld.fetchedAt) + ' old, so some of this may be out of date.'));
+  how.push(el('p', { class: 'dim' }, 'Live game info is the world state Digital Extremes publishes for the game (what Baro, Varzia, Darvo, invasions, alerts, fissures and the open-world cycles are doing). Pantheon\'s helper reads it every few minutes; its own state is on the Home page and in Hermes.'));
+
+  const nwActs = kairosNightwave(world, now);
+  const game = kairosGame(world, now);
+  const list = K.checklist(kairosState, now, world, nwActs, game);
+  const wanted = kairosWanted();
+  const found = kairosFound(world, now);
+
+  // ---------- Next ----------
+  const next = K.agenda(found, list, now).slice(0, 8);
+  if (next.length) parts.push(el('section', { class: 'section' }, el('h2', {}, 'Next'),
+    el('ol', {}, ...next.map(a => el('li', {}, a.text + (a.to ? ' · ' + (a.kind === 'goal' ? 'ends ' : 'resets ') + kairosIn(a.to, now) : ''), a.kind === 'goal' ? el('span', { class: 'dim' }, ' (for a goal)') : ''))),
+    el('p', { class: 'dim' }, 'Things for your goals and tasks not ticked yet, soonest first.')));
+
+  // ---------- Your week, day by day (roadmap E3; PantheonKairos.weekPlan, s50) ----------
+  {
+    const plan = K.weekPlan(found, list, now);
+    const dayName = d => new Date(d).toLocaleDateString(undefined, { weekday: 'long', timeZone: 'UTC' });
+    const line = a => el('li', {}, a.text + (a.kind === 'goal' && a.to ? ' \u00b7 ends ' + kairosIn(a.to, now) : ''), a.kind === 'goal' ? el('span', { class: 'dim' }, ' (for a goal)') : '');
+    const rows = plan.days.filter(d => d.today || d.items.length).map(d => el('div', {},
+      el('h3', {}, d.today ? 'Today, ' + dayName(d.day) : dayName(d.day)),
+      d.items.length ? el('ul', {}, ...d.items.map(line)) : el('p', { class: 'dim' }, 'Nothing has to be done today.')));
+    parts.push(el('section', { class: 'section' }, el('h2', {}, 'Your week'), ...rows,
+      plan.anyDay.length ? el('div', {}, el('h3', {}, 'Any day before the weekly reset (' + kairosIn(plan.weekEnd, now) + ')'), el('ul', {}, ...plan.anyDay.map(line))) : null,
+      el('p', { class: 'dim' }, 'Each thing sits on the last day it can still be done; days are the game\'s (they change at midnight UTC). Ticked tasks and tasks you hid are left out. Pantheon orders these; it does not guess how long they take.')));
+  }
+
+  // ---------- For your goals ----------
+  const goalsKnown = typeof ganeshaGoals !== 'undefined' && ganeshaGoals;
+  parts.push(el('section', { class: 'section' }, el('h2', {}, 'For your goals'),
+    found.length ? el('ul', {}, ...found.map(a => el('li', {}, a.text + (a.to ? ' · ends ' + kairosIn(a.to, now) + ' (' + kairosWhen(a.to) + ')' : ''))))
+      : el('p', { class: 'dim' }, !goalsKnown || !ganeshaGoals.filter(g => !g.done).length ? 'You have no goals yet. Set one in Ganesha and Kairos will watch the world for what it needs.'
+        : !world ? 'Without live game info, nothing can be matched to your goals.'
+        : 'Nothing live in the game right now gives what your goals need. Pantheon is watching for ' + wanted.length + (wanted.length === 1 ? ' thing.' : ' things.'))));
+  how.push(el('p', { class: 'dim' }, 'For your goals: Pantheon watches Baro Ki\'Teer\'s stock, Varzia\'s Prime Resurgence (also the relics she sells, by what they can hold), Darvo\'s deal, invasion and alert rewards, this week\'s Circuit, and resource boosters. Everything that matches is shown, with how much of what you need a reward covers; it is not yet weighed by how much time it saves. "Next" lists those matches and the unticked checklist tasks by their deadline.'));
+
+  // ---------- Phone alerts ----------
+  const phone = (kairosState && kairosState.phone) || { on: false, topic: '' };
+  const topic = el('input', { class: 'field', type: 'text', maxlength: '64', placeholder: 'your ntfy topic', 'aria-label': 'ntfy topic for phone alerts', value: kairosTopic === null ? phone.topic : kairosTopic });
+  topic.addEventListener('input', () => { kairosTopic = topic.value; });
+  const setPhone = async on => {
+    try { kairosState = (await postJson('/api/kairos/phone', { on, topic: (kairosTopic === null ? phone.topic : kairosTopic).trim() })).state; kairosTopic = null; kairosPhoneNote = on ? 'Phone alerts are on.' : 'Phone alerts are off.'; loadKairosWatch().then(kairosRedraw); }
+    catch (e) { kairosPhoneNote = { text: 'Couldn\'t save. A topic name is 8 to 64 letters, digits, - or _.', detail: e.message }; }
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    kairosRedraw();
+  };
+  const testPhone = async () => { try { await postJson('/api/kairos/notify', { test: true }); kairosPhoneNote = 'A test alert was sent.'; } catch (e) { kairosPhoneNote = plainProblem('The test alert wasn\'t sent.', e); } kairosRedraw(); };
+  parts.push(el('section', { class: 'section' }, el('h2', {}, 'Phone alerts'),
+    el('p', {}, phone.on ? 'On: you get one alert for each new thing that serves a goal. Pantheon checks every 5 minutes, even with this page closed, while its tray icon is showing.' : 'Off. Nothing is sent anywhere.'),
+    phone.on ? kairosWatchLine(now) : '',
+    el('p', {}, topic, ' ', phone.on ? el('button', { class: 'btn', type: 'button', onclick: () => setPhone(false) }, 'Switch off') : el('button', { class: 'btn', type: 'button', onclick: () => setPhone(true) }, 'Switch on'),
+      phone.on ? ' ' : '', phone.on ? el('button', { class: 'btn btn-quiet', type: 'button', onclick: testPhone }, 'Send a test') : ''),
+    plainStatus(kairosPhoneNote),
+    phone.on ? null : el('p', {}, 'To set it up:'),
+    phone.on ? null : el('ol', {}, el('li', {}, 'Install the ntfy app on your phone.'), el('li', {}, 'In the app, subscribe to a topic name only you know. Make it long and hard to guess.'), el('li', {}, 'Type the same name here and press Switch on.')),
+    el('p', { class: 'dim' }, 'Anyone who knows the topic name can read the alerts. They only hold item names and times, nothing about your account.')));
+  how.push(el('p', { class: 'dim' }, 'Phone alerts go through the ntfy.sh service. Pantheon\'s helper sends them, by the same rules as "For your goals", every 5 minutes while it runs; Quit on the tray icon stops it. Other services of this kind (Gotify, Pushover, a Discord or Telegram bot) are not built in yet.'));
+
+  // ---------- Checklist ----------
+  const tick = async (t, done) => { try { kairosState = (await postJson('/api/kairos/tick', { id: t.id, done })).state; kairosMessage = ''; } catch (e) { kairosMessage = plainProblem('Couldn\'t save the tick.', e); } kairosRedraw(); };
+  const hide = async (t, hidden) => { try { kairosState = (await postJson('/api/kairos/hide', { id: t.id, hidden })).state; kairosMessage = ''; } catch (e) { kairosMessage = plainProblem(hidden ? 'Couldn\'t hide the task.' : 'Couldn\'t show the task again.', e); } kairosRedraw(); };
+  const remove = async t => { try { kairosState = (await postJson('/api/kairos/task/delete', { id: t.id })).state; kairosMessage = ''; } catch (e) { kairosMessage = plainProblem('Couldn\'t remove the task.', e); } kairosRedraw(); };
+  const rename = async (t, period) => {
+    const text = (prompt('Name for this task', t.name) || '').trim();
+    if (!text || text === t.name) return;
+    try { kairosState = (await postJson('/api/kairos/task/save', { id: t.id, name: text.slice(0, 80), period })).state; kairosMessage = ''; } catch (e) { kairosMessage = plainProblem('Couldn\'t rename the task.', e); }
+    kairosRedraw();
+  };
+  const row = (t, period) => {
+    const box = el('input', { type: 'checkbox', id: 'kairos-' + t.id });
+    box.checked = t.done;
+    if (t.auto) box.disabled = true;   // ticked from the game, not by hand
+    box.addEventListener('change', () => tick(t, box.checked));
+    const fromGame = game.tasks[t.id] || (nwActs && (t.id === 'nightwave' || t.id === 'nightwavedaily'));
+    return el('li', {}, box, ' ', el('label', { for: 'kairos-' + t.id }, t.name), t.tiers ? ' ' : '', t.tiers ? kairosTiers(t.tiers) : '',
+      t.detail ? el('span', { class: 'dim' }, ' · ' + t.detail + (fromGame && !/in the game$/.test(t.detail) ? ' (from the game)' : '')) : '', t.tiers ? kairosAdapters(t.tiers) : '',
+      t.clock && t.to !== list.ends[t.period] ? el('span', { class: 'dim' }, ' · ' + (t.clock === 'calendar' ? 'season ends ' : 'changes ') + kairosIn(t.to, now)) : '', ' ',
+      t.custom ? el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Rename ' + t.name, onclick: () => rename(t, period) }, 'Rename') : '', t.custom ? ' ' : '',
+      t.custom ? el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Remove ' + t.name, onclick: () => remove(t) }, 'Remove')
+        : el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Hide ' + t.name + ' from the checklist', onclick: () => hide(t, true) }, 'Hide'));
+  };
+  const block = (period, title) => el('div', {}, el('h3', {}, title + ': ' + (list[period].length - list.left[period]) + ' of ' + list[period].length + ' done · resets ' + kairosIn(list.ends[period], now) + ' (' + kairosWhen(list.ends[period]) + ')'),
+    list[period].length ? el('ul', { class: 'plain' }, ...list[period].map(t => row(t, period))) : el('p', { class: 'dim' }, 'Nothing on this list.'));
+  const name = el('input', { class: 'field', type: 'text', maxlength: '80', placeholder: 'A task of your own', 'aria-label': 'Name of a task of your own', value: kairosNewName });
+  name.addEventListener('input', () => { kairosNewName = name.value; });
+  const period = el('select', { class: 'field', 'aria-label': 'How often the task resets' }, el('option', { value: 'day' }, 'every day'), el('option', { value: 'week' }, 'every week'));
+  period.value = kairosNewPeriod; period.addEventListener('change', () => { kairosNewPeriod = period.value; });
+  const addTask = async () => {
+    const text = kairosNewName.trim();
+    if (!text) { kairosMessage = 'Give the task a name first.'; kairosRedraw(); return; }
+    try { kairosState = (await postJson('/api/kairos/task/save', { id: kairosNewId(), name: text, period: kairosNewPeriod })).state; kairosNewName = ''; kairosMessage = ''; } catch (e) { kairosMessage = plainProblem('Couldn\'t add the task.', e); }
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    kairosRedraw();
+  };
+  name.addEventListener('keydown', e => { if (e.key === 'Enter') addTask(); });
+  parts.push(el('section', { class: 'section' }, el('h2', {}, 'Checklist'), block('day', 'Today'), block('week', 'This week'),
+    el('p', {}, name, ' ', period, ' ', el('button', { class: 'btn', type: 'button', onclick: addTask }, 'Add task')),
+    list.hidden.length ? el('p', {}, el('button', { class: 'btn btn-quiet', type: 'button', 'aria-expanded': String(kairosShowHidden), onclick: () => { kairosShowHidden = !kairosShowHidden; kairosRedraw(); } }, (kairosShowHidden ? 'Hide' : 'Show') + ' the ' + list.hidden.length + ' hidden task' + (list.hidden.length === 1 ? '' : 's'))) : '',
+    kairosShowHidden && list.hidden.length ? el('ul', { class: 'plain' }, ...list.hidden.map(t => el('li', {}, t.name + ' ', el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Show ' + t.name + ' on the checklist again', onclick: () => hide(t, false) }, 'Show again')))) : '',
+    list.locked.length ? el('details', {}, el('summary', {}, list.locked.length + (list.locked.length === 1 ? ' task isn\'t' : ' tasks aren\'t') + ' open to you yet, so ' + (list.locked.length === 1 ? 'it\'s' : 'they\'re') + ' left off'),
+      el('ul', { class: 'plain' }, ...list.locked.map(t => el('li', {}, t.name))),
+      el('p', { class: 'dim' }, 'They come back by themselves once your inventory shows you can do them (for example after unlocking the Steel Path or meeting that syndicate).')) : '',
+    nwActs && (nwActs.daily.length || nwActs.weekly.length) ? el('details', {}, el('summary', {}, 'Nightwave acts: ' + [...nwActs.daily, ...nwActs.weekly].filter(a => a.done).length + ' of ' + (nwActs.daily.length + nwActs.weekly.length) + ' done'),
+      el('ul', { class: 'plain' }, ...[...nwActs.daily.map(a => [a, 'Daily']), ...nwActs.weekly.map(a => [a, a.elite ? 'Elite weekly' : 'Weekly'])].map(([a, kind]) =>
+        el('li', {}, (a.done ? '✓ ' : '○ ') + kind + ': ' + a.name + (a.done ? '' : a.required ? ' · ' + a.progress.toLocaleString() + ' of ' + a.required.toLocaleString() : a.progress ? ' · progress ' + a.progress.toLocaleString() : '') + (a.standing ? ' · ' + a.standing.toLocaleString() + ' standing' : '') + ' · ends ' + kairosIn(a.to, now)))),
+      ) : '',
+    el('p', { class: 'dim' }, kairosGameLine(now)),
+    el('p', { class: 'dim' }, 'Ticks clear when the task resets.')));
+  how.push(el('p', { class: 'dim' }, 'Checklist: tasks marked "from the game" are read from your inventory (AlecaFrame\'s copy, as fresh as its last read), matched to this day, week or season. Sortie and Archon Hunt missions carry the id of the one running now. Steel Path incursions, Maroo\'s hunt and Clem are dated when you finish them. The Circuit and The Descendia keep this week\'s tiers and floors. Daily standing and focus are what the game says you can still earn today. A weekly shop counts once you buy something there. The 1999 calendar counts the season\'s days. Nightwave acts are matched to the running acts in live game info, and named from DE\'s Nightwave list once Mímir has the game data. The rest you tick yourself: Pantheon hasn\'t found them in the inventory yet. Tasks you haven\'t unlocked (no Steel Path, Archimedea locked, a syndicate you haven\'t met) are left off.'));
+
+  // ---------- Clocks ----------
+  // Plan 22 (s50): each clock is a dial: a ring filled as far as its current state has run, with the state, when
+  // it changes and what comes next beside it. (no-names: "Cold" here is the Vallis's weather, not the damage type.)
+  const clocks = el('div', { class: 'clock-cards no-names' });
+  const dial = (c, big) => {
+    const share = c.length > 0 ? Math.max(0, Math.min(1, 1 - (c.to - now) / c.length)) : null;
+    if (share == null || typeof PantheonCharts === 'undefined' || !PantheonCharts.ringArc) return null;
+    const size = big || 22, w = big ? 7 : 4, r = (size - w) / 2 - 1, a = PantheonCharts.ringArc(share, 1, r), ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    for (const [k, v] of Object.entries({ width: size, height: size, viewBox: '0 0 ' + size + ' ' + size, class: 'clock-dial', role: 'img', 'aria-label': Math.round(share * 100) + '% of this ' + c.state.toLowerCase() + ' has passed' })) svg.setAttribute(k, String(v));
+    const circle = (cls, extra) => { const n = document.createElementNS(ns, 'circle'); for (const [k, v] of Object.entries(Object.assign({ cx: size / 2, cy: size / 2, r, fill: 'none', 'stroke-width': w, class: cls }, extra || {}))) n.setAttribute(k, String(v)); return n; };
+    svg.append(circle('ch-ring-rail'));
+    if (a.share > 0) svg.append(circle('clock-dial-fill', { 'stroke-dasharray': a.dash, 'stroke-linecap': 'round', transform: 'rotate(-90 ' + size / 2 + ' ' + size / 2 + ')' }));
+    return svg;
+  };
+  for (const c of K.cycles(world, now)) clocks.append(el('div', { class: 'clock-card' },
+    dial(c, 56) || el('span', { class: 'clock-dial-none', 'aria-hidden': 'true' }),
+    el('div', { class: 'clock-card-text' }, el('div', { class: 'clock-where' }, c.name), el('div', { class: 'clock-state' }, c.state),
+      el('div', { class: 'dim' }, 'Changes ' + kairosIn(c.to, now) + (c.measured ? '' : ' (about)')), el('div', { class: 'dim' }, 'Then: ' + c.next))));
+  parts.push(el('section', { class: 'section' }, el('h2', {}, 'Clocks'), clocks,
+    el('p', { class: 'dim' }, (world && world.cetusTo ? '' : 'The Plains of Eidolon, the Cambion Drift and the Zariman need live game info. ') + '(about) means predicted: it can be off by a minute or two.')));
+  how.push(el('p', { class: 'dim' }, 'Clocks: the Plains of Eidolon, the Cambion Drift and the Zariman follow live game info. The others, marked (about), are worked out from a fixed starting point and a fixed length, the way the community\'s world-state tools do it, so they can be off by a little.'));
+
+  // ---------- This week in the world ----------
+  if (world) {
+    const lines = K.timeline(world, now).map(e => el('tr', {}, el('td', {}, e.name), el('td', {}, e.detail), el('td', {}, e.from ? kairosIn(e.from, now) : kairosIn(e.to, now)), el('td', {}, kairosWhen(e.from || e.to))));
+    const table = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'What'), el('th', {}, ''), el('th', {}, 'When'), el('th', {}, 'Your time')), ...lines);
+    const extra = [];
+    if (world.sortie && (world.sortie.missions || []).length) extra.push(el('p', {}, el('b', {}, 'Sortie: '), world.sortie.missions.map(m => K.plainCode(m.type, /^MT_/) + (kairosNode(m.node) ? ' at ' + kairosNode(m.node) : '') + (m.modifier ? ' (' + K.plainCode(m.modifier, /^SORTIE_MODIFIER_/) + ')' : '')).join('; ') + '.'));
+    if (world.archon && (world.archon.missions || []).length) extra.push(el('p', {}, el('b', {}, 'Archon Hunt: '), world.archon.missions.map(m => K.plainCode(m.type, /^MT_/) + (kairosNode(m.node) ? ' at ' + kairosNode(m.node) : '')).join('; ') + '.'));
+    if (world.deal) extra.push(el('p', {}, el('b', {}, 'Darvo\'s deal: '), kairosItemName(world.deal.item) + (world.deal.price ? ' for ' + world.deal.price + ' platinum' : '') + '.'));
+    const rewards = new Map();
+    for (const inv of world.invasions || []) for (const r of inv.rewards || []) { const n = kairosItemName(r.item); rewards.set(n, (rewards.get(n) || 0) + 1); }
+    if (rewards.size) extra.push(el('p', {}, el('b', {}, 'Invasion rewards: '), [...rewards.keys()].sort().join(', ') + '.'));
+    const tiers = { VoidT1: 'Lith', VoidT2: 'Meso', VoidT3: 'Neo', VoidT4: 'Axi', VoidT5: 'Requiem', VoidT6: 'Omnia' };
+    const fis = Object.entries(world.fissures || {}).sort((a, b) => a[0].localeCompare(b[0])).map(([k, n]) => { const hard = /Hard$/.test(k), t = k.replace(/Hard$/, ''); return n + ' ' + (tiers[t] || t) + (hard ? ' (Steel Path)' : ''); });
+    if (fis.length) extra.push(el('p', {}, el('b', {}, 'Void fissures open: '), fis.join(', ') + '.'));
+    parts.push(el('section', { class: 'section' }, el('h2', {}, 'This week in the world'), el('div', { class: 'table-wrap' }, table), ...extra));
+    const prog = kairosProgressSection(world, now);
+    if (prog) {
+      parts.push(prog);
+      how.push(el('p', { class: 'dim' }, 'In progress: from live game info' + (typeof accountMissions !== 'undefined' && accountMissions && accountMissions.length ? ', and your own invasion wins from the missions Lachesis recorded' : '') + '. Invasion rewards come by inbox once the invasion is decided, whoever wins. An alert is one mission, so its bar is time passed, not progress.'));
+    }
+
+    // ---------- Coming up ----------
+    const ahead = K.upcoming(world, now, 6);
+    if (ahead.length) parts.push(el('section', { class: 'section' }, el('h2', {}, 'Coming up'),
+      el('div', { class: 'table-wrap' }, el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'What'), el('th', {}, '')), ...ahead.map(e => el('tr', {}, el('td', {}, kairosWhen(e.at) + ' · ' + kairosIn(e.at, now)), el('td', {}, e.name), el('td', {}, e.detail))))),
+      el('p', { class: 'dim' }, 'Predicted from the usual rotations, not announced by the game.')));
+    if (ahead.length) how.push(el('p', { class: 'dim' }, 'Coming up: worked out from the rotations\' rules, six weeks ahead. The Archon Hunt goes Amar, Nira, Boreal. Baro Ki\'Teer comes every two weeks; his hour moves by one when the clocks change in North America.'));
+  }
+
+  // ---------- From the news (Huginn N-E) ----------
+  if (typeof PantheonNews !== 'undefined' && typeof loadHuginn === 'function') {
+    if (huginnData === null) loadHuginn().then(kairosRedraw);
+    const sec = el('section', { class: 'section' }, el('h2', {}, 'From the news'));
+    if (!huginnData) sec.append(el('p', { class: 'dim' }, huginnData === false && huginnProblem ? huginnProblem : 'Reading the news…'));
+    else {
+      const u = PantheonNews.upcomingNews(huginnData.posts, huginnData.status, now, 30);
+      for (const w of u.watching) sec.append(el('p', {}, el('b', {}, 'Huginn is watching: '), PantheonNews.windowText(w, now) + '.'));
+      const open = id => el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => { show('huginn'); huginnOpen(id); } }, 'Read');
+      if (u.items.length) sec.append(el('div', { class: 'table-wrap' }, el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'What'), el('th', {}, ''), el('th', {}, '')),
+        ...u.items.map(i => el('tr', {}, el('td', {}, (i.kind === 'announced' && !i.hasTime ? new Date(i.at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ' (day only)' : kairosWhen(i.at)) + ' · ' + kairosIn(i.at, now)),
+          el('td', {}, i.name), el('td', {}, i.detail + (i.also ? ' (also in ' + i.also + (i.also === 1 ? ' other post)' : ' other posts)') : '')), el('td', {}, i.post ? open(i.post) : ''))))));
+      else sec.append(el('p', { class: 'dim' }, huginnData.status && huginnData.status.options && !huginnData.status.options.enabled ? 'News reading is off. Switch it on in Huginn\'s settings.' : 'No dates in the next 30 days in the news.'));
+      how.push(el('p', { class: 'dim' }, 'From the news: the posts Huginn keeps. Dates and times DE writes in announcements, Workshops and update notes, the start and end of in-game news items, and the times Huginn checks the news closely. Posts you hid in Huginn are not used. Dates without a time are shown as the day only.'));
+    }
+    parts.push(sec);
+  }
+  // Plan 22 (s48): the page's sections under five sub-tabs (the open one is remembered); what is above them (the
+  // title and the notices) stays above.
+  if (typeof subTabs === 'function') {
+    const TAB = { 'Next': 'now', 'For your goals': 'now', 'In progress': 'now', 'Checklist': 'checklist', 'Your week': 'week', 'Clocks': 'week', 'This week in the world': 'week', 'Coming up': 'ahead', 'From the news': 'ahead', 'Phone alerts': 'alerts' };
+    const head = [], groups = { now: [], checklist: [], week: [], ahead: [], alerts: [] };
+    for (const p of parts) { const h = p && p.tagName === 'SECTION' ? p.querySelector('h2') : null, g = h && TAB[h.textContent]; if (g) groups[g].push(p); else head.push(p); }
+    const or = (g, text) => () => (groups[g].length ? groups[g] : [el('p', { class: 'dim' }, text)]);
+    head.push(subTabs('kairos', [
+      { id: 'now', label: 'Now', count: found.length || null, draw: or('now', 'Nothing is waiting right now.') },
+      { id: 'checklist', label: 'Checklist', count: (list.left.day + list.left.week) || null, draw: or('checklist', 'The checklist is being read.') },
+      { id: 'week', label: 'This week', draw: or('week', 'The clocks need live game info.') },
+      { id: 'ahead', label: 'Coming up', draw: or('ahead', 'Nothing is known about the weeks ahead without live game info.') },
+      { id: 'alerts', label: 'Phone alerts', draw: or('alerts', 'Phone alerts are being read.') }]));
+    parts.length = 0;
+    parts.push(...head);
+  }
+  parts.push(plainDetails('kairos.how', 'How we worked it out', ...how));
+  return parts;
+}

@@ -1,0 +1,236 @@
+{
+ "_source": "Warframe wiki vendor pages (Riven Sliver, The Steel Path, Acrithis, Cephalon Melica, Hunhow, Bird 3, Archimedean Yonta, Operational Supply, Nightcap, Beating Heartstrings, Pix Chip, Baro Ki'Teer, Operation: Belly of the Beast, Operation: Eight Claw), checked 2026-11-19; every vendor re-audited 2026-11-23. The wiki states these limits in prose, so they are kept here by hand. Weekly limits reset Monday 00:00 UTC.",
+ "_format": "limits: per shop tag, the first entry whose 'match' (regex on the ware name) and optional 'vendor' (regex) fit wins. per = week | day | 8h (every 8 hours; the wiki doesn't say which hours, taken as 00/08/16 UTC) | visit (Baro: resets when he next arrives) | once (in total, never resets). scope 'operation': the total is for that operation's run. loops: wares that rotate on a fixed weekly loop; the matching wares, in wiki order, take turns starting from 'anchor' (a Monday, UTC).",
+ "limits": {
+  "Palladino": [
+   {
+    "match": "Requiem .*Relic",
+    "limit": 10,
+    "per": "week"
+   },
+   {
+    "match": "Riven Transmuter",
+    "limit": 3,
+    "per": "week"
+   },
+   {
+    "match": "Credits$|Endo$|Kuva$|Requiem Ultimatum|Riven Mod|Veiled Riven Cipher",
+    "limit": 1,
+    "per": "week"
+   }
+  ],
+  "SteelPath": [
+   {
+    "vendor": "weekly offer",
+    "match": ".",
+    "limit": 1,
+    "per": "week"
+   },
+   {
+    "match": "Veiled Riven Cipher",
+    "limit": 1,
+    "per": "week"
+   },
+   {
+    "match": "Kuva$|Relic Pack",
+    "limit": 25,
+    "per": "week"
+   }
+  ],
+  "Acrithis": [
+   {
+    "match": "^Kuva \\(14,000\\)",
+    "limit": 3,
+    "per": "week"
+   },
+   {
+    "match": "^Enigma Sense$",
+    "limit": 1,
+    "per": "once"
+   },
+   {
+    "vendor": "daily offer",
+    "match": ".",
+    "limit": 1,
+    "per": "day"
+   }
+  ],
+  "CephalonMelica": [
+   {
+    "match": "Kuva$",
+    "limit": 4,
+    "per": "week"
+   }
+  ],
+  "Hunhow": [
+   {
+    "match": "Kuva$",
+    "limit": 3,
+    "per": "week"
+   },
+   {
+    "match": "Poster|Elite Crew|Trinket|Skin|Syandana|Ephemera|Helmet|Sigil|Glyph|Emblem|Honoria|Scene|Armor|Ryoku|Vena|Latrox Une|Jarka Lar|Drone",
+    "limit": 1,
+    "per": "once"
+   }
+  ],
+  "EntratiLabSyndicate": [
+   {
+    "match": "Archon Shard",
+    "limit": 1,
+    "per": "week"
+   },
+   {
+    "vendor": "^Loid$",
+    "match": "^(Shrill|Bellow|Echo) Voca$",
+    "limit": 1,
+    "per": "8h"
+   }
+  ],
+  "ZarimanSyndicate": [
+   {
+    "match": "Kuva$",
+    "limit": 1,
+    "per": "week"
+   },
+   {
+    "vendor": "^Archimedean Yonta$",
+    "match": "^Voidplume (Down|Vane|Crest|Quill|Pinion)$",
+    "limit": 1,
+    "per": "8h"
+   }
+  ],
+  "EventSyndicate": [
+   {
+    "match": "\\*$",
+    "limit": 1,
+    "per": "once"
+   }
+  ],
+  "NightcapJournalSyndicate": [
+   {
+    "match": "^Ayatan Chattraka Sculpture$",
+    "limit": 1,
+    "per": "week"
+   },
+   {
+    "match": "^Kuva$",
+    "limit": 3,
+    "per": "week"
+   },
+   {
+    "match": "^Vapor Specter",
+    "limit": 7,
+    "per": "week"
+   }
+  ],
+  "HexSyndicate": [
+   {
+    "vendor": "Flare Varleon",
+    "match": "^Kuva",
+    "limit": 3,
+    "per": "week"
+   }
+  ],
+  "KayaVelasco": [
+   {
+    "match": "^Arcane ",
+    "limit": 1,
+    "per": "week"
+   }
+  ],
+  "BaroKiTeer": [
+   {
+    "match": "^Void Surplus$",
+    "limit": 1,
+    "per": "visit"
+   }
+  ],
+  "BellyOfTheBeastEvent": [
+   {
+    "match": "Ephemera$|^Low Guardian Chest Plate$|Archon Shard$|^Ceti Lacera Blueprint$|^Basmu Blueprint$|^Enlightened Hate Skin$|Clan Sigil$|^Belly Of The Beast Emblem$",
+    "limit": 1,
+    "per": "once",
+    "scope": "operation"
+   },
+   {
+    "match": "^Stance Forma Blueprint$",
+    "limit": 2,
+    "per": "once",
+    "scope": "operation"
+   },
+   {
+    "match": "^Arcane ",
+    "limit": 42,
+    "per": "once",
+    "scope": "operation"
+   }
+  ],
+  "EightClawEvent": [
+   {
+    "match": "Pathos Clamp$",
+    "limit": 20,
+    "per": "once",
+    "scope": "operation"
+   },
+   {
+    "match": "Signa$|^Phelonyx Parazon Skin$|^Eight Claw Emblem$|^Eight Claw Sigil$|^Ceti Lacera Blueprint$|^Basmu Blueprint$",
+    "limit": 1,
+    "per": "once",
+    "scope": "operation"
+   },
+   {
+    "match": "^Stance Forma Blueprint$",
+    "limit": 2,
+    "per": "once",
+    "scope": "operation"
+   },
+   {
+    "match": "^7 X Arcane ",
+    "limit": 3,
+    "per": "once",
+    "scope": "operation"
+   },
+   {
+    "match": "^3 X Arcane ",
+    "limit": 7,
+    "per": "once",
+    "scope": "operation"
+   }
+  ]
+ },
+ "_loopsFormat": "loops: 'days' = how long each turn lasts (or 'weeks'); without 'batches' the matching wares take turns one at a time in wiki order, with 'batches' each list of names (start of the ware name) is one turn.",
+ "loops": {
+  "EntratiLabSyndicate": {
+   "match": "Archon Shard",
+   "anchor": "2022-09-12",
+   "weeks": 1
+  },
+  "HexSyndicate": {
+   "match": "^(Dual )?Coda ",
+   "anchor": "2025-03-18",
+   "days": 4,
+   "label": "Eleanor's Coda weapons",
+   "batches": [
+    [
+     "Coda Hema",
+     "Coda Sporothrix",
+     "Coda Catabolyst",
+     "Coda Pox",
+     "Dual Coda Torxica",
+     "Coda Mire",
+     "Coda Motovore"
+    ],
+    [
+     "Coda Bassocyst",
+     "Coda Bubonico",
+     "Coda Synapse",
+     "Coda Tysis",
+     "Coda Caustacyst",
+     "Coda Hirudo",
+     "Coda Pathocyst"
+    ]
+   ]
+  }
+ }
+}

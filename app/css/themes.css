@@ -1,0 +1,109 @@
+/* Pantheon themes: each sets the same tokens for the whole app. Inspired by the owner's visual
+   samples (see design/visual-references.md); no art is copied. Default: vitruvian.
+   Tokens: --bg --bar --panel --panel-solid --panel-2 --line --text --text-dim --accent --accent-hot
+   --on-accent --ok --wait --fail --info --track --fill --fill-glow --tab-on --tab-glow --mote
+   --radius --tab-radius --font --display */
+
+/* Vitruvian Blueprint (default) — gold filament on deep indigo */
+:root, html[data-theme="vitruvian"] {
+  --bg: radial-gradient(ellipse at 50% -10%, #221d3a 0%, #110f20 55%, #0c0b16 100%);
+  --bar: rgba(10, 9, 20, .7); --panel: rgba(18, 16, 34, .78); --panel-solid: #141226; --panel-2: rgba(201, 162, 74, .1);
+  --line: rgba(201, 162, 74, .24); --text: #efe6cf; --text-dim: #a99a7a;
+  --accent: #c9a24a; --accent-hot: #f3d27a; --on-accent: #1a1405;
+  --ok: #d9b75e; --wait: #e08a3c; --fail: #d2553a; --info: #7d8fd6;
+  --track: rgba(201, 162, 74, .12); --fill: linear-gradient(90deg, #8a6a2a, #f3d27a); --fill-glow: 0 0 8px rgba(243, 210, 122, .45);
+  --tab-on: rgba(201, 162, 74, .1); --tab-glow: inset 0 -1px 0 #c9a24a; --mote: #f3d27a;
+  --radius: 3px; --tab-radius: 2px;
+  --font: "Segoe UI", system-ui, sans-serif; --display: "Palatino Linotype", "Book Antiqua", Georgia, serif;
+}
+html[data-theme="vitruvian"] .card::before, html[data-theme="vitruvian"] .card::after { content: ""; position: absolute; width: 9px; height: 9px; border: solid var(--accent); pointer-events: none; }
+html[data-theme="vitruvian"] .card::before { top: 3px; left: 3px; border-width: 1px 0 0 1px; }
+html[data-theme="vitruvian"] .card::after { bottom: 3px; right: 3px; border-width: 0 1px 1px 0; }
+html[data-theme="vitruvian"] .fx .arches { position: absolute; inset: 0; opacity: .07; background: radial-gradient(ellipse 60px 140px at 60px 150px, transparent 58px, #c9a24a 59px, transparent 61px) 0 0 / 120px 260px; }
+html[data-theme="vitruvian"] .fx .grain, html[data-theme="pantheon"] .fx .grain { position: absolute; inset: 0; opacity: .07; background-image: radial-gradient(#fff .6px, transparent .6px); background-size: 3px 3px; }
+
+/* Pantheon — Vitruvian base, cool halo for selection, drifting dust */
+html[data-theme="pantheon"] {
+  --bg: radial-gradient(ellipse at 80% -20%, rgba(79, 140, 255, .18) 0%, transparent 45%), radial-gradient(ellipse at 10% 120%, rgba(181, 82, 46, .16) 0%, transparent 45%), linear-gradient(180deg, #11101f 0%, #0b0a16 100%);
+  --bar: rgba(9, 8, 18, .65); --panel: rgba(17, 15, 32, .75); --panel-solid: #13112a; --panel-2: rgba(111, 143, 224, .12);
+  --line: rgba(201, 162, 74, .2); --text: #f1e9d6; --text-dim: #a59c86;
+  --accent: #c9a24a; --accent-hot: #f3d27a; --on-accent: #1a1405;
+  --ok: #6fcfbf; --wait: #e0a84a; --fail: #d2553a; --info: #6f8fe0;
+  --track: rgba(201, 162, 74, .1); --fill: linear-gradient(90deg, #6f8fe0, #f3d27a); --fill-glow: 0 0 8px rgba(243, 210, 122, .35);
+  --tab-on: rgba(111, 143, 224, .12); --tab-glow: inset 0 -1px 0 #f3d27a, 0 0 12px rgba(111, 143, 224, .2); --mote: #f3d27a;
+  --radius: 4px; --tab-radius: 3px;
+  --font: "Segoe UI", system-ui, sans-serif; --display: "Palatino Linotype", "Book Antiqua", Georgia, serif;
+}
+html[data-theme="pantheon"] .card::before { content: ""; position: absolute; left: 10px; right: 10px; top: -1px; height: 1px; background: linear-gradient(90deg, transparent, var(--accent-hot), transparent); opacity: .6; pointer-events: none; }
+html[data-theme="pantheon"] .fx .halo { position: absolute; width: 420px; height: 420px; right: -120px; top: -180px; border-radius: 50%; border: 1px solid rgba(111, 143, 224, .22); animation: pantheon-breathe 9s ease-in-out infinite; }
+
+/* Nocturne — Worldless */
+html[data-theme="nocturne"] {
+  --bg: linear-gradient(115deg, #05060f 0%, #0a0f33 45%, #200712 100%);
+  --bar: rgba(3, 4, 12, .6); --panel: rgba(8, 12, 36, .65); --panel-solid: #0a0f2a; --panel-2: rgba(79, 182, 255, .1);
+  --line: rgba(110, 170, 255, .2); --text: #e8f3ff; --text-dim: #8597c4;
+  --accent: #4fb6ff; --accent-hot: #e8f6ff; --on-accent: #031024;
+  --ok: #4fdfb0; --wait: #ffb347; --fail: #ff5a6a; --info: #4fb6ff;
+  --track: rgba(79, 182, 255, .12); --fill: linear-gradient(90deg, #2a6cff, #9fdcff); --fill-glow: 0 0 10px rgba(79, 182, 255, .7);
+  --tab-on: rgba(79, 182, 255, .08); --tab-glow: 0 0 0 1px rgba(79, 182, 255, .35), 0 0 14px rgba(79, 182, 255, .25); --mote: #9fdcff;
+  --radius: 6px; --tab-radius: 999px;
+  --font: "Segoe UI", system-ui, sans-serif; --display: "Segoe UI Light", "Segoe UI", sans-serif;
+}
+html[data-theme="nocturne"] .fx .halo { position: absolute; width: 460px; height: 460px; right: -120px; top: -180px; border-radius: 50%; border: 1px solid rgba(79, 182, 255, .25); box-shadow: 0 0 0 30px rgba(79, 182, 255, .04), 0 0 0 70px rgba(255, 90, 90, .03); animation: pantheon-breathe 8s ease-in-out infinite; }
+html[data-theme="nocturne"] .fx .ring { position: absolute; width: 280px; height: 280px; right: -20px; top: -80px; border-radius: 50%; border: 1px dashed rgba(159, 220, 255, .25); animation: pantheon-spin 60s linear infinite; }
+
+/* Dune — Journey */
+html[data-theme="dune"] {
+  --bg: linear-gradient(180deg, #2b1a16 0%, #5a3424 45%, #b9734a 100%);
+  --bar: rgba(30, 16, 12, .55); --panel: rgba(40, 22, 16, .6); --panel-solid: #3a2219; --panel-2: rgba(252, 228, 180, .12);
+  --line: rgba(252, 228, 180, .2); --text: #fff3dd; --text-dim: #e4c49c;
+  --accent: #f2c46d; --accent-hot: #fff1c2; --on-accent: #2b1a0c;
+  --ok: #bfe08a; --wait: #f2c46d; --fail: #ff7a5c; --info: #9fd0e0;
+  --track: rgba(252, 228, 180, .14); --fill: repeating-linear-gradient(90deg, #fce49c 0 6px, #d98a4a 6px 8px); --fill-glow: 0 0 8px rgba(252, 228, 156, .5);
+  --tab-on: rgba(252, 228, 180, .12); --tab-glow: inset 0 -2px 0 #f2c46d; --mote: #fff1c2;
+  --radius: 10px; --tab-radius: 6px;
+  --font: "Segoe UI", system-ui, sans-serif; --display: "Segoe UI Semilight", "Segoe UI", sans-serif;
+}
+html[data-theme="dune"] .fx .sun { position: absolute; width: 360px; height: 360px; right: 6%; bottom: -160px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 241, 194, .45) 0%, rgba(255, 241, 194, 0) 70%); animation: pantheon-breathe 10s ease-in-out infinite; }
+
+/* Tide — Sword of the Sea */
+html[data-theme="tide"] {
+  --bg: linear-gradient(160deg, #04222f 0%, #06384a 55%, #0b4f58 100%);
+  --bar: rgba(2, 20, 28, .55); --panel: rgba(3, 30, 40, .62); --panel-solid: #052a37; --panel-2: rgba(240, 163, 92, .12);
+  --line: rgba(47, 201, 176, .22); --text: #e6fffa; --text-dim: #8fc6bd;
+  --accent: #2fc9b0; --accent-hot: #c8fff3; --on-accent: #022019;
+  --ok: #2fc9b0; --wait: #f0a35c; --fail: #ff6b6b; --info: #7fc8ff;
+  --track: rgba(47, 201, 176, .12); --fill: linear-gradient(90deg, #2fc9b0, #f0a35c); --fill-glow: 0 0 8px rgba(47, 201, 176, .5);
+  --tab-on: rgba(240, 163, 92, .12); --tab-glow: inset 0 -2px 0 #f0a35c; --mote: #c8fff3;
+  --radius: 16px 16px 16px 4px; --tab-radius: 999px;
+  --font: "Segoe UI", system-ui, sans-serif; --display: "Segoe UI Semibold", "Segoe UI", sans-serif;
+}
+html[data-theme="tide"] .fx .shaft { position: absolute; top: -20%; left: 0; width: 30vw; height: 140%; background: linear-gradient(90deg, transparent, rgba(200, 255, 243, .07), transparent); animation: pantheon-sweep 16s linear infinite; }
+
+/* Watercolour — Gris (light) */
+html[data-theme="wash"] {
+  --bg: radial-gradient(circle at 12% 110%, rgba(224, 86, 107, .22) 0%, transparent 42%), radial-gradient(circle at 92% -10%, rgba(79, 163, 165, .22) 0%, transparent 40%), #fbf8f3;
+  --bar: rgba(255, 255, 255, .6); --panel: rgba(255, 255, 255, .75); --panel-solid: #ffffff; --panel-2: rgba(224, 86, 107, .08);
+  --line: rgba(60, 60, 80, .14); --text: #2a2a35; --text-dim: #6d6773;
+  --accent: #3f7f95; --accent-hot: #e0566b; --on-accent: #ffffff;
+  --ok: #2e8b6a; --wait: #b8741a; --fail: #c4324a; --info: #3f7f95;
+  --track: rgba(60, 60, 80, .08); --fill: linear-gradient(90deg, #4fa3a5, #e0566b); --fill-glow: none;
+  --tab-on: rgba(224, 86, 107, .1); --tab-glow: none; --mote: #e0566b;
+  --radius: 14px; --tab-radius: 999px;
+  --font: "Segoe UI", system-ui, sans-serif; --display: Georgia, "Palatino Linotype", serif;
+}
+html[data-theme="wash"] .fx .paper { position: absolute; inset: 0; opacity: .35; background-image: radial-gradient(rgba(120, 100, 80, .18) .7px, transparent .7px); background-size: 4px 4px; }
+html[data-theme="wash"] .mote { --mote-o: .25; width: 6px; height: 6px; filter: blur(1px); }
+
+/* Quiet — the plain M0 look, for anyone who wants no decoration */
+html[data-theme="quiet"] {
+  --bg: #12151b; --bar: #1a1f28; --panel: #1a1f28; --panel-solid: #1a1f28; --panel-2: #222936;
+  --line: #2e3646; --text: #e6e9ef; --text-dim: #9aa3b5;
+  --accent: #6fc3d6; --accent-hot: #a9e6f2; --on-accent: #0b1418;
+  --ok: #5fbf77; --wait: #e0a84a; --fail: #e06262; --info: #5b9be0;
+  --track: #222936; --fill: #6fc3d6; --fill-glow: none;
+  --tab-on: #222936; --tab-glow: inset 0 0 0 1px #2e3646; --mote: transparent;
+  --radius: 8px; --tab-radius: 8px;
+  --font: "Segoe UI", system-ui, sans-serif; --display: "Segoe UI", system-ui, sans-serif;
+}
+html[data-theme="quiet"] .brand { text-transform: none; letter-spacing: .08em; }

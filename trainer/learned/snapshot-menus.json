@@ -1,0 +1,117 @@
+{
+  "note": "Labelled snapshots (docs/planning/16-labelled-snapshots.md): the menus in order of importance, the layouts of each that need a whole screenshot, and the variables a snapshot is labelled with. 'how' is what the trainer asks the player to open. 'chosen' are picks only the player knows; 'display' are settings carried from one snapshot to the next. The layouts are a first draft: the owner corrects them as the pictures come in.",
+  "wanted": 3,
+  "keys": [
+    { "name": "F9", "code": 120 },
+    { "name": "F8", "code": 119 },
+    { "name": "F10", "code": 121 },
+    { "name": "F11", "code": 122 },
+    { "name": "Pause", "code": 19 },
+    { "name": "Scroll Lock", "code": 145 },
+    { "name": "Insert", "code": 45 }
+  ],
+  "fieldKinds": [ "Label", "Value", "Item or mod name", "Ability name", "Warframe name", "Enemy or player name", "Rank or level", "Currency", "Timer or countdown", "Description", "Button", "Damage number", "Icon or graphic", "Other", "Not text" ],
+  "display": [
+    { "name": "UI theme", "default": "Vitruvian", "hint": "Options > Interface > Customize UI Theme > Theme: sets the colours of menus, the HUD and the login page",
+      "values": [ "Vitruvian", "Legacy", "Equinox", "High Contrast", "Baruuk", "Conquera", "Corpus", "Dark Lotus", "Deadlock", "Drippy", "Fortuna", "Grineer", "Lotus", "Lunar Renewal", "Nidus", "Orokin", "Pom-2", "Stalker", "Tenno", "Zephyr Harrier", "Other (not listed)" ] },
+    { "name": "UI background", "default": "Vitruvian", "hint": "Options > Interface > Customize UI Theme > Background: the picture and shapes behind menus",
+      "values": [ "Vitruvian", "Legacy", "Equinox", "Baruuk", "Conquera", "Corpus", "Dark Lotus", "Deadlock", "Drippy", "Fortuna", "Grineer", "Lunar Renewal", "Pom-2", "Stalker", "Zephyr Harrier", "Other (not listed)" ] },
+    { "name": "Menu scale", "default": "Full", "hint": "Options > Interface > Menu Scale", "values": [ "Full", "Legacy", "Custom" ] },
+    { "name": "Custom menu scale", "default": "", "hint": "Options > Interface > Custom Menu Scale: the slider's number, only when Menu Scale is Custom" },
+    { "name": "Colour-blind compensation", "default": "Off", "hint": "Options > Accessibility > Color Blind Compensation", "values": [ "Off", "Protanopia", "Deuteranopia", "Tritanopia" ] },
+    { "name": "Colour-blind filter strength", "default": "", "hint": "Color Blind Filter Strength, 0 to 100; only when compensation is on" },
+    { "name": "Display mode", "default": "Borderless Fullscreen", "hint": "Options > Display > Display Mode", "values": [ "Borderless Fullscreen", "Fullscreen", "Windowed" ] },
+    { "name": "HDR output", "default": "Off", "hint": "Warframe: Options > Display > HDR Output", "values": [ "Off", "On" ] },
+    { "name": "Windows HDR", "default": "Off", "hint": "Windows: Settings > System > Display > Windows HD Color > Use HDR. It can change the colours a screenshot holds even when the game's own HDR is off", "values": [ "Off", "On" ] },
+    { "name": "Upscaling", "default": "Off", "hint": "Options > Display > Upscaling Method", "values": [ "Off", "FSR 2.2", "FSR 3.1", "DLSS 4", "Other (not listed)" ] },
+    { "name": "Brightness and contrast", "default": "Default", "hint": "Options > Display > Brightness and Contrast: whether either was moved from its default", "values": [ "Default", "Changed" ] },
+    { "name": "Language", "default": "English", "values": [ "English" ] }
+  ],
+  "displaySource": "Option names and values read from the Warframe wiki on 2026-11-22: https://wiki.warframe.com/w/Settings (page updated for Hotfix 38.5.2) and https://wiki.warframe.com/w/Settings/Interface/Backgrounds_and_Themes (edited 2026-08-16). Tag [S]: a summary of a community page, not checked in the game; 'Other (not listed)' covers themes added since. HUD scale, HUD margins and the damage number settings change the mission HUD only and belong to recordings, not to menu snapshots.",
+  "menus": [
+    { "rank": 1, "screen": "Helminth: Invigoration", "chosen": [],
+      "layouts": [
+        { "name": "Nothing hovered", "how": "Open Helminth (the ability list) and keep the pointer off the three Invigoration portraits at the bottom." },
+        { "name": "A card selected", "how": "Open Helminth and select one of the three Invigoration portraits at the bottom, so its offer and cost show.", "chosen": [ { "name": "Card", "values": [ "1", "2", "3" ] } ] }
+      ] },
+    { "rank": 2, "screen": "Arsenal", "chosen": [],
+      "layouts": [
+        { "name": "Warframe stats", "how": "Open the Arsenal with the Warframe slot highlighted and its stats panel open." },
+        { "name": "Primary stats", "how": "Open the Arsenal with the primary weapon highlighted and its stats panel open." },
+        { "name": "Secondary stats", "how": "Open the Arsenal with the secondary weapon highlighted and its stats panel open." },
+        { "name": "Melee stats", "how": "Open the Arsenal with the melee weapon highlighted and its stats panel open." },
+        { "name": "Companion stats", "how": "Open the Arsenal with the companion highlighted and its stats panel open." },
+        { "name": "Other slot", "how": "Open the Arsenal with another slot highlighted (archwing, necramech, gear...).", "chosen": [ { "name": "Slot", "values": [ "Archwing", "Necramech", "K-Drive", "Gear", "Other" ] } ] },
+        { "name": "Stats panel closed", "how": "Open the Arsenal with the stats panel closed." }
+      ] },
+    { "rank": 3, "screen": "Relic rewards", "chosen": [ { "name": "Own pick made", "values": [ "no", "yes" ] } ],
+      "layouts": [
+        { "name": "1 card (solo)", "how": "Crack a relic solo and press the key on the reward choice screen." },
+        { "name": "2 cards", "how": "Crack relics in a squad of two and press the key on the reward choice screen." },
+        { "name": "3 cards", "how": "Crack relics in a squad of three and press the key on the reward choice screen." },
+        { "name": "4 cards", "how": "Crack relics in a squad of four and press the key on the reward choice screen." }
+      ] },
+    { "rank": 4, "screen": "Mission results", "chosen": [ { "name": "Squad", "values": [ "solo", "squad" ] } ],
+      "layouts": [
+        { "name": "Rewards, not scrolled", "how": "Finish a mission and press the key on the results screen as it opens." },
+        { "name": "Rewards, scrolled", "how": "On a results screen with a long rewards list, scroll the list and press the key." },
+        { "name": "Other page", "how": "On the results screen, open its other page or tab and press the key." }
+      ] },
+    { "rank": 5, "screen": "Riven", "chosen": [ { "name": "Stats", "values": [ "2", "3", "4" ] }, { "name": "Veiled", "values": [ "no", "yes" ] } ],
+      "layouts": [
+        { "name": "In the mod collection", "how": "Hover a Riven mod in the mod collection so its card shows." },
+        { "name": "On the upgrade screen", "how": "Hover a fitted Riven mod on a weapon's upgrade screen." },
+        { "name": "Reroll, old and new", "how": "On the Riven cycling screen with the old and new stats side by side." },
+        { "name": "Chat link", "how": "Open a Riven linked in chat." }
+      ] },
+    { "rank": 6, "screen": "Arsenal: Upgrade (mods)", "chosen": [ { "name": "Config", "values": [ "A", "B", "C" ] }, { "name": "Collection", "values": [ "at top", "scrolled" ] } ],
+      "layouts": [
+        { "name": "Warframe, no hover", "how": "Open a Warframe's upgrade screen with the pointer off the mods." },
+        { "name": "Warframe, mod hovered", "how": "Open a Warframe's upgrade screen and hover a mod.", "chosen": [ { "name": "Hovered", "values": [ "fitted mod", "collection mod" ] } ] },
+        { "name": "Weapon, no hover", "how": "Open a weapon's upgrade screen with the pointer off the mods." },
+        { "name": "Weapon, mod hovered", "how": "Open a weapon's upgrade screen and hover a mod.", "chosen": [ { "name": "Hovered", "values": [ "fitted mod", "collection mod" ] } ] },
+        { "name": "Companion, no hover", "how": "Open a companion's upgrade screen with the pointer off the mods." },
+        { "name": "Companion, mod hovered", "how": "Open a companion's upgrade screen and hover a mod.", "chosen": [ { "name": "Hovered", "values": [ "fitted mod", "collection mod" ] } ] },
+        { "name": "Archwing, no hover", "how": "Open an archwing's upgrade screen with the pointer off the mods." },
+        { "name": "Archwing, mod hovered", "how": "Open an archwing's upgrade screen and hover a mod.", "chosen": [ { "name": "Hovered", "values": [ "fitted mod", "collection mod" ] } ] },
+        { "name": "Necramech, no hover", "how": "Open a necramech's upgrade screen with the pointer off the mods." },
+        { "name": "Necramech, mod hovered", "how": "Open a necramech's upgrade screen and hover a mod.", "chosen": [ { "name": "Hovered", "values": [ "fitted mod", "collection mod" ] } ] }
+      ] },
+    { "rank": 7, "screen": "Helminth: Archon shards", "chosen": [],
+      "layouts": [
+        { "name": "Nothing hovered", "how": "Open Helminth > Archon shards with the pointer off the sockets." },
+        { "name": "Filled socket hovered", "how": "Open Helminth > Archon shards and hover a socket that holds a shard, so its tooltip shows." },
+        { "name": "Empty socket picker", "how": "Open Helminth > Archon shards and select an empty socket, so the shard list shows." }
+      ] },
+    { "rank": 8, "screen": "Arsenal: Primary select", "chosen": [ { "name": "List", "values": [ "at top", "scrolled" ] } ],
+      "layouts": [
+        { "name": "No hover", "how": "Open the primary weapon list in the Arsenal with the pointer off the tiles." },
+        { "name": "Tile hovered", "how": "Open the primary weapon list in the Arsenal and hover a tile, so the comparison shows." }
+      ] },
+    { "rank": 9, "screen": "Mods (mod station)", "chosen": [ { "name": "Collection", "values": [ "at top", "scrolled" ] } ],
+      "layouts": [
+        { "name": "Collection, no hover", "how": "Open the mod station with the pointer off the mods." },
+        { "name": "Collection, mod hovered", "how": "Open the mod station and hover a mod." },
+        { "name": "Fusion", "how": "Open the mod station's fusion screen for a mod." },
+        { "name": "Transmute or dissolve", "how": "Open the mod station's transmute or dissolve mode.", "chosen": [ { "name": "Mode", "values": [ "transmute", "dissolve" ] } ] }
+      ] },
+    { "rank": 10, "screen": "Foundry", "chosen": [ { "name": "Tab", "values": [ "All", "Warframes", "Weapons", "Other" ] } ],
+      "layouts": [
+        { "name": "List", "how": "Open the Foundry with no row expanded." },
+        { "name": "Row expanded", "how": "Open the Foundry and select a row, so its components show." }
+      ] },
+    { "rank": 11, "screen": "Navigation", "chosen": [ { "name": "Side panel", "values": [ "closed", "open" ] } ],
+      "layouts": [
+        { "name": "Star chart", "how": "Open Navigation at the star chart (all planets)." },
+        { "name": "Planet", "how": "Open Navigation on one planet's nodes." },
+        { "name": "Node selected", "how": "Open Navigation and select a node, so its panel shows." },
+        { "name": "World state panel", "how": "Open Navigation with the alerts and world state panel open." }
+      ] },
+    { "rank": 12, "screen": "Simulacrum: hits", "chosen": [],
+      "layouts": [
+        { "name": "Body hits", "how": "In the Simulacrum, with damage numbers set to full numbers in the game's options, shoot or strike one enemy on the body and press the key while its numbers are on screen." },
+        { "name": "Weak point hits", "how": "The same, aiming at the head or weak point of one enemy, and press the key while its numbers are on screen." },
+        { "name": "Melee: heavy or slide", "how": "The same with a heavy attack or a slide attack on one enemy, and press the key while its number is on screen." }
+      ] }
+  ]
+}

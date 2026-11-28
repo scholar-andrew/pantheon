@@ -1,0 +1,185 @@
+// Pantheon engine: Seshat, the ledger (pure functions, no page and no helper).
+// Three records over what the other engines already work out:
+//   costs:    what each goal costs to build, side by side, with totals (from PantheonGoals.plan).
+//   earmarks: what the goals hold in reserve of each thing the account owns, and what is left free. The goals are
+//             served in order from one stock (PantheonGoals.plan), so nothing is reserved twice.
+//   flows:    income and spending, from the account's history (one record per inventory snapshot that changed
+//             something: { at, sourceTime, first, changes: { key: [before, after] } }, keys as the helper writes
+//             them: cur:RegularCredits, cur:FusionPoints, cur:PremiumCredits, cur:PremiumCreditsFree,
+//             MiscItems|id, Recipes|id, RawUpgrades|id, Consumables|id, standing|tag, xp|id, count:mastered).
+// Not here: selling for platinum (Pantheon has no trade prices), time to gather, declutter.
+'use strict';
+
+(function (global) {
+  const DAY = 86400000;
+  const plainId = id => String(id || '').replace('/Lotus/StoreItems/', '/Lotus/');
+
+  // ---------- Costs ----------
+  // planResult: PantheonGoals.plan's result. Returns { rows: [per goal that is not finished], totals }.
+  //   row: { goal, state ('have' | 'coming' | 'ready' | 'short'), credits, creditsShort, crafts, seconds, rushPlat
+  //          (platinum to rush every build), missingKinds, missingUnits, masteryShort }
+  //   totals: { credits, creditsHeld, creditsShort, crafts, seconds (the longest goal: goals build side by side),
+  //             rushPlat, missingKinds (different things across all goals), missingUnits }
+  function costs(planResult) {
+    const rows = [];
+    for (const g of (planResult && planResult.goals) || []) {
+      if (!g || !g.tree) continue;
+      let rush = 0;
+      const walk = n => { if (n.recipe) rush += Number(n.recipe.rushPlat) || 0; for (const c of n.children || []) walk(c); };
+      walk(g.tree);
+      rows.push({ goal: g.goal, state: g.done ? 'have' : g.coming ? 'coming' : g.ready ? 'ready' : 'short', credits: g.credits, creditsShort: g.creditsShort, crafts: g.crafts,
+        seconds: g.seconds, rushPlat: rush, missingKinds: g.missing.length, missingUnits: g.missing.reduce((s, m) => s + m.count, 0), masteryShort: !!(g.mastery && g.mastery.short) });
+    }
+    const sum = f => rows.reduce((s, r) => s + f(r), 0);
+    const missing = (planResult && planResult.missing) || [];
+    const credits = (planResult && planResult.credits) || { needed: 0, held: 0, short: 0 };
+    return { rows, totals: { credits: credits.needed, creditsHeld: credits.held, creditsShort: credits.short, crafts: sum(r => r.crafts), seconds: Math.max(0, ...rows.map(r => r.seconds)),
+      rushPlat: sum(r => r.rushPlat), missingKinds: missing.length, missingUnits: missing.reduce((s, m) => s + m.count, 0) } };
+  }
+
+  // ---------- Earmarks ----------
+  // planResult: PantheonGoals.plan's result; held: Map(item id -> count held before any goal took its share), from
+  // PantheonGoals.stockOf(account, index).counts (read before plan runs: plan works on its own copy).
+  // Returns { rows: [{ id, held, reserved, free, by: [{ goal, count }] }] most reserved share first,
+  //           credits: { held, reserved, free, short, by: [{ goal, count }] } }.
+  // A thing a goal takes is what its tree found in hand (node.have), at any depth; the goal's own item counts too
+  // (a goal for a second copy holds the first).
+  function earmarks(planResult, held) {
+    const byId = new Map();
+    const creditsBy = [];
+    for (const g of (planResult && planResult.goals) || []) {
+      if (!g || !g.tree) continue;
+      const mine = new Map();
+      const walk = n => { if (n.have > 0) mine.set(n.id, (mine.get(n.id) || 0) + n.have); for (const c of n.children || []) walk(c); };
+      walk(g.tree);
+      for (const [id, count] of mine) {
+        if (!byId.has(id)) byId.set(id, { id, held: Number(held && held.get(id)) || 0, reserved: 0, free: 0, by: [] });
+        const row = byId.get(id);
+        row.reserved += count;
+        row.by.push({ goal: g.goal, count });
+      }
+      if (g.credits > 0) creditsBy.push({ goal: g.goal, count: g.credits });
+    }
+    const rows = [...byId.values()];
+    for (const r of rows) { if (r.held < r.reserved) r.held = r.reserved; r.free = r.held - r.reserved; }
+    rows.sort((a, b) => (b.reserved / (b.held || 1)) - (a.reserved / (a.held || 1)) || b.reserved - a.reserved || String(a.id).localeCompare(String(b.id)));
+    const c = (planResult && planResult.credits) || { needed: 0, held: 0, short: 0 };
+    return { rows, credits: { held: c.held, reserved: Math.min(c.needed, c.held), free: Math.max(0, c.held - c.needed), short: c.short, by: creditsBy } };
+  }
+
+  // ---------- Income and spending ----------
+  const CURRENCIES = [
+    { id: 'credits', name: 'Credits', keys: ['cur:RegularCredits'] },
+    { id: 'endo', name: 'Endo', keys: ['cur:FusionPoints'] },
+    { id: 'platinum', name: 'Platinum', keys: ['cur:PremiumCredits', 'cur:PremiumCreditsFree'] }
+  ];
+  const when = r => Number(r && (r.sourceTime || r.at)) || 0;
+  // The records that count: not the first import (it has nothing to compare with), oldest first.
+  function usable(history) {
+    return (history || []).filter(r => r && r.changes && !r.first && when(r) > 0).sort((a, b) => when(a) - when(b));
+  }
+  const delta = pair => (Array.isArray(pair) ? (Number(pair[1]) || 0) - (pair[0] == null ? 0 : Number(pair[0]) || 0) : 0);
+
+  // history: the helper's records, any order. spans: [{ id, name, ms }] (ms: 0 or missing = everything recorded).
+  // Returns { since (the oldest snapshot there is anything to compare with, or 0), records, spans: [{ id, name,
+  //   days (how much of the span the records cover), records, lines: [{ id, name, gained, spent, net, perDay }] }] }.
+  //   gained and spent are summed snapshot by snapshot, so earning 5,000 and spending 3,000 between two snapshots
+  //   shows as 2,000 gained: the game does not tell Pantheon more than the snapshots do.
+  //   knownFrom: when the history starts (the first import's time), so a span is not credited with days before it.
+  function flows(history, now, spans) {
+    const all = usable(history);
+    const firstEver = (history || []).reduce((m, r) => { const t = when(r); return t > 0 && (m === 0 || t < m) ? t : m; }, 0);
+    const out = [];
+    for (const span of spans || []) {
+      const from = span.ms > 0 ? now - span.ms : 0;
+      const records = all.filter(r => when(r) > from && when(r) <= now);
+      const start = Math.max(from, firstEver);
+      const days = firstEver > 0 && now > start ? (now - start) / DAY : 0;
+      const lines = CURRENCIES.map(c => {
+        let gained = 0, spent = 0;
+        for (const r of records) {
+          let d = 0;
+          for (const k of c.keys) d += delta(r.changes[k]);
+          if (d > 0) gained += d; else spent -= d;
+        }
+        const net = gained - spent;
+        return { id: c.id, name: c.name, gained, spent, net, perDay: days >= 0.5 ? net / days : null };
+      });
+      out.push({ id: span.id, name: span.name, days, records: records.length, lines });
+    }
+    return { since: firstEver, records: all.length, spans: out };
+  }
+
+  // What moved most in a span: things gained and things used up, by history key (the page names them).
+  // kinds: which key kinds to count (default: resources, blueprints, unranked mods, gear items).
+  // Returns { gained: [{ key, kind, id, amount }], spent: [...] }, largest first, at most `limit` each.
+  function movers(history, now, spanMs, limit, kinds) {
+    const want = new Set(kinds || ['MiscItems', 'Recipes', 'RawUpgrades', 'Consumables']);
+    const from = spanMs > 0 ? now - spanMs : 0;
+    const up = new Map(), down = new Map();
+    for (const r of usable(history)) {
+      if (!(when(r) > from && when(r) <= now)) continue;
+      for (const [key, pair] of Object.entries(r.changes)) {
+        const cut = key.indexOf('|');
+        if (cut < 0 || !want.has(key.slice(0, cut))) continue;
+        const d = delta(pair);
+        if (d > 0) up.set(key, (up.get(key) || 0) + d); else if (d < 0) down.set(key, (down.get(key) || 0) - d);
+      }
+    }
+    const list = m => [...m].map(([key, amount]) => ({ key, kind: key.slice(0, key.indexOf('|')), id: key.slice(key.indexOf('|') + 1), amount }))
+      .sort((a, b) => b.amount - a.amount || a.key.localeCompare(b.key)).slice(0, limit > 0 ? limit : undefined);
+    return { gained: list(up), spent: list(down) };
+  }
+
+  // How long until an amount is covered at a measured pace. Returns days (a number, rounded up to tenths), or null
+  // when there is nothing short, no pace measured, or the pace is not positive.
+  function daysToCover(short, perDay) {
+    if (!(short > 0) || perDay == null || !(perDay > 0)) return null;
+    return Math.ceil((short / perDay) * 10) / 10;
+  }
+
+  // What the account could sell to other players (s52): its Prime parts and Prime blueprints that no goal has
+  // claimed and no keep-rule names. A keep-rule names the part itself or the thing it belongs to ("Rhino Prime"
+  // keeps "Rhino Prime Neuroptics Blueprint").
+  //   account: { resources: [{ type, count }], blueprints: [{ type, count }] }; nameOf(id) -> the game's name;
+  //   reserved: Map id -> count set aside for goals; keep: the player's keep list.
+  // Returns [{ id, name (the name traders use), count, free }] sorted by name; kept rows are left out.
+  function tradeParts(account, nameOf, reserved, keep) {
+    const rows = new Map();
+    const kept = name => { const n = name.toLowerCase(); return (Array.isArray(keep) ? keep : []).some(k => { const w = String(k || '').trim().toLowerCase(); return !!w && (n === w || n.startsWith(w + ' ')); }); };
+    const add = (id, count, blueprint) => {
+      const key = plainId(id), n = Math.floor(Number(count) || 0);
+      let name = String((nameOf && nameOf(key)) || '').trim();
+      if (!key || n <= 0 || !/\bPrime\b/.test(name) || /^\//.test(name)) return;
+      if (blueprint && !/ Blueprint$/i.test(name)) name += ' Blueprint';
+      const row = rows.get(name) || { id: key, name, count: 0, free: 0 };
+      row.count += n; rows.set(name, row);
+    };
+    for (const r of (account && account.resources) || []) add(r && r.type, r && r.count, false);
+    for (const b of (account && account.blueprints) || []) add(b && b.type, b && b.count, true);
+    const out = [];
+    for (const row of rows.values()) {
+      row.free = Math.max(0, row.count - (Number(reserved && reserved.get(row.id)) || 0));
+      if (row.free > 0 && !kept(row.name)) out.push(row);
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  // The rows priced: prices is { <name>: { median } or null (asked, nobody trades it) }; a name not in it was not asked.
+  // Returns { rows: [{ ...row, each (or null), worth }] dearest first, total, priced, unasked }.
+  function tradeWorth(rows, prices) {
+    let total = 0, priced = 0, unasked = 0;
+    const out = (rows || []).map(r => {
+      const has = !!prices && Object.prototype.hasOwnProperty.call(prices, r.name), p = has ? prices[r.name] : null;
+      const each = p && Number(p.median) > 0 ? Number(p.median) : null;
+      if (!has) unasked++;
+      if (each != null) { priced++; total += each * r.free; }
+      return Object.assign({}, r, { each, asked: has, worth: each != null ? Math.round(each * r.free) : 0 });
+    });
+    out.sort((a, b) => b.worth - a.worth || a.name.localeCompare(b.name));
+    return { rows: out, total: Math.round(total), priced, unasked };
+  }
+
+  const api = { costs, earmarks, flows, movers, daysToCover, tradeParts, tradeWorth, plainId, CURRENCIES };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.PantheonSeshat = api;
+})(typeof window !== 'undefined' ? window : globalThis);

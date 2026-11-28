@@ -1,0 +1,46 @@
+# Pantheon release helpers (developer only): which files ship to players, and a fingerprint of them.
+# Used by Test-Pantheon.ps1 (records the fingerprint after a passing run) and Build-Release.ps1
+# (refuses to package files that differ from what the tests passed). Reads files only.
+
+Set-StrictMode -Version 2.0
+
+# Only these ship. Never: tests, tools, git files.
+$script:ShipFiles = @('Start-Pantheon.cmd', 'Start-Trainer.cmd', 'version.json', 'README.md', 'INSTALL.md',
+    'docs/user-guide.md', 'docs/security.md', 'docs/troubleshooting.md', 'docs/version-history.md')
+$script:ShipFolders = @('helper', 'app', 'trainer')
+$script:ShipExtensions = @('.cmd', '.ps1', '.psm1', '.cs', '.html', '.css', '.js', '.json', '.md', '.svg', '.png', '.webp', '.ico')
+# Plan 25: the two Microsoft files Pantheon's own window needs, with their licence and notice. Named one by one, so no
+# other .dll or .txt can ever ship by accident.
+$script:ShipExact = @('helper/webview2/Microsoft.Web.WebView2.Core.dll', 'helper/webview2/WebView2Loader.dll', 'helper/webview2/LICENSE.txt', 'helper/webview2/NOTICE.txt')
+
+function Get-PantheonShippingFiles {
+    # Returns repo-relative paths with forward slashes, sorted, for every file that ships.
+    param([string]$RepoRoot)
+    $list = New-Object System.Collections.Generic.List[string]
+    foreach ($f in @($script:ShipFiles) + @($script:ShipExact)) { if (Test-Path -LiteralPath (Join-Path $RepoRoot $f) -PathType Leaf) { $list.Add($f) } }
+    foreach ($folder in $script:ShipFolders) {
+        $base = Join-Path $RepoRoot $folder
+        foreach ($file in Get-ChildItem -LiteralPath $base -Recurse -File) {
+            if ($script:ShipExtensions -notcontains $file.Extension.ToLowerInvariant()) { continue }
+            $rel = $file.FullName.Substring($RepoRoot.TrimEnd('\').Length + 1).Replace('\', '/')
+            $list.Add($rel)
+        }
+    }
+    return @($list | Sort-Object -Unique)
+}
+
+function Get-PantheonFileSha256 {
+    param([string]$Path)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { return (($sha.ComputeHash([System.IO.File]::ReadAllBytes($Path)) | ForEach-Object { $_.ToString('x2') }) -join '') } finally { $sha.Dispose() }
+}
+
+function Get-PantheonTreeHash {
+    # One SHA-256 over "path:sha256" lines of every shipping file.
+    param([string]$RepoRoot)
+    $lines = foreach ($rel in Get-PantheonShippingFiles -RepoRoot $RepoRoot) { $rel + ':' + (Get-PantheonFileSha256 -Path (Join-Path $RepoRoot $rel)) }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { return (($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))) | ForEach-Object { $_.ToString('x2') }) -join '') } finally { $sha.Dispose() }
+}
+
+Export-ModuleMember -Function Get-PantheonShippingFiles, Get-PantheonFileSha256, Get-PantheonTreeHash

@@ -1,0 +1,27 @@
+// Pantheon's node builder, used by every page script: el('div', { class, style, onclick, ...attributes }, ...children).
+// It is its own file, loaded before everything else, so the engine test page loads the real one (main.js starts the
+// app and cannot be loaded there), and so a stand-in page takes it from here.
+'use strict';
+
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (key === 'class') node.className = value;
+    // The helper's content policy (style-src 'self') refuses a style attribute, silently: styles are set through the
+    // style object, which it allows. Without this a card sized by a style (--mc-s) has no size and is not drawn.
+    else if (key === 'style') node.style.cssText = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    // (An attribute with no value is left off: setAttribute would write the word "undefined" or "null" into the page.)
+    else if (value != null) node.setAttribute(key, value);
+  }
+  for (const child of children) if (child != null && child !== false) node.append(child);   // null, undefined and false are "nothing here"
+  return node;
+}
+
+// One request at a time per key (s48 audit): callers that ask while an answer is on its way share it, so a page drawn
+// several times while it starts does not send the same request several times. fn returns a promise.
+const sharedInFlight = new Map();
+function shared(key, fn) {
+  if (!sharedInFlight.has(key)) sharedInFlight.set(key, Promise.resolve().then(fn).finally(() => sharedInFlight.delete(key)));
+  return sharedInFlight.get(key);
+}

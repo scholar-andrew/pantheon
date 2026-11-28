@@ -1,0 +1,542 @@
+{
+ "_about": "Pantheon's hand-kept config for the shop-table builder (helper/Pantheon.ShopBuilder.ps1). factions: which wiki page each shop is read from. currencyIds, wareIds, wareExtras, extraWares, wareFiles: fixes the builder applies, each with its 'why'. Carried over from the Syndicates & Vendors tool on 2026-11-27; kept here from now on.",
+ "factions": [
+  {
+   "tag": "SteelMeridianSyndicate",
+   "name": "Steel Meridian",
+   "wikiTitle": "Steel Meridian",
+   "maxRank": 5
+  },
+  {
+   "tag": "ArbitersSyndicate",
+   "name": "Arbiters of Hexis",
+   "wikiTitle": "Arbiters of Hexis",
+   "maxRank": 5
+  },
+  {
+   "tag": "CephalonSudaSyndicate",
+   "name": "Cephalon Suda",
+   "wikiTitle": "Cephalon Suda",
+   "maxRank": 5
+  },
+  {
+   "tag": "PerrinSyndicate",
+   "name": "The Perrin Sequence",
+   "wikiTitle": "The Perrin Sequence",
+   "maxRank": 5
+  },
+  {
+   "tag": "RedVeilSyndicate",
+   "name": "Red Veil",
+   "wikiTitle": "Red Veil",
+   "maxRank": 5
+  },
+  {
+   "tag": "NewLokaSyndicate",
+   "name": "New Loka",
+   "wikiTitle": "New Loka",
+   "maxRank": 5
+  },
+  {
+   "tag": "CetusSyndicate",
+   "name": "Ostrons",
+   "wikiTitle": "Ostron",
+   "maxRank": 5
+  },
+  {
+   "tag": "QuillsSyndicate",
+   "name": "The Quills",
+   "wikiTitle": "The Quills",
+   "maxRank": 5
+  },
+  {
+   "tag": "SolarisSyndicate",
+   "name": "Solaris United",
+   "wikiTitle": "Solaris United",
+   "maxRank": 5
+  },
+  {
+   "tag": "VoxSyndicate",
+   "name": "Vox Solaris",
+   "wikiTitle": "Vox Solaris (Syndicate)",
+   "maxRank": 5
+  },
+  {
+   "tag": "VentKidsSyndicate",
+   "name": "Ventkids",
+   "wikiTitle": "Ventkids",
+   "maxRank": 5
+  },
+  {
+   "tag": "EntratiSyndicate",
+   "name": "Entrati",
+   "wikiTitle": "Entrati",
+   "maxRank": 5
+  },
+  {
+   "tag": "NecraloidSyndicate",
+   "name": "Necraloid",
+   "wikiTitle": "Necraloid",
+   "maxRank": 3
+  },
+  {
+   "tag": "ZarimanSyndicate",
+   "name": "The Holdfasts",
+   "wikiTitle": "The Holdfasts",
+   "maxRank": 5
+  },
+  {
+   "tag": "EntratiLabSyndicate",
+   "name": "Cavia",
+   "wikiTitle": "Cavia",
+   "maxRank": 5
+  },
+  {
+   "tag": "HexSyndicate",
+   "name": "The Hex",
+   "wikiTitle": "The Hex (Syndicate)",
+   "maxRank": 5
+  },
+  {
+   "tag": "ConclaveSyndicate",
+   "name": "Conclave",
+   "wikiTitle": "Conclave",
+   "maxRank": 5
+  },
+  {
+   "tag": "LibrarySyndicate",
+   "name": "Cephalon Simaris",
+   "wikiTitle": "Cephalon Simaris",
+   "maxRank": 0
+  },
+  {
+   "tag": "KahlSyndicate",
+   "name": "Kahl's Garrison",
+   "wikiTitle": "Kahl's Garrison",
+   "maxRank": 5
+  },
+  {
+   "tag": "NightcapJournalSyndicate",
+   "name": "Nightcap",
+   "wikiTitle": "Nightcap",
+   "maxRank": 5
+  },
+  {
+   "tag": "SteelPath",
+   "name": "The Steel Path",
+   "wikiTitle": "The Steel Path",
+   "maxRank": 0,
+   "shopOnly": true
+  },
+  {
+   "tag": "Palladino",
+   "name": "Palladino",
+   "wikiTitle": "Palladino",
+   "maxRank": 0,
+   "shopOnly": true
+  },
+  {
+   "tag": "BaroKiTeer",
+   "name": "Baro Ki'Teer",
+   "wikiTitle": "Baro Ki'Teer",
+   "maxRank": 0,
+   "shopOnly": true
+  },
+  {
+   "tag": "Varzia",
+   "name": "Varzia",
+   "wikiTitle": "Varzia",
+   "maxRank": 0,
+   "shopOnly": true
+  },
+  {
+   "tag": "Acrithis",
+   "name": "Acrithis",
+   "wikiTitle": "Acrithis",
+   "maxRank": 0,
+   "shopOnly": true
+  },
+  {
+   "tag": "CephalonMelica",
+   "name": "Cephalon Melica",
+   "wikiTitle": "Cephalon Melica",
+   "maxRank": 0,
+   "shopOnly": true
+  },
+  {
+   "tag": "KayaVelasco",
+   "name": "Kaya Velasco",
+   "wikiTitle": "Kaya Velasco",
+   "maxRank": 0,
+   "shopOnly": true
+  },
+  {
+   "tag": "KoumeiShrine",
+   "name": "Koumei's Shrine",
+   "wikiTitle": "Koumei's Shrine",
+   "maxRank": 0,
+   "shopOnly": true
+  },
+  {
+   "tag": "AspirantZorba",
+   "name": "Aspirant Zorba",
+   "wikiTitle": "Aspirant Zorba",
+   "maxRank": 0,
+   "shopOnly": true
+  },
+  {
+   "tag": "OrdisVendor",
+   "name": "Ordis",
+   "wikiTitle": "Ordis (Vendor)",
+   "maxRank": 0,
+   "shopOnly": true
+  },
+  {
+   "tag": "DevilsTriad",
+   "name": "The Devil's Triad",
+   "wikiTitle": "Protoframe",
+   "maxRank": 0,
+   "shopOnly": true
+  },
+  {
+   "tag": "Hunhow",
+   "name": "Hunhow",
+   "wikiTitle": "Hunhow",
+   "maxRank": 0,
+   "shopOnly": true
+  },
+  {
+   "tag": "ErgoGlastHolokey",
+   "name": "Ergo Glast",
+   "wikiTitle": "Corrupted Holokey",
+   "maxRank": 0,
+   "shopOnly": true
+  },
+  {
+   "tag": "NaberusEvent",
+   "name": "Nights of Naberus",
+   "wikiTitle": "Nights of Naberus",
+   "maxRank": 0,
+   "shopOnly": true,
+   "event": true,
+   "eventMatch": "Naberus|Halloween"
+  },
+  {
+   "tag": "BellyOfTheBeastEvent",
+   "name": "Operation: Belly of the Beast",
+   "wikiTitle": "Operation: Belly of the Beast",
+   "maxRank": 0,
+   "shopOnly": true,
+   "event": true,
+   "eventMatch": "BellyOfTheBeast|Belly of the Beast|AscensionEvent|Ascension"
+  },
+  {
+   "tag": "EightClawEvent",
+   "name": "Operation: Eight Claw",
+   "wikiTitle": "Operation: Eight Claw",
+   "maxRank": 0,
+   "shopOnly": true,
+   "event": true,
+   "eventMatch": "EightClaw|Eight Claw|DuviriMurmur|MurmurEvent"
+  },
+  {
+   "tag": "EventSyndicate",
+   "name": "Operational Supply",
+   "wikiTitle": "Operational Supply",
+   "maxRank": 3,
+   "eventMatch": "PlagueStar|Plague Star|InfestedPlains"
+  }
+ ],
+ "_currencyIdsNote": "Prices whose currency the wiki names vaguely: 'wiki' is how the shop's page writes it, 'name' what the app shows instead, 'type' the item id it counts. tools\\Update-SyndicateDetails.ps1 renames them when it reads the shop; tools\\Test-ShopData.ps1 reports currencies that still need one.",
+ "currencyIds": [
+  {
+   "shop": "DevilsTriad",
+   "wiki": "Chassis",
+   "name": "Harrow Chassis Blueprint",
+   "type": "/Lotus/Types/Recipes/WarframeRecipes/PriestChassisBlueprint",
+   "why": "Roathe's page footnote, checked 2026-11-23: The Power Of Harrow Compels Thee Honoria requires 250 Harrow Chassis Blueprints."
+  }
+ ],
+ "_wareIdsNote": "Wares the matcher can't link safely by name, linked by hand after checking the wiki (each 'why' says how). tools\\Update-SyndicateDetails.ps1 applies them every time it reads the shop; tools\\Test-ShopData.ps1 treats these ids as checked.",
+ "wareIds": [
+  {
+   "shop": "DevilsTriad",
+   "name": "On That Far Shore Honoria",
+   "types": [
+    "/Lotus/Types/Items/Titles/RoatheTitles/TitleLyoricBridge"
+   ],
+   "why": "Roathe sells it for 10 Lyroic Bridge; AlecaFrame's item is 'On That Far Shore Forlorn Honoria', id TitleLyoricBridge (checked 2026-11-23)."
+  },
+  {
+   "shop": "NightwaveShop",
+   "name": "Wolf of Saturn Six Glyph - Light",
+   "types": [
+    "/Lotus/Types/StoreItems/AvatarImages/ImageWolfBright"
+   ],
+   "why": "Nightwave/Offerings shows it with the picture WolfofSaturnSixGlyph-Bright.png; the Glyph page calls it '- Bright' (checked 2026-11-23)."
+  },
+  {
+   "shop": "NightwaveShop",
+   "name": "Enter Nihil's Oubliette",
+   "types": [
+    "/Lotus/Types/Keys/Nightwave/GlassmakerBossFightKey"
+   ],
+   "why": "A key (wiki page 'Enter Nihil's Oubliette'), not the Nihil's Oubliette decoration; the id is from the owner's inventory (LevelKeys), AlecaFrame's lists don't have it (checked 2026-11-23)."
+  },
+  {
+   "shop": "HexSyndicate",
+   "name": "Techrot Motherboard Decoration",
+   "types": [
+    "/Lotus/Types/Items/ShipDecos/Props/LisetPropLASxProtoInfestedMotherboard"
+   ],
+   "why": "Velimir's offer uses the picture TechrotMotherboardCluster.png: it's the Techrot Motherboard Cluster Decoration, not the resource (checked 2026-11-23)."
+  },
+  {
+   "shop": "NightwaveShop",
+   "name": "Saturn Six Arm Plates",
+   "types": [
+    "/Lotus/Upgrades/Skins/Armor/Wolf/TennoWolfAArmor"
+   ],
+   "why": "Nightwave/Offerings shows it with SaturnSixArmorArm.png; AlecaFrame's item is 'Saturn Six Shoulder Plates', id TennoWolfAArmor (checked 2026-11-24)."
+  },
+  {
+   "shop": "NightwaveShop",
+   "name": "Wolf of Saturn Six Noggle",
+   "types": [
+    "/Lotus/Types/Items/ShipDecos/WolfBobbleHead"
+   ],
+   "why": "Orbiter Decorations lists the Wolf of Saturn Six Noggle (Nightwave, 40 Cred); AlecaFrame's item is 'Noggle Statue - The Wolf' (checked 2026-11-24)."
+  },
+  {
+   "shop": "HexSyndicate",
+   "name": "Temple and the Rippers Poster",
+   "types": [
+    "/Lotus/Types/Items/ShipDecos/1999FlareBandPoster"
+   ],
+   "why": "Flare's band poster; AlecaFrame's item is 'Temple And The Rippers Tour Poster', id 1999FlareBandPoster (checked 2026-11-24)."
+  },
+  {
+   "shop": "PerrinSyndicate",
+   "name": "Repelling Bastille (Vauban)",
+   "types": [
+    "/Lotus/Powersuits/Trapper/LevTrapAugmentCard"
+   ],
+   "why": "Renamed: the wiki page Repelling Bastille redirects to Enduring Bastille, AlecaFrame's name for LevTrapAugmentCard (checked 2026-11-24)."
+  },
+  {
+   "shop": "CephalonSudaSyndicate",
+   "name": "Repelling Bastille (Vauban)",
+   "types": [
+    "/Lotus/Powersuits/Trapper/LevTrapAugmentCard"
+   ],
+   "why": "Renamed: the wiki page Repelling Bastille redirects to Enduring Bastille, AlecaFrame's name for LevTrapAugmentCard (checked 2026-11-24)."
+  },
+  {
+   "shop": "PerrinSyndicate",
+   "name": "Resonating Quake (Banshee)",
+   "types": [
+    "/Lotus/Powersuits/Banshee/EarthQuakeAugmentCard"
+   ],
+   "why": "Replaced in Update 44 by Gaseous Quake (wiki: old copies were converted), AlecaFrame's name for EarthQuakeAugmentCard (checked 2026-11-24)."
+  },
+  {
+   "shop": "CephalonSudaSyndicate",
+   "name": "Resonating Quake (Banshee)",
+   "types": [
+    "/Lotus/Powersuits/Banshee/EarthQuakeAugmentCard"
+   ],
+   "why": "Replaced in Update 44 by Gaseous Quake (wiki: old copies were converted), AlecaFrame's name for EarthQuakeAugmentCard (checked 2026-11-24)."
+  },
+  {
+   "shop": "QuillsSyndicate",
+   "name": "Mote Amp Blueprint",
+   "types": [
+    "/Lotus/Weapons/Sentients/OperatorAmplifiers/SentTrainingAmplifier/SentAmpTrainingBarrel"
+   ],
+   "why": "No blueprint id in AlecaFrame's lists; the Mote Amp wiki page says its completion is bound to the Mote Prism, and the app reads amp ModularParts, so owning the Mote Amp shows as owned (checked 2026-11-24)."
+  },
+  {
+   "shop": "EntratiSyndicate",
+   "name": "Arcane Steadfast",
+   "types": [
+    "/Lotus/Upgrades/CosmeticEnhancers/Utility/NoCostCastChanceOnCast"
+   ],
+   "why": "AlecaFrame names five ids 'Arcane Steadfast' (NoCostCastChanceAbility1-4Listener are internal); the arcane players own is NoCostCastChanceOnCast (the owner's ranked copies, checked 2026-11-26)."
+  },
+  {
+   "shop": "ArbitersSyndicate",
+   "name": "Adaptation",
+   "types": [
+    "/Lotus/Upgrades/Mods/Warframe/AvatarResistanceOnDamageMod"
+   ],
+   "why": "Two 'Adaptation' mods in AlecaFrame: Mods/Nemesis/AvatarSentientArmourMod is the Lich variant; Arbitration Honors sell the Warframe mod AvatarResistanceOnDamageMod (picture AdaptationMod.png; in the owner's inventory, checked 2026-11-26)."
+  },
+  {
+   "shop": "BaroKiTeer",
+   "name": "Crash Course",
+   "types": [
+    "/Lotus/Upgrades/Mods/Rifle/WeaponEventRifleImpactDamageMod"
+   ],
+   "why": "Baro sells the rifle mod (picture CrashCourseMod.png), not the Hollvania song CrashCourseSongItem that shares the name (The Hex's Aoi sells the song; checked 2026-11-26)."
+  },
+  {
+   "shop": "DevilsTriad",
+   "name": "Zid-An Asheir",
+   "types": [
+    "/Lotus/Upgrades/CosmeticEnhancers/Antiques/StatusChanceOnUltimateHit"
+   ],
+   "why": "Tektolyst arcane; AlecaFrame and DE's public export don't list it. Id from the owner's inventory, matched by effect (wiki: Status Chance on Tauron Strike hit; 'Ultimate' = Tauron Strike in the game's ids) (checked 2026-11-24)."
+  },
+  {
+   "shop": "DevilsTriad",
+   "name": "Zid-An Haras",
+   "types": [
+    "/Lotus/Upgrades/CosmeticEnhancers/Antiques/AmmoEfficencyDuringUltimate"
+   ],
+   "why": "Tektolyst arcane; AlecaFrame and DE's public export don't list it. Id from the owner's inventory, matched by effect (wiki: Ammo Efficiency on Tauron Strike) (checked 2026-11-24)."
+  },
+  {
+   "shop": "DevilsTriad",
+   "name": "Zid-An Osbok",
+   "types": [
+    "/Lotus/Upgrades/CosmeticEnhancers/Antiques/VoidSlingsOverguardStrip"
+   ],
+   "why": "Tektolyst arcane; AlecaFrame and DE's public export don't list it. Id from the owner's inventory, matched by effect (wiki: Void Sling strips Overguard) (checked 2026-11-24)."
+  },
+  {
+   "shop": "DevilsTriad",
+   "name": "Zid-An Sek-Eel",
+   "types": [
+    "/Lotus/Upgrades/CosmeticEnhancers/Antiques/UltimateInvisibilty"
+   ],
+   "why": "Tektolyst arcane; AlecaFrame and DE's public export don't list it. Id from the owner's inventory, matched by effect (wiki: Invisibility on Tauron Strike) (checked 2026-11-24)."
+  },
+  {
+   "shop": "DevilsTriad",
+   "name": "Zid-An Uskos",
+   "types": [
+    "/Lotus/Upgrades/CosmeticEnhancers/Antiques/HeatStatusProcOnUltimateKill"
+   ],
+   "why": "Tektolyst arcane; AlecaFrame and DE's public export don't list it. Id from the owner's inventory, matched by effect (wiki: Heat damage on Operator/Tauron Strike kill) (checked 2026-11-24)."
+  }
+ ],
+ "_wareExtrasNote": "Wares whose price no public source gives: 'extra' replaces the ware's note (start it with 'Price not published' so the tile shows 'Price unknown' and the audit accepts it). tools\\Update-SyndicateDetails.ps1 applies it every time it reads the shop.",
+ "wareExtras": [
+  {
+   "shop": "NightwaveShop",
+   "name": "Skaut Day of the Dead Skin",
+   "extra": "Price not published: the wiki leaves it blank; see Nora's Cred Offerings in game",
+   "why": "Nightwave/Offerings and the Skaut page both show {{Nc|}} with no number; no other public source has it. Owner chose 'Show price unknown' (2026-11-24)."
+  }
+ ],
+ "_extraWaresNote": "Wares the wiki describes in prose but lists in no ware box or gallery, added by hand so they show as tiles. tools\\Update-SyndicateDetails.ps1 adds each one (once) every time it reads the shop; 'extra' starting 'Price varies' makes the tile say so and the audit accept it.",
+ "extraWares": [
+  {
+   "shop": "ZarimanSyndicate",
+   "vendor": "Archimedean Yonta",
+   "name": "Voidplume Down",
+   "types": [
+    "/Lotus/Types/Gameplay/Zariman/Resources/ZarimanDogTagCommon"
+   ],
+   "extra": "Price varies: Zariman resources (Thrax Plasm, Voidgel Orbs, Entrati Lanthorns, lower Voidplumes); the wiki gives no amounts",
+   "why": "Archimedean Yonta page, Trade for Voidplumes: one Voidplume of each tier for Zariman materials, stock refreshes every 8 hours (checked 2026-11-25)."
+  },
+  {
+   "shop": "ZarimanSyndicate",
+   "vendor": "Archimedean Yonta",
+   "name": "Voidplume Vane",
+   "types": [
+    "/Lotus/Types/Gameplay/Zariman/Resources/ZarimanDogTagUncommon"
+   ],
+   "extra": "Price varies: Zariman resources (Thrax Plasm, Voidgel Orbs, Entrati Lanthorns, lower Voidplumes); the wiki gives no amounts",
+   "why": "Archimedean Yonta page, Trade for Voidplumes (checked 2026-11-25)."
+  },
+  {
+   "shop": "ZarimanSyndicate",
+   "vendor": "Archimedean Yonta",
+   "name": "Voidplume Crest",
+   "types": [
+    "/Lotus/Types/Gameplay/Zariman/Resources/ZarimanDogTagRare"
+   ],
+   "extra": "Price varies: Zariman resources (Thrax Plasm, Voidgel Orbs, Entrati Lanthorns, lower Voidplumes); the wiki gives no amounts",
+   "why": "Archimedean Yonta page, Trade for Voidplumes (checked 2026-11-25)."
+  },
+  {
+   "shop": "ZarimanSyndicate",
+   "vendor": "Archimedean Yonta",
+   "name": "Voidplume Quill",
+   "types": [
+    "/Lotus/Types/Gameplay/Zariman/Resources/ZarimanDogTagBounty"
+   ],
+   "extra": "Price varies: Zariman resources (Thrax Plasm, Voidgel Orbs, Entrati Lanthorns, lower Voidplumes); the wiki gives no amounts",
+   "why": "Archimedean Yonta page, Trade for Voidplumes (checked 2026-11-25)."
+  },
+  {
+   "shop": "ZarimanSyndicate",
+   "vendor": "Archimedean Yonta",
+   "name": "Voidplume Pinion",
+   "types": [
+    "/Lotus/Types/Gameplay/Zariman/Resources/VoidAngelItem"
+   ],
+   "extra": "Price varies: Zariman resources (Thrax Plasm, Voidgel Orbs, Entrati Lanthorns, lower Voidplumes); the wiki gives no amounts",
+   "why": "Archimedean Yonta page, Trade for Voidplumes (checked 2026-11-25)."
+  },
+  {
+   "shop": "EntratiLabSyndicate",
+   "vendor": "Loid",
+   "name": "Shrill Voca",
+   "types": [
+    "/Lotus/Types/Gameplay/EntratiLab/Resources/EntratiLabDogTagCommon"
+   ],
+   "extra": "Price varies: Albrecht's Laboratories resources; the wiki gives no amounts",
+   "why": "Loid (Original) page: Loid offers Shrill, Bellow and Echo Voca for Albrecht's Laboratories materials, each once every 8 hours (checked 2026-11-25)."
+  },
+  {
+   "shop": "EntratiLabSyndicate",
+   "vendor": "Loid",
+   "name": "Bellow Voca",
+   "types": [
+    "/Lotus/Types/Gameplay/EntratiLab/Resources/EntratiLabDogTagUncommon"
+   ],
+   "extra": "Price varies: Albrecht's Laboratories resources; the wiki gives no amounts",
+   "why": "Loid (Original) page (checked 2026-11-25)."
+  },
+  {
+   "shop": "EntratiLabSyndicate",
+   "vendor": "Loid",
+   "name": "Echo Voca",
+   "types": [
+    "/Lotus/Types/Gameplay/EntratiLab/Resources/EntratiLabDogTagRare"
+   ],
+   "extra": "Price varies: Albrecht's Laboratories resources; the wiki gives no amounts",
+   "why": "Loid (Original) page (checked 2026-11-25)."
+  }
+ ],
+ "_wareFilesNote": "Wares whose shop page shows the wrong picture: 'file' is the picture of the item's own wiki page. tools\\Update-SyndicateDetails.ps1 uses it instead every time it reads the shop.",
+ "wareFiles": [
+  {
+   "shop": "BaroKiTeer",
+   "name": "Right Prisma Daedalus Knee Plates",
+   "file": "RightPrismaDaedalusKneePlates.png",
+   "why": "Baro Ki'Teer/Offerings shows LeftPrismaDaedalusShinGuard.png (checked 2026-11-23)."
+  },
+  {
+   "shop": "BaroKiTeer",
+   "name": "Right Prisma Daedalus Shoulder Guard",
+   "file": "RightPrismaDaedalusShoulderGuard.png",
+   "why": "Baro Ki'Teer/Offerings shows LeftPrismaDaedalusShoulderGuard.png (checked 2026-11-23)."
+  },
+  {
+   "shop": "BaroKiTeer",
+   "name": "Right Prisma Edo Knee Plates",
+   "file": "RightPrismaEdoKneePlates.png",
+   "why": "Baro Ki'Teer/Offerings shows LeftPrismaEdoKneePlates.png (checked 2026-11-23)."
+  },
+  {
+   "shop": "BaroKiTeer",
+   "name": "Right Prisma Edo Shoulder Plates",
+   "file": "RightPrismaEdoShoulderPlates.png",
+   "why": "Baro Ki'Teer/Offerings shows LeftPrismaEdoShoulderPlates.png (checked 2026-11-23)."
+  }
+ ]
+}

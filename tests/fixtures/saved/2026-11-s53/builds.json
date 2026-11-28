@@ -1,0 +1,267 @@
+{
+    "version":  1,
+    "builds":  [
+                   {
+                       "id":  "keptbuild0000001",
+                       "name":  "Kept weapon build",
+                       "weapon":  "/Lotus/Weapons/Tenno/Rifle/Rifle",
+                       "mods":  [
+                                    {
+                                        "id":  "/Lotus/Upgrades/Mods/Rifle/WeaponDamageAmountMod",
+                                        "rank":  10
+                                    },
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null
+                                ],
+                       "valence":  {
+                                       "element":  "",
+                                       "percent":  0
+                                   },
+                       "exilus":  null,
+                       "arcane":  null,
+                       "stance":  null,
+                       "aura":  null,
+                       "polarities":  {
+                                          "mods":  [
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       ""
+                                                   ],
+                                          "exilus":  "",
+                                          "stance":  ""
+                                      },
+                       "framePassive":  "",
+                       "framePassiveActive":  0,
+                       "frameArcanes":  [
+                                            null,
+                                            null
+                                        ],
+                       "perks":  [
+
+                                 ],
+                       "shards":  [
+                                      null,
+                                      null,
+                                      null,
+                                      null,
+                                      null
+                                  ],
+                       "riven":  null,
+                       "conditions":  {
+                                          "galvanizedStacks":  0,
+                                          "statusTypes":  2,
+                                          "arcaneStacks":  0,
+                                          "comboMultiplier":  1,
+                                          "setPieces":  {
+
+                                                        },
+                                          "aiming":  false,
+                                          "weakPoint":  false,
+                                          "triggered":  false,
+                                          "weakPointShare":  0,
+                                          "weakPointMultiplier":  3,
+                                          "weakPointHead":  true
+                                      },
+                       "target":  {
+                                      "name":  "Heavy Gunner",
+                                      "level":  50,
+                                      "steelPath":  true,
+                                      "strip":  0
+                                  },
+                       "notes":  "",
+                       "savedAt":  1795840631452
+                   },
+                   {
+                       "id":  "abcdefgh12345678",
+                       "name":  "Riven build",
+                       "weapon":  "/Lotus/Weapons/Tenno/Rifle/Rifle",
+                       "mods":  [
+                                    {
+                                        "id":  "/Lotus/Upgrades/Mods/Rifle/WeaponDamageAmountMod",
+                                        "rank":  10
+                                    },
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null
+                                ],
+                       "valence":  {
+                                       "element":  "",
+                                       "percent":  0
+                                   },
+                       "exilus":  {
+                                      "id":  "/Lotus/Upgrades/Mods/Rifle/WeaponRecoilReductionMod",
+                                      "rank":  5
+                                  },
+                       "arcane":  {
+                                      "id":  "/Lotus/Upgrades/CosmeticEnhancers/Offensive/PrimaryDamageOnKill",
+                                      "rank":  5
+                                  },
+                       "stance":  null,
+                       "aura":  null,
+                       "polarities":  {
+                                          "mods":  [
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       ""
+                                                   ],
+                                          "exilus":  "",
+                                          "stance":  ""
+                                      },
+                       "framePassive":  "",
+                       "framePassiveActive":  0,
+                       "frameArcanes":  [
+                                            null,
+                                            null
+                                        ],
+                       "perks":  [
+
+                                 ],
+                       "shards":  [
+                                      null,
+                                      null,
+                                      null,
+                                      null,
+                                      null
+                                  ],
+                       "riven":  {
+                                     "rank":  8,
+                                     "stats":  [
+                                                   {
+                                                       "tag":  "WeaponCritChanceMod",
+                                                       "value":  1.5,
+                                                       "curse":  false,
+                                                       "roll":  0.5
+                                                   },
+                                                   {
+                                                       "tag":  "WeaponClipMaxMod",
+                                                       "value":  -0.3,
+                                                       "curse":  true,
+                                                       "roll":  null
+                                                   }
+                                               ]
+                                 },
+                       "conditions":  {
+                                          "galvanizedStacks":  0,
+                                          "statusTypes":  2,
+                                          "arcaneStacks":  12,
+                                          "comboMultiplier":  1,
+                                          "setPieces":  {
+
+                                                        },
+                                          "aiming":  false,
+                                          "weakPoint":  false,
+                                          "triggered":  false,
+                                          "weakPointShare":  0,
+                                          "weakPointMultiplier":  3,
+                                          "weakPointHead":  true
+                                      },
+                       "target":  {
+                                      "name":  "Heavy Gunner",
+                                      "level":  50,
+                                      "steelPath":  true,
+                                      "strip":  0
+                                  },
+                       "notes":  "",
+                       "savedAt":  1795840615515
+                   },
+                   {
+                       "id":  "zzzzzzzz00000000",
+                       "name":  "Second",
+                       "weapon":  "/Lotus/Weapons/Tenno/Rifle/Rifle",
+                       "mods":  [
+                                    {
+                                        "id":  "/Lotus/Upgrades/Mods/Rifle/WeaponDamageAmountMod",
+                                        "rank":  10
+                                    },
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null
+                                ],
+                       "valence":  {
+                                       "element":  "",
+                                       "percent":  0
+                                   },
+                       "exilus":  null,
+                       "arcane":  null,
+                       "stance":  null,
+                       "aura":  null,
+                       "polarities":  {
+                                          "mods":  [
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       ""
+                                                   ],
+                                          "exilus":  "",
+                                          "stance":  ""
+                                      },
+                       "framePassive":  "",
+                       "framePassiveActive":  0,
+                       "frameArcanes":  [
+                                            null,
+                                            null
+                                        ],
+                       "perks":  [
+
+                                 ],
+                       "shards":  [
+                                      null,
+                                      null,
+                                      null,
+                                      null,
+                                      null
+                                  ],
+                       "riven":  null,
+                       "conditions":  {
+                                          "galvanizedStacks":  0,
+                                          "statusTypes":  2,
+                                          "arcaneStacks":  0,
+                                          "comboMultiplier":  1,
+                                          "setPieces":  {
+
+                                                        },
+                                          "aiming":  false,
+                                          "weakPoint":  false,
+                                          "triggered":  false,
+                                          "weakPointShare":  0,
+                                          "weakPointMultiplier":  3,
+                                          "weakPointHead":  true
+                                      },
+                       "target":  {
+                                      "name":  "Heavy Gunner",
+                                      "level":  50,
+                                      "steelPath":  true,
+                                      "strip":  0
+                                  },
+                       "notes":  "",
+                       "savedAt":  1795840615461
+                   }
+               ]
+}

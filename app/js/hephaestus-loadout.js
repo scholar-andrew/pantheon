@@ -1,0 +1,794 @@
+// Hephaestus's loadout screen (plan 28 step 1, session s52; the owner's request, after the game's Arsenal): the
+// selected loadout on top, the Arsenal's four tabs, each tab's slots as cards, and the picked slot's mod config
+// beside them. It starts with nothing equipped; "Display last used equipment" fills the slots from the mission
+// history, and the top button from one of your in-game loadouts. A slot's mod screen is the Weapon or the Warframe
+// tab as they were, opened on that item and config, with a way back.
+// The working out is PantheonLoadout (app/js/engine/loadout.js). Step 1 reads and builds the first tab: Warframe,
+// primary, secondary, melee, the exalted items, with the Focus school shown and the Parazon named. The other three
+// tabs show their slots and say they are not read yet (step 2).
+'use strict';
+
+const LOADOUT_KEY = 'pantheon.loadout';
+// lo: the loadout; tab: the Arsenal tab open; selected: the slot whose config is shown; picker: the slot being
+// chosen for; listOpen: the list of in-game loadouts is open; back: a mod screen was opened from here.
+const forgeLoadout = { lo: null, tab: 'main', selected: '', picker: '', listOpen: false, query: '', message: '', back: false, wrap: null, loaded: false, wikiAsked: false, seenWeapon: null, seenFrame: null };
+
+function forgeLoadoutLoad() {
+  if (forgeLoadout.loaded) return;
+  forgeLoadout.loaded = true;
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(LOADOUT_KEY) || 'null'); } catch (e) { raw = null; }
+  const got = PantheonLoadout.fromSaved(raw);
+  forgeLoadout.lo = got.loadout; forgeLoadout.tab = got.tab; forgeLoadout.selected = got.selected;
+}
+function forgeLoadoutKeep() {
+  try { localStorage.setItem(LOADOUT_KEY, JSON.stringify(PantheonLoadout.toSaved(forgeLoadout.lo, forgeLoadout))); } catch (e) { /* not kept: this visit only */ }
+}
+function forgeLoadoutRedraw() {
+  forgeLoadoutKeep();
+  if (forgeLoadout.wrap && forgeLoadout.wrap.isConnected) forgeLoadout.wrap.replaceWith(renderForgeLoadout());
+}
+function forgeLoadoutDay(ms) {
+  try { return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); } catch (e) { return ''; }
+}
+function forgeLoadoutOwn(itemId) {
+  const want = String(itemId || '').toLowerCase();
+  if (!want || !account) return null;
+  if (account.parazon && account.parazon.id && String(account.parazon.id).toLowerCase() === want) return account.parazon;
+  return Array.isArray(account.arsenal) ? account.arsenal.find(a => a.id && String(a.id).toLowerCase() === want) || null : null;
+}
+// Everything in the game that can go in a slot, by name: the Warframes for the Warframe slot, else DE's lists of
+// weapons, companions and vehicles filtered to the slot's kinds. [{ type, name }].
+function forgeLoadoutAll(slot) {
+  const sources = PantheonLoadout.ITEM_SLOTS[slot] || [];
+  if (slot === 'frame') return (typeof framePlannerFrames === 'function' && wiki ? framePlannerFrames() : []).map(f => ({ type: f.id, name: f.name }));
+  const out = [], seen = new Set();
+  for (const file of ['ExportWeapons', 'ExportSentinels', 'ExportWarframes']) {
+    for (const x of forgeList(file)) {
+      if (!x || !x.name || !x.uniqueName || !sources.includes(x.productCategory) || seen.has(x.uniqueName)) continue;
+      if (x.productCategory === 'SpecialItems') continue;   // exalted items come with their Warframe
+      seen.add(x.uniqueName); out.push({ type: x.uniqueName, name: String(x.name).replace(/^<ARCHWING> /, '') });
+    }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+// What sits in a slot: { slot, s (the loadout's record), own (your copy, or null), type, name, picture, weapon (its
+// entry in the forge's weapon list), frame (its entry in the Warframe list) }; null for an empty slot.
+function forgeLoadoutThing(slot) {
+  const s = forgeLoadout.lo && forgeLoadout.lo.slots[slot];
+  if (!s) return null;
+  const idx = buildForgeIndex(), own = forgeLoadoutOwn(s.itemId), type = own ? own.type : s.type;
+  const frames = typeof framePlannerFrames === 'function' && wiki ? framePlannerFrames() : [];
+  const weapon = idx.byId.get(type) || (own && idx.byId.get(own.picture)) || null;
+  const frame = frames.find(f => f.id === type) || null;
+  const listed = !own && !weapon && !frame && type ? forgeLoadoutAll(slot).find(x => x.type === type) : null;
+  const name = own ? own.name + (own.customName ? ' “' + own.customName + '”' : '') : weapon ? weapon.name : frame ? frame.name : listed ? listed.name : '';
+  // (A beast's claws have no name of their own in the game data: "SmeetaPetWeapon" reads "Smeeta claws".)
+  if (slot === 'companionClaws' && /PetWeapon$/.test(name)) return { slot, s, own, type, name: name.replace(/PetWeapon$/, '').replace(/([a-z])([A-Z])/g, '$1 $2') + ' claws', picture: own ? own.picture : type, weapon, frame, missing: !!s.itemId && !own };
+  return { slot, s, own, type, name: name || 'Something Pantheon cannot name', picture: own ? own.picture : type, weapon, frame, missing: !!s.itemId && !own };
+}
+// (the owner, 2026-11-27) A Warframe of two bodies that swap in a mission (Sirius & Orion): the second brother is a
+// Warframe, not an exalted item. He stands right under the first on the loadout screen. Returns { pair (the
+// Warframe's name), names: [first, second], otherId (the second brother's game id), slot (the loadout slot that
+// holds him: the game files him with the exalted items; null when the loadout has none) } or null.
+function forgeLoadoutBrother() {
+  const E = PantheonLoadout, lo = forgeLoadout.lo, f = (forgeLoadoutThing('frame') || {}).frame;
+  const frames = typeof wiki !== 'undefined' && wiki && wiki.abilities ? wiki.abilities.frames || {} : {}, row = f ? frames[f.name] : null;
+  if (!row || !Array.isArray(row.bodies) || row.bodies.length !== 2) return null;
+  const second = row.bodies.find(n => frames[n] && frames[n].id && frames[n].id !== f.id), first = row.bodies.find(n => n !== second) || row.bodies[0];
+  if (!second) return null;
+  const otherId = frames[second].id;
+  const slot = E.EXALTED.find(s => { const t = lo.slots[s] && forgeLoadoutThing(s); return !!t && t.type === otherId; }) || null;
+  return { pair: f.name, names: [first, second], otherId, slot };
+}
+// The words on a slot: a brother's slot reads as a Warframe's.
+function forgeLoadoutLabel(slot, bro) { return bro && (slot === 'frame' || slot === bro.slot) ? 'Warframe (' + bro.pair + ')' : PantheonLoadout.SLOT_LABEL[slot]; }
+function forgeLoadoutShownName(slot, thing, bro) { return bro && slot === 'frame' ? bro.names[0] : bro && slot === bro.slot ? bro.names[1] : thing.name; }
+// The second brother's card when the loadout holds no item for him (a loadout put together by hand): he still comes
+// with the Warframe, and a click opens him on the Warframe tab.
+function forgeLoadoutBrotherCard(bro) {
+  if (bro.slot) return forgeLoadoutSlotCard(bro.slot);
+  return el('button', { class: 'lo-slot', type: 'button', 'data-slot': 'brother', onclick: () => forgeLoadoutOpen('brother') },
+    el('span', { class: 'lo-slot-text no-names' }, el('span', { class: 'lo-slot-label' }, 'Warframe (' + bro.pair + ')'), el('b', {}, bro.names[1]), el('span', { class: 'dim' }, 'comes with ' + bro.names[0] + ' \u00b7 click to open his mods')),
+    el('span', { class: 'lo-slot-pic' }, itemPicture(bro.otherId, 'm', '')));
+}
+// The configs of your copy that have anything fitted, and the one the slot uses (null: not known and more than one).
+function forgeLoadoutConfig(thing) {
+  const builds = thing && thing.own && Array.isArray(thing.own.builds) ? thing.own.builds : [];
+  const cfg = thing.s.config != null ? builds.find(c => c.config === thing.s.config) || null : builds.length === 1 ? builds[0] : null;
+  return { builds, cfg, empty: thing.s.config != null && !cfg };
+}
+function forgeLoadoutSet(lo, more) {
+  forgeLoadout.lo = lo;
+  Object.assign(forgeLoadout, { picker: '', listOpen: false, query: '', message: '' }, more || {});
+  if (forgeLoadout.selected && !lo.slots[forgeLoadout.selected]) forgeLoadout.selected = '';
+  forgeLoadoutRedraw();
+}
+function forgeLoadoutClear() {
+  forgeLoadout.lo = PantheonLoadout.empty();
+  Object.assign(forgeLoadout, { tab: 'main', selected: '', picker: '', listOpen: false, query: '', message: '', back: false, pantheonId: '', saveName: '', saveMsg: '' });
+  forgeLoadoutKeep();
+  if (typeof current !== 'undefined' && current === 'hephaestus') { forgeOpenTab = 'loadout'; redrawForge(); }
+}
+
+// ---- Opening a slot's mod screen --------------------------------------------------------------------------------
+// The Warframe parts under a weapon's mods (aura, arcanes, shards, set pieces, passive) from the loadout's own
+// Warframe and its config, so the weapon is worked out as this loadout carries it.
+function forgeLoadoutFrameOnto(idx, w) {
+  const fr = forgeLoadoutThing('frame');
+  if (!fr || !fr.own) return;
+  const c = forgeLoadoutConfig(fr), fcfg = c.cfg || (fr.s.config == null ? c.builds[0] : null);
+  const got = forgeFromFrame(idx, w, fcfg || { mods: [], exilus: null, aura: null, arcanes: [] }, fr.own);
+  forge.framePassive = PantheonWeapon.passiveForFrame(fr.own.name);
+  forge.frameFrom = { presetId: forgeLoadout.lo.presetId || '', preset: forgeLoadout.lo.name || 'the loadout on the Loadout tab', frame: fr.own.name,
+    config: fcfg ? CONFIG_LETTERS[fcfg.config] : '', emptyConfig: !fcfg, got, choices: [] };
+}
+// ---- Step 3: what the rest of the loadout gives a weapon ----------------------------------------------------------
+// The config a slot's item is on, for counting: the chosen one, else the only or first one when none is chosen.
+function forgeLoadoutCfgOf(thing) {
+  if (!thing || !thing.own) return null;
+  const c = forgeLoadoutConfig(thing);
+  return c.cfg || (thing.s.config == null ? c.builds[0] || null : null);
+}
+// Every item of the loadout whose set mods count together, with the set of each set mod fitted on it.
+function forgeLoadoutGear(idx) {
+  const out = [];
+  for (const slot of PantheonLoadout.SET_SLOTS) {
+    const thing = forgeLoadoutThing(slot), cfg = forgeLoadoutCfgOf(thing);
+    if (!cfg) continue;
+    const sets = (cfg.mods || []).concat([cfg.exilus, cfg.stance, cfg.aura], cfg.extra || []).map(s => { const m = s && idx.modById.get(s.type); return m && m.modSet ? m.modSet : null; }).filter(Boolean);
+    out.push({ slot, name: thing.name, sets });
+  }
+  return out;
+}
+// ---- Plan 29 (s53): the loadout as the conditions check sees it ---------------------------------------------------
+// The owner's answer 2: the Warframe and its abilities, its exalted weapons as they are modded, the three weapons,
+// the companion and its weapon, the Arch-gun, the Operator and Amp. (Archwing and Necramech gear is not carried
+// beside the Warframe and stays out.)
+const LO_COND_SLOTS = ['primary', 'secondary', 'melee', 'exalted', 'exalted2', 'exalted3', 'archgun', 'companionWeapon'];
+// The mods and arcanes fitted on one of your configs, as the game data's own entries.
+function forgeLoadoutFitted(idx, cfg) {
+  if (!cfg) return [];
+  const def = s => (s && s.type ? idx.modById.get(s.type) || idx.auraById.get(s.type) || idx.arcaneById.get(s.type) || null : null);
+  return (cfg.mods || []).concat([cfg.exilus, cfg.stance, cfg.aura], cfg.extra || [], cfg.arcanes || []).map(def).filter(Boolean);
+}
+// A slot's weapon for the description: its record, the weapon maths' answer for the config it is on, what is fitted.
+// A Kitgun or Zaw has no record of its own (its numbers come from its parts): it is taken as able to do whatever
+// its kind of weapon can, so nothing is called unmet because of it.
+function forgeLoadoutGearItem(idx, slot) {
+  const thing = forgeLoadoutThing(slot);
+  if (!thing) return null;
+  const cfg = forgeLoadoutCfgOf(thing), fitted = forgeLoadoutFitted(idx, cfg);
+  if (!thing.weapon) {
+    const cat = slot === 'melee' ? 'Melee' : slot === 'primary' ? 'LongGuns' : slot === 'secondary' ? 'Pistols' : '';
+    if (!cat) return null;
+    const stub = { name: thing.name, uniqueName: thing.type || '', productCategory: cat, criticalChance: 0.01, procChance: 0.01 };
+    if (cat === 'Melee') Object.assign(stub, { heavyAttackDamage: 1, slamRadialDamage: 1 }); else Object.assign(stub, { trigger: 'AUTO', reloadTime: 1, magazineSize: 1 });
+    return { slot, name: thing.name, weapon: stub, result: null, fitted };
+  }
+  let result = null;
+  if (cfg) {
+    try {
+      const sl = s => { const m = s && idx.modById.get(s.type); return m ? { mod: m, rank: Number(s.rank) || 0 } : null; };
+      const arc = (cfg.arcanes || []).map(a => { const m = a && idx.arcaneById.get(a.type); return m ? { mod: m, rank: Number(a.rank) || 0 } : null; }).filter(Boolean)[0] || null;
+      result = PantheonWeapon.computeWeapon({ weapon: thing.weapon, mods: (cfg.mods || []).map(sl), exilus: sl(cfg.exilus), arcane: arc, modSets: idx.modSets, conditions: {} });
+    } catch (e) { result = null; }
+  }
+  return { slot, name: thing.name, weapon: thing.weapon, result, fitted };
+}
+// The parts PantheonNeeds.describe takes, for the loadout on the Loadout tab; null when it is empty.
+function forgeLoadoutParts(idx) {
+  forgeLoadoutLoad();
+  if (typeof PantheonNeeds === 'undefined' || !PantheonNeeds.describe || !PantheonLoadout.filled(forgeLoadout.lo)) return null;
+  let items = LO_COND_SLOTS.map(slot => forgeLoadoutGearItem(idx, slot)).filter(Boolean);
+  // (the owner, 2026-11-27) An exalted weapon whose ability the loadout's Warframe config has subsumed off is not
+  // there, unless another of its abilities still summons it (PantheonAbilities.exaltedUsable).
+  try {
+    const fr = forgeLoadoutThing('frame'), fcfg = fr ? forgeLoadoutCfgOf(fr) : null, h = fcfg && fcfg.helminth && fcfg.helminth.ability ? fcfg.helminth : null;
+    if (fr && fr.frame && h && typeof wiki !== 'undefined' && wiki && wiki.abilities && typeof PantheonAbilities !== 'undefined' && PantheonAbilities.exaltedUsable)
+      items = items.filter(it => !/^exalted/.test(it.slot) || PantheonAbilities.exaltedUsable(wiki.abilities, fr.frame.name, h, it.name));
+  } catch (e) { /* every exalted weapon stays */ }
+  const comp = forgeLoadoutThing('companion');
+  const companion = comp ? { name: comp.name, kind: (comp.own && comp.own.source) || '', fitted: forgeLoadoutFitted(idx, forgeLoadoutCfgOf(comp)) } : null;
+  const amp = !!(account && Array.isArray(account.arsenal) && account.arsenal.some(a => a.source === 'OperatorAmps'));
+  return { whole: true, items, companion, operator: !!account, amp };
+}
+// The loadout's description with one bench's weapon in its own place (the build on the bench, which may differ from
+// the config the loadout uses): { gear, self (the weapon's slot) }, or null when the weapon on the bench is not
+// one this loadout carries.
+function forgeLoadoutGearWith(idx, w, mine) {
+  const parts = forgeLoadoutParts(idx);
+  if (!parts || !w) return null;
+  const at = parts.items.findIndex(x => x.weapon && x.weapon.uniqueName === w.uniqueName);
+  if (at < 0) return null;
+  const slot = parts.items[at].slot;
+  parts.items[at] = Object.assign({ slot }, mine);
+  return { gear: PantheonNeeds.describe(parts), self: slot };
+}
+// The same for the Warframe bench: the whole loadout, when its Warframe is the one on the bench; else null.
+function forgeLoadoutGearForFrame(idx, frameId) {
+  const fr = forgeLoadoutThing('frame');
+  if (!fr || !fr.frame || fr.frame.id !== frameId) return null;
+  const parts = forgeLoadoutParts(idx);
+  return parts ? PantheonNeeds.describe(parts) : null;
+}
+// (Plan 29 step 8) On the Warframe tab: what the arcanes on this loadout's weapons give the Warframe, each with
+// whether the loadout can set it off. Shown beside the numbers, not added into them. null when the Warframe on the
+// bench is not the loadout's, or nothing gives anything.
+function forgeLoadoutGiftsBox(idx, frameId) {
+  if (typeof PantheonNeeds === 'undefined' || !PantheonNeeds.weaponGifts || typeof needsFrameContext !== 'function') return null;
+  const gear = forgeLoadoutGearForFrame(idx, frameId);
+  if (!gear) return null;
+  const fr = forgeLoadoutThing('frame'), fcfg = forgeLoadoutCfgOf(fr);
+  const ctx = needsFrameContext({ id: fr.frame.id, name: fr.frame.name }, fcfg && fcfg.helminth && fcfg.helminth.ability ? fcfg.helminth : null, forgeLoadoutFitted(idx, fcfg));
+  ctx.gear = gear;
+  const gifts = PantheonNeeds.weaponGifts(ctx);
+  if (!gifts.length) return null;
+  const amount = x => (x.most == null ? x.what : (x.what === 'shields restored' ? x.value + '% of your shields restored' : '+' + x.most.toLocaleString('en-US') + ' ' + x.what + (x.stacks > 1 ? ' at ' + x.stacks + ' stacks' : '')));
+  return el('div', { class: 'needs-box lo-gifts', role: 'note', 'data-gifts': String(gifts.length) }, el('b', {}, 'From your weapons, when their condition is met:'),
+    el('ul', { class: 'needs-list' }, ...gifts.map(x => el('li', {}, el('b', { class: 'no-names' }, x.name), el('span', { class: 'dim' }, ' on ' + x.from + ': '), amount(x) + '. ',
+      x.verdict === 'notMet' ? x.why : x.verdict === 'met' ? (x.by ? 'This loadout can set it off (' + x.by + ').' : 'Nothing more is needed.') : 'Pantheon cannot tell whether this loadout sets it off.'))),
+    el('p', { class: 'dim' }, 'These are not added into the numbers on this tab.'));
+}
+// "What this loadout satisfies" (plan 29 step 5): every fitted mod and arcane that waits for something, with what
+// in the loadout meets it or would. One line an item and condition, grouped by verdict.
+function forgeLoadoutConditions(idx) {
+  const parts = forgeLoadoutParts(idx);
+  if (!parts || typeof needsFrameContext !== 'function') return null;
+  const gear = PantheonNeeds.describe(parts), entries = [];
+  const fr = forgeLoadoutThing('frame'), fcfg = fr ? forgeLoadoutCfgOf(fr) : null, frameItems = forgeLoadoutFitted(idx, fcfg);
+  const base = needsFrameContext(fr && fr.frame ? { id: fr.frame.id, name: fr.frame.name } : null, fcfg && fcfg.helminth && fcfg.helminth.ability ? fcfg.helminth : null, frameItems);
+  base.gear = gear;
+  for (const it of frameItems) entries.push({ where: fr.name, item: it, ctx: Object.assign({}, base, { self: '' }) });
+  for (const g of parts.items) {
+    const r = g.result;
+    const weapon = r ? { name: g.name, types: r.perType || {}, statusChance: r.statusChance } : null;
+    for (const it of g.fitted || []) entries.push({ where: g.name, item: it, ctx: Object.assign({}, base, { self: g.slot, weapon }) });
+  }
+  if (!entries.length) return el('section', { class: 'lo-conditions', 'data-conditions': '0' }, el('h3', {}, 'What this loadout satisfies'), el('p', { class: 'dim' }, 'Nothing here has mods or arcanes Pantheon can read: pick a config for a slot, or use one of your own loadouts.'));
+  const L = PantheonNeeds.loadoutList(entries);
+  const line = x => el('li', {}, el('b', { class: 'no-names' }, x.name), el('span', { class: 'dim' }, ' on ' + x.where + ': '), x.why ? x.why : (x.words ? 'needs ' + x.words + '. ' : '') + (x.by ? 'Met by ' + x.by + '.' : ''));
+  const group = (title, list, cls, note) => (list.length ? el('div', { class: 'lo-cond-group ' + cls }, el('h4', {}, title + ' (' + list.length + ')'), note ? el('p', { class: 'dim' }, note) : null, el('ul', { class: 'lo-extra' }, ...list.map(line))) : null);
+  const total = L.met.length + L.notMet.length + L.cannotTell.length;
+  const bad = new Set(L.notMet.map(x => x.where + '|' + x.name)).size;
+  return el('section', { class: 'lo-conditions', 'data-conditions': String(total), 'data-not-met': String(L.notMet.length) },
+    el('h3', {}, 'What this loadout satisfies'),
+    el('p', {}, !total ? 'Nothing fitted here waits for anything the loadout must supply.'
+      : bad ? bad + (bad === 1 ? ' fitted thing has' : ' fitted things have') + ' something this loadout cannot give ' + (bad === 1 ? 'it' : 'them') + '. ' + L.met.length + (L.met.length === 1 ? ' condition is met.' : ' conditions are met.')
+        : 'Everything Pantheon could check is met (' + L.met.length + ').'),
+    group('Not met', L.notMet, 'lo-cond-bad', 'Their triggered bonuses are left out of the numbers when you open the weapon or the Warframe from here.'),
+    group('Met', L.met, 'lo-cond-ok'),
+    group('Cannot tell', L.cannotTell, 'lo-cond-unknown', 'Pantheon could not look at what these need: a weapon with no config chosen, a Kitgun or Zaw, or an exalted gun whose class is not in the game data. They are counted as before.'),
+    plainDetails('loadout.conditions', 'How we worked it out',
+      el('p', { class: 'dim' }, 'Each mod and arcane is read in the game\'s own words. "Met" means something in this loadout can do it, not how often it happens. Looked at: the Warframe and its abilities, its exalted weapons as they are modded, the three weapons, the Arch-gun, the companion. A companion\'s own weapon does not count as your kill or hit.'),
+      el('p', { class: 'dim' }, L.plain + ' fitted ' + (L.plain === 1 ? 'thing needs' : 'things need') + ' no check: they are always on, or wait for something anyone can do in any loadout (taking damage, casting, jumping, a pickup), or are about squadmates, which Pantheon leaves out.')));
+}
+function forgeLoadoutSetName(id) { return String(id || '').split('/').pop().replace(/SetMod$/, '').replace(/([a-z])([A-Z])/g, '$1 $2'); }
+// The buffs the loadout's Warframe gives its weapons with its abilities, on the config the loadout uses (its mods,
+// arcanes, shards and Helminth ability decide the numbers). Worked out once per Warframe and config.
+const forgeLoadoutBuffCache = { key: '', list: [] };
+function forgeLoadoutAbilityBuffs(idx) {
+  const fr = forgeLoadoutThing('frame');
+  if (!fr || !fr.own || !fr.frame || typeof wiki === 'undefined' || !wiki || !wiki.abilities || typeof PantheonFramePlanner === 'undefined' || typeof PantheonAbilityMeasures === 'undefined') return [];
+  const cfg = forgeLoadoutCfgOf(fr), key = fr.own.id + '|' + (cfg ? cfg.config : 'none') + '|' + catalogueBuild;
+  if (forgeLoadoutBuffCache.key === key) return forgeLoadoutBuffCache.list;
+  forgeLoadoutBuffCache.frame = null;
+  let list = [];
+  try {
+    const b = PantheonFramePlanner.emptyBuild(), slot = (s, byId) => { const m = s && byId.get(s.type); return m ? { mod: m, rank: Math.min(Number(s.rank) || 0, PantheonBlocks.maxRank(m)) } : null; };
+    if (cfg) {
+      b.mods = Array.from({ length: 8 }, (_, i) => slot((cfg.mods || [])[i], idx.modById));
+      b.aura = slot(cfg.aura, idx.auraById); b.exilus = slot(cfg.exilus, idx.modById);
+      const arcs = (cfg.arcanes || []).map(a => slot(a, idx.arcaneById)).filter(Boolean);
+      b.arcanes = [arcs[0] || null, arcs[1] || null];
+      if (cfg.helminth && cfg.helminth.ability) {
+        const known = PantheonAbilities.helminth(wiki.abilities).find(a => a.name.toLowerCase() === String(cfg.helminth.ability).toLowerCase());
+        if (known) b.helminth = { ability: known.name, slot: cfg.helminth.slot || 1 };
+      }
+    }
+    b.shards = (fr.own.shards || []).filter(s => s && s.colour).slice(0, 5).map(s => ({ colour: s.colour, stat: s.stat, tauforged: !!s.tauforged }));
+    const measured = PantheonFramePlanner.measure(framePlannerCtx(fr.frame), b), stats = measured.detail.abilityStats.stats;
+    // (Kept for the Companion tab: the Warframe's own health, shields and armour on this config, for the Link mods.)
+    const fsStats = (measured.detail.frameStats && measured.detail.frameStats.stats) || {};
+    forgeLoadoutBuffCache.frame = { name: fr.name, health: Number(fsStats.health) || 0, shields: Number(fsStats.shields != null ? fsStats.shields : fsStats.shield) || 0, armor: Number(fsStats.armor) || 0, energy: Number(fsStats.energy) || 0 };
+    const kit = PantheonKitSynergy.kitOf(PantheonAbilities, wiki.abilities, fr.frame.name, b.helminth).filter(k => k.ability && !k.ability.missing);
+    list = PantheonLoadout.abilityBuffs(kit.map(k => Object.assign(PantheonAbilityMeasures.measure(k.ability, stats, { helminth: !!k.helminth, share: 1 }), { helminth: !!k.helminth })));
+  } catch (e) { list = []; }
+  forgeLoadoutBuffCache.key = key; forgeLoadoutBuffCache.list = list;
+  return list;
+}
+function forgeLoadoutBuffText(b) {
+  const pct = '+' + Math.round(b.amount * 100) + '%';
+  const what = b.kind === 'fireRate' ? pct + ' fire rate and attack speed' : b.kind === 'critChance' ? pct + ' critical chance' : b.how === 'instance' || b.how === 'element' ? pct + ' ' + b.type + ' damage'
+    : b.how === 'base' ? pct + ' damage' : '×' + (Math.round((1 + b.amount) * 100) / 100) + ' weapon damage';
+  return b.ability + (b.helminth ? ' (Helminth)' : '') + ': ' + what + (b.words ? ' (' + (b.assumed ? 'assumed: ' : '') + b.words + (b.only === 'melee' ? '; melee only' : '') + ')' : '');
+}
+// Puts the loadout's set pieces and ability buffs on the weapon bench (after the Warframe's own parts are there).
+// buffs: false for a weapon the Warframe does not hold itself (the companion's): its ability buffs are not offered.
+function forgeLoadoutGiveTo(idx, slot, buffs) {
+  const sp = PantheonLoadout.setPieces(forgeLoadoutGear(idx), slot);
+  forge.conditions = Object.assign({}, forge.conditions, { setPieces: sp.pieces });
+  forge.abilityBuffs = buffs === false ? [] : forgeLoadoutAbilityBuffs(idx).map(b => Object.assign({ on: false }, b));
+  forge.loadoutGave = { loadout: forgeLoadout.lo.name || '', slot, sets: sp.from };
+  // (Plan 29 step 8) The Warframe's own armour and energy on the config the loadout uses, for the weapon arcanes that
+  // read them (Primary Bulwark, Primary Overcharge).
+  const fs = buffs === false ? null : forgeLoadoutBuffCache.frame;
+  forge.frameStats = fs && (fs.armor || fs.energy) ? { name: fs.name, armor: fs.armor, energy: fs.energy } : null;
+}
+// On the Weapon tab, under "Back to the loadout": what of the loadout is counted in this weapon's numbers, and the
+// Warframe's ability buffs to switch on.
+function forgeLoadoutGaveBox(idx) {
+  const g = forge.loadoutGave;
+  if (!g || !forge.weaponId) return null;
+  const lines = [];
+  const sets = Object.keys(g.sets || {});
+  if (forge.frameFrom && forge.frameFrom.got) lines.push(el('li', {}, el('span', { class: 'dim' }, 'From ' + forge.frameFrom.frame + (forge.frameFrom.config ? ' (config ' + forge.frameFrom.config + ')' : '') + ': '), forgeFrameGotText(forge.frameFrom.got) + '.'));
+  for (const s of sets) lines.push(el('li', {}, el('span', { class: 'dim' }, forgeLoadoutSetName(s) + ' set pieces on your other gear: '), g.sets[s].reduce((t, x) => t + x.n, 0) + ' (' + g.sets[s].map(x => x.name + ' ' + x.n).join(', ') + ').'));
+  if (!sets.length) lines.push(el('li', { class: 'dim' }, 'No set mods on the other gear of this loadout.'));
+  const buffs = forge.abilityBuffs || [];
+  const ticks = buffs.map((b, i) => el('label', { class: 'lo-buff' }, el('input', { type: 'checkbox', checked: b.on ? 'checked' : null, 'aria-label': 'Count ' + b.ability,
+    onchange: () => { forge.abilityBuffs = forge.abilityBuffs.map((x, j) => (j === i ? Object.assign({}, x, { on: !x.on }) : x)); forgeOpenTab = 'build'; redrawForge(); } }), ' ' + forgeLoadoutBuffText(b)));
+  return el('div', { class: 'lo-gave', role: 'note' },
+    el('b', {}, 'Counted from ' + (g.loadout ? 'the loadout “' + g.loadout + '”' : 'the loadout') + ':'), el('ul', { class: 'lo-extra' }, ...lines),
+    buffs.length ? el('div', {}, el('span', { class: 'dim' }, 'Ability buffs of its Warframe, counted only while ticked (the Arsenal\'s own numbers never include them): '), ...ticks,
+      el('p', { class: 'dim' }, 'Each buff is counted the way the game applies it, said in brackets. One marked "assumed" has no rule of its own in Pantheon yet and is taken as a multiplier on the whole hit: its real gain can be smaller.')) : null);
+}
+// On the Loadout tab: what a weapon's mod screen will count from the rest of the loadout.
+function forgeLoadoutSummary(idx) {
+  if (!PantheonLoadout.filled(forgeLoadout.lo)) return null;
+  const all = PantheonLoadout.setPieces(forgeLoadoutGear(idx), null), sets = Object.keys(all.from), buffs = forgeLoadoutAbilityBuffs(idx);
+  const fr = forgeLoadoutThing('frame');
+  const bits = [];
+  if (fr && fr.own) bits.push('the aura, arcanes and Archon shards of ' + fr.name + ' that act on the weapon');
+  bits.push(sets.length ? 'set mods across the loadout (' + sets.map(s => forgeLoadoutSetName(s) + ' ' + all.pieces[s] + ': ' + all.from[s].map(x => x.name + ' ' + x.n).join(', ')).join('; ') + ')' : 'set mods on the other gear (none fitted now)');
+  if (buffs.length) bits.push('and, when you tick them there, its ability buffs (' + buffs.map(forgeLoadoutBuffText).join('; ') + ')');
+  return el('p', { class: 'dim lo-counted no-names' }, 'A weapon opened from here is worked out as this loadout carries it: ' + bits.join(', ') + '.');
+}
+
+async function forgeLoadoutOpen(slot) {
+  const E = PantheonLoadout;
+  if (typeof wiki === 'undefined' || !wiki) { try { await loadWiki(); } catch (e) { /* the screens say what is missing */ } }
+  const idx = buildForgeIndex();
+  // (A second brother opens the Warframe tab with him on the bench: 'brother' when the loadout holds no item for him.)
+  const bro = slot === 'brother' || E.EXALTED.includes(slot) ? forgeLoadoutBrother() : null, asBrother = !!bro && (slot === 'brother' || slot === bro.slot);
+  const asFrame = slot === 'frame' || slot === 'brother' || E.EXALTED.includes(slot);
+  const thing = forgeLoadoutThing(asFrame ? 'frame' : slot);
+  if (!thing) return;
+  try {
+    if (slot === 'companion') {
+      // The companion's own tab: its mods from the config the loadout uses, and the loadout's Warframe for the Link mods.
+      const comp = typeof companionForgeList === 'function' ? companionForgeList().find(c => c.uniqueName === thing.type) : null;
+      if (!comp) { forgeLoadout.message = 'Pantheon has no mod screen for ' + thing.name + ' yet.'; forgeLoadoutRedraw(); return; }
+      const cfg = forgeLoadoutCfgOf(thing);
+      const left = companionForgeFromConfig(idx, comp, cfg, 'From ' + (forgeLoadout.lo.name ? 'the loadout “' + forgeLoadout.lo.name + '”' : 'the loadout') + (cfg ? ', config ' + (CONFIG_LETTERS[cfg.config] || cfg.config + 1) : '') + '.');
+      if (left.length) companionForge.from += ' Left out, since Pantheon does not place them on a companion: ' + left.join(', ') + '.';
+      forgeLoadoutAbilityBuffs(idx);   // works the Warframe out, which also keeps its health, shields and armour
+      const hasFrame = !!(forgeLoadoutThing('frame') || {}).own;
+      companionForge.frame = hasFrame && forgeLoadoutBuffCache.frame ? Object.assign({}, forgeLoadoutBuffCache.frame) : { name: '', health: 0, shields: 0, armor: 0 };
+      forgeOpenTab = 'companion';
+    } else if (slot === 'archwing' || slot === 'necramech') {
+      const v = typeof vehicleBench !== 'undefined' ? vehicleBench.list().find(c => c.uniqueName === thing.type) : null;
+      if (!v) { forgeLoadout.message = 'Pantheon has no mod screen for ' + thing.name + ' yet.'; forgeLoadoutRedraw(); return; }
+      const cfg = forgeLoadoutCfgOf(thing);
+      const left = vehicleBench.fromConfig(idx, v, cfg, (thing.s.shared ? (slot === 'necramech' ? 'Your account\'s Necramech' : 'The Archwing your account has on') : 'From ' + (forgeLoadout.lo.name ? 'the loadout “' + forgeLoadout.lo.name + '”' : 'the loadout')) + (cfg ? ', config ' + (CONFIG_LETTERS[cfg.config] || cfg.config + 1) : '') + '.');
+      if (left.length) vehicleForge.from += ' Left out, since Pantheon does not place them here: ' + left.join(', ') + '.';
+      forgeOpenTab = 'vehicle';
+    } else if (asFrame) {
+      if (!thing.frame || typeof frameForgePick !== 'function') { forgeLoadout.message = 'Pantheon has no mod screen for ' + thing.name + ' yet.'; forgeLoadoutRedraw(); return; }
+      frameForgePick(thing.frame.id);
+      const c = forgeLoadoutConfig(thing);
+      if (thing.own && c.cfg) {
+        const notes = frameForgeFromConfig(idx, thing.frame, thing.own, c.cfg);
+        frameForge.message = notes.length ? 'Left out: ' + notes.join('; ') + '.' : '';
+      }
+      if (asBrother && typeof frameForgeSwapBodies === 'function') {
+        // His own config (the loadout's, else the one with the first brother's letter, else his first), then the swap.
+        const his = bro.slot ? forgeLoadoutThing(bro.slot) : null, hc = his ? forgeLoadoutConfig(his) : null;
+        const hisCfg = (hc && hc.cfg) || (his && his.own && (his.own.builds || []).find(b => b.config === frameForge.config)) || (his && his.own && (his.own.builds || [])[0]) || null;
+        if (hisCfg) frameForgeBodyConfig(idx, frameForgeExtra(bro.otherId), hisCfg);
+        if (!frameForge.swapped) frameForgeSwapBodies(bro.otherId);
+      }
+      forgeOpenTab = 'frame';
+    } else {
+      // (s52) A Kitgun, a Zaw or another weapon put together from parts: its numbers come from the parts together,
+      // which are in no table Pantheon has, so there is no mod screen; the slot still shows its mods.
+      if (!thing.weapon && thing.own && Array.isArray(thing.own.parts) && thing.own.parts.length) { forgeLoadout.message = thing.name + ' is put together from parts (' + thing.own.parts.join(', ') + '). Its numbers come from those parts together, which Pantheon does not work out yet, so it has no mod screen. Its mods are listed on the right.'; forgeLoadoutRedraw(); return; }
+      if (!thing.weapon) { forgeLoadout.message = 'Pantheon has no mod screen for ' + thing.name + ' yet.'; forgeLoadoutRedraw(); return; }
+      const c = forgeLoadoutConfig(thing);
+      forgeReset();
+      forge.weaponId = thing.weapon.uniqueName;
+      if (thing.own && c.cfg) forgeFromEquipped(idx, thing.weapon, thing.own, c.cfg);
+      // The Warframe's parts count for what it carries itself, not for an Archwing's or a Necramech's gun.
+      if (['primary', 'secondary', 'melee', 'archgun'].includes(slot)) { forgeLoadoutFrameOnto(idx, thing.weapon); forgeLoadoutGiveTo(idx, slot); }
+      else {
+        forge.frameFrom = null; forge.frameKit = null; forge.framePassive = ''; forge.aura = null; forge.frameArcanes = [null, null]; forge.shards = [null, null, null, null, null]; forge.conditions = Object.assign({}, forge.conditions, { setPieces: {} });
+        // The companion's weapon is part of the loadout's sets (its set mods count with the rest of the gear).
+        if (slot === 'companionWeapon') forgeLoadoutGiveTo(idx, slot, false);
+      }
+      forgeOpenTab = 'build';
+    }
+  } catch (e) { forgeLoadout.message = 'That could not be opened (' + ((e && e.message) || e) + ').'; forgeLoadoutRedraw(); return; }
+  forgeLoadout.back = true;
+  forgeLoadoutKeep();
+  redrawForge();
+}
+// The line above a mod screen that was opened from the loadout: the way back.
+function forgeLoadoutBackBar() {
+  forgeLoadoutLoad();
+  if (!PantheonLoadout.filled(forgeLoadout.lo)) return null;
+  return el('p', { class: 'lo-back' }, el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => { if (forgeLoadout.tabs) forgeLoadout.tabs.showTab('loadout'); } }, '◂ Back to the loadout'),
+    forgeLoadout.lo.name ? el('span', { class: 'dim' }, ' ' + forgeLoadout.lo.name) : null);
+}
+
+// ---- The screen -------------------------------------------------------------------------------------------------
+function forgeLoadoutSlotCard(slot) {
+  const E = PantheonLoadout, thing = forgeLoadoutThing(slot), sel = forgeLoadout.selected === slot || forgeLoadout.picker === slot;
+  const bro = slot === 'frame' || E.EXALTED.includes(slot) ? forgeLoadoutBrother() : null;
+  const label = el('span', { class: 'lo-slot-label' }, forgeLoadoutLabel(slot, bro));
+  if (slot === 'focus') {
+    // The school the loadout itself names (each in-game loadout has its own), else the one your account has on.
+    const f = account && account.summary ? account.summary.focus : null, school = forgeLoadout.lo.focus || (f && f.active) || '';
+    return el('button', { class: 'lo-slot' + (sel ? ' sel' : ''), type: 'button', 'data-slot': slot, onclick: () => { Object.assign(forgeLoadout, { selected: slot, picker: '' }); forgeLoadoutRedraw(); } },
+      el('span', { class: 'lo-slot-text' }, label, el('b', {}, school || (account ? 'None chosen' : 'Not known')),
+        el('span', { class: 'dim' }, forgeLoadout.lo.focus ? 'this loadout\'s school' : f ? 'the school you have on' : 'needs your account')));
+  }
+  if (slot === 'parazon' && !thing) {
+    return el('button', { class: 'lo-slot' + (sel ? ' sel' : ''), type: 'button', 'data-slot': slot, onclick: () => { Object.assign(forgeLoadout, { selected: slot, picker: '' }); forgeLoadoutRedraw(); } },
+      el('span', { class: 'lo-slot-text' }, label, el('b', {}, 'Parazon'), el('span', { class: 'dim' }, 'comes with an in-game loadout')));
+  }
+  if (!thing) {
+    const can = !!E.ITEM_SLOTS[slot] && !E.GIVEN.includes(slot);
+    return el('button', { class: 'lo-slot lo-slot-empty' + (sel ? ' sel' : ''), type: 'button', 'data-slot': slot, disabled: can ? null : 'disabled',
+      onclick: () => { Object.assign(forgeLoadout, { picker: slot, selected: '', query: '' }); forgeLoadoutRedraw(); } },
+      el('span', { class: 'lo-slot-text' }, label, el('b', {}, 'Empty'), el('span', { class: 'dim' }, can ? 'click to choose' : '')));
+  }
+  const c = forgeLoadoutConfig(thing);
+  const bits = [];
+  if (thing.own && thing.own.rank != null) bits.push(thing.own.rank >= thing.own.maxRank ? 'Max rank' : 'Rank ' + thing.own.rank);
+  else if (!thing.own) bits.push(thing.missing ? (slot === 'parazon' ? 'read with your next account update' : 'no longer in your arsenal') : 'you do not own it');
+  if (c.cfg) bits.push('config ' + (CONFIG_LETTERS[c.cfg.config] || c.cfg.config + 1));
+  else if (c.builds.length > 1) bits.push('pick a config');
+  if (thing.s.older && thing.s.at) bits.push('used ' + forgeLoadoutDay(thing.s.at));
+  return el('button', { class: 'lo-slot' + (sel ? ' sel' : ''), type: 'button', 'data-slot': slot, onclick: () => { Object.assign(forgeLoadout, { selected: slot, picker: '' }); forgeLoadoutRedraw(); } },
+    el('span', { class: 'lo-slot-text no-names' }, label, el('b', {}, forgeLoadoutShownName(slot, thing, bro)), el('span', { class: 'dim' }, bits.join(' · '))),
+    // The item's picture, to the right of its name, while the slot is pointed at or selected (the owner, 2026-11-27,
+    // as the game's Arsenal does).
+    el('span', { class: 'lo-slot-pic' }, itemPicture(thing.picture, 'm', '')));
+}
+
+// A config's mods as small cards, in the game's slot order, then what else is fitted.
+function forgeLoadoutMods(idx, cfg) {
+  const cards = [], extra = [];
+  const card = slot => {
+    if (!slot) return el('span', { class: 'lo-mod-hole', 'aria-label': 'empty slot' });
+    if (slot.riven) return el('span', { class: 'lo-mod-text' }, 'Riven');
+    const m = idx.modById.get(slot.type) || idx.stanceById.get(slot.type) || idx.auraById.get(slot.type);
+    if (!m) return el('span', { class: 'lo-mod-text' }, String(slot.type).split('/').pop());
+    try { return modCard(m, Math.min(Number(slot.rank) || 0, PantheonBlocks.maxRank(m)), { compact: true, width: 118 }); } catch (e) { return el('span', { class: 'lo-mod-text' }, m.name); }
+  };
+  for (const s of cfg.mods || []) cards.push(card(s));
+  // What sits past the eight mods on something whose layout Pantheon has not seen (a companion's ninth and tenth
+  // mod, a Parazon's): shown after them, in the file's order.
+  for (const s of cfg.extra || []) cards.push(card(s));
+  const named = (what, s, byId) => { if (!s) return; const m = byId.get(s.type); extra.push(el('li', {}, el('span', { class: 'dim' }, what + ': '), m ? m.name : String(s.type).split('/').pop())); };
+  named('Aura', cfg.aura, idx.auraById); named('Stance', cfg.stance, idx.stanceById); named('Exilus', cfg.exilus, idx.modById);
+  for (const a of cfg.arcanes || []) named('Arcane', a, idx.arcaneById);
+  if (cfg.helminth && cfg.helminth.ability) extra.push(el('li', {}, el('span', { class: 'dim' }, 'Helminth: '), cfg.helminth.ability));
+  if (cfg.missing) extra.push(el('li', { class: 'dim' }, cfg.missing + ' mod' + (cfg.missing > 1 ? 's' : '') + ' no longer in your inventory'));
+  return [el('div', { class: 'lo-mods' }, ...cards), extra.length ? el('ul', { class: 'lo-extra' }, ...extra) : null];
+}
+
+// The picked slot's side: what it is, its configs, the chosen config's mods, and the buttons.
+function forgeLoadoutSide(idx) {
+  const E = PantheonLoadout, slot = forgeLoadout.selected;
+  if (forgeLoadout.picker) return forgeLoadoutPicker(idx, forgeLoadout.picker);
+  if (!slot) {
+    return el('div', { class: 'lo-side' }, el('p', { class: 'dim' }, PantheonLoadout.filled(forgeLoadout.lo)
+      ? 'Click a slot to see its mod config.'
+      : 'Nothing is equipped yet. Pick one of your in-game loadouts with the button above, press "Display last used equipment", or click a slot to choose what goes in it.'));
+  }
+  if (slot === 'focus') {
+    const f = account && account.summary ? account.summary.focus : null, own = forgeLoadout.lo.focus;
+    if (!f && !own) return el('div', { class: 'lo-side' }, el('h3', {}, 'Focus school'), el('p', { class: 'dim' }, 'Your Focus school comes from your account. Load it in Muninn.'));
+    const pts = ((f && f.points) || []).filter(p => p.points > 0).sort((a, b) => b.points - a.points);
+    return el('div', { class: 'lo-side' }, el('h3', {}, 'Focus school'),
+      el('p', {}, own ? 'This loadout uses ' + own + '.' : f.active ? 'The school you have on is ' + f.active + '.' : 'No school is chosen.', f ? ' ' + f.waysUnlocked + (f.waysUnlocked === 1 ? ' way' : ' ways') + ' unlocked in all.' : ''),
+      pts.length ? el('ul', { class: 'lo-extra' }, ...pts.map(p => el('li', {}, el('span', { class: 'dim' }, p.school + ': '), Number(p.points).toLocaleString('en-US') + ' Focus to spend'))) : null,
+      el('p', { class: 'dim' }, 'Shown only: Pantheon has no screen for choosing ways yet. What each way does is in Mímir.'));
+  }
+  const thing = forgeLoadoutThing(slot);
+  if (slot === 'parazon' && (!thing || !thing.own)) {
+    return el('div', { class: 'lo-side' }, el('h3', {}, 'Parazon'), el('p', { class: 'dim' }, thing
+      ? 'Pantheon started keeping the Parazon\'s mods only now. They show here after your account is next read from AlecaFrame.'
+      : 'The Parazon comes with an in-game loadout: pick one with the button above.'));
+  }
+  if (!thing) return el('div', { class: 'lo-side' });
+  const c = forgeLoadoutConfig(thing), parts = [];
+  const facts = [];
+  if (thing.own) {
+    if (thing.own.rank != null) facts.push(thing.own.rank >= thing.own.maxRank ? 'Max rank' : 'Rank ' + thing.own.rank);
+    if (thing.own.forma) facts.push(thing.own.forma + ' Forma');
+  } else facts.push(thing.missing ? 'This copy is no longer in your arsenal.' : 'You do not own this.');
+  parts.push(el('div', { class: 'lo-side-head' }, itemPicture(thing.picture, 'l', ''), el('div', { class: 'no-names' }, el('span', { class: 'lo-slot-label' }, forgeLoadoutLabel(slot, slot === 'frame' || E.EXALTED.includes(slot) ? forgeLoadoutBrother() : null)), el('h3', {}, forgeLoadoutShownName(slot, thing, slot === 'frame' || E.EXALTED.includes(slot) ? forgeLoadoutBrother() : null)), el('p', { class: 'dim' }, facts.join(' · ')))));
+  if (thing.s.at) parts.push(el('p', { class: 'dim' }, 'Last used ' + forgeLoadoutDay(thing.s.at) + (thing.s.older ? ', in an earlier mission than your last one.' : ', in your last mission.')));
+  if (thing.s.assumed) parts.push(el('p', { class: 'dim' }, 'The mission history does not record this slot. It is shown as ' + (thing.s.shared ? 'your account has it now.' : 'your in-game loadout “' + (forgeLoadout.lo.restFrom || thing.s.configFrom) + '” has it.')));
+  else if (thing.s.shared) parts.push(el('p', { class: 'dim' }, slot.startsWith('archwing') ? 'This loadout has no Archwing set of its own: this is the one you have on.' : 'The same for every loadout: the game keeps one of these for your account.'));
+  if (c.builds.length) {
+    const pickCfg = n => { forgeLoadout.lo.slots[slot] = Object.assign({}, thing.s, { config: n, configFrom: '' }); forgeLoadoutRedraw(); };
+    parts.push(el('div', { class: 'row-actions', role: 'group', 'aria-label': 'Config' }, el('span', { class: 'dim' }, 'Config'),
+      ...c.builds.map(b => el('button', { class: 'world-pick', type: 'button', 'aria-pressed': String(!!c.cfg && c.cfg.config === b.config), onclick: () => pickCfg(b.config) },
+        (CONFIG_LETTERS[b.config] || b.config + 1) + (b.name ? ' · ' + b.name : '')))));
+    if (c.cfg && thing.s.configFrom) parts.push(el('p', { class: 'dim' }, 'Config ' + (CONFIG_LETTERS[c.cfg.config] || '') + ', as your in-game loadout “' + thing.s.configFrom + '” uses it.'));
+    else if (!c.cfg && c.empty) parts.push(el('p', { class: 'dim' }, 'The loadout uses config ' + (CONFIG_LETTERS[thing.s.config] || thing.s.config + 1) + ', which has nothing fitted.'));
+    else if (!c.cfg) parts.push(el('p', {}, 'Pantheon cannot tell which config you used. Pick one.'));
+  } else if (thing.own) parts.push(el('p', { class: 'dim' }, 'None of its configs has anything fitted.'));
+  if (c.cfg) parts.push(...forgeLoadoutMods(idx, c.cfg).filter(Boolean));
+  const onFrame = E.EXALTED.includes(slot), exalted = E.GIVEN.includes(slot), canOpen = onFrame || slot === 'frame' ? !!(forgeLoadoutThing('frame') || {}).frame
+    : slot === 'companion' ? typeof companionForgeList === 'function' && companionForgeList().some(c => c.uniqueName === thing.type)
+    : slot === 'archwing' || slot === 'necramech' ? typeof vehicleBench !== 'undefined' && vehicleBench.list().some(c => c.uniqueName === thing.type) : !!thing.weapon;
+  parts.push(el('div', { class: 'row-actions' },
+    canOpen ? el('button', { class: 'btn btn-main', type: 'button', 'data-open': slot, onclick: () => forgeLoadoutOpen(slot) }, onFrame ? 'Open it on the Warframe\'s mod screen' : 'Open the mod screen') : el('span', { class: 'dim' }, 'Pantheon has no mod screen for this yet: what is fitted is shown, without numbers.'),
+    exalted ? null : el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => { Object.assign(forgeLoadout, { picker: slot, query: '' }); forgeLoadoutRedraw(); } }, 'Change'),
+    exalted ? null : el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => forgeLoadoutSet(E.put(forgeLoadout.lo, slot, null)) }, 'Empty this slot')));
+  return el('div', { class: 'lo-side' }, ...parts);
+}
+
+// Choosing what goes in a slot: your own copies first, then everything in the game (the owner: any slot may hold
+// something you do not own).
+function forgeLoadoutPicker(idx, slot) {
+  const E = PantheonLoadout, sources = (E.ITEM_SLOTS[slot] || []).filter(s => s !== 'SpecialItems');
+  const mine = (account && account.arsenal ? account.arsenal : []).filter(a => sources.includes(a.source) && a.id);
+  const all = forgeLoadoutAll(slot);
+  const box = el('input', { class: 'field', type: 'search', placeholder: 'Type a name', 'aria-label': 'Find something for the ' + E.SLOT_LABEL[slot] + ' slot', value: forgeLoadout.query });
+  const list = el('div', { class: 'lo-pick-list' });
+  const choose = thing => forgeLoadoutSet(E.put(forgeLoadout.lo, slot, thing), { selected: slot });
+  const draw = () => {
+    const q = box.value.trim().toLowerCase(), rows = [];
+    const hit = name => !q || String(name).toLowerCase().includes(q);
+    for (const a of mine.filter(a => hit(a.name) || hit(a.customName || '')).slice(0, 40)) {
+      const one = (a.builds || []).length === 1 ? a.builds[0].config : null;
+      rows.push(el('button', { class: 'lo-pick no-names', type: 'button', onclick: () => choose({ itemId: a.id, type: a.type, config: one }) }, itemPicture(a.picture, 's', ''),
+        el('span', {}, el('b', {}, a.name + (a.customName ? ' “' + a.customName + '”' : '')), el('span', { class: 'dim' }, ' yours · ' + (a.rank >= a.maxRank ? 'max rank' : 'rank ' + a.rank)))));
+    }
+    const held = new Set(mine.map(a => a.type));
+    for (const x of all.filter(x => hit(x.name)).slice(0, q ? 60 : 25)) {
+      rows.push(el('button', { class: 'lo-pick no-names', type: 'button', onclick: () => choose({ type: x.type }) }, itemPicture(x.type, 's', ''),
+        el('span', {}, el('b', {}, x.name), el('span', { class: 'dim' }, held.has(x.type) ? ' a fresh one, without your mods' : ' you do not own it'))));
+    }
+    list.replaceChildren(...(rows.length ? rows : [el('p', { class: 'dim' }, 'Nothing by that name.')]));
+  };
+  box.addEventListener('input', () => { forgeLoadout.query = box.value; draw(); });
+  draw();
+  if (slot === 'frame' && !wiki && !forgeLoadout.wikiAsked) { forgeLoadout.wikiAsked = true; loadWiki().then(forgeLoadoutRedraw).catch(() => {}); }
+  return el('div', { class: 'lo-side' }, el('h3', {}, 'Choose the ' + E.SLOT_LABEL[slot].toLowerCase()),
+    el('div', { class: 'row-actions' }, box, el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { forgeLoadout.picker = ''; forgeLoadoutRedraw(); } }, 'Cancel')),
+    el('p', { class: 'dim' }, account ? 'Your own first, then everything in the game. Type to narrow it down.' : 'Everything in the game. Type to narrow it down.'), list);
+}
+
+// The list of your in-game loadouts under the top button: the one you have on first, then the game's order.
+// ---- The loadout picker (s53, the owner's screenshot of the game's Change Loadout screen, 2026-11-28) ----------
+// A tile for each loadout with its Warframe's picture and the loadout's name, sorted by name unless another order
+// is chosen. Pressing a tile shows what the loadout holds in a panel on the right (the Warframe and its weapons,
+// then the companion and its weapon); "Use this loadout" puts it on the Loadout tab, as does a double click.
+// Loadouts made in Pantheon are tiles of the same kind, after the in-game ones.
+// PantheonLoadoutPick (below) holds the order and the search, so they can be tested without a page.
+const forgeLoadoutPick = { sort: 'name', query: '', preview: '' };   // preview: 'p:<in-game loadout id>' or 'o:<Pantheon loadout id>'
+function forgeLoadoutPickEntries() {
+  const out = [];
+  for (const p of (account && account.presets) || []) out.push({ key: 'p:' + p.id, kind: 'preset', name: p.name || 'Unnamed loadout', active: !!p.active, preset: p, frame: forgeLoadoutOwn(p.items.frame), order: out.length });
+  for (const L of pantheonLoadouts || []) { const x = L.slots && L.slots.frame; out.push({ key: 'o:' + L.id, kind: 'own', name: L.name || 'Unnamed loadout', active: false, own: L, frame: x ? forgeLoadoutOwn(x.itemId) : null, frameType: x ? x.type : '', order: out.length }); }
+  return out;
+}
+// What one loadout holds, slot by slot, as names: [{ slot, label, name, rank }].
+function forgeLoadoutPickHolds(e, slots) {
+  const idx = buildForgeIndex(), out = [];
+  for (const slot of slots) {
+    let own = null, type = '';
+    if (e.kind === 'preset') own = forgeLoadoutOwn(e.preset.items[slot] || ((e.preset.more || {}).items || {})[slot]);
+    else { const x = e.own.slots && e.own.slots[slot]; if (x) { own = forgeLoadoutOwn(x.itemId); type = x.type || ''; } }
+    let name = own ? own.name + (own.customName ? ' \u201c' + own.customName + '\u201d' : '') : '';
+    if (!name && type) { const w = idx.byId.get(type) || (typeof framePlannerFrames === 'function' && wiki ? framePlannerFrames().find(f => f.id === type) : null); name = w ? w.name : ''; }
+    if (name) out.push({ slot, label: PantheonLoadout.SLOT_LABEL[slot] || slot, name, rank: own && own.rank != null ? own.rank : null, picture: own ? own.picture : type });
+  }
+  return out;
+}
+function forgeLoadoutPicker() {
+  const S = forgeLoadoutPick;
+  if (pantheonLoadouts === null) { pantheonLoadouts = []; loadPantheonLoadouts().then(forgeLoadoutRedraw); }
+  const all = forgeLoadoutPickEntries();
+  if (!all.length) return el('div', { class: 'lo-list' }, el('p', { class: 'dim' }, !account ? 'Your in-game loadouts come from your account. Load it in Muninn; until then you can fill the slots by hand and save them as a Pantheon loadout.'
+    : 'Your account has no saved loadouts, and you have made none in Pantheon. Fill the slots, give the loadout a name and save it.'));
+  const shown = PantheonLoadout.pickOrder(all, S.sort, S.query);
+  const use = e => {
+    if (e.kind === 'preset') forgeLoadoutSet(PantheonLoadout.fromPreset(e.preset, account.vehicles), { selected: '', tab: 'main', pantheonId: '', saveName: '', saveMsg: '' });
+    else forgeLoadoutOpenOwn(e.own);
+  };
+  const isOn = e => (e.kind === 'preset' ? forgeLoadout.lo.presetId === e.preset.id : forgeLoadout.pantheonId === e.own.id);
+  const cur = all.find(e => e.key === S.preview) || null;
+  // The controls: order and search.
+  const sortBox = el('select', { class: 'field', 'aria-label': 'Order of the loadouts' }, ...PantheonLoadout.PICK_SORTS.map(o => el('option', { value: o.id }, o.label)));
+  sortBox.value = S.sort;
+  sortBox.addEventListener('change', () => { S.sort = sortBox.value; forgeLoadoutRedraw(); });
+  const search = el('input', { class: 'field', type: 'search', placeholder: 'Search\u2026', 'aria-label': 'Search the loadouts by name or Warframe', value: S.query });
+  const tilesWrap = el('div', { class: 'lo-tiles', role: 'list' });
+  const drawTiles = () => {
+    const list = PantheonLoadout.pickOrder(all, S.sort, S.query);
+    tilesWrap.replaceChildren(...(list.length ? list.map(e => {
+      const pic = e.frame ? itemPicture(e.frame.picture || e.frame.type, 'l', '') : e.frameType ? itemPicture(e.frameType, 'l', '') : pictureBlank('l', '');
+      const tile = el('button', { class: 'lo-tile no-names' + (isOn(e) ? ' lo-tile-on' : ''), type: 'button', role: 'listitem', 'data-lo-tile': e.key, 'aria-pressed': String(S.preview === e.key),
+        'aria-label': e.name + (e.frame ? ', ' + e.frame.name : '') + (e.kind === 'own' ? ', made in Pantheon' : '') + (e.active ? ', the loadout you have on in the game' : ''),
+        onclick: () => { S.preview = e.key; forgeLoadoutRedraw(); }, ondblclick: () => use(e) },
+        pic, el('span', { class: 'lo-tile-name' }, e.name + (e.frame && e.frame.rank != null ? ' [' + e.frame.rank + ']' : '')),
+        e.active ? el('span', { class: 'lo-tile-mark' }, 'on now') : e.kind === 'own' ? el('span', { class: 'lo-tile-mark lo-tile-own' }, 'Pantheon') : null);
+      return tile;
+    }) : [el('p', { class: 'dim' }, 'No loadout by that name.')]));
+  };
+  search.addEventListener('input', () => { S.query = search.value; drawTiles(); });
+  drawTiles();
+  // The panel: what the chosen loadout holds.
+  let panel;
+  if (!cur) panel = el('div', { class: 'lo-pick-panel' }, el('p', { class: 'dim' }, 'Press a loadout to see what it holds. Press it twice to use it.'));
+  else {
+    const main = forgeLoadoutPickHolds(cur, ['frame', 'primary', 'secondary', 'melee', 'archgun']), comp = forgeLoadoutPickHolds(cur, ['companion', 'companionWeapon']);
+    const lines = list => el('ul', { class: 'lo-pick-holds no-names' }, ...list.map(x => el('li', {}, x.name + (x.rank != null ? ' [' + x.rank + ']' : ''), el('span', { class: 'dim' }, ' \u00b7 ' + x.label))));
+    const del = cur.kind === 'own' ? el('button', { class: 'btn btn-destructive btn-tiny', type: 'button', 'aria-label': 'Delete ' + cur.name, onclick: async () => {
+      if (!confirm('Delete the Pantheon loadout "' + cur.name + '"? This cannot be undone.')) return;
+      try { await postJson('/api/loadouts/delete', { id: cur.own.id }); if (forgeLoadout.pantheonId === cur.own.id) forgeLoadout.pantheonId = ''; S.preview = ''; await loadPantheonLoadouts(); } catch (err) { forgeLoadout.message = 'Not deleted: ' + ((err && err.message) || err); }
+      forgeLoadoutRedraw();
+    } }, 'Delete') : null;
+    const framePic = cur.frame ? itemPicture(cur.frame.picture || cur.frame.type, 'l', '') : cur.frameType ? itemPicture(cur.frameType, 'l', '') : null;
+    panel = el('div', { class: 'lo-pick-panel', 'data-lo-preview': cur.key },
+      el('div', { class: 'lo-pick-head' }, framePic, el('div', {}, el('h3', { class: 'no-names' }, cur.name), el('p', { class: 'dim' }, cur.kind === 'own' ? 'Made in Pantheon' : cur.active ? 'In-game loadout, the one you have on' : 'In-game loadout'), del)),
+      main.length ? el('h4', {}, 'Warframe and weapons') : null, main.length ? lines(main) : el('p', { class: 'dim' }, 'Pantheon can name nothing in this loadout: its items are not in your account as it was last read.'),
+      comp.length ? el('h4', {}, 'Companion') : null, comp.length ? lines(comp) : null,
+      cur.kind === 'preset' && cur.preset.focus ? el('p', { class: 'dim' }, 'Focus school: ' + cur.preset.focus) : null,
+      el('button', { class: 'btn btn-secondary', type: 'button', 'data-lo-use': cur.key, onclick: () => use(cur) }, isOn(cur) ? 'Show this loadout again' : 'Use this loadout'),
+      cur.kind === 'preset' ? el('p', { class: 'dim' }, 'This shows the loadout in Pantheon. It changes nothing in the game.') : null);
+  }
+  return el('div', { class: 'lo-picker', 'data-lo-picker': String(shown.length) },
+    el('div', { class: 'lo-pick-left' }, el('div', { class: 'row-actions' }, sortBox, search, el('span', { class: 'dim' }, all.length + (all.length === 1 ? ' loadout' : ' loadouts'))), tilesWrap),
+    panel);
+}
+function forgeLoadoutList() {
+  const presets = (account && account.presets) || [];
+  if (!account) return el('div', { class: 'lo-list' }, el('p', { class: 'dim' }, 'Your in-game loadouts come from your account. Load it in Muninn; until then you can fill the slots by hand.'));
+  if (!presets.length) return el('div', { class: 'lo-list' }, el('p', { class: 'dim' }, 'Your account has no saved loadouts.'));
+  const rows = presets.slice().sort((a, b) => Number(!!b.active) - Number(!!a.active)).map(p => {
+    const names = ['frame', 'primary', 'secondary', 'melee'].map(s => { const o = forgeLoadoutOwn(p.items[s]); return o ? o.name : ''; }).filter(Boolean);
+    const fr = forgeLoadoutOwn(p.items.frame);
+    return el('button', { class: 'lo-preset no-names', type: 'button', 'aria-pressed': String(forgeLoadout.lo.presetId === p.id),
+      onclick: () => forgeLoadoutSet(PantheonLoadout.fromPreset(p, account.vehicles), { selected: '', tab: 'main', pantheonId: '', saveName: '', saveMsg: '' }) },
+      fr ? itemPicture(fr.picture, 's', '') : pictureBlank('s', ''), el('span', {}, el('b', {}, p.name), p.active ? el('span', { class: 'lo-on' }, ' on now') : null, el('span', { class: 'dim' }, ' ' + names.join(', '))));
+  });
+  return el('div', { class: 'lo-list' }, ...rows);
+}
+
+// ---- Pantheon loadouts (plan 28, s52): loadouts made here, kept by the helper (/api/loadouts: loadouts.json) ----
+// Listed under the in-game ones; the loadout on the screen is saved under a name, opened again, or deleted.
+let pantheonLoadouts = null;   // newest first; null = not asked yet
+async function loadPantheonLoadouts() { try { pantheonLoadouts = (await api('/api/loadouts')).loadouts || []; } catch (e) { pantheonLoadouts = []; } }
+function forgeLoadoutOpenOwn(L) {
+  const lo = PantheonLoadout.empty();
+  lo.source = 'own'; lo.name = L.name; lo.focus = L.focus || '';
+  for (const slot of PantheonLoadout.ALL_SLOTS) {
+    const s = L.slots && L.slots[slot];
+    if (s && (s.itemId || s.type)) lo.slots[slot] = { itemId: String(s.itemId || '').toLowerCase(), type: s.type || '', config: Number.isInteger(s.config) ? s.config : null, configFrom: '', at: 0, older: false };
+  }
+  forgeLoadoutSet(lo, { selected: '', tab: 'main', pantheonId: L.id, saveName: L.name, saveMsg: '' });
+}
+async function forgeLoadoutSaveOwn(asNew) {
+  const lo = forgeLoadout.lo, name = String(forgeLoadout.saveName || '').trim();
+  if (!name) { forgeLoadout.saveMsg = 'Give the loadout a name.'; forgeLoadoutRedraw(); return; }
+  const id = asNew || !forgeLoadout.pantheonId ? newBuildId() : forgeLoadout.pantheonId, slots = {};
+  for (const slot of Object.keys(lo.slots)) { const s = lo.slots[slot]; if (s) slots[slot] = { itemId: s.itemId || '', type: s.type || '', config: Number.isInteger(s.config) ? s.config : null }; }
+  try {
+    const kept = (await postJson('/api/loadouts/save', { id, name, focus: lo.focus || '', slots })).loadout;
+    forgeLoadout.pantheonId = kept.id; forgeLoadout.saveMsg = 'Saved ' + formatLocal(kept.savedAt) + '.';
+    forgeLoadout.lo = Object.assign({}, lo, { source: 'own', name: kept.name });
+    await loadPantheonLoadouts();
+  } catch (e) { forgeLoadout.saveMsg = 'Not saved (' + ((e && e.message) || e) + ').'; }
+  forgeLoadoutRedraw();
+}
+// The name box and Save button, shown while the screen holds a loadout.
+function forgeLoadoutSaveRow() {
+  if (!PantheonLoadout.filled(forgeLoadout.lo)) return null;
+  const box = el('input', { class: 'field lo-save-name', type: 'text', maxlength: '60', placeholder: 'Name for a Pantheon loadout', 'aria-label': 'Pantheon loadout name', value: forgeLoadout.saveName || '' });
+  box.addEventListener('input', () => { forgeLoadout.saveName = box.value; });
+  return el('div', { class: 'row-actions' }, box,
+    el('button', { class: 'btn btn-secondary', type: 'button', 'data-lo-save': '1', onclick: () => forgeLoadoutSaveOwn(false) }, forgeLoadout.pantheonId ? 'Save' : 'Save as a Pantheon loadout'),
+    forgeLoadout.pantheonId ? el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => forgeLoadoutSaveOwn(true) }, 'Save as new') : null,
+    el('span', { class: 'dim', role: 'status' }, forgeLoadout.saveMsg || ''));
+}
+function forgeLoadoutOwnList() {
+  if (pantheonLoadouts === null) { pantheonLoadouts = []; loadPantheonLoadouts().then(forgeLoadoutRedraw); }
+  const rows = (pantheonLoadouts || []).map(L => {
+    const names = ['frame', 'primary', 'secondary', 'melee'].map(s => { const x = L.slots && L.slots[s]; const o = x && forgeLoadoutOwn(x.itemId); return o ? o.name : ''; }).filter(Boolean);
+    const del = async e => {
+      e.stopPropagation();
+      if (!confirm('Delete the Pantheon loadout "' + L.name + '"? This cannot be undone.')) return;
+      try { await postJson('/api/loadouts/delete', { id: L.id }); if (forgeLoadout.pantheonId === L.id) forgeLoadout.pantheonId = ''; await loadPantheonLoadouts(); } catch (err) { forgeLoadout.message = 'Not deleted: ' + ((err && err.message) || err); }
+      forgeLoadoutRedraw();
+    };
+    return el('div', { class: 'lo-own-row' }, el('button', { class: 'lo-preset no-names', type: 'button', 'data-lo-own': L.id, 'aria-pressed': String(forgeLoadout.pantheonId === L.id), onclick: () => forgeLoadoutOpenOwn(L) },
+      el('span', {}, el('b', {}, L.name), el('span', { class: 'dim' }, ' ' + (names.join(', ') || Object.keys(L.slots || {}).length + ' slots filled')))),
+      el('button', { class: 'btn btn-destructive btn-tiny', type: 'button', 'aria-label': 'Delete ' + L.name, onclick: del }, 'Delete'));
+  });
+  return el('div', { class: 'lo-list' }, el('p', { class: 'dim' }, 'Your Pantheon loadouts' + (rows.length ? '' : ': none yet. Fill the slots, give it a name below and save it.')), ...rows);
+}
+
+function forgeLoadoutLast() {
+  const missions = typeof accountMissions !== 'undefined' && Array.isArray(accountMissions) ? accountMissions : [];
+  const lo = PantheonLoadout.lastUsed(missions, (account && account.presets) || [], account ? account.vehicles : null);
+  if (!PantheonLoadout.filled(lo)) {
+    const on = ((account && account.presets) || []).find(p => p.active);
+    forgeLoadout.message = (account ? 'Pantheon has no record of a mission with your gear. It reads them from the game\'s log on this PC while the mission history is switched on (Lachesis).' : 'There is no account loaded, so there is no mission history.')
+      + (on ? ' The loadout you have on in the game is “' + on.name + '”: pick it with the button above.' : '');
+    forgeLoadoutRedraw();
+    return;
+  }
+  forgeLoadoutSet(lo, { selected: '', tab: 'main', pantheonId: '', saveName: '', saveMsg: '' });
+}
+
+function renderForgeLoadout() {
+  forgeLoadoutLoad();
+  const E = PantheonLoadout, idx = buildForgeIndex(), lo = forgeLoadout.lo;
+  forgeLoadout.seenWeapon = forge.weaponId || null;
+  forgeLoadout.seenFrame = (typeof frameForge !== 'undefined' && frameForge.frameId) || null;
+  // Warframe names come with the wiki tables: asked for once, the screen drawn again when they are here.
+  if ((typeof wiki === 'undefined' || !wiki) && !forgeLoadout.wikiAsked) { forgeLoadout.wikiAsked = true; loadWiki().then(forgeLoadoutRedraw).catch(() => {}); }
+  const title = lo.source === 'preset' ? lo.name : lo.source === 'last' ? 'Last used equipment' : lo.source === 'own' ? (lo.name ? lo.name + ', changed' : 'Your own choice') : 'None selected';
+  const top = el('div', { class: 'row-actions lo-top' },
+    el('button', { class: 'btn btn-secondary lo-top-button', type: 'button', 'aria-expanded': String(forgeLoadout.listOpen), onclick: () => { forgeLoadout.listOpen = !forgeLoadout.listOpen; forgeLoadoutRedraw(); } },
+      el('span', { class: 'dim' }, 'Loadout: '), el('b', { class: 'no-names' }, title), ' ▾'),
+    el('button', { class: 'btn btn-secondary', type: 'button', 'data-last': '1', onclick: forgeLoadoutLast }, 'Display last used equipment'),
+    typeof clearSelection === 'function' ? clearSelection('heph-loadout') : null);
+  const parts = [top];
+  if (forgeLoadout.listOpen) parts.push(forgeLoadoutPicker());
+  const saveRow = forgeLoadoutSaveRow();
+  if (saveRow) parts.push(saveRow);
+  if (forgeLoadout.message) parts.push(el('p', { class: 'lo-message', role: 'status' }, forgeLoadout.message));
+  if (lo.source === 'last') {
+    const some = Object.values(lo.slots).some(s => s && s.older);
+    parts.push(el('p', { class: 'dim' }, 'From your mission of ' + forgeLoadoutDay(lo.at) + (lo.name ? ', which matches your in-game loadout “' + lo.name + '”' : '') + '.'
+      + (some ? ' A slot that mission did not use shows what it last held, with the date.' : '') + ' Only missions played on this PC are known.'));
+  }
+  const tab = E.TABS.find(t => t.id === forgeLoadout.tab) || E.TABS[0];
+  const tabBar = el('div', { class: 'lo-tabs', role: 'group', 'aria-label': 'Loadout tabs' }, ...E.TABS.map(t => el('button', { class: 'lo-tab', type: 'button', 'aria-pressed': String(t.id === tab.id), title: t.name,
+    onclick: () => { Object.assign(forgeLoadout, { tab: t.id, selected: '', picker: '' }); forgeLoadoutRedraw(); } }, t.short)));
+  const slots = [];
+  for (const g of tab.groups) {
+    if (g.name) slots.push(el('h3', { class: 'lo-group' }, g.name));
+    // (the owner, 2026-11-27) The second brother of a Warframe of two stands right under the first, not with the exalted items.
+    const bro = tab.id === 'main' ? forgeLoadoutBrother() : null;
+    for (const slot of g.slots) {
+      // A slot that comes with something else (an exalted item) is there only when filled; the Parazon always is.
+      if (E.GIVEN.includes(slot) && slot !== 'parazon' && !lo.slots[slot]) continue;
+      if (bro && slot === bro.slot) continue;
+      // A beast's claws: only beside a beast (the game leaves the last beast's claws on the loadout).
+      if (slot === 'companionClaws' && ((forgeLoadoutThing('companion') || {}).own || {}).source !== 'KubrowPets') continue;
+      slots.push(forgeLoadoutSlotCard(slot));
+      if (bro && slot === 'frame') slots.push(forgeLoadoutBrotherCard(bro));
+    }
+  }
+  if (tab.id !== 'main') slots.push(el('p', { class: 'dim lo-tab-note' }, 'What is fitted is shown here. Pantheon works out no numbers for ' + (tab.id === 'companion' ? 'companions' : tab.id === 'archgun' ? 'an Arch-gun on land beyond its own mod screen' : 'Archwings, Necramechs and K-Drives') + ' yet.'));
+  const body = el('div', { class: 'lo-grid' }, el('div', { class: 'lo-left' }, tabBar, el('div', { class: 'lo-slots' }, ...slots)), forgeLoadoutSide(idx));
+  parts.push(body);
+  parts.push(forgeLoadoutSummary(idx));
+  // (Plan 29 step 5) The one list of what the loadout satisfies. A fault here never takes the loadout screen down.
+  try { parts.push(forgeLoadoutConditions(idx)); } catch (e) { parts.push(el('p', { class: 'dim' }, 'The list of what this loadout satisfies could not be drawn (' + ((e && e.message) || e) + ').')); }
+  forgeLoadout.wrap = el('section', { class: 'section lo-screen' }, ...parts);
+  return forgeLoadout.wrap;
+}
+
+if (typeof clearPlace === 'function') clearPlace({
+  id: 'heph-loadout', page: 'hephaestus', label: 'Hephaestus: the loadout',
+  picked: () => { forgeLoadoutLoad(); return PantheonLoadout.filled(forgeLoadout.lo); }, clear: forgeLoadoutClear,
+  pick: async () => {
+    forgeLoadoutLoad();
+    const w = forgeList('ExportWeapons').find(x => x.productCategory === 'LongGuns' && x.name === 'Braton') || forgeList('ExportWeapons').find(x => x.productCategory === 'LongGuns');
+    forgeLoadout.lo = PantheonLoadout.put(forgeLoadout.lo, 'primary', { type: w.uniqueName });
+    forgeLoadoutKeep();
+    forgeOpenTab = 'loadout';
+    const main = document.getElementById('main'); main.dataset.view = ''; show('hephaestus');
+  }
+});

@@ -1,0 +1,144 @@
+// Pantheon engine: Thoth's scales, a build audit for Hephaestus (feature F3). Pure functions.
+// Every finding is measured, not a rule of thumb: what each slot adds is the build's damage with the slot minus
+// the damage without it (same maths as the cards); resisted / favoured damage types come from the wiki's
+// damage-type table for the chosen target (codex 8.1). No letter grade: no source defines one, so the audit lists
+// findings with their numbers and says what it does not check yet.
+'use strict';
+
+(function (global) {
+  // evaluate(build) -> { dps, result, versus } for the build against the target (or without a target: burst DPS).
+  // build: Hephaestus engine build ({ weapon, mods[8], exilus, arcane, frameArcanes[2], ... }).
+  // info: { slotNames: [...10+], target: { name, faction } | null, damageTypes, typeMultiplier, isUtility(slot) }.
+  function audit(build, evaluate, info) {
+    const full = evaluate(build);
+    const findings = [];
+    const add = (level, text, data) => findings.push(Object.assign({ level, text }, data || {}));
+    const base = full.dps || 0;
+    const against = info.target ? 'against ' + info.target.name : 'in burst DPS';
+    const pct = x => (Math.round(x * 1000) / 10) + '%';
+
+    // 1. What each slot adds: the build without that slot.
+    const slots = [];
+    // Stats Pantheon does not count in arsenal-mode damage yet (status over time, weak points, utility...): a mod made
+    // only of these shows no gain here, which says nothing about its worth.
+    const UNCOUNTED = /^(statusChance|statusDuration|statusDamage|weakPointDamage|weakPointCritChance|headshotMultiplier|punchThrough|projectileSpeed|recoil|zoom|range|ammoMax|ammoEfficiency|holsterReload|comboDuration|initialCombo|extraComboChance|comboGainChance|slideCritChance|finisherDamage|parryAngle|arcaneRevive|procOnCrit|procOnProc|syndicateBurst|utility|heavyDamage|windUp|heavyEfficiency|slamDamage|blastRadius|beamRange|accuracy|bounce|lifeSteal|mobility|movementSpeed|sprintSpeed|dodgeSpeed|energy|energyRate|tennokai\w*|armorPerHit|channelingDamage|chargeRate|comboOnBleed|notModelled|statusChanceFinal|statusChanceFlat|headshotDamage|bodyshotDamage|lastShotDamage)$/;
+    // Stats that add nothing until a condition is set (the combo counter, the status types on the enemy): Blood Rush,
+    // Weeping Wounds and Condition Overload at a combo of 1 and no status are not useless.
+    const CONDITION = /^(damagePerStatusType|critChancePerCombo|statusChancePerCombo)$/;
+    const uncountedOnly = s => {
+      if (!info.statsOf || !s || !s.mod) return false;
+      const stats = info.statsOf(s);
+      // One such stat is enough: Hunter Munitions (bleeds on critical hits) or a set mod with status chance beside a
+      // damage type the weapon has none of shows no gain in direct hits, and is not useless for that.
+      return stats.length > 0 && (stats.every(st => UNCOUNTED.test(st)) ? true : stats.some(st => UNCOUNTED.test(st)) ? 'partly' : false);
+    };
+    const triggered = s => !!(s && s.mod && ((info.hasTrigger && info.hasTrigger(s)) || (info.statsOf && info.statsOf(s).some(st => CONDITION.test(st)))));
+    // A mod Pantheon reads no effect from at all (a heal on kill, a minimap reveal, an effect written as a sentence):
+    // it shows no gain, and that says nothing about its worth either.
+    const unread = s => !!(info.statsOf && s && s.mod && info.statsOf(s).length === 0);
+    const tryWithout = (label, kind, change, utility, uncounted, trigger, noStats) => {
+      const r = evaluate(change());
+      const share = base > 0 ? (base - r.dps) / base : 0;
+      slots.push({ label, kind, share, utility: !!utility, uncounted: uncounted === true, partly: uncounted === 'partly', trigger: !!trigger, unread: !!noStats });
+    };
+    (build.mods || []).forEach((s, i) => {
+      if (!s || !s.mod) return;
+      tryWithout(s.mod.name + ' (slot ' + (i + 1) + ')', 'mod', () => Object.assign({}, build, { mods: build.mods.map((x, j) => j === i ? null : x) }), info.isUtility && info.isUtility(s.mod), uncountedOnly(s), triggered(s), unread(s));
+    });
+    if (build.exilus && build.exilus.mod) tryWithout(build.exilus.mod.name + ' (Exilus)', 'exilus', () => Object.assign({}, build, { exilus: null }), true);
+    if (build.arcane && build.arcane.mod) tryWithout(build.arcane.mod.name + ' (arcane)', 'arcane', () => Object.assign({}, build, { arcane: null }), false, uncountedOnly(build.arcane), triggered(build.arcane), unread(build.arcane));
+    (build.frameArcanes || []).forEach((a, i) => {
+      if (!a || !a.mod) return;
+      tryWithout(a.mod.name + ' (Warframe arcane)', 'frameArcane', () => Object.assign({}, build, { frameArcanes: build.frameArcanes.map((x, j) => j === i ? null : x) }), false, uncountedOnly(a), triggered(a));
+    });
+    slots.sort((a, b) => b.share - a.share);
+    for (const s of slots) {
+      if (s.utility) continue; // Exilus and utility mods are there for handling, not damage
+      if (s.trigger && !s.uncounted && s.share < 0.005) { add('info', s.label + ' adds damage only when its triggered part is up (on-kill stacks, the combo counter, status types or arcane stacks under Conditions); as set now it adds nothing.', { slot: s.label }); continue; }
+      if ((s.uncounted || s.partly) && Math.abs(s.share) < 0.005) { add('info', s.label + ' works on things Pantheon does not count yet (status over time, weak points or utility), so it shows no gain here.', { slot: s.label }); continue; }
+      if (s.unread && !s.trigger && Math.abs(s.share) < 0.005) { add('info', s.label + ' does something Pantheon does not read as a number (its effect is written as a sentence, or is not about damage), so it shows no gain here.', { slot: s.label }); continue; }
+      if (s.share < 0) add('bad', s.label + ' lowers damage ' + against + ' by ' + pct(-s.share) + '.', { slot: s.label });
+      else if (s.share < 0.005) add('bad', s.label + ' adds nothing to damage ' + against + '.', { slot: s.label });
+      else if (s.share < 0.03) add('warn', s.label + ' adds only ' + pct(s.share) + ' ' + against + '.', { slot: s.label });
+    }
+    const empty = (build.mods || []).filter(s => !s || !s.mod).length;
+    if (empty) add('warn', empty + ' of the 8 mod slots ' + (empty === 1 ? 'is' : 'are') + ' empty.');
+
+    // 2. Damage types against the target's health class (wiki damage-type table).
+    if (info.target && info.damageTypes && full.result) {
+      const parts = full.result.attacks ? full.result.attacks.map(p => p.result) : [full.result];
+      const shares = {};
+      let total = 0;
+      for (const r of parts) for (const [t, v] of Object.entries(r.perType || {})) { shares[t] = (shares[t] || 0) + v; total += v; }
+      const resisted = [], favoured = [];
+      for (const [t, v] of Object.entries(shares)) {
+        const m = info.typeMultiplier(info.damageTypes, t, info.target.faction);
+        const share = total ? v / total : 0;
+        if (m < 1 && share >= 0.05) resisted.push(t + ' (' + pct(share) + ' of the damage)');
+        if (m > 1) favoured.push(t + ' (' + pct(share) + ')');
+      }
+      if (resisted.length) add('warn', info.target.faction + ' resists ' + resisted.join(', ') + ': that part does half damage.');
+      const weak = Object.entries(info.damageTypes.Types || {}).filter(([, ty]) => (ty.Positives || []).includes(info.target.faction)).map(([n]) => n);
+      const missing = weak.filter(t => !shares[t]);
+      if (favoured.length) {
+        add('good', info.target.faction + ' takes extra damage from ' + favoured.join(', ') + '.');
+        if (missing.length) add('info', info.target.faction + ' is also weak to ' + missing.join(', ') + ', which this build does not deal.');
+      } else if (weak.length) add('warn', 'No damage type ' + info.target.faction + ' is weak to. It takes extra damage from ' + weak.join(', ') + '.');
+    }
+
+    // 3. Critical chance: the average crit is linear in crit chance (codex 2.3), so 100% is not a damage step, but
+    // below it some hits do not crit at all.
+    const r0 = full.result || {};
+    if (r0.critChance > 0.85 && r0.critChance < 1) add('info', 'Critical chance ' + pct(r0.critChance) + ': ' + pct(1 - r0.critChance) + ' of hits do not crit. Reaching 100% makes every hit a crit; the average damage rises smoothly either way.');
+
+    // 4. How much of the damage rests on things that must be triggered (stacks, arcanes, combo).
+    if (info.calm) {
+      const calm = evaluate(info.calm(build));
+      if (base > 0 && calm.dps < base * 0.8) add('info', pct(1 - calm.dps / base) + ' of this damage relies on triggered effects (on-kill stacks, arcane stacks, Warframe arcanes, combo). With none up: ' + Math.round(calm.dps).toLocaleString() + ' instead of ' + Math.round(base).toLocaleString() + '.');
+    }
+
+    // 5. The same mod twice (the game does not allow it, codex 10.8).
+    const seen = new Map();
+    for (const s of build.mods || []) { if (!s || !s.mod || s.mod.name === 'Riven') continue; seen.set(s.mod.name, (seen.get(s.mod.name) || 0) + 1); }
+    for (const [n, c] of seen) if (c > 1) add('bad', n + ' is equipped ' + c + ' times; the game allows one.');
+
+    const bad = findings.filter(f => f.level === 'bad').length, warn = findings.filter(f => f.level === 'warn').length;
+    const verdict = bad ? bad + ' thing' + (bad === 1 ? '' : 's') + ' to fix' + (warn ? ', ' + warn + ' to look at' : '') : warn ? warn + ' thing' + (warn === 1 ? '' : 's') + ' to look at' : 'Nothing found to change ' + against + '.';
+    return { verdict, findings, slots, dps: base };
+  }
+
+  // A Warframe config looked over (the Warframes part of Thoth's page, s48). Nothing here is a damage or survival
+  // number: it is what the config itself shows. c: { mods: [{ name, rank, top } | null] (the 8 slots), aura, exilus,
+  // arcanes: [{ name, rank, top } | null] (2), warnings: [text] (what a fitted thing needs and this config lacks, from
+  // PantheonNeeds), missing (mods the config names that are no longer in the inventory), notes: [text] (things that
+  // could not be read) }. Returns { verdict, findings: [{ level: 'bad' | 'warn' | 'info', text }], bad, warn, fitted }.
+  function frameAudit(c) {
+    const cfg = c || {}, findings = [];
+    const add = (level, text) => findings.push({ level, text });
+    const mods = Array.from({ length: 8 }, (_, i) => (cfg.mods || [])[i] || null), arcanes = [0, 1].map(i => (cfg.arcanes || [])[i] || null);
+    const fitted = mods.filter(Boolean);
+    // The same mod twice (the game does not allow it; a config read from an old save can show it).
+    const count = new Map();
+    for (const m of fitted.concat([cfg.exilus, cfg.aura].filter(Boolean))) count.set(m.name, (count.get(m.name) || 0) + 1);
+    for (const [name, n] of count) if (n > 1) add('bad', name + ' is fitted ' + n + ' times.');
+    const missing = Math.max(0, Math.floor(Number(cfg.missing) || 0));
+    if (missing) add('bad', missing + ' mod' + (missing === 1 ? '' : 's') + ' of this config ' + (missing === 1 ? 'is' : 'are') + ' no longer in your inventory.');
+    for (const w of cfg.warnings || []) if (w) add('warn', String(w));
+    const empty = 8 - fitted.length;
+    if (empty) add('warn', empty + ' of the 8 mod slots ' + (empty === 1 ? 'is' : 'are') + ' empty.');
+    if (!cfg.aura) add('warn', 'No aura: an aura adds mod capacity as well as its effect.');
+    const noArc = arcanes.filter(a => !a).length;
+    if (noArc) add('warn', noArc === 2 ? 'Both arcane slots are empty.' : 'One arcane slot is empty.');
+    if (!cfg.exilus) add('info', 'The Exilus slot is empty.');
+    const low = fitted.concat([cfg.exilus, cfg.aura].filter(Boolean), arcanes.filter(Boolean)).filter(m => m.top != null && Number(m.rank) < Number(m.top));
+    if (low.length) add('info', low.length + (low.length === 1 ? ' thing is' : ' things are') + ' below top rank: ' + low.slice(0, 6).map(m => m.name + ' (' + m.rank + ' of ' + m.top + ')').join(', ') + (low.length > 6 ? ', and ' + (low.length - 6) + ' more' : '') + '.');
+    for (const n of cfg.notes || []) if (n) add('info', 'Not read: ' + n + '.');
+    const bad = findings.filter(f => f.level === 'bad').length, warn = findings.filter(f => f.level === 'warn').length;
+    const verdict = bad ? bad + ' thing' + (bad === 1 ? '' : 's') + ' to fix' + (warn ? ', ' + warn + ' to look at' : '') : warn ? warn + ' thing' + (warn === 1 ? '' : 's') + ' to look at' : 'Nothing found to change.';
+    return { verdict, findings, bad, warn, fitted: fitted.length };
+  }
+
+  const api = { audit, frameAudit };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.PantheonThoth = api;
+})(typeof window !== 'undefined' ? window : globalThis);

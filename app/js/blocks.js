@@ -1,0 +1,856 @@
+// Pantheon's shared building blocks (plan 22, step 2; docs/planning/22-graphics-ui.md): the mod card, the arcane
+// card, the Archon shard picture, the build grid with its capacity bar, and the sub-tab bar. Every page draws builds
+// and tabs with these, so they look the same everywhere.
+// PantheonBlocks holds the parts with something to work out (which card frame a mod wears, what a card shows, how a
+// build grid is laid out, which tab a page opens on); the drawing helpers below it use main.js's el() and the
+// pictures of pictures.js. Card frames come from the core set (app/img/core), mod and arcane art from the helper's
+// picture cache (the game's own pictures, kept on this PC).
+'use strict';
+
+(function () {
+  const RARITY_LOOK = { COMMON: 'bronze', UNCOMMON: 'silver', RARE: 'gold', LEGENDARY: 'legendary' };
+  // Looks whose core set has a background of its own; the others borrow one (BORROWED) or carry it in the frame (Archon).
+  const OWN_BACKGROUND = ['bronze', 'silver', 'gold', 'legendary', 'galvanized', 'amalgam'];
+  const HEADERS = ['umbra', 'ashen', 'augur', 'boneblade', 'femur', 'gladiator', 'hawk', 'hunter', 'mecha', 'raptor', 'spider', 'strain', 'synth', 'tek', 'vigilante'];
+
+  // Which card a mod wears, told from DE's export (its id, name, rarity and set). Returns { look (the frame),
+  // background (the look whose background picture goes behind it; null when the frame carries its own), header (the
+  // crest on top, or null), sure (false when this is a fallback, not something the export says) }.
+  //   Riven        id has /Randomized/                               riven frame, legendary background (the set has none)
+  //   Archon       name "Archon ..." or id .../Warframe/Kahl/...     its own cut-out frame
+  //   Galvanized   name "Galvanized ..." (ids end in SPMod)          galvanized
+  //   Amalgam      id has /DualSource/ or name "Amalgam ..."         amalgam
+  //   Peculiar     id has /Peculiars/                                peculiar frame over its rarity's background
+  //   Umbral       set .../Sets/Umbra/ or /Sets/Sacrifice/, or Umbra polarity: legendary with the Umbra crest
+  //   Set mods     set .../Sets/<Name>/: the rarity's frame with that set's crest (none for Amar, Boreal, Nira)
+  //   Primed       name "Primed ...": legendary (the export lists Primed Chamber as Rare)
+  //   the rest     by rarity: Common bronze, Uncommon silver, Rare gold, Legendary legendary
+  // Not told apart (drawn by rarity): Requiem (Parazon) mods and Railjack avionics, which have frames of their own in
+  // the game that the core set lacks; flawed (starter) mods, which look cracked in the game.
+  function modLook(mod) {
+    const id = String((mod && mod.uniqueName) || ''), name = String((mod && mod.name) || '');
+    const rarity = RARITY_LOOK[mod && mod.rarity];
+    const byRarity = rarity || 'bronze';
+    const set = /\/Sets\/([A-Za-z]+)\//.exec(String((mod && mod.modSet) || '') || id);
+    if (/\/Randomized\//.test(id) || (mod && mod.riven === true)) return { look: 'riven', background: 'legendary', header: null, sure: true };
+    if (/^Archon /.test(name) || /\/Warframe\/Kahl\//.test(id)) return { look: 'archon', background: null, header: null, sure: true };
+    if (/^Galvanized /.test(name)) return { look: 'galvanized', background: 'galvanized', header: null, sure: true };
+    if (/\/DualSource\//.test(id) || /^Amalgam /.test(name)) return { look: 'amalgam', background: 'amalgam', header: null, sure: true };
+    if (/\/Peculiars\//.test(id)) return { look: 'peculiar', background: byRarity, header: null, sure: true };
+    if ((set && /^(Umbra|Sacrifice)$/.test(set[1])) || (mod && mod.polarity === 'AP_UMBRA')) return { look: 'legendary', background: 'legendary', header: 'umbra', sure: true };
+    if (set) {
+      const crest = set[1].toLowerCase();
+      return { look: byRarity, background: byRarity, header: HEADERS.includes(crest) ? crest : null, sure: !!rarity };
+    }
+    if (/^Primed /.test(name)) return { look: 'legendary', background: 'legendary', header: null, sure: true };
+    return { look: byRarity, background: byRarity, header: null, sure: !!rarity };
+  }
+
+  // A set mod's set: { id, name ("Vigilante Set"), max (pieces in the set), lines: [{ pieces, text }] (what the set
+  // gives with that many pieces, DE's own words) }, or null for a mod of no set. sets: DE's ExportModSet list.
+  function setBonus(mod, sets) {
+    const id = mod && mod.modSet;
+    const s = id && (sets || []).find(x => x && x.uniqueName === id);
+    if (!s) return null;
+    const named = /\/Sets\/([A-Za-z]+)\//.exec(id), word = named ? named[1].replace(/([a-z])([A-Z])/g, '$1 $2') : '';
+    const stats = (Array.isArray(s.stats) ? s.stats : []).map(clean);
+    const max = Math.max(Number(s.numUpgradesInSet) || 0, stats.length);
+    const lines = stats.map((text, i) => ({ pieces: i + 1, text })).filter(l => l.text);
+    return lines.length ? { id, name: (word === 'Sacrifice' ? 'Sacrificial' : word === 'Umbra' ? 'Umbral' : word) + ' Set', max, lines } : null;
+  }
+
+  // The highest rank a mod or arcane goes to.
+  function maxRank(item) {
+    if (!item) return 0;
+    if (/\/Randomized\//.test(String(item.uniqueName || ''))) return 8;   // a Riven goes to 8; its type's entry says 0
+    const n = Array.isArray(item.levelStats) && item.levelStats.length ? item.levelStats.length - 1 : (Number(item.fusionLimit) || 0);
+    return Math.max(0, Math.min(10, n));
+  }
+  const clean = s => String(s == null ? '' : s).replace(/<[^>]+>/g, '').replace(/\s*\r?\n\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  // What a mod or arcane says at a rank: DE's own lines for that rank, else its description.
+  function statLines(item, rank) {
+    if (!item) return [];
+    const at = Array.isArray(item.levelStats) && item.levelStats.length ? item.levelStats[Math.max(0, Math.min(item.levelStats.length - 1, Number(rank) || 0))] : null;
+    const lines = at && Array.isArray(at.stats) ? at.stats : [];
+    // DE repeats a line that a later rank adds ("+1 Arcane Revive" inside the first line and again alone).
+    const kept = lines.map(clean).filter((l, i, all) => l && !all.some((o, j) => j !== i && o.length > l.length && o.includes(l)) && all.indexOf(l) === i);
+    if (kept.length) return kept;
+    const d = item.description;
+    return (Array.isArray(d) ? d : d ? [d] : []).map(clean).filter(Boolean);
+  }
+
+  // Everything a mod card shows. opts: { slotPolarity (the slot it sits in; leave out for a card on its own), drain
+  // (a number, or { drain, fit }, when the caller has worked it out already), name, text (lines; for a Riven, whose
+  // own name and stats the export does not hold), compat }.
+  // Returns { look, background, header, name, lines, compat, rank, maxRank, polarity, drain: { value, text, fit } or
+  // null }. fit: 'match' (half drain, shown green), 'mismatch' (a quarter more, red) or 'neutral' (PantheonCapacity.fit's words).
+  function modCardModel(mod, rank, opts) {
+    const o = opts || {}, L = modLook(mod), top = maxRank(mod);
+    const r = Math.max(0, Math.min(top, Math.round(Number(rank) || 0)));
+    const C = typeof PantheonCapacity !== 'undefined' ? PantheonCapacity : (typeof window !== 'undefined' ? window.PantheonCapacity : null);
+    let drain = null;
+    if (o.drain && typeof o.drain === 'object' && typeof o.drain.drain === 'number') drain = { value: o.drain.drain, fit: o.drain.fit || 'neutral' };
+    else if (mod && typeof mod.baseDrain === 'number') {
+      const d = C ? C.drain(mod, r, o.slotPolarity || '') : { drain: (Math.abs(mod.baseDrain) + r) * (mod.baseDrain < 0 ? -1 : 1), fit: 'neutral' };
+      if (d) drain = { value: typeof o.drain === 'number' ? o.drain : d.drain, fit: d.fit };
+    } else if (typeof o.drain === 'number') drain = { value: o.drain, fit: 'neutral' };
+    if (drain) drain.text = drain.value < 0 ? '+' + (-drain.value) : String(drain.value);
+    const lines = Array.isArray(o.text) ? o.text.map(clean).filter(Boolean) : o.text ? [clean(o.text)] : statLines(mod, r);
+    return { look: L.look, background: L.background, header: L.header, headerTone: L.header && L.header !== 'umbra' ? L.look : '', name: o.name || (mod && mod.name) || '', lines,
+      compat: String(o.compat != null ? o.compat : (mod && (mod.compatName || mod.type)) || '').toUpperCase(), rank: r, maxRank: top,
+      polarity: (mod && mod.polarity) || '', drain };
+  }
+
+  // An arcane card: { name, lines, rank, maxRank (5, or 3 for the older four-step ones), rarity }.
+  function arcaneModel(arcane, rank) {
+    const top = Math.min(5, maxRank(arcane));
+    const r = Math.max(0, Math.min(top, Math.round(Number(rank) || 0)));
+    const P = typeof PantheonPictures !== 'undefined' ? PantheonPictures : (typeof window !== 'undefined' ? window.PantheonPictures : null);
+    const rarity = String((arcane && arcane.rarity) || 'COMMON').toLowerCase();
+    return { name: (arcane && arcane.name) || '', lines: statLines(arcane, r), rank: r, maxRank: top, rarity: P ? P.arcaneBack(rarity) : rarity };
+  }
+
+  // Archon shards: the colour names PantheonAccount.shards gives -> the tail of DE's id.
+  const SHARD_ID = { Crimson: 'Amar', Azure: 'Boreal', Amber: 'Nira', Emerald: 'Green', Topaz: 'Orange', Violet: 'Violet' };
+  // DE's list has the shard's picture under the plain id, and under the tauforged ("Mythic") id only the halo of
+  // a tauforged shard (its glow, gleams and sparkles, with no shard in it): a tauforged shard is the halo over the shard.
+  function shardId(colour) {
+    return SHARD_ID[colour] ? '/Lotus/Types/Gameplay/NarmerSorties/ArchonCrystal' + SHARD_ID[colour] : null;
+  }
+  function shardHaloId(colour) { const id = shardId(colour); return id ? id + 'Mythic' : null; }
+  // What an Archon shard gives, with its numbers, for a plain and for a tauforged one (wiki "Archon Shard", the buff
+  // table, read 2026-11-26: a tauforged shard gives half as much again). The account names a shard's buff by the tail
+  // of DE's id, turned into Pantheon's own name for it (PantheonAccount.SHARD_BUFFS: all 27). A buff is told here by
+  // its colour and the words in its name, so the game's own names as older saved builds hold them ("Regen", "Blast
+  // Proc", "Toxin Heal", "Equilibrium", "Electric Damage") are told as well. [what the name holds, plain, tauforged].
+  const SHARD_GIVES = {
+    Crimson: [[/melee/i, '+25% melee critical damage', '+37.5% melee critical damage'], [/primary/i, '+25% status chance on primary weapons', '+37.5% status chance on primary weapons'],
+      [/secondary/i, '+25% critical chance on secondary weapons', '+37.5% critical chance on secondary weapons'], [/strength/i, '+10% Ability Strength', '+15% Ability Strength'], [/duration/i, '+10% Ability Duration', '+15% Ability Duration']],
+    Amber: [[/spawn|start|initial/i, '+30% of maximum energy filled on spawn', '+45% of maximum energy filled on spawn'], [/health/i, '+100% effectiveness of Health Orbs', '+150% effectiveness of Health Orbs'],
+      [/energy/i, '+50% effectiveness of Energy Orbs', '+75% effectiveness of Energy Orbs'], [/cast/i, '+25% Casting Speed', '+37.5% Casting Speed'], [/parkour/i, '+15% Parkour Velocity', '+22.5% Parkour Velocity']],
+    Azure: [[/regen/i, '+5 health a second', '+7.5 health a second'], [/health/i, '+150 health', '+225 health'], [/shield/i, '+150 shields', '+225 shields'], [/energy/i, '+50 energy', '+75 energy'], [/armou?r/i, '+150 armour', '+225 armour']],
+    Emerald: [[/heal/i, '+2 health each time an enemy takes Toxin status damage (to 10 stacks an enemy)', '+3 health each time an enemy takes Toxin status damage (to 10 stacks an enemy)'],
+      [/stack/i, '+2 to the most stacks of Corrosive status on an enemy', '+3 to the most stacks of Corrosive status on an enemy'],
+      [/abilit|corros/i, '+10% ability damage on enemies with Corrosive status', '+15% ability damage on enemies with Corrosive status'],
+      [/toxin|status/i, 'Toxin status effects deal +30% more damage', 'Toxin status effects deal +45% more damage']],
+    Topaz: [[/secondary|crit/i, '+1% secondary critical chance per kill of an enemy with Heat status, to +50%', '+1.5% secondary critical chance per kill of an enemy with Heat status, to +75%'],
+      [/shield|blast proc/i, '+5 shields per kill with Blast damage', '+7.5 shields per kill with Blast damage'], [/health|hp ?boost/i, '+1 max health per kill with Blast damage, to +300', '+2 max health per kill with Blast damage, to +450'],
+      [/abilit|radiat/i, '+10% ability damage on enemies with Radiation status', '+15% ability damage on enemies with Radiation status']],
+    Violet: [[/abilit|electric damage boost/i, '+10% ability damage on enemies with Electricity status', '+15% ability damage on enemies with Electricity status'],
+      [/melee|crit/i, '+25% melee critical damage, doubled above 500 max energy', '+37.5% melee critical damage, doubled above 500 max energy'],
+      [/pickup|orb|health|equilibrium/i, 'Health pickups give +20% energy; energy pickups give +20% health', 'Health pickups give +30% energy; energy pickups give +30% health'],
+      [/primary|electric/i, '+30% Electricity damage on primary weapons, and +10% more per Crimson, Azure or Violet shard fitted', '+45% Electricity damage on primary weapons, and +15% more per Crimson, Azure or Violet shard fitted']]
+  };
+  // { words (what it gives, with its numbers; the buff's own name when it is not known), known }.
+  function shardGives(shard) {
+    const s = shard || {}, stat = String(s.stat || '');
+    const hit = stat ? (SHARD_GIVES[s.colour] || []).find(r => r[0].test(stat)) : null;
+    return hit ? { words: hit[s.tauforged ? 2 : 1], known: true } : { words: stat, known: false };
+  }
+  function shardName(shard) { return shard && SHARD_ID[shard.colour] ? (shard.tauforged ? 'Tauforged ' : '') + shard.colour + ' Archon Shard' : 'Archon Shard'; }
+
+  // Faction and syndicate emblems (plan 22 step 3). DE's picture list has them as the glyphs players can wear, so each
+  // has a game id the picture cache can ask for. Factions the list has no emblem for (Narmer, Sentient, Anarchs,
+  // Duviri, wildlife...) get none.
+  const GLYPH = '/Lotus/Types/StoreItems/AvatarImages/';
+  const FACTION_EMBLEM = ['Grineer', 'Corpus', 'Infested', 'Orokin', 'Kuva', 'Amalgam', 'Deimos', 'Murmur', 'Scaldra', 'Techrot'];
+  // A faction's name as the wiki or the game writes it -> the emblem it wears. More specific names first.
+  const FACTION_ALIAS = [[/amalgam/i, 'Amalgam'], [/kuva/i, 'Kuva'], [/deimos/i, 'Deimos'], [/murmur/i, 'Murmur'], [/scaldra/i, 'Scaldra'], [/techrot/i, 'Techrot'],
+    [/grineer/i, 'Grineer'], [/corpus/i, 'Corpus'], [/infest/i, 'Infested'], [/orokin|corrupted/i, 'Orokin']];
+  function factionEmblem(name) {
+    const hit = FACTION_ALIAS.find(([re]) => re.test(String(name || '')));
+    return hit ? hit[1] : null;
+  }
+  function factionEmblemId(name) { const f = factionEmblem(name); return f ? GLYPH + 'Factions/GlyphFaction' + f : null; }
+  // A syndicate's own emblem (the owner, 2026-11-27: "actual syndicate icons, not the representatives' pictures").
+  // The six relay syndicates wear their sigil, which is the emblem itself (DE's picture list: the first sigil of
+  // each, Icons/Syndicates/FactionSigil...); the glyphs used before show each syndicate's leader. Cephalon Simaris
+  // has no sigil in the list and keeps his glyph.
+  const SIGIL = '/Lotus/Upgrades/Skins/Sigils/SyndicateSigil';
+  const SYNDICATE_EMBLEM = { 'Steel Meridian': SIGIL + 'SteelMeridianA', 'Arbiters of Hexis': SIGIL + 'ArbitersOfHexisA', 'Cephalon Suda': SIGIL + 'CephalonSudaA', 'The Perrin Sequence': SIGIL + 'PerrinSequenceA',
+    'Red Veil': SIGIL + 'RedVeilA', 'New Loka': SIGIL + 'NewLokaA', 'Cephalon Simaris': GLYPH + 'ImageCephalonSimaris' };
+  function syndicateEmblemId(name) {
+    const n = String(name || '').replace(/^The /i, '').toLowerCase();
+    const key = Object.keys(SYNDICATE_EMBLEM).find(k => k.replace(/^The /i, '').toLowerCase() === n);
+    return key ? SYNDICATE_EMBLEM[key] : null;
+  }
+  const SYNDICATE_NAMES = Object.keys(SYNDICATE_EMBLEM);   // the syndicates with an emblem (app/js/names.js names them in text)
+
+  // The build grid's rows, as the game's upgrade screen lays them out. kind: 'warframe' (aura and Exilus on top),
+  // 'melee' (stance and Exilus), 'gun' (no top row; the Exilus slot beside the mods), or 'plain' (no top row:
+  // companions and the like). counts: { mods (8), arcanes, shards, auras, stance }.
+  // Returns [{ row, keys }]: 'top', 'mods1', 'mods2', 'arcanes', 'side' (a gun's Exilus), 'shards'.
+  function gridPlan(kind, counts) {
+    const c = counts || {}, mods = Math.max(0, Math.min(12, c.mods == null ? 8 : c.mods)), half = Math.ceil(mods / 2);
+    const rows = [];
+    // counts.auras: 2 for a Warframe with two aura slots (Jade): the second is 'aurab'.
+    // A gun has no top row: its Exilus slot is on the right of the mods, under the arcane ('side'). counts.stance:
+    // false for a melee weapon with no stance slot (an exalted one).
+    const top = kind === 'warframe' ? (c.auras === 2 ? ['aura', 'aurab', 'exilus'] : ['aura', 'exilus']) : kind === 'melee' ? (c.stance === false ? ['exilus'] : ['stance', 'exilus']) : [];
+    if (top.length) rows.push({ row: 'top', keys: top });
+    rows.push({ row: 'mods1', keys: Array.from({ length: half }, (_, i) => 'mod' + i) });
+    if (mods > half) rows.push({ row: 'mods2', keys: Array.from({ length: mods - half }, (_, i) => 'mod' + (half + i)) });
+    const arc = Math.max(0, Math.min(4, c.arcanes == null ? (kind === 'warframe' ? 2 : kind === 'plain' ? 0 : 1) : c.arcanes));
+    if (arc) rows.push({ row: 'arcanes', keys: Array.from({ length: arc }, (_, i) => 'arcane' + i) });
+    if (kind === 'gun') rows.push({ row: 'side', keys: ['exilus'] });
+    const sh = Math.max(0, Math.min(5, c.shards || 0));
+    if (sh) rows.push({ row: 'shards', keys: Array.from({ length: sh }, (_, i) => 'shard' + i) });
+    return rows;
+  }
+  const SLOT_NAME = { aura: 'Aura', aurab: 'Second aura', stance: 'Stance', exilus: 'Exilus' };
+  function slotLabel(key) {
+    if (SLOT_NAME[key]) return SLOT_NAME[key];
+    const m = /^(mod|arcane|shard)(\d+)$/.exec(key);
+    return m ? (m[1] === 'mod' ? 'Slot ' : m[1] === 'arcane' ? 'Arcane ' : 'Shard ') + (Number(m[2]) + 1) : key;
+  }
+
+  // A planner's build as the build grid takes it (plan 22 step 4). The planners keep a build as { mods: [{ mod, rank }
+  // or null], exilus, aura, arcane or arcanes: [{ mod, rank }], shards } and work out which slot polarity each mod
+  // gets (PantheonCapacity.fitBuild: one polarity per mod that is there, in order). fit: { mods, exilus, aura }.
+  // Returns { mods (8 or more slots, empty ones null), exilus, aura, arcanes: [{ arcane, rank } or null], shards }.
+  // A mod with no game id is a Riven the planner kept: it wears the Riven card.
+  function gridFromBuild(build, fit, arcaneSlots) {
+    const b = build || {}, f = fit || {};
+    const slot = (s, pol) => {
+      if (!s || !s.mod) return pol ? { polarity: pol } : null;
+      const riven = !s.mod.uniqueName;
+      return { mod: riven ? Object.assign({}, s.mod, { riven: true }) : s.mod, rank: s.rank, polarity: pol || '', name: riven ? (s.mod.name || 'Riven') : undefined };
+    };
+    let k = 0;
+    const mods = (b.mods || []).map(s => (s && s.mod ? slot(s, (f.mods || [])[k++]) : null));
+    while (mods.length < 8) mods.push(null);
+    const arc = (b.arcanes || (b.arcane ? [b.arcane] : [])).map(a => (a && a.mod ? { arcane: a.mod, rank: a.rank } : null));
+    while (arc.length < (arcaneSlots || 0)) arc.push(null);
+    return { mods, exilus: slot(b.exilus, f.exilus), aura: slot(b.aura, f.aura), arcanes: arc, shards: (b.shards || []).filter(Boolean) };
+  }
+
+  // The capacity bar: { text ("left/total", as the game writes it), share (0-1 of the bar filled), over (by how much) }.
+  function capacityModel(cap) {
+    const total = Math.max(0, Number(cap && cap.total) || 0), used = Math.max(0, Number(cap && cap.used) || 0);
+    const left = cap && typeof cap.remaining === 'number' ? cap.remaining : total - used;
+    return { text: left + '/' + total, share: total ? Math.max(0, Math.min(1, used / total)) : (used ? 1 : 0), over: left < 0 ? -left : 0, used, total };
+  }
+
+  // Sub-tabs: the tab a page opens on is the one asked for, else the one remembered, else the first.
+  function pickTab(ids, remembered, wanted) {
+    const list = Array.isArray(ids) ? ids : [];
+    return list.includes(wanted) ? wanted : list.includes(remembered) ? remembered : (list[0] || null);
+  }
+  const TAB_KEY = 'pantheon.subtabs';
+  function storageOf(store) { try { return store || (typeof localStorage !== 'undefined' ? localStorage : null); } catch (e) { return null; } }
+  // The last tab of each page, kept in this browser like the look settings (one small record for all pages).
+  function rememberedTabs(store) {
+    try { const v = JSON.parse(storageOf(store).getItem(TAB_KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; }
+  }
+  function rememberedTab(page, store) { const v = rememberedTabs(store)[page]; return typeof v === 'string' ? v : null; }
+  function rememberTab(page, tab, store) {
+    if (typeof page !== 'string' || !page || typeof tab !== 'string') return false;
+    try { const all = rememberedTabs(store); all[page] = tab; storageOf(store).setItem(TAB_KEY, JSON.stringify(all)); return true; } catch (e) { return false; }
+  }
+  // Which tab an arrow key moves to (Left / Right wrap round, Home / End jump).
+  function tabByKey(ids, current, key) {
+    const i = ids.indexOf(current), n = ids.length;
+    if (i < 0 || !n) return null;
+    return key === 'ArrowRight' ? ids[(i + 1) % n] : key === 'ArrowLeft' ? ids[(i - 1 + n) % n] : key === 'Home' ? ids[0] : key === 'End' ? ids[n - 1] : null;
+  }
+
+  const api = { RARITY_LOOK, OWN_BACKGROUND, HEADERS, SHARD_ID, SHARD_GIVES, shardGives, TAB_KEY, modLook, maxRank, statLines, modCardModel, setBonus, arcaneModel, shardId, shardHaloId, shardName, FACTION_EMBLEM, factionEmblem, factionEmblemId, syndicateEmblemId, SYNDICATE_NAMES,
+    gridPlan, slotLabel, gridFromBuild, capacityModel, pickTab, rememberedTab, rememberTab, tabByKey };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window !== 'undefined') window.PantheonBlocks = api;
+})();
+
+// ---- Drawing -------------------------------------------------------------------------------------------------------
+
+// The card frames, crests, rank stars and arcane devices of the core set, asked for once when the app starts. The
+// helper answers one request at a time and fetches a game picture it does not have yet from DE while it does, so a
+// frame first wanted while a list of mod art is being fetched waited behind all of it: a Riven's card stood with no
+// frame, sometimes for a long while (the owner, 2026-11-26). Asked for up front, they are there before any card is.
+const warmCoreCards = (() => {
+  let kept = null;
+  return () => {
+    if (kept || typeof Image === 'undefined') return kept ? kept.length : 0;
+    const P = PantheonPictures, urls = [];
+    for (const [look, parts] of Object.entries(P.MOD_LOOKS)) for (const part of parts) urls.push(P.modPartUrl(look, part));
+    for (const h of P.MOD_HEADERS) urls.push(P.modHeaderUrl(h));
+    for (const r of P.ARCANE_BACKS) urls.push(P.arcaneBackUrl(r));
+    urls.push(P.starUrl(true), P.starUrl(false), P.arcaneRankUrl(true), P.arcaneRankUrl(false));
+    kept = urls.filter(Boolean).map(src => { const i = new Image(); i.decoding = 'async'; i.src = src; return i; });
+    return kept.length;
+  };
+})();
+
+// Rank pips as on a card: one per rank the thing has, lit up to its rank.
+function cardPips(rank, max, extra) {
+  const box = el('span', { class: 'mc-pips' + (extra ? ' ' + extra : ''), role: 'img', 'aria-label': 'rank ' + rank + ' of ' + max });
+  for (let i = 0; i < max; i++) box.append(el('i', { class: i < rank ? 'on' : '' }));
+  return box;
+}
+
+// A mod as the game draws it. mod: its entry in DE's export; rank; opts: { slotPolarity, drain, compact, width (px;
+// 220 open, 150 compact), name, text, compat (see PantheonBlocks.modCardModel) }.
+// Open form: frame, art, drain and polarity, name, what it does, what it fits, rank pips.
+// Compact form (compact: true), for a slot in a build grid: frame, art, drain and polarity, name, rank pips.
+function modCard(mod, rank, opts) {
+  const o = opts || {}, B = PantheonBlocks, P = PantheonPictures, m = B.modCardModel(mod, rank, o);
+  const compact = !!o.compact, width = Number(o.width) || (compact ? 150 : 220);
+  // A frame part that did not load (the helper was busy or just starting) is asked for once more, a little later.
+  const part = (look, name, cls) => {
+    const src = P.modPartUrl(look, name);
+    if (!src) return null;
+    const img = el('img', { class: cls, src, alt: '', draggable: 'false' });
+    img.addEventListener('error', () => setTimeout(() => { img.src = src + '?again'; }, 1500), { once: true });
+    return img;
+  };
+  const inner = el('div', { class: 'mc-in' });
+  // (A look can lack a part: the native append would write the word "null" for it.)
+  const put = (...nodes) => inner.append(...nodes.filter(Boolean));
+  const archon = m.look === 'archon';
+  // The drain tab and the "fits" tab: the look's own, else its rarity's (Galvanized, Amalgam and Peculiar have none).
+  const trim = P.modPartUrl(m.look, 'lowertab') ? m.look : (B.RARITY_LOOK[mod && mod.rarity] || 'bronze');
+  // Behind everything: the background, then the mod's own art.
+  if (m.background) inner.append(el('div', { class: 'mc-bg mc-bg-' + m.background }, part(m.background, 'background', 'mc-bgimg')));
+  if (archon && compact) inner.append(el('div', { class: 'mc-bg mc-bg-archon' }, part('archon', 'background', 'mc-bgimg')));
+  const artSrc = P.pictureUrl(mod && mod.uniqueName);
+  if (artSrc) {
+    const art = el('img', { class: 'mc-artimg', src: artSrc, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
+    art.addEventListener('error', () => art.remove(), { once: true });
+    inner.append(el('div', { class: 'mc-art' }, art));
+  }
+  // The frame.
+  if (archon && !compact) put(part('archon', 'frame', 'mc-frame'));
+  else put(part(m.look, 'frametop', 'mc-top'), part(m.look, 'framebottom', 'mc-bottom'));
+  if (!archon) put(part(m.look, 'sidelight', 'mc-side mc-side-l'), part(m.look, 'sidelight', 'mc-side mc-side-r'));
+  // A set's crest wears the colour of the card's frame (bronze, silver, gold, the white of a legendary one).
+  if (m.header) put(el('img', { class: 'mc-header' + (m.headerTone ? ' mc-header-' + m.headerTone : ''), src: P.modHeaderUrl(m.header), alt: '', draggable: 'false' }));
+  // Drain and the mod's own polarity, top right, coloured by how it fits its slot.
+  if (m.drain || m.polarity) {
+    const how = !m.drain ? '' : m.drain.fit === 'match' ? 'matches the slot: half drain' : m.drain.fit === 'mismatch' ? 'another polarity than the slot: a quarter more drain' : '';
+    inner.append(el('div', { class: 'mc-drain mc-fit-' + (m.drain ? m.drain.fit : 'neutral'), title: m.drain ? (m.drain.value < 0 ? 'Adds ' + (-m.drain.value) + ' capacity' : 'Drain ' + m.drain.value) + (how ? ' (' + how + ')' : '') : '' },
+      archon ? null : part(trim, 'toprightbacker', 'mc-backer'),
+      el('span', { class: 'mc-drain-in' }, m.drain ? el('b', {}, m.drain.text) : null, polaritySymbol(m.polarity))));
+  }
+  const text = el('div', { class: 'mc-words' }, el('div', { class: 'mc-name' }, m.name));
+  let scrollText = null;
+  if (!compact) {
+    // Every line of the mod is there at a size that reads well; a text longer than its room scrolls by itself,
+    // slowly, while the card is pointed at (scrollText: start / stop, for a card shown by pointing at something else).
+    const body = el('div', { class: 'mc-text' }, ...m.lines.map(l => el('div', {}, l)));
+    text.append(body);
+    let timer = null;
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; } body.scrollTop = 0; };
+    const start = () => {
+      if (timer) return;
+      let pos = 0, hold = 24;   // 50 ms steps: wait 1.2 s, go down 12 px a second, wait 2 s at the end, start again
+      timer = setInterval(() => {
+        if (!body.isConnected) { stop(); return; }
+        const max = body.scrollHeight - body.clientHeight;
+        if (max <= 1) return;
+        if (hold > 0) { hold--; if (!hold && pos >= max) { pos = 0; body.scrollTop = 0; hold = 24; } return; }
+        pos = Math.min(max, pos + 0.6); body.scrollTop = pos;
+        if (pos >= max) hold = 40;
+      }, 50);
+    };
+    scrollText = { start, stop };
+    if (m.compat) inner.append(el('div', { class: 'mc-compat' }, archon ? null : part(trim, 'lowertab', 'mc-tab'), el('span', {}, m.compat)));
+  }
+  inner.append(text);
+  if (m.maxRank > 0) inner.append(cardPips(m.rank, m.maxRank, archon ? 'mc-pips-archon' : ''));
+  const label = m.name + (m.maxRank ? ', rank ' + m.rank + ' of ' + m.maxRank : '') + (m.drain ? ', ' + (m.drain.value < 0 ? 'adds ' + (-m.drain.value) + ' capacity' : 'drain ' + m.drain.value) : '');
+  const card = el('div', { class: 'modcard ' + (compact ? 'mc-compact' : 'mc-open') + ' mc-look-' + m.look + (m.header ? ' mc-has-header' : ''), role: 'img', 'aria-label': label, style: '--mc-s:' + (width / 256).toFixed(4) }, inner);
+  if (compact) card.title = m.name + (m.lines.length ? '\n' + m.lines.join('\n') : '');
+  if (scrollText) { card.scrollText = scrollText; card.addEventListener('mouseenter', scrollText.start); card.addEventListener('mouseleave', scrollText.stop); }
+  return card;
+}
+
+// DE's list of mod sets, for a set mod's bonuses: the page's own list, else the loaded game data's.
+function modSetList(sets) {
+  if (Array.isArray(sets)) return sets;
+  try { return (typeof gameFiles !== 'undefined' && gameFiles && gameFiles.ExportUpgrades && gameFiles.ExportUpgrades.ExportModSet) || []; } catch (e) { return []; }
+}
+// What a set mod's set gives, as a panel for under its open card: the set's name and one line per number of pieces,
+// the line for `pieces` (how many the build has) marked. Null for a mod of no set.
+function setBonusPanel(mod, pieces, sets) {
+  const info = PantheonBlocks.setBonus(mod, modSetList(sets));
+  if (!info) return null;
+  const have = Math.max(0, Math.min(info.max, Number(pieces) || 0));
+  return el('div', { class: 'mc-setinfo' }, el('div', { class: 'mc-setinfo-name' }, info.name, el('span', { class: 'mc-setinfo-count' }, have + ' / ' + info.max)),
+    ...info.lines.map(l => el('div', { class: 'mc-setinfo-line' + (l.pieces === have ? ' mc-setinfo-on' : '') }, el('b', {}, String(l.pieces)), el('span', {}, l.text))));
+}
+
+// An arcane as the game draws it: its own symbol (DE's picture) on the device of its rarity (bronze, silver, gold or
+// the white legendary one; core set), then its rank marks and name.
+// width: px of the device (150; 92 compact).
+function arcanePicture(arcane, width) {
+  const P = PantheonPictures, a = PantheonBlocks.arcaneModel(arcane, 0), w = Number(width) || 150;
+  const box = el('span', { class: 'arcane-pic', style: '--arc-w:' + w + 'px' }, el('img', { class: 'arcane-back', src: P.arcaneBackUrl(a.rarity), alt: '', draggable: 'false' }));
+  const src = P.pictureUrl(arcane && arcane.uniqueName);
+  if (src) {
+    const sym = el('img', { class: 'arcane-sym', src, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
+    sym.addEventListener('error', () => sym.remove(), { once: true });
+    box.append(sym);
+  }
+  return box;
+}
+// Arcane rank marks: one per rank it has, filled up to its rank.
+function arcaneRanks(rank, max) {
+  const box = el('span', { class: 'arcane-ranks', role: 'img', 'aria-label': 'rank ' + rank + ' of ' + max });
+  for (let i = 0; i < max; i++) box.append(el('i', { class: i < rank ? 'on' : '' }));
+  return box;
+}
+// An arcane card. opts: { compact (picture, rank marks and name only), width (px of the picture) }.
+function arcaneCard(arcane, rank, opts) {
+  const o = opts || {}, a = PantheonBlocks.arcaneModel(arcane, rank);
+  const card = el('div', { class: 'arcane-card arcane-' + a.rarity + (o.compact ? ' arcane-compact' : ''), role: 'img', 'aria-label': a.name + ', rank ' + a.rank + ' of ' + a.maxRank },
+    arcanePicture(arcane, o.width || (o.compact ? 92 : 150)),
+    arcaneRanks(a.rank, a.maxRank),
+    el('div', { class: 'arcane-name' }, a.name));
+  if (!o.compact) card.append(el('div', { class: 'arcane-text' }, ...a.lines.map(l => el('div', {}, l))));
+  else card.title = a.name + (a.lines.length ? '\n' + a.lines.join('\n') : '');
+  return card;
+}
+
+// An Archon shard: DE's picture of that colour; a tauforged one has the game's own halo picture (glow, gleams and sparkles) laid over it.
+// shard: { colour: 'Crimson' | 'Azure' | 'Amber' | 'Emerald' | 'Topaz' | 'Violet', tauforged, stat }.
+function shardPicture(shard, size) {
+  const B = PantheonBlocks, name = B.shardName(shard), id = shard ? B.shardId(shard.colour) : null;
+  const box = el('span', { class: 'shard shard-' + String((shard && shard.colour) || 'none').toLowerCase() + (shard && shard.tauforged ? ' shard-tau' : ''), title: name + (shard && shard.stat ? ': ' + shard.stat : '') },
+    itemPicture(id, size || 'm', name));
+  if (shard && shard.tauforged && id) {
+    const halo = el('img', { class: 'shard-halo', src: PantheonPictures.pictureUrl(B.shardHaloId(shard.colour)), alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
+    halo.addEventListener('error', () => halo.remove(), { once: true });
+    box.append(halo);   // over the shard: the picture is its gleams and sparkles as well as the glow round it
+  }
+  return box;
+}
+
+// An Archon shard's card, shown while a shard is pointed at: the shard itself, large, with a tauforged one's halo and
+// glow (no mod frame: the owner, s46), its name, "ARCHON SHARD" with its colour, and what it gives. opts: { words (what
+// it gives, when the page knows better than the shard's own stat name) }.
+function shardCard(shard, opts) {
+  const o = opts || {}, B = PantheonBlocks;
+  if (!shard || !shard.colour) return null;
+  // What it gives, with its numbers (PantheonBlocks.shardGives); a buff Pantheon has no numbers for shows its name
+  // and says so.
+  const g = B.shardGives(shard), gives = o.words || g.words;
+  const lines = [gives ? gives.charAt(0).toUpperCase() + gives.slice(1) : 'Nothing chosen', !o.words && !g.known && gives ? 'Pantheon has no numbers for this buff.' : null,
+    shard.tauforged ? 'Tauforged: half as much again as a plain shard.' : null].filter(Boolean);
+  const art = shardPicture(shard, 'xl');
+  art.removeAttribute('title');
+  return el('div', { class: 'shard-card' + (shard.tauforged ? ' shard-card-tau' : '') + ' shard-card-' + String(shard.colour).toLowerCase(), role: 'img', 'aria-label': B.shardName(shard) + ': ' + lines.join(' ') },
+    el('div', { class: 'shard-card-art' }, art), el('div', { class: 'shard-card-name' }, B.shardName(shard)),
+    el('div', { class: 'shard-card-kind' }, 'ARCHON SHARD \u00b7 ' + String(shard.colour).toUpperCase()), ...lines.map(l => el('div', { class: 'shard-card-line' }, l)));
+}
+
+// A faction or syndicate with its emblem (the game's own picture) before its name; a faction with no emblem in DE's
+// list is its name alone. size: 's' (24 px) or 'm'. kind: 'faction' (default) or 'syndicate'.
+function emblemBadge(name, size, kind) {
+  const B = PantheonBlocks, id = kind === 'syndicate' ? B.syndicateEmblemId(name) : B.factionEmblemId(name);
+  return el('span', { class: 'badge badge-' + (kind || 'faction') }, id ? itemPicture(id, size || 's', '') : null, el('span', {}, String(name || '')));
+}
+function factionBadge(name, size) { return emblemBadge(name, size, 'faction'); }
+function syndicateBadge(name, size) { return emblemBadge(name, size, 'syndicate'); }
+
+// What is fitted to an owned item, as small pictures with counts, for the upgrade screen's title: Forma (plain,
+// Omni, Umbra), the Exilus adapter, the arcane adapter (weapons), the Focus lens. entry: the arsenal entry of the
+// account; kind: 'warframe', 'primary', 'secondary' or 'melee'. A thing not fitted is drawn dimmed.
+// more: { incarnon: { id (the adapter's game id, for its picture), name } } for a weapon that takes an Incarnon Genesis adapter.
+function fittingsStrip(entry, kind, more) {
+  if (!entry || typeof PantheonAccount === 'undefined') return null;
+  const f = PantheonAccount.fittings(entry), frame = kind === 'warframe';
+  const chip = (pic, text, title, off) => el('span', { class: 'fit-chip' + (off ? ' fit-off' : ''), title }, pic, text == null ? null : el('b', {}, String(text)));
+  const strip = el('span', { class: 'fit-strip', role: 'group', 'aria-label': 'Fitted to this ' + (frame ? 'Warframe' : 'weapon') });
+  // First what doubles the capacity: the Orokin Reactor (a Warframe) or Catalyst (a weapon).
+  strip.append(chip(coreItem(frame ? 'reactor' : 'catalyst', 's', frame ? 'Orokin Reactor' : 'Orokin Catalyst'), null, f.doubled ? (frame ? 'Orokin Reactor' : 'Orokin Catalyst') + ' fitted: twice the mod capacity.' : 'No ' + (frame ? 'Orokin Reactor' : 'Orokin Catalyst') + '.', !f.doubled));
+  strip.append(chip(coreItem('forma', 's', 'Forma'), f.plain, f.forma + ' Forma used in all' + (f.umbra || f.omni ? '; ' + f.plain + ' of them plain' : '') + '.', !f.plain));
+  strip.append(chip(coreItem('auraForma', 's', 'Omni Forma'), f.omni, f.omni ? f.omni + ' slot' + (f.omni === 1 ? '' : 's') + ' with every polarity (Omni Forma).' : 'No Omni Forma: no slot carries every polarity.', !f.omni));
+  strip.append(chip(coreItem('umbraForma', 's', 'Umbra Forma'), f.umbra, f.umbra ? f.umbra + ' slot' + (f.umbra === 1 ? '' : 's') + ' made Umbra (Umbra Forma).' : 'No Umbra Forma.', !f.umbra));
+  strip.append(chip(coreItem(frame ? 'exilusWarframe' : 'exilusWeapon', 's', 'Exilus adapter'), null, f.exilus ? 'Exilus adapter fitted.' : 'No Exilus adapter.', !f.exilus));
+  if (!frame) strip.append(chip(coreItem(kind === 'melee' ? 'arcaneAdapterMelee' : kind === 'secondary' ? 'arcaneAdapterSecondary' : 'arcaneAdapterPrimary', 's', 'Arcane adapter'), null, f.arcaneAdapter ? 'Arcane adapter fitted.' : 'No arcane adapter.', !f.arcaneAdapter));
+  const inc = more && more.incarnon;
+  if (inc) {
+    const c = chip(inc.id ? itemPicture(inc.id, 's', inc.name) : null, null, f.incarnon ? inc.name + ' fitted.' : 'No Incarnon adapter (' + inc.name + ').', !f.incarnon);
+    c.classList.add('fit-incarnon');
+    c.append(el('span', {}, f.incarnon ? 'Incarnon' : 'No Incarnon'));
+    strip.append(c);
+  }
+  strip.append(f.lens ? chip(itemPicture(f.lens.id, 's', f.lens.name), null, f.lens.name + ' fitted.', false) : el('span', { class: 'fit-chip fit-off fit-text', title: 'No Focus lens fitted.' }, 'No lens'));
+  if (f.lens) strip.lastChild.append(el('span', {}, f.lens.name));
+  return strip;
+}
+
+// The one overlay a slot is configured in (its mod or arcane and the rank). It closes when the page says so (Done),
+// when the player clicks beside it or presses Escape; closed(…) tells the page, which forgets the open slot. A page
+// that draws itself again while a slot is open calls show() again with the new content: the overlay stays open and
+// the box in use keeps the keyboard.
+const slotOverlay = (() => {
+  let dlg = null, onClosed = null;
+  const close = tell => {
+    if (!dlg || !dlg.open) return;
+    const cb = onClosed;
+    onClosed = null;
+    dlg.close();
+    dlg.replaceChildren();
+    if (tell && cb) cb();
+  };
+  const ensure = () => {
+    if (dlg) return dlg;
+    dlg = el('dialog', { class: 'slot-overlay', 'aria-label': 'Configure this slot' });
+    // The dialog itself is only clicked on its backdrop: its content is a box inside it.
+    dlg.addEventListener('mousedown', e => { if (e.target === dlg) close(true); });
+    dlg.addEventListener('cancel', e => { e.preventDefault(); close(true); });
+    document.body.append(dlg);
+    return dlg;
+  };
+  return {
+    show(nodes, closed) {
+      const d = ensure();
+      const using = d.open && d.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
+      // A card picker that is drawn again for the same slot stays where it was scrolled to, with what was typed in it.
+      const before = d.open ? d.querySelector('.slot-picker') : null, kept = before && before.spState ? before.spState() : null;
+      onClosed = closed || null;
+      d.replaceChildren(el('div', { class: 'slot-overlay-in' }, ...nodes));
+      if (!d.open) { if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', ''); }
+      const picker = d.querySelector('.slot-picker');
+      if (picker && picker.spRestore) { if (kept && kept.label === picker.spState().label) picker.spRestore(kept); else picker.spReveal(); }
+      const again = using && [...d.querySelectorAll('select, input, button')].find(n => n.getAttribute('aria-label') === using && !n.disabled);
+      const first = again || d.querySelector('select, input');
+      if (first) first.focus({ preventScroll: true });
+    },
+    close() { close(false); },
+    done() { close(true); },
+    isOpen() { return !!(dlg && dlg.open); }
+  };
+})();
+// What a slot's overlay holds: its name, the open card (when filled), the pickers, and Done.
+function slotOverlayContent(title, openCard, pickers) {
+  return [el('div', { class: 'slot-overlay-head' }, el('h3', {}, title), el('button', { class: 'btn btn-main', type: 'button', onclick: () => slotOverlay.done() }, 'Done')),
+    el('div', { class: 'slot-overlay-body' }, openCard ? el('div', { class: 'bench-open' }, openCard) : null, pickers)];
+}
+
+// Which rank a click on a rank pip gives: the pip's own number; the first pip clicked again at rank 1 gives rank 0
+// (and at rank 0 gives rank 1), so every rank from 0 up can be reached.
+function pipRank(pip, rank) { return pip === 1 && rank === 1 ? 0 : pip; }
+
+// Everything a slot can take, as cards in two rows that scroll sideways. Clicking a card puts it in the slot; the one
+// in the slot is marked and has its rank pips under it, to click (see pipRank).
+// o: { kind ('mod' | 'arcane'), label (the slot's name), items ([{ id, item (the entry in DE's export), rank (the rank
+// it is put in at; its top rank when left out), max (the highest rank that can be picked: "yours is rank 3"), name,
+// card (a node drawn instead of the item's own card), rankless (no rank to pick here: a Riven) }]),
+// current ({ id, rank } or null), onPick (id, or null to empty the slot), onRank (rank), width (px of a mod card, 128),
+// extra (nodes under the rows) }.
+// The node has spState() / spRestore(state) / spReveal() for the overlay, which keeps it in place when drawn again.
+function slotPicker(o) {
+  const B = PantheonBlocks, arcane = o.kind === 'arcane', width = Number(o.width) || 128, cur = o.current || null;
+  const rows = el('div', { class: 'sp-rows', role: 'listbox', 'aria-label': 'What fits ' + o.label });
+  for (const it of o.items || []) {
+    const on = !!cur && cur.id === it.id;
+    const top = it.rankless || !it.item ? 0 : (arcane ? B.arcaneModel(it.item, 0).maxRank : B.maxRank(it.item));
+    const max = it.max == null ? top : Math.max(0, Math.min(top, it.max));
+    const rank = Math.max(0, Math.min(top, on ? Number(cur.rank) || 0 : (it.rank == null ? top : it.rank)));
+    const name = it.name || (it.item && it.item.name) || '';
+    const face = it.card || (arcane ? arcaneCard(it.item, rank, { compact: true, width: 84 }) : modCard(it.item, rank, { compact: true, width, name: it.name }));
+    const text = (name + ' ' + (it.item ? B.statLines(it.item, rank).join(' ') : '')).toLowerCase();
+    const tile = el('div', { class: 'sp-item' + (on ? ' sp-on' : ''), 'data-id': it.id, 'data-text': text },
+      el('button', { class: 'sp-card', type: 'button', role: 'option', 'aria-selected': String(on), 'aria-label': name, onclick: () => { if (!on) o.onPick(it.id); } }, face));
+    const ranks = el('div', { class: 'sp-ranks' + (arcane ? ' sp-ranks-arcane' : '') });
+    if (on && top > 0) {
+      ranks.setAttribute('role', 'group');
+      ranks.setAttribute('aria-label', 'Rank of ' + name + ': ' + rank + ' of ' + top);
+      for (let n = 1; n <= top; n++) {
+        const pip = el('button', { class: 'sp-pip' + (n <= rank ? ' on' : ''), type: 'button', 'aria-label': 'Rank ' + n, 'aria-pressed': String(n === rank),
+          title: n > max ? 'Yours is rank ' + max : n === 1 ? 'Rank 1 (click again for rank 0)' : 'Rank ' + n, onclick: () => o.onRank(pipRank(n, rank)) });
+        if (n > max) pip.disabled = true;
+        ranks.append(pip);
+      }
+    }
+    tile.append(ranks);
+    rows.append(tile);
+  }
+  const tiles = [...rows.children];
+  const count = el('span', { class: 'dim sp-count', role: 'status' });
+  const find = el('input', { class: 'field sp-find', type: 'search', placeholder: 'Find by name or effect', 'aria-label': 'Find what fits ' + o.label });
+  const filter = () => {
+    const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const t of tiles) { const hit = words.every(w => t.dataset.text.includes(w)); t.hidden = !hit; if (hit) shown++; }
+    count.textContent = shown === tiles.length ? tiles.length + ' fit this slot' : shown + ' of ' + tiles.length + ' shown';
+  };
+  find.addEventListener('input', () => { filter(); rows.scrollLeft = 0; });
+  filter();
+  // The mouse wheel moves the rows sideways.
+  rows.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && rows.scrollWidth > rows.clientWidth) { rows.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+  const curItem = cur && (o.items || []).find(it => it.id === cur.id);
+  const now = cur ? el('span', { class: 'sp-now' }, 'In the slot: ', el('b', {}, (curItem && (curItem.name || (curItem.item && curItem.item.name))) || 'something that no longer fits'),
+    curItem && !curItem.rankless && curItem.item ? ', rank ' + cur.rank : '') : el('span', { class: 'sp-now dim' }, 'The slot is empty. Click a card to put it in.');
+  const node = el('div', { class: 'slot-picker' },
+    el('div', { class: 'sp-bar' }, find, count, cur ? el('button', { class: 'btn btn-secondary', type: 'button', 'aria-label': 'Empty ' + o.label, onclick: () => o.onPick(null) }, 'Empty this slot') : null),
+    rows, el('div', { class: 'sp-foot' }, now, cur && curItem && !curItem.rankless ? el('span', { class: 'dim' }, 'Click the pips under its card to set the rank.') : null),
+    ...(o.extra || []));
+  node.spState = () => ({ label: o.label, scroll: rows.scrollLeft, find: find.value });
+  node.spRestore = s => { find.value = s.find || ''; filter(); rows.scrollLeft = s.scroll || 0; };
+  // First shown: the card in the slot is brought to the middle of the rows.
+  node.spReveal = () => { const t = rows.querySelector('.sp-on'); if (t) rows.scrollLeft = Math.max(0, t.offsetLeft - (rows.clientWidth - t.offsetWidth) / 2); };
+  return node;
+}
+
+// The capacity bar of the upgrade screen: "CAPACITY left/total" over a bar; red when over.
+function capacityBar(cap) {
+  const c = PantheonBlocks.capacityModel(cap);
+  return el('div', { class: 'cap-bar' + (c.over ? ' cap-over' : ''), role: 'img', 'aria-label': 'Capacity ' + c.text + (c.over ? ', over by ' + c.over : '') },
+    el('div', { class: 'cap-line' }, el('span', {}, 'CAPACITY'), el('b', { title: 'Capacity left / total, as the game writes it. Mods use ' + c.used + '.' }, c.text)),
+    el('div', { class: 'cap-track' }, el('i', { style: 'width:' + (c.share * 100).toFixed(1) + '%' })),
+    c.over ? el('div', { class: 'cap-note' }, 'Over capacity by ' + c.over + '.') : null);
+}
+
+// A build laid out like the game's upgrade screen: capacity on top; aura / stance / Exilus over the mods in two rows
+// (a melee weapon's stance and Exilus slots over the two middle columns, like a Warframe's aura and Exilus); the arcanes in a column on the right of the mods, and under
+// them a gun's Exilus slot; the shards under. noStance: a melee weapon with no stance slot (an exalted one).
+// A card grows to its open form (art, text, what it fits) while it is pointed at or has the keyboard's focus; the
+// node returned also has openCard(key), the open card of a slot, for a page that shows the selected slot large. b: { kind ('warframe' | 'melee' | 'gun' | 'plain'), capacity ({ used, total, remaining }),
+// aura, stance, exilus (a slot), auras (2: a second aura slot, `aurab`), mods ([slot]), arcanes ([{ arcane, rank } or null]), shards ([shard]),
+// selected (a slot key), onSlot (key => ..., makes every card a button), onPolarity ((key, polarity) => ..., makes the
+// polarity and name under a mod, aura, stance or Exilus slot a button with a menu of polarities), width (px of one card, 150) }.
+// A slot is null (empty, no polarity) or { mod, rank, polarity (the slot's own), name, text, drain, lacking }; a slot with a
+// polarity and no mod is { polarity }. Slot keys: 'aura', 'stance', 'exilus', 'mod0'..., 'arcane0'..., 'shard0'...
+function buildGrid(b) {
+  const B = PantheonBlocks, mods = b.mods || [], arcanes = b.arcanes || [], shards = b.shards || [];
+  const C = typeof PantheonCapacity !== 'undefined' ? PantheonCapacity : null;
+  const width = Number(b.width) || 150;
+  const plan = B.gridPlan(b.kind || 'plain', { mods: Math.max(mods.length, b.kind === 'plain' ? mods.length : 8), arcanes: b.arcanes ? arcanes.length : undefined, shards: shards.length, auras: b.auras, stance: b.noStance ? false : undefined });
+  // A slot is its card (a button when the page takes clicks: onSlot opens it for configuring) and, under it, the
+  // slot's polarity and name (a button when the page lets the polarity be changed: onPolarity(key, polarity)).
+  const hasPolarity = key => /^(mod\d+|aura|aurab|exilus|stance)$/.test(key);
+  // more: slots of something else that acts on this build (a weapon's "From your Warframe": the aura and two arcanes),
+  // drawn as a row of their own under the grid. { title, slots: [{ key, label, mod, rank } or { key, label, arcane, rank }] }.
+  const more = (b.more && b.more.slots) || [], moreOf = key => more.find(s => s.key === key);
+  const labelOf = key => { const m = moreOf(key); return m ? m.label : B.slotLabel(key); };
+  const wrap = (key, face, under, filled) => {
+    const cls = 'bg-slot bg-slot-' + key.replace(/\d+$/, '') + (filled ? '' : ' bg-empty') + (b.selected === key ? ' bg-selected' : '');
+    // warnings: { slot key: words } (PantheonNeeds.audit): what is in the slot needs something this config lacks.
+    const warn = filled ? (b.warnings || {})[key] : '';
+    const what = labelOf(key) + (filled ? ': ' + filled : ': empty') + (warn ? '. Warning: ' + warn : '');
+    const card = b.onSlot ? el('button', { class: 'bg-face', type: 'button', 'aria-label': what, title: 'Change what is in this slot', onclick: () => b.onSlot(key) }, face) : el('div', { class: 'bg-face' }, face);
+    const below = Array.isArray(under) ? under : [under];
+    const node = el('div', { class: cls + (warn ? ' bg-warned' : ''), 'data-slot': key }, card);
+    if (warn) node.append(el('span', { class: 'bg-warn', role: 'img', 'aria-label': 'Warning', title: warn }, '!'));
+    if (b.onPolarity && hasPolarity(key) && C) {
+      const btn = el('button', { class: 'bg-under bg-polbtn', type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-label': 'Polarity of ' + B.slotLabel(key), title: 'Change this slot\'s polarity' }, ...below);
+      btn.addEventListener('click', () => {
+        const old = node.querySelector('.bg-polmenu');
+        if (old) { old.remove(); btn.setAttribute('aria-expanded', 'false'); return; }
+        const pick = p => el('button', { class: 'bg-polpick', type: 'button', onclick: () => { const m = node.querySelector('.bg-polmenu'); if (m) m.remove(); btn.setAttribute('aria-expanded', 'false'); b.onPolarity(key, p); } }, polaritySymbol(p) || el('span', { class: 'bg-nopol' }), el('span', {}, p ? C.polarityName(p) : 'None'));
+        const menu = el('div', { class: 'bg-polmenu', role: 'menu', 'aria-label': 'Polarity of ' + B.slotLabel(key) }, pick(''), ...C.PICKABLE.map(pick));
+        node.append(menu);
+        btn.setAttribute('aria-expanded', 'true');
+        // A click anywhere else puts the menu away.
+        const away = e => { if (!menu.contains(e.target) && e.target !== btn && !btn.contains(e.target)) { menu.remove(); btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', away, true); } };
+        document.addEventListener('mousedown', away, true);
+      });
+      node.append(btn);
+    } else node.append(el('div', { class: 'bg-under' }, ...below));
+    return node;
+  };
+  // The card in a slot shows itself large when pointed at, so it needs no tooltip of its own as well.
+  const quiet = card => { card.removeAttribute('title'); return card; };
+  const cell = key => {
+    const n = /\d+$/.exec(key), i = n ? Number(n[0]) : 0;
+    const x = moreOf(key);
+    if (x) {
+      const label = el('span', { class: 'bg-label' }, x.label);
+      if (x.arcane) return expands(wrap(key, quiet(arcaneCard(x.arcane, x.rank, { compact: true })), label, x.arcane.name), key);
+      if (x.mod) return expands(wrap(key, quiet(modCard(x.mod, x.rank, { compact: true, width })), label, x.mod.name), key);
+      return wrap(key, 'arcane' in x ? el('div', { class: 'bg-hole bg-hole-arcane' }) : el('div', { class: 'bg-hole', style: '--mc-s:' + (width / 256).toFixed(4) }), label, '');
+    }
+    if (/^arcane/.test(key)) {
+      const a = arcanes[i];
+      const node = wrap(key, a && a.arcane ? quiet(arcaneCard(a.arcane, a.rank, { compact: true })) : el('div', { class: 'bg-hole bg-hole-arcane' }, B.slotLabel(key)), null, a && a.arcane ? a.arcane.name : '');
+      return expands(node, key);
+    }
+    // A shard shows its card while pointed at, like a mod (its own small tooltip is left out).
+    if (/^shard/.test(key)) { const node = wrap(key, quiet(shardPicture(shards[i], 'm')), null, shards[i] ? B.shardName(shards[i]) : ''); return shards[i] ? expands(node, key) : node; }
+    const s = /^mod/.test(key) ? mods[i] : b[key];
+    const pol = s && s.polarity;
+    const under = [polaritySymbol(pol) || el('span', { class: 'bg-nopol', title: 'No polarity' }), el('span', { class: 'bg-label' }, B.slotLabel(key))];
+    // lacking: why the account cannot fit this as shown ("not owned", "yours is rank 3"), said under the card.
+    if (s && s.lacking) under.push(el('span', { class: 'bg-lack', title: 'You don\'t have this: ' + s.lacking }, s.lacking));
+    if (s && s.mod) return expands(wrap(key, quiet(modCard(s.mod, s.rank, { compact: true, width, slotPolarity: pol || '', drain: s.drain, name: s.name, text: s.text })), under, s.name || s.mod.name), key);
+    return wrap(key, el('div', { class: 'bg-hole', style: '--mc-s:' + (width / 256).toFixed(4) }), under, '');
+  };
+  // The open form of what is in a slot (a mod's full card, an arcane's card with its text), or null for an empty one.
+  const openCard = (key, w) => {
+    const n = /\d+$/.exec(key), i = n ? Number(n[0]) : 0;
+    const x = moreOf(key);
+    if (x) return x.arcane ? arcaneCard(x.arcane, x.rank, {}) : x.mod ? modCard(x.mod, x.rank, { width: w || 200 }) : null;
+    if (/^arcane/.test(key)) { const a = arcanes[i]; return a && a.arcane ? arcaneCard(a.arcane, a.rank, {}) : null; }
+    if (/^shard/.test(key)) return shards[i] ? shardCard(shards[i], { width: w || 200 }) : null;
+    const s = /^mod/.test(key) ? mods[i] : b[key];
+    return s && s.mod ? modCard(s.mod, s.rank, { width: w || 200, slotPolarity: s.polarity || '', drain: s.drain, name: s.name, text: s.text }) : null;
+  };
+  // The mod in a slot (null for an arcane, a shard or an empty slot), and how many pieces of a set the build has: the
+  // mods in this grid plus b.setPieces ({ set id: pieces on other gear }).
+  const modOf = key => { const x = moreOf(key); if (x) return x.mod || null; if (/^(arcane|shard)/.test(key)) return null; const n = /\d+$/.exec(key), s = /^mod/.test(key) ? mods[n ? Number(n[0]) : 0] : b[key]; return (s && s.mod) || null; };
+  const piecesOf = id => mods.concat([b.exilus, b.aura, b.aurab, b.stance]).filter(s => s && s.mod && s.mod.modSet === id).length + (Number((b.setPieces || {})[id]) || 0);
+  // Pointing at a filled slot, or reaching it with the keyboard, shows its open card over the grid. The card is made
+  // the first time it is wanted.
+  function expands(node, key) {
+    let pop = null;
+    const show = () => {
+      if (!pop) {
+        const card = openCard(key); if (!card) return;
+        // A set mod: what its set gives, under the card, with the line for the pieces this build has marked.
+        const slotMod = modOf(key), setPanel = slotMod && slotMod.modSet ? setBonusPanel(slotMod, piecesOf(slotMod.modSet), b.sets) : null;
+        // A warning (see `warnings`): its words under the card.
+        const warn = (b.warnings || {})[key], warnPanel = warn ? el('span', { class: 'bg-warn-text' }, el('b', {}, 'Check this. '), warn) : null;
+        pop = el('span', { class: 'bg-pop' + (setPanel ? ' bg-pop-wide' : ''), 'aria-hidden': 'true' }, ...[warnPanel ? el('span', { class: 'bg-pop-col' }, card, warnPanel) : card, setPanel].filter(Boolean)); node.append(pop);
+        if (card.scrollText) { node.addEventListener('mouseenter', card.scrollText.start); node.addEventListener('mouseleave', card.scrollText.stop); node.addEventListener('focusin', card.scrollText.start); node.addEventListener('focusout', card.scrollText.stop); card.scrollText.start(); }
+      }
+      // Near the top of the window the card opens downwards, so it is never cut off.
+      pop.classList.toggle('bg-pop-below', node.getBoundingClientRect().top < 330);
+    };
+    node.addEventListener('mouseenter', show);
+    node.addEventListener('focusin', show);
+    return node;
+  }
+  const grid = el('div', { class: 'build-grid bg-' + (b.kind || 'plain') + (b.auras === 2 ? ' bg-two-auras' : '') + (b.noStance ? ' bg-no-stance' : ''), style: '--bg-w:' + width + 'px' });
+  if (b.capacity) grid.append(capacityBar(b.capacity));
+  // (The shard slots are hexagons in a V, as on the game's screen: the row says how many there are.)
+  // b.beforeTop: a node of the page's own, drawn left of the first slot of the top row (left of the aura).
+  const rowOf = row => el('div', { class: 'bg-row bg-row-' + row.row + (row.row === 'shards' ? ' bg-shards-' + row.keys.length : '') + (row.row === 'top' && b.beforeTop ? ' bg-row-lead' : '') },
+    ...(row.row === 'top' && b.beforeTop ? [el('div', { class: 'bg-lead' }, b.beforeTop)] : []), ...row.keys.map(cell));
+  const main = el('div', { class: 'bg-main' }, ...plan.filter(r => /^(top|mods)/.test(r.row)).map(rowOf));
+  // Beside the mods: the arcanes, and under them a gun's Exilus slot.
+  const aside = plan.filter(r => r.row === 'arcanes' || r.row === 'side'), sh = plan.find(r => r.row === 'shards');
+  grid.append(el('div', { class: 'bg-body' }, main, aside.length ? el('div', { class: 'bg-aside' }, ...aside.map(rowOf)) : null));
+  // Under the mods, in this order (the owner's, s45): `under` (a row of the page's own: a weapon's Incarnon
+  // evolutions), `more` (slots from elsewhere: "From your Warframe"), then the Archon shards. more.head and shardsHead
+  // are nodes for a section's heading (a switch beside its name); with one, the heading shows even with no slots.
+  if (b.under) grid.append(b.under);
+  const moreHead = b.more && (b.more.head || b.more.title);
+  if (more.length || (b.more && b.more.head)) grid.append(el('div', { class: 'bg-more', role: 'group', 'aria-label': (b.more.label || (typeof b.more.title === 'string' ? b.more.title : '')) || 'Other slots' },
+    ...[moreHead ? el('div', { class: 'bg-more-title' }, moreHead) : null, more.length ? rowOf({ row: 'more', keys: more.map(s => s.key) }) : null].filter(Boolean)));
+  const shardsHead = b.shardsHead || (sh && b.shardsTitle);
+  if (shardsHead) grid.append(el('div', { class: 'bg-more-title bg-shards-title' }, shardsHead));
+  if (sh) grid.append(rowOf(sh));
+  grid.openCard = openCard;
+  return grid;
+}
+
+// A sub-tab bar under a page's title. page: the page's id (the last tab is remembered per page, in this browser);
+// tabs: [{ id, label, draw: () => node or [nodes], count (optional small number beside the label) }];
+// opts: { open (a tab to open now, over the remembered one), onChange (id => ...) }.
+// Only the panel under the bar is drawn again when the tab changes, and the page stays where it was scrolled to; a
+// page that is drawn again as a whole comes back on the same tab (it is remembered).
+function subTabs(page, tabs, opts) {
+  const B = PantheonBlocks, o = opts || {}, ids = tabs.map(t => t.id);
+  let current = B.pickTab(ids, B.rememberedTab(page), o.open);
+  const bar = el('div', { class: 'subtabs', role: 'tablist' });
+  const panel = el('div', { class: 'subtab-panel', role: 'tabpanel', tabindex: '0' });
+  const root = el('div', { class: 'subtabs-wrap', 'data-page': page }, bar, panel);
+  const buttons = new Map();
+  const show = (id, focus) => {
+    const tab = tabs.find(t => t.id === id);
+    if (!tab) return;
+    const y = typeof window !== 'undefined' ? window.scrollY : 0, changed = id !== current || !panel.childNodes.length;
+    current = id;
+    for (const [tid, btn] of buttons) { btn.setAttribute('aria-selected', String(tid === id)); btn.tabIndex = tid === id ? 0 : -1; }
+    panel.setAttribute('aria-labelledby', buttons.get(id).id);
+    // Hold the panel's height while it is swapped, so the page below does not jump up and back.
+    const h = panel.offsetHeight;
+    if (h) panel.style.minHeight = h + 'px';
+    const made = tab.draw ? tab.draw() : null;
+    panel.replaceChildren(...(Array.isArray(made) ? made : [made]).filter(n => n != null && n !== false));
+    panel.style.minHeight = '';
+    if (typeof window !== 'undefined' && Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+    if (focus) buttons.get(id).focus();
+    if (changed) { B.rememberTab(page, id); if (o.onChange) o.onChange(id); }
+  };
+  tabs.forEach(t => {
+    const btn = el('button', { class: 'subtab', type: 'button', role: 'tab', id: 'subtab-' + page + '-' + t.id, onclick: () => show(t.id, false) }, t.label,
+      t.count == null ? null : el('span', { class: 'subtab-count' }, String(t.count)));
+    btn.addEventListener('keydown', e => { const to = B.tabByKey(ids, t.id, e.key); if (to) { e.preventDefault(); show(to, true); } });
+    buttons.set(t.id, btn);
+    bar.append(btn);
+  });
+  if (current) show(current, false);
+  root.showTab = id => show(id, false);
+  root.currentTab = () => current;
+  return root;
+}
+
+// Plan 22 (s48): a page built as a row of sections (each a <section> with an <h2>) sorted under sub-tabs by the
+// sections' titles. parts: the page's nodes in order; tabs: [{ id, label, titles: [a title, or a RegExp on it], count,
+// empty (the words for a tab with nothing in it) }]. What comes before the first sorted section stays above the tabs,
+// anything else after them. With no section to sort, the page is returned as it is.
+function sectionsToTabs(page, parts, tabs) {
+  if (typeof subTabs !== 'function') return parts;
+  const head = [], tail = [], groups = new Map(tabs.map(t => [t.id, []]));
+  let seen = false;
+  for (const p of parts) {
+    const h = p && p.tagName === 'SECTION' ? p.querySelector('h2') : null, text = h ? h.textContent : null;
+    const tab = text == null ? null : tabs.find(t => t.titles.some(x => (x instanceof RegExp ? x.test(text) : x === text)));
+    if (tab) { groups.get(tab.id).push(p); seen = true; } else (seen ? tail : head).push(p);
+  }
+  if (!seen) return parts;
+  return head.concat([subTabs(page, tabs.map(t => ({ id: t.id, label: t.label, count: t.count,
+    draw: () => (groups.get(t.id).length ? groups.get(t.id) : [el('p', { class: 'dim' }, t.empty || 'Nothing to show here yet.')]) })))], tail);
+}
+
+// ---- Plan 22, the owner's second rule (2026-11-27): a "Clear selection" button on every view that fills in when
+// something is picked (a weapon, a Warframe, an enemy, an item page, a filter). One shared block, so the button
+// reads and looks the same everywhere and sits beside what was picked. A view registers itself once with
+// clearPlace({ id, page, label, picked(), clear(), pick() }): picked() says whether anything is picked; clear()
+// empties the view, forgets the pick and draws the starting view; pick() picks something by script (only the
+// sweep below uses it). The view then puts clearSelection(id) where the button belongs: it is there only while
+// something is picked.
+const clearPlaces = [];
+function clearPlace(def) {
+  const i = clearPlaces.findIndex(p => p.id === def.id);
+  if (i >= 0) clearPlaces[i] = def; else clearPlaces.push(def);
+  return def;
+}
+function clearSelection(id) {
+  const place = clearPlaces.find(p => p.id === id);
+  let picked = false;
+  try { picked = !!(place && place.picked()); } catch (e) { picked = false; }
+  if (!picked) return null;
+  return el('button', { class: 'btn btn-quiet clear-selection', type: 'button', 'data-clear': id, title: 'Empty this view and go back to how it starts',
+    onclick: () => { try { place.clear(); } catch (e) { /* the view draws itself again on its next visit */ } } }, '\u2715 Clear selection');
+}
+// A spot that keeps the button current for a view that redraws only part of itself: spot.refresh() after each change.
+function clearSelectionSpot(id) {
+  const spot = el('span', { class: 'clear-spot' });
+  spot.refresh = () => spot.replaceChildren(...[clearSelection(id)].filter(Boolean));
+  spot.refresh();
+  return spot;
+}
+// For developers: the test of every place (pick, the button is there, press it, the view is empty and the button
+// gone, and it stays so after leaving the page and coming back). Run in the page with game data loaded.
+async function clearSelectionSweep(pause, only, patience) {
+  const rest = ms => new Promise(r => setTimeout(r, ms)), out = [], wait = pause || 700;
+  const button = id => document.querySelector('[data-clear="' + id + '"]');
+  for (const p of clearPlaces) {
+    if (only && !only.includes(p.id)) continue;
+    const row = { id: p.id, picked: false, button: false, cleared: false, gone: false, stays: false, error: '' };
+    try {
+      await p.pick(); await rest(wait);
+      row.picked = !!p.picked();
+      // A view that is still working something out (Thoth and Athena measure every build first) draws its button after.
+      for (let waited = 0; !button(p.id) && waited < (patience || 0); waited += 500) await rest(500);
+      const b = button(p.id);
+      row.button = !!b;
+      if (b) b.click();
+      await rest(wait);
+      row.cleared = !p.picked(); row.gone = !button(p.id);
+      if (p.page && typeof show === 'function') { show('home'); await rest(200); show(p.page); await rest(wait); row.stays = !p.picked() && !button(p.id); }
+    } catch (e) { row.error = String((e && e.message) || e); }
+    out.push(row);
+  }
+  return out;
+}
+// Opens the sub-tab whose label matches (the sweep's pick functions use it).
+function clearSweepTab(pattern) {
+  const b = [...document.querySelectorAll('.subtab')].find(x => pattern.test(x.textContent));
+  if (b) b.click();
+  return !!b;
+}

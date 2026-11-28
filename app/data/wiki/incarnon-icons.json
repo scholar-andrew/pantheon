@@ -1,0 +1,5776 @@
+{
+ "_licence": "WARFRAME Wiki (wiki.warframe.com), CC BY-NC-SA 3.0: which icon file each Incarnon evolution uses. The icons are Digital Extremes' art; Pantheon ships none of them.",
+ "data": {
+  "costs": {
+   "Ack & Brunt Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Activate this weapon's Incarnon form 6 times in a mission",
+     "Reach 10x combo 10 times"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Dracroot"
+     ],
+     [
+      300,
+      "Ariette Scale"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Angstrum Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Kill 30 enemies afflicted with 4 or more status effects"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Ueymag"
+     ],
+     [
+      80,
+      "Lamentus"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Anku Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Activate this weapon's Incarnon form 10 times",
+     "Kill 100 enemies with slide attacks with this weapon"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Ueymag"
+     ],
+     [
+      300,
+      "Ariette Scale"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Atomos Incarnon Genesis": {
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Yao Shrub"
+     ],
+     [
+      80,
+      "Lamentus"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Ballistica Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 30 Enemies with this weapons Incarnon Form",
+     "Kill 30 Enemies without reloading"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      80,
+      "Kovnik"
+     ],
+     [
+      60,
+      "Silphsela"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Bo Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Activate this weapon's Incarnon form 6 times in a mission",
+     "Kill 40 enemies with slide attacks."
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Dracroot"
+     ],
+     [
+      80,
+      "Kovnik"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Boar Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Kill 30 enemies without reloading"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      60,
+      "Rune Marrow"
+     ],
+     [
+      60,
+      "Tasoma Extract"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Boltor Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Kill 40 enemies while sliding."
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      60,
+      "Rune Marrow"
+     ],
+     [
+      60,
+      "Silphsela"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Braton Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped.",
+     "Kill 100 enemies with this weapon's Incarnon Form.",
+     "Kill 30 enemies without reloading. (For the purposes of this challenge, the Incarnon transformation itself is counted as a reload.)"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      60,
+      "Rune Marrow"
+     ],
+     [
+      60,
+      "Tasoma Extract"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Bronco Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Kill 10 enemies within 8 seconds 6 times"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Yao Shrub"
+     ],
+     [
+      100,
+      "Nacreous Pebble"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Burston Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped.",
+     "Kill 100 enemies with this weapon's Incarnon Form.",
+     "Get 40 weakpoint hits with this weapon in Incarnon form in a single mission."
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      60,
+      "Rune Marrow"
+     ],
+     [
+      20,
+      "Maw Fang"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Ceramic Dagger Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Activate this weapon's Incarnon form 6 times in a mission",
+     "Kill 20 unalerted enemies with a Finisher Attack"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Dracroot"
+     ],
+     [
+      80,
+      "Connla Sprout"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Cestra Incarnon Genesis": {
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      150,
+      "Saggen Pearl"
+     ],
+     [
+      80,
+      "Kovnik"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Dera Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Kill 30 enemies afflicted with 4 or more Status Effects"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      80,
+      "Eevani"
+     ],
+     [
+      70,
+      "Ueymag"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Despair Incarnon Genesis": {
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      60,
+      "Silphsela"
+     ],
+     [
+      70,
+      "Yao Shrub"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Destreza Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Activate this weapon's Incarnon form 6 times in a mission",
+     "Reach 10x Combo Multiplier 10 times."
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Dracroot"
+     ],
+     [
+      60,
+      "Rune Marrow"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Dread Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Kill 40 enemies that are at least 40m away"
+    ],
+    "platinum": 120
+   },
+   "Dual Ichor Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Activate this weapon's Incarnon form 6 times",
+     "Kill 29 enemies with Heavy Attacks."
+    ],
+    "platinum": 120
+   },
+   "Dual Toxocyst Incarnon Genesis": {
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Yao Shrub"
+     ],
+     [
+      80,
+      "Eevani"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Furax Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Activate this weapon's Incarnon form 6 times in a mission",
+     "Kill 30 enemies affected by Lifted Status"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Dracroot"
+     ],
+     [
+      300,
+      "Ariette Scale"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Furis Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped.",
+     "Kill 100 enemies with this weapon's Incarnon Form.",
+     "Kill 30 enemies afflicted with 4 or more status effects"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Yao Shrub"
+     ],
+     [
+      80,
+      "Lamentus"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Gammacor Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Kill 30 enemies while airborne"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Ueymag"
+     ],
+     [
+      80,
+      "Lamentus"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Gorgon Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped.",
+     "Kill 100 enemies with this weapon's Incarnon Form.",
+     "Kill 30 enemies without reloading. (For the purposes of this challenge, the Incarnon transformation itself is counted as a reload.)"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      60,
+      "Rune Marrow"
+     ],
+     [
+      60,
+      "Tasoma Extract"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Hate Incarnon Genesis": {
+    "platinum": 120
+   },
+   "Kunai Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Kill 60 enemies within 10m"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Yao Shrub"
+     ],
+     [
+      80,
+      "Eevani"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Lato Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Get 40 headshots in a single mission"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Yao Shrub"
+     ],
+     [
+      100,
+      "Nacreous Pebble"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Latron Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped.",
+     "Kill 100 enemies with this weapon's Incarnon Form.",
+     "Kill 30 enemies that are least 40m away."
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      60,
+      "Rune Marrow"
+     ],
+     [
+      20,
+      "Maw Fang"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Lex Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Get 5 headshots with this weapon in Incarnon form in a single mission."
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Yao Shrub"
+     ],
+     [
+      150,
+      "Saggen Pearl"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Magistar Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Activate this weapon's Incarnon form 6 times in a mission",
+     "Perform 20 downed Finisher attacks."
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Dracroot"
+     ],
+     [
+      150,
+      "Aggristone"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Miter Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Kill 31 enemies with Slash status"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      60,
+      "Rune Marrow"
+     ],
+     [
+      60,
+      "Tasoma Extract"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Nami Solo Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Activate this weapon's Incarnon form 6 times in a mission",
+     "Perform 40 Finisher Attacks with Melee Weapon equipped"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Dracroot"
+     ],
+     [
+      150,
+      "Aggristone"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Obex Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped.",
+     "Activate this weapon's Incarnon Form 6 times in a mission.",
+     "Reach 10x Combo Multiplier 10 times."
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      100,
+      "Nacreous Pebble"
+     ],
+     [
+      80,
+      "Lamentus"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Okina Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Activate this weapon's Incarnon form 6 times in a mission",
+     "Reach 10x Combo Multiplier 10 times."
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      20,
+      "Maw Fang"
+     ],
+     [
+      80,
+      "Lamentus"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Paris Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Kill 60 enemies while being at least 4m above them"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      60,
+      "Rune Marrow"
+     ],
+     [
+      60,
+      "Silphsela"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Sibear Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Activate this weapon's Incarnon form 6 times in a mission",
+     "Kill 30 Lifted enemies"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Dracroot"
+     ],
+     [
+      80,
+      "Connla Sprout"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Sicarus Incarnon Genesis": {
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      100,
+      "Nacreous Pebble"
+     ],
+     [
+      150,
+      "Aggristone"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Skana Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Activate this weapon's Incarnon form 6 times in a mission",
+     "Reach 10x Combo Multiplier 10 times"
+    ],
+    "platinum": 120
+   },
+   "Soma Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Kill 10 enemies within 8 seconds 10 times in one mission"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      60,
+      "Rune Marrow"
+     ],
+     [
+      60,
+      "Silphsela"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Strun Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped.",
+     "Kill 100 enemies with this weapon's Incarnon Form.",
+     "Kill 30 enemies within 10m"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      60,
+      "Rune Marrow"
+     ],
+     [
+      60,
+      "Tasoma Extract"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Stug Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 Enemies with this weapons Incarnon Form",
+     "Activate this weapons Incarnon Form 15 times in-mission"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      150,
+      "Aggristone"
+     ],
+     [
+      60,
+      "Tasoma Extract"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Sybaris Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped.",
+     "Kill 100 enemies with this weapon's Incarnon Form.",
+     "Get 40 weakpoint hits with this weapon in Incarnon form in a single mission."
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      150,
+      "Saggen Pearl"
+     ],
+     [
+      70,
+      "Ueymag"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Torid Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Activate Incarnon Form 15 times"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      60,
+      "Rune Marrow"
+     ],
+     [
+      20,
+      "Maw Fang"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Vasto Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Kill 30 enemies while airborne"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Yao Shrub"
+     ],
+     [
+      150,
+      "Saggen Pearl"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Vectis Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped.",
+     "Kill 100 enemies with this weapon's Incarnon Form.",
+     "Kill 30 enemies that are at least 40m away."
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      80,
+      "Eevani"
+     ],
+     [
+      150,
+      "Saggen Pearl"
+     ]
+    ],
+    "platinum": 120
+   },
+   "Zylok Incarnon Genesis": {
+    "challenges": [
+     "Complete a solo mission with this weapon equipped",
+     "Kill 100 enemies with this weapon's Incarnon Form",
+     "Kill 20 enemies with 4 or more active Status Effects"
+    ],
+    "install": [
+     [
+      20,
+      "Pathos Clamp"
+     ],
+     [
+      70,
+      "Yao Shrub"
+     ],
+     [
+      100,
+      "Nacreous Pebble"
+     ]
+    ],
+    "platinum": 120
+   }
+  },
+  "files": {
+   "4RoundInnateBlast.png": "https://wiki.warframe.com/images/4RoundInnateBlast%28xWhite%29.png?0c896",
+   "5AdditionalCombosOnTargetsWithBleed(xWhite).png": "https://wiki.warframe.com/images/5AdditionalCombosOnTargetsWithBleed%28xWhite%29.png?0c896",
+   "AddMultishotAndKunaiSeekHeads(xWhite).png": "https://wiki.warframe.com/images/AddMultishotAndKunaiSeekHeads%28xWhite%29.png?b3505",
+   "AdditionalCCForEveryEnemyPunchedThrough(xWhite).png": "https://wiki.warframe.com/images/AdditionalCCForEveryEnemyPunchedThrough%28xWhite%29.png?7af65",
+   "AdditionalViralDamageInFrenziedState(xWhite).png": "https://wiki.warframe.com/images/AdditionalViralDamageInFrenziedState%28xWhite%29.png?0c896",
+   "AmmoEffWhenAimGlidingOrSliding(xWhite).png": "https://wiki.warframe.com/images/AmmoEffWhenAimGlidingOrSliding%28xWhite%29.png?140cf",
+   "ArmorAboveXMultishot(xWhite).png": "https://wiki.warframe.com/images/ArmorAboveXMultishot%28xWhite%29.png?140cf",
+   "ArmorOver700FinisherDamage(xWhite).png": "https://wiki.warframe.com/images/ArmorOver700FinisherDamage%28xWhite%29.png?c9bf0",
+   "ArmourStrippedForEveryStackOfPierce.png": "https://wiki.warframe.com/images/ArmourStrippedForEveryStackOfPierce%28xWhite%29.png?140cf",
+   "AttackSpeedForXOnKnockdown(xWhite).png": "https://wiki.warframe.com/images/AttackSpeedForXOnKnockdown%28xWhite%29.png?140cf",
+   "AttackSpeedInSwordAloneMode(xWhite).png": "https://wiki.warframe.com/images/AttackSpeedInSwordAloneMode%28xWhite%29.png?156f0",
+   "AutomaticKillsExplode.png": "https://wiki.warframe.com/images/AutomaticKillsExplode%28xWhite%29.png?156f0",
+   "BodyShotsCantCritHeadshotsIncCritChance(xWhite).png": "https://wiki.warframe.com/images/BodyShotsCantCritHeadshotsIncCritChance%28xWhite%29.png?156f0",
+   "ChanceForSlashOnImpact(xWhite).png": "https://wiki.warframe.com/images/ChanceForSlashOnImpact%28xWhite%29.png?156f0",
+   "ChanceToReplenishMagOnHeadshot(xWhite).png": "https://wiki.warframe.com/images/ChanceToReplenishMagOnHeadshot%28xWhite%29.png?61445",
+   "ChargeBeamCritChanceDmg(xWhite).png": "https://wiki.warframe.com/images/ChargeBeamCritChanceDmg%28xWhite%29.png?61445",
+   "ComboAndHeavyEfficiencyWithDreadAndDespairEquipped(xWhite).png": "https://wiki.warframe.com/images/ComboAndHeavyEfficiencyWithDreadAndDespairEquipped%28xWhite%29.png?61445",
+   "ComboCounterPausedWhenHolstered(xWhite).png": "https://wiki.warframe.com/images/ComboCounterPausedWhenHolstered%28xWhite%29.png?566a3",
+   "ComboCountonShardEcho(xWhite).png": "https://wiki.warframe.com/images/ComboCountonShardEcho%28xWhite%29.png?70831",
+   "ComboFromFinishers(xWhite).png": "https://wiki.warframe.com/images/ComboFromFinishers%28xWhite%29.png?566a3",
+   "ComboGainInSwordAloneMode(xWhite).png": "https://wiki.warframe.com/images/ComboGainInSwordAloneMode%28xWhite%29.png?566a3",
+   "ComboOnAmmoPickup(xWhite).png": "https://wiki.warframe.com/images/ComboOnAmmoPickup%28xWhite%29.png?566a3",
+   "ComboPointOnSlide(xWhite).png": "https://wiki.warframe.com/images/ComboPointOnSlide%28xWhite%29.png?566a3",
+   "ConsecutivetHeadshotIncrDmg(xWhite).png": "https://wiki.warframe.com/images/ConsecutivetHeadshotIncrDmg%28xWhite%29.png?f8c58",
+   "ConsecutivetHeadshotIncrDmg.png": "https://wiki.warframe.com/images/ConsecutivetHeadshotIncrDmg%28xWhite%29.png?f8c58",
+   "ConvertStatusChanceToCritChance(xWhite).png": "https://wiki.warframe.com/images/ConvertStatusChanceToCritChance%28xWhite%29.png?62e8d",
+   "CritChanceAndDmgOnFirstShot(xWhite).png": "https://wiki.warframe.com/images/CritChanceAndDmgOnFirstShot%28xWhite%29.png?f8c58",
+   "CritChanceCritDamage(xWhite).png": "https://wiki.warframe.com/images/CritChanceCritDamage%28xWhite%29.png?f8c58",
+   "CritChanceCritDamage.png": "https://wiki.warframe.com/images/CritChanceCritDamage%28xWhite%29.png?f8c58",
+   "CritChanceDamageToEnemiesAtFullHealth.png": "https://wiki.warframe.com/images/CritChanceDamageToEnemiesAtFullHealth%28xWhite%29.png?cadf0",
+   "CritDamage(xWhite).png": "https://wiki.warframe.com/images/CritDamage%28xWhite%29.png?cadf0",
+   "CritDamageOnFirstAttackFromAGunEquipped(xWhite).png": "https://wiki.warframe.com/images/CritDamageOnFirstAttackFromAGunEquipped%28xWhite%29.png?cadf0",
+   "CritDamageOnReloadFromEmpty(xWhite).png": "https://wiki.warframe.com/images/CritDamageOnReloadFromEmpty%28xWhite%29.png?cadf0",
+   "CritDamageOnSlideAttacks(xWhite).png": "https://wiki.warframe.com/images/CritDamageOnSlideAttacks%28xWhite%29.png?6ca08",
+   "CritDamageWhenCritChanceIsBelowX(xWhite).png": "https://wiki.warframe.com/images/CritDamageWhenCritChanceIsBelowX%28xWhite%29.png?6ca08",
+   "CritDamageWhenCritChanceIsBelowX.png": "https://wiki.warframe.com/images/CritDamageWhenCritChanceIsBelowX%28xWhite%29.png?6ca08",
+   "DamageAccuracyPunchThroughActiveChanAbility(xWhite).png": "https://wiki.warframe.com/images/DamageAccuracyPunchThroughActiveChanAbility%28xWhite%29.png?6ca08",
+   "DamageAccuracyPunchThroughActiveChanAbility.png": "https://wiki.warframe.com/images/DamageAccuracyPunchThroughActiveChanAbility%28xWhite%29.png?6ca08",
+   "DamageAmmoEfficiencyDuringActiveChannelledAbility.png": "https://wiki.warframe.com/images/DamageAmmoEfficiencyDuringActiveChannelledAbility%28xWhite%29.png?fa36b",
+   "DamageAmmoEfficiencyOnKill(xWhite).png": "https://wiki.warframe.com/images/DamageAmmoEfficiencyOnKill%28xWhite%29.png?fa36b",
+   "DamageAndAdditionalDamageToEnemiesAtHalfHealth(xWhite).png": "https://wiki.warframe.com/images/DamageAndAdditionalDamageToEnemiesAtHalfHealth%28xWhite%29.png?fa36b",
+   "DamageAndAttackSpeedIncreased(xWhite).png": "https://wiki.warframe.com/images/DamageAndAttackSpeedIncreased%28xWhite%29.png?8ae17",
+   "DamageAndComboGain(xWhite).png": "https://wiki.warframe.com/images/DamageAndComboGain%28xWhite%29.png?8ae17",
+   "DamageAndComboGainInSwordAloneMode(xWhite).png": "https://wiki.warframe.com/images/DamageAndComboGainInSwordAloneMode%28xWhite%29.png?8ae17",
+   "DamageAndHeavyEfficiencyWithOvershield(xWhite).png": "https://wiki.warframe.com/images/DamageAndHeavyEfficiencyWithOvershield%28xWhite%29.png?8ae17",
+   "DamageAndIncreasedDamageWithOvershields(xWhite).png": "https://wiki.warframe.com/images/DamageAndIncreasedDamageWithOvershields%28xWhite%29.png?f9bd2",
+   "DamageAndIncreasedDamageWithOvershields.png": "https://wiki.warframe.com/images/DamageAndIncreasedDamageWithOvershields%28xWhite%29.png?f9bd2",
+   "DamageAndIncreasedFireRateWithSprint.png": "https://wiki.warframe.com/images/DamageAndIncreasedFireRateWithSprint%28xWhite%29.png?f9bd2",
+   "DamageAndMultishotWithActiveChanneledAbility(xWhite).png": "https://wiki.warframe.com/images/DamageAndMultishotWithActiveChanneledAbility%28xWhite%29.png?f9bd2",
+   "DamageAndOnHittingEnemyAffectedByElectricity(xWhite).png": "https://wiki.warframe.com/images/DamageAndOnHittingEnemyAffectedByElectricity%28xWhite%29.png?f9bd2",
+   "DamageAndOnPierce.png": "https://wiki.warframe.com/images/DamageAndOnPierce%28xWhite%29.png?717c1",
+   "DamageAndWithMoveSpeed.png": "https://wiki.warframe.com/images/DamageAndWithMoveSpeed%28xWhite%29.png?717c1",
+   "DamageIncreaseOnFullBurstHitResetOnReload.png": "https://wiki.warframe.com/images/DamageIncreaseOnFullBurstHitResetOnReload%28xWhite%29.png?28a26",
+   "DamageIncreasedFallOffRangeWithSprintSpeedLowerThanX(xWhite).png": "https://wiki.warframe.com/images/DamageIncreasedFallOffRangeWithSprintSpeedLowerThanX%28xWhite%29.png?717c1",
+   "DamageIncreasesOnEachConsecutiveHit.png": "https://wiki.warframe.com/images/DamageIncreasesOnEachConsecutiveHit%28xWhite%29.png?28a26",
+   "DamageOnShieldBreak(xWhite).png": "https://wiki.warframe.com/images/DamageOnShieldBreak%28xWhite%29.png?28a26",
+   "DamageOnShieldBreak.png": "https://wiki.warframe.com/images/DamageOnShieldBreak%28xWhite%29.png?28a26",
+   "DamageOnShieldLoss(xWhite).png": "https://wiki.warframe.com/images/DamageOnShieldLoss%28xWhite%29.png?28a26",
+   "DamagePerActiveStatus(xWhite).png": "https://wiki.warframe.com/images/DamagePerActiveStatus%28xWhite%29.png?fd749",
+   "DamagePerActiveStatus.png": "https://wiki.warframe.com/images/DamagePerActiveStatus%28xWhite%29.png?fd749",
+   "DamagePerStatusOnEnemyWithEnergyPool(xWhite).png": "https://wiki.warframe.com/images/DamagePerStatusOnEnemyWithEnergyPool%28xWhite%29.png?fd749",
+   "DamagePlusXDamageWithOvershields(xWhite).png": "https://wiki.warframe.com/images/DamagePlusXDamageWithOvershields%28xWhite%29.png?fd749",
+   "DamageWithArmorAboveX(xWhite).png": "https://wiki.warframe.com/images/DamageWithArmorAboveX%28xWhite%29.png?fd749",
+   "DamageWithEnergySpent(xWhite).png": "https://wiki.warframe.com/images/DamageWithEnergySpent%28xWhite%29.png?39ac1",
+   "DamageWithNoPrimaryOrMeleeEquipped(xWhite).png": "https://wiki.warframe.com/images/DamageWithNoPrimaryOrMeleeEquipped%28xWhite%29.png?39ac1",
+   "DamageXMultishotOnLastShotInMag(xWhite).png": "https://wiki.warframe.com/images/DamageXMultishotOnLastShotInMag%28xWhite%29.png?39ac1",
+   "DespairExplodingKnives(xWhite).png": "https://wiki.warframe.com/images/DespairExplodingKnives%28xWhite%29.png?5abcd",
+   "DmgAndIncreasedBlockAngleComboFromBlockedShotsWArmor(xWhite).png": "https://wiki.warframe.com/images/DmgAndIncreasedBlockAngleComboFromBlockedShotsWArmor%28xWhite%29.png?5abcd",
+   "EvolutionAdeptReflexes(xWhite).png": "https://wiki.warframe.com/images/EvolutionAdeptReflexes%28xWhite%29.png?5a3b5",
+   "EvolutionAdeptReflexes.png": "https://wiki.warframe.com/images/EvolutionAdeptReflexes%28xWhite%29.png?5a3b5",
+   "EvolutionAmmoToCombo(xWhite).png": "https://wiki.warframe.com/images/EvolutionAmmoToCombo%28xWhite%29.png?2bf2d",
+   "EvolutionAmmoToCombo.png": "https://wiki.warframe.com/images/EvolutionAmmoToCombo%28xWhite%29.png?2bf2d",
+   "EvolutionAttackSpeed(xWhite).png": "https://wiki.warframe.com/images/EvolutionAttackSpeed%28xWhite%29.png?ceab5",
+   "EvolutionAttackSpeed.png": "https://wiki.warframe.com/images/EvolutionAttackSpeed%28xWhite%29.png?ceab5",
+   "EvolutionBladeTwister(xWhite).png": "https://wiki.warframe.com/images/EvolutionBladeTwister%28xWhite%29.png?74447",
+   "EvolutionBloodAnointed(xWhite).png": "https://wiki.warframe.com/images/EvolutionBloodAnointed%28xWhite%29.png?74447",
+   "EvolutionCaputMortuum.png": "https://wiki.warframe.com/images/EvolutionCaputMortuum%28xWhite%29.png?7bc0e",
+   "EvolutionCriticalStatusUp.png": "https://wiki.warframe.com/images/EvolutionCriticalStatusUp%28xWhite%29.png?6a1ee",
+   "EvolutionDriftingGrace.png": "https://wiki.warframe.com/images/EvolutionDriftingGrace%28xWhite%29.png?0b495",
+   "EvolutionEvolvedAscension.png": "https://wiki.warframe.com/images/EvolutionEvolvedAscension%28xWhite%29.png?8ce02",
+   "EvolutionExecutioner'sFortune.png": "https://wiki.warframe.com/images/EvolutionExecutioner%27sFortune%28xWhite%29.png?b9889",
+   "EvolutionFastTransmutation.png": "https://wiki.warframe.com/images/EvolutionFastTransmutation%28xWhite%29.png?158fc",
+   "EvolutionFeatherOfJustice.png": "https://wiki.warframe.com/images/EvolutionFeatherOfJustice%28xWhite%29.png?3713e",
+   "EvolutionHawkMomentum(xWhite).png": "https://wiki.warframe.com/images/EvolutionHawkMomentum%28xWhite%29.png?3713e",
+   "EvolutionHolsterReload.png": "https://wiki.warframe.com/images/EvolutionHolsterReload%28xWhite%29.png?5628c",
+   "EvolutionIncarnonFormBlade(xWhite).png": "https://wiki.warframe.com/images/EvolutionIncarnonFormBlade%28xWhite%29.png?b4df4",
+   "EvolutionIncarnonFormBlade.png": "https://wiki.warframe.com/images/EvolutionIncarnonFormBlade%28xWhite%29.png?b4df4",
+   "EvolutionIncarnonFormGun.png": "https://wiki.warframe.com/images/EvolutionIncarnonFormGun%28xWhite%29.png?e85d2",
+   "EvolutionKineticHarmony.png": "https://wiki.warframe.com/images/EvolutionKineticHarmony%28xWhite%29.png?3dbbe",
+   "EvolutionLethalRearmament.png": "https://wiki.warframe.com/images/EvolutionLethalRearmament%28xWhite%29.png?3dbbe",
+   "EvolutionLingeringJudgement.png": "https://wiki.warframe.com/images/EvolutionLingeringJudgement%28xWhite%29.png?10220",
+   "EvolutionNon-Critical.png": "https://wiki.warframe.com/images/EvolutionNon-Critical%28xWhite%29.png?9cc1d",
+   "EvolutionOrokinReach(xWhite).png": "https://wiki.warframe.com/images/EvolutionOrokinReach%28xWhite%29.png?a729c",
+   "EvolutionOverwhelmingAttrition.png": "https://wiki.warframe.com/images/EvolutionOverwhelmingAttrition%28xWhite%29.png?e2bd3",
+   "EvolutionProjectileSpeed.png": "https://wiki.warframe.com/images/EvolutionProjectileSpeed%28xWhite%29.png?2dac6",
+   "EvolutionProtractedExecution(xWhite).png": "https://wiki.warframe.com/images/EvolutionProtractedExecution%28xWhite%29.png?a70d4",
+   "EvolutionRapidWrath.png": "https://wiki.warframe.com/images/EvolutionRapidWrath%28xWhite%29.png?433f1",
+   "EvolutionRaptor'sChase.png": "https://wiki.warframe.com/images/EvolutionRaptor%27sChase%28xWhite%29.png?4250e",
+   "EvolutionReachingLunge.png": "https://wiki.warframe.com/images/EvolutionReachingLunge%28xWhite%29.png?f9096",
+   "EvolutionReadyRetaliation.png": "https://wiki.warframe.com/images/EvolutionReadyRetaliation%28xWhite%29.png?fae6f",
+   "EvolutionReaper'sPlenty.png": "https://wiki.warframe.com/images/EvolutionReaper%27sPlenty%28xWhite%29.png?f35b4",
+   "EvolutionReducedRecoil.png": "https://wiki.warframe.com/images/EvolutionReducedRecoil%28xWhite%29.png?c0fc2",
+   "EvolutionRetribution'sVessel.png": "https://wiki.warframe.com/images/EvolutionRetribution%27sVessel%28xWhite%29.png?eba74",
+   "EvolutionSeismicSlam.png": "https://wiki.warframe.com/images/EvolutionSeismicSlam%28xWhite%29.png?e7cbf",
+   "EvolutionShockwaveSynergy.png": "https://wiki.warframe.com/images/EvolutionShockwaveSynergy%28xWhite%29.png?ee4a3",
+   "EvolutionSkyborneHunter(xWhite).png": "https://wiki.warframe.com/images/EvolutionSkyborneHunter%28xWhite%29.png?a7d76",
+   "EvolutionSpitefulDefilement.png": "https://wiki.warframe.com/images/EvolutionSpitefulDefilement.png?04692",
+   "EvolutionStrikingSwiftness(xWhite).png": "https://wiki.warframe.com/images/EvolutionStrikingSwiftness%28xWhite%29.png?b8504",
+   "EvolutionStunningBrutality(xWhite).png": "https://wiki.warframe.com/images/EvolutionStunningBrutality%28xWhite%29.png?0a243",
+   "EvolutionSwiftTransmute.png": "https://wiki.warframe.com/images/EvolutionSwiftTransmute%28xWhite%29.png?ab83c",
+   "EvolutionSwoopingLunge(xWhite).png": "https://wiki.warframe.com/images/EvolutionSwoopingLunge%28xWhite%29.png?0fe02",
+   "EvolutionTrade-Off.png": "https://wiki.warframe.com/images/EvolutionTrade-Off%28xWhite%29.png?6c4b3",
+   "EvolutionTransfiguredMomentum.png": "https://wiki.warframe.com/images/EvolutionTransfiguredMomentum%28xWhite%29.png?34560",
+   "EvolutionVaultingLeap.png": "https://wiki.warframe.com/images/EvolutionVaultingLeap%28xWhite%29.png?c6bd4",
+   "EvolutionVoid'sGuidance.png": "https://wiki.warframe.com/images/EvolutionVoid%27sGuidance%28xWhite%29.png?def86",
+   "ExplodingBouncyBallProjections(xWhite).png": "https://wiki.warframe.com/images/ExplodingBouncyBallProjections%28xWhite%29.png?e9daa",
+   "ExplodingSpikes.png": "https://wiki.warframe.com/images/ExplodingSpikes%28xWhite%29.png?25eda",
+   "ExtremeRange(xWhite).png": "https://wiki.warframe.com/images/ExtremeRange%28xWhite%29.png?25eda",
+   "FireRateIncreasesPerShellReloaded.png": "https://wiki.warframe.com/images/FireRateIncreasesPerShellReloaded%28xWhite%29.png?ce463",
+   "GainMultishotOnFireResetOnReload(xWhite).png": "https://wiki.warframe.com/images/GainMultishotOnFireResetOnReload%28xWhite%29.png?1afc0",
+   "GainStatusChanceOfCritChance(xWhite).png": "https://wiki.warframe.com/images/GainStatusChanceOfCritChance%28xWhite%29.png?ce463",
+   "GainStatusChanceOfCritChance.png": "https://wiki.warframe.com/images/GainStatusChanceOfCritChance%28xWhite%29.png?ce463",
+   "GrowingShards(xWhite).png": "https://wiki.warframe.com/images/GrowingShards%28xWhite%29.png?f9a25",
+   "HammerFanBurstShotgun(xWhite).png": "https://wiki.warframe.com/images/HammerFanBurstShotgun%28xWhite%29.png?ce463",
+   "HeadshotDamage(xWhite).png": "https://wiki.warframe.com/images/HeadshotDamage%28xWhite%29.png?ce463",
+   "HeadshotDamage.png": "https://wiki.warframe.com/images/HeadshotDamage%28xWhite%29.png?ce463",
+   "HeadshotsExplodeRadialSpheres(xWhite).png": "https://wiki.warframe.com/images/HeadshotsExplodeRadialSpheres%28xWhite%29.png?d643d",
+   "HeavyAtkVoidSpikesComboCt(xWhite).png": "https://wiki.warframe.com/images/HeavyAtkVoidSpikesComboCt%28xWhite%29.png?70bb4",
+   "HeavyAttackDetonateShards(xWhite).png": "https://wiki.warframe.com/images/HeavyAttackDetonateShards%28xWhite%29.png?73817",
+   "HeavyAttackKillsGrantWindupSpeed(xWhite).png": "https://wiki.warframe.com/images/HeavyAttackKillsGrantWindupSpeed%28xWhite%29.png?39d17",
+   "HeavyAttackTransformAt3x(xWhite).png": "https://wiki.warframe.com/images/HeavyAttackTransformAt3x%28xWhite%29.png?8b332",
+   "HeavyAttackTransformAt6x(xWhite).png": "https://wiki.warframe.com/images/HeavyAttackTransformAt6x%28xWhite%29.png?3f8a8",
+   "HeavyAttacksSendOutSpectralAxeAndShield(xWhite).png": "https://wiki.warframe.com/images/HeavyAttacksSendOutSpectralAxeAndShield%28xWhite%29.png?70bb4",
+   "HeavyAttacksThrowSpectralDaggers(xWhite).png": "https://wiki.warframe.com/images/HeavyAttacksThrowSpectralDaggers%28xWhite%29.png?70bb4",
+   "HeavyEffOnMultImpaled(xWhite).png": "https://wiki.warframe.com/images/HeavyEffOnMultImpaled%28xWhite%29.png?a2c12",
+   "HeavyEfficiencyWithArmour(xWhite).png": "https://wiki.warframe.com/images/HeavyEfficiencyWithArmour%28xWhite%29.png?3f8a8",
+   "HighCrit(xWhite).png": "https://wiki.warframe.com/images/HighCrit%28xWhite%29.png?a2c12",
+   "HighCrit.png": "https://wiki.warframe.com/images/HighCrit%28xWhite%29.png?a2c12",
+   "HighStatus(xWhite).png": "https://wiki.warframe.com/images/HighStatus%28xWhite%29.png?a2c12",
+   "HighStatus.png": "https://wiki.warframe.com/images/HighStatus%28xWhite%29.png?a2c12",
+   "Hit3EnemiesAmmoEff.png": "https://wiki.warframe.com/images/Hit3EnemiesAmmoEff%28xWhite%29.png?a2c12",
+   "HittingEnemyAfterPunchThroughEnvironment.png": "https://wiki.warframe.com/images/HittingEnemyAfterPunchThroughEnvironment%28xWhite%29.png?9e7f3",
+   "HittingEnemyWElectricityStatusRestoresRound.png": "https://wiki.warframe.com/images/HittingEnemyWElectricityStatusRestoresRound%28xWhite%29.png?9e7f3",
+   "HoldChargedShotAOEonBounce(xWhite).png": "https://wiki.warframe.com/images/HoldChargedShotAOEonBounce%28xWhite%29.png?9e7f3",
+   "ImpaledPuncProcCrit(xWhite).png": "https://wiki.warframe.com/images/ImpaledPuncProcCrit%28xWhite%29.png?54c11",
+   "ImpaledStatusVuln(xWhite).png": "https://wiki.warframe.com/images/ImpaledStatusVuln%28xWhite%29.png?54c11",
+   "IncarnonAmmoPool(xWhite).png": "https://wiki.warframe.com/images/IncarnonAmmoPool%28xWhite%29.png?54c11",
+   "IncarnonAmmoPool.png": "https://wiki.warframe.com/images/IncarnonAmmoPool%28xWhite%29.png?54c11",
+   "IncarnonAttackSpeed(xWhite).png": "https://wiki.warframe.com/images/IncarnonAttackSpeed%28xWhite%29.png?5f4f5",
+   "IncarnonBonusCritDamage(xWhite).png": "https://wiki.warframe.com/images/IncarnonBonusCritDamage%28xWhite%29.png?b0c5f",
+   "IncarnonClipSize(xWhite).png": "https://wiki.warframe.com/images/IncarnonClipSize%28xWhite%29.png?2cec5",
+   "IncarnonClipSize.png": "https://wiki.warframe.com/images/IncarnonClipSize%28xWhite%29.png?2cec5",
+   "IncarnonComboTimer(xWhite).png": "https://wiki.warframe.com/images/IncarnonComboTimer%28xWhite%29.png?86d23",
+   "IncarnonCritChanceCritDamage(xWhite).png": "https://wiki.warframe.com/images/IncarnonCritChanceCritDamage%28xWhite%29.png?7abe7",
+   "IncarnonCritChanceCritDamage.png": "https://wiki.warframe.com/images/IncarnonCritChanceCritDamage%28xWhite%29.png?7abe7",
+   "IncarnonFallOff(xWhite).png": "https://wiki.warframe.com/images/IncarnonFallOff%28xWhite%29.png?86d23",
+   "IncarnonFallOff.png": "https://wiki.warframe.com/images/IncarnonFallOff%28xWhite%29.png?86d23",
+   "IncarnonFireRate(xWhite).png": "https://wiki.warframe.com/images/IncarnonFireRate%28xWhite%29.png?86d23",
+   "IncarnonFormAOEonHit.png": "https://wiki.warframe.com/images/IncarnonFormAOEonHit%28xWhite%29.png?86d23",
+   "IncarnonFormEfficientHeavySlamsWithDamageField(xWhite).png": "https://wiki.warframe.com/images/IncarnonFormEfficientHeavySlamsWithDamageField%28xWhite%29.png?05fd9",
+   "IncarnonFormEfficientSlidingHeavyAttacksFasterWindUp(xWhite).png": "https://wiki.warframe.com/images/IncarnonFormEfficientSlidingHeavyAttacksFasterWindUp%28xWhite%29.png?05fd9",
+   "IncarnonFormExplosiveSlugs.png": "https://wiki.warframe.com/images/IncarnonFormExplosiveSlugs%28xWhite%29.png?05fd9",
+   "IncarnonFormFatBeamOfFire(xWhite).png": "https://wiki.warframe.com/images/IncarnonFormFatBeamOfFire%28xWhite%29.png?05fd9",
+   "IncarnonFormFiresWavesOfEnergyThatBounceOff.png": "https://wiki.warframe.com/images/IncarnonFormFiresWavesOfEnergyThatBounceOff%28xWhite%29.png?78227",
+   "IncarnonFormHomingBouncingExplodingProjectiles(xWhite).png": "https://wiki.warframe.com/images/IncarnonFormHomingBouncingExplodingProjectiles%28xWhite%29.png?78227",
+   "IncarnonFormIncreaseDamageAndSizeOfProjectile(xWhite).png": "https://wiki.warframe.com/images/IncarnonFormIncreaseDamageAndSizeOfProjectile%28xWhite%29.png?78227",
+   "IncarnonFormIncreaseDamageAndSizeOfProjectile.png": "https://wiki.warframe.com/images/IncarnonFormIncreaseDamageAndSizeOfProjectile%28xWhite%29.png?78227",
+   "IncarnonFormIncreasedRangeAndRicochet(xWhite).png": "https://wiki.warframe.com/images/IncarnonFormIncreasedRangeAndRicochet%28xWhite%29.png?78227",
+   "IncarnonFormLongRangeBeam(xWhite).png": "https://wiki.warframe.com/images/IncarnonFormLongRangeBeam%28xWhite%29.png?bc850",
+   "IncarnonFormMultishotSlowerFireRate(xWhite).png": "https://wiki.warframe.com/images/IncarnonFormMultishotSlowerFireRate%28xWhite%29.png?bc850",
+   "IncarnonFormNapalmGrenadeLauncher(xWhite).png": "https://wiki.warframe.com/images/IncarnonFormNapalmGrenadeLauncher%28xWhite%29.png?bc850",
+   "IncarnonFormPassThroughWaveProj(xWhite).png": "https://wiki.warframe.com/images/IncarnonFormPassThroughWaveProj%28xWhite%29.png?bc850",
+   "IncarnonFormRicochetOnHittingEnemies(xWhite).png": "https://wiki.warframe.com/images/IncarnonFormRicochetOnHittingEnemies%28xWhite%29.png?38297",
+   "IncarnonFormShrapnelMultishotIncreasedSlash(xWhite).png": "https://wiki.warframe.com/images/IncarnonFormShrapnelMultishotIncreasedSlash%28xWhite%29.png?38297",
+   "IncarnonHeavyEfficiency(xWhite).png": "https://wiki.warframe.com/images/IncarnonHeavyEfficiency%28xWhite%29.png?38297",
+   "IncarnonMultishot(xWhite).png": "https://wiki.warframe.com/images/IncarnonMultishot%28xWhite%29.png?2c6e2",
+   "IncarnonProjectileSpeed(xWhite).png": "https://wiki.warframe.com/images/IncarnonProjectileSpeed%28xWhite%29.png?2c6e2",
+   "IncarnonProjectileSpeed.png": "https://wiki.warframe.com/images/IncarnonProjectileSpeed%28xWhite%29.png?2c6e2",
+   "IncarnonReloadSpeed(xWhite).png": "https://wiki.warframe.com/images/IncarnonReloadSpeed%28xWhite%29.png?2c6e2",
+   "IncarnonReloadSpeed.png": "https://wiki.warframe.com/images/IncarnonReloadSpeed%28xWhite%29.png?2c6e2",
+   "IncarnonSlamDamage(xWhite).png": "https://wiki.warframe.com/images/IncarnonSlamDamage%28xWhite%29.png?69c7a",
+   "IncarnonSlamRadius(xWhite).png": "https://wiki.warframe.com/images/IncarnonSlamRadius%28xWhite%29.png?69c7a",
+   "IncarnonTripleJump(xWhite).png": "https://wiki.warframe.com/images/IncarnonTripleJump%28xWhite%29.png?9cff1",
+   "IncarnonWindUp(xWhite).png": "https://wiki.warframe.com/images/IncarnonWindUp%28xWhite%29.png?9cff1",
+   "IncarnonWindUpSpeed(xWhite).png": "https://wiki.warframe.com/images/IncarnonWindUpSpeed%28xWhite%29.png?9cff1",
+   "IncreaseChargeGainedOnKills.png": "https://wiki.warframe.com/images/IncreaseChargeGainedOnKills%28xWhite%29.png?342a2",
+   "IncreaseRangeAndHeavyAttackEfficiency(xWhite).png": "https://wiki.warframe.com/images/IncreaseRangeAndHeavyAttackEfficiency%28xWhite%29.png?aa801",
+   "IncreasedComboGainOnTargetsEffectedByToxin(xWhite).png": "https://wiki.warframe.com/images/IncreasedComboGainOnTargetsEffectedByToxin%28xWhite%29.png?342a2",
+   "IncreasedComboGainOnTargetsWithFreeze(xWhite).png": "https://wiki.warframe.com/images/IncreasedComboGainOnTargetsWithFreeze%28xWhite%29.png?342a2",
+   "IncreasedCritWithEnergy(xWhite).png": "https://wiki.warframe.com/images/IncreasedCritWithEnergy%28xWhite%29.png?342a2",
+   "IncreasedFireRateOnAbilityUseStacks(xWhite).png": "https://wiki.warframe.com/images/IncreasedFireRateOnAbilityUseStacks%28xWhite%29.png?aa801",
+   "IncreasedFireRateWithActiveChanneledAbility(xWhite).png": "https://wiki.warframe.com/images/IncreasedFireRateWithActiveChanneledAbility%28xWhite%29.png?aa801",
+   "IncreasedFireRateWithDespairAndHateEquipped(xWhite).png": "https://wiki.warframe.com/images/IncreasedFireRateWithDespairAndHateEquipped%28xWhite%29.png?aa801",
+   "InitialComboCount(xWhite).png": "https://wiki.warframe.com/images/InitialComboCount%28xWhite%29.png?8fa9b",
+   "InitialComboPerKillWithPrimaryWeapon(xWhite).png": "https://wiki.warframe.com/images/InitialComboPerKillWithPrimaryWeapon%28xWhite%29.png?8fa9b",
+   "JumpHeight(xWhite).png": "https://wiki.warframe.com/images/JumpHeight%28xWhite%29.png?0957c",
+   "KillingATargetWithToxinAddsHealthRegen(xWhite).png": "https://wiki.warframe.com/images/KillingATargetWithToxinAddsHealthRegen%28xWhite%29.png?8fa9b",
+   "KillingTargetStacksFreezeAddsOvershields(xWhite).png": "https://wiki.warframe.com/images/KillingTargetStacksFreezeAddsOvershields%28xWhite%29.png?f325a",
+   "KillsLeaveAPoolOfToxicWaste(xWhite).png": "https://wiki.warframe.com/images/KillsLeaveAPoolOfToxicWaste%28xWhite%29.png?f325a",
+   "LessRecoil(xWhite).png": "https://wiki.warframe.com/images/LessRecoil%28xWhite%29.png?f325a",
+   "LessRecoil.png": "https://wiki.warframe.com/images/LessRecoil%28xWhite%29.png?f325a",
+   "LessRecoilMoreAccuracy(xWhite).png": "https://wiki.warframe.com/images/LessRecoilMoreAccuracy%28xWhite%29.png?0cfff",
+   "LongLastingShards(xWhite).png": "https://wiki.warframe.com/images/LongLastingShards%28xWhite%29.png?ab35c",
+   "LowerFOV(xWhite).png": "https://wiki.warframe.com/images/LowerFOV%28xWhite%29.png?0cfff",
+   "LowerFOV.png": "https://wiki.warframe.com/images/LowerFOV%28xWhite%29.png?0cfff",
+   "MaxEnergyAboveXIncreaseRadialSize(xWhite).png": "https://wiki.warframe.com/images/MaxEnergyAboveXIncreaseRadialSize%28xWhite%29.png?74f6a",
+   "MoreAccuracy(xWhite).png": "https://wiki.warframe.com/images/MoreAccuracy%28xWhite%29.png?0cfff",
+   "MoreAccuracy.png": "https://wiki.warframe.com/images/MoreAccuracy%28xWhite%29.png?0cfff",
+   "MoreRange(xWhite).png": "https://wiki.warframe.com/images/MoreRange%28xWhite%29.png?0cfff",
+   "MoveSpdComboMult(xWhite).png": "https://wiki.warframe.com/images/MoveSpdComboMult%28xWhite%29.png?41045",
+   "MovementSpeedWhileEquipped(xWhite).png": "https://wiki.warframe.com/images/MovementSpeedWhileEquipped%28xWhite%29.png?41045",
+   "MultishotCostsAmmoTakenFromPoolAdditionalDamage(xWhite).png": "https://wiki.warframe.com/images/MultishotCostsAmmoTakenFromPoolAdditionalDamage%28xWhite%29.png?e93a1",
+   "MultishotCostsAmmoTakenFromPoolNotClip.png": "https://wiki.warframe.com/images/MultishotCostsAmmoTakenFromPoolNotClip%28xWhite%29.png?e93a1",
+   "MultishotIncreasesOnEachShotResetsOnReload.png": "https://wiki.warframe.com/images/MultishotIncreasesOnEachShotResetsOnReload%28xWhite%29.png?e93a1",
+   "MultishotOnLastBurstInMag.png": "https://wiki.warframe.com/images/MultishotOnLastBurstInMag%28xWhite%29.png?e93a1",
+   "MultishotThatCostsAmmoWithDreadAndHateEquipped(xWhite).png": "https://wiki.warframe.com/images/MultishotThatCostsAmmoWithDreadAndHateEquipped%28xWhite%29.png?0112f",
+   "MultishotWhileGlidingAndSliding.png": "https://wiki.warframe.com/images/MultishotWhileGlidingAndSliding%28xWhite%29.png?0112f",
+   "NeutralComboChanceToStunAndFinishers(xWhite).png": "https://wiki.warframe.com/images/NeutralComboChanceToStunAndFinishers%28xWhite%29.png?688b5",
+   "NeutralStanceAttacksFlingSpinningBlades(xWhite).png": "https://wiki.warframe.com/images/NeutralStanceAttacksFlingSpinningBlades%28xWhite%29.png?1827c",
+   "OkinaGhosts(xWhite).png": "https://wiki.warframe.com/images/OkinaGhosts%28xWhite%29.png?0112f",
+   "OnCriticalHitGainXStatusDamage(xWhite).png": "https://wiki.warframe.com/images/OnCriticalHitGainXStatusDamage%28xWhite%29.png?6f9e7",
+   "OnEquipCritChanceDamageOnFirstAttack(xWhite).png": "https://wiki.warframe.com/images/OnEquipCritChanceDamageOnFirstAttack%28xWhite%29.png?0112f",
+   "OnFinisherHealthRegen(xWhite).png": "https://wiki.warframe.com/images/OnFinisherHealthRegen%28xWhite%29.png?54816",
+   "OnFinisherIncreaseParkourVelocity(xWhite).png": "https://wiki.warframe.com/images/OnFinisherIncreaseParkourVelocity%28xWhite%29.png?df1ea",
+   "OnHeadshotAmmoEfficiency(xWhite).png": "https://wiki.warframe.com/images/OnHeadshotAmmoEfficiency%28xWhite%29.png?0112f",
+   "OnHeadshotDecreaseRecoilIncreaseAccuracy(xWhite).png": "https://wiki.warframe.com/images/OnHeadshotDecreaseRecoilIncreaseAccuracy%28xWhite%29.png?54816",
+   "OnHeadshotFireRateForXSecs(xWhite).png": "https://wiki.warframe.com/images/OnHeadshotFireRateForXSecs%28xWhite%29.png?54816",
+   "OnHeadshotFromFullBurst(xWhite).png": "https://wiki.warframe.com/images/OnHeadshotFromFullBurst%28xWhite%29.png?54816",
+   "OnHeadshotKillAmmoEff(xWhite).png": "https://wiki.warframe.com/images/OnHeadshotKillAmmoEff%28xWhite%29.png?dde67",
+   "OnKillChancetogetXAmmo.png": "https://wiki.warframe.com/images/OnKillChancetogetXAmmo%28xWhite%29.png?1827c",
+   "OnKillPunchThrough(xWhite).png": "https://wiki.warframe.com/images/OnKillPunchThrough%28xWhite%29.png?f6f89",
+   "OnKillPunchThrough.png": "https://wiki.warframe.com/images/OnKillPunchThrough%28xWhite%29.png?f6f89",
+   "OnKillSlashDamageAddOvershields(xWhite).png": "https://wiki.warframe.com/images/OnKillSlashDamageAddOvershields%28xWhite%29.png?f6f89",
+   "OnPunchThroughIncreaseDmg(xWhite).png": "https://wiki.warframe.com/images/OnPunchThroughIncreaseDmg%28xWhite%29.png?f6f89",
+   "OnShieldBreakComboGainFromBlockedHits(xWhite).png": "https://wiki.warframe.com/images/OnShieldBreakComboGainFromBlockedHits%28xWhite%29.png?1827c",
+   "OnShieldLossDamage(xWhite).png": "https://wiki.warframe.com/images/OnShieldLossDamage%28xWhite%29.png?74a9d",
+   "OnShieldOverGuardbreakCritdamage(xWhite).png": "https://wiki.warframe.com/images/OnShieldOverGuardbreakCritdamage%28xWhite%29.png?1827c",
+   "ProjectileBombFreezeProc(xWhite).png": "https://wiki.warframe.com/images/ProjectileBombFreezeProc%28xWhite%29.png?ed069",
+   "PunchThroughWithArmorAboveX(xWhite).png": "https://wiki.warframe.com/images/PunchThroughWithArmorAboveX%28xWhite%29.png?45fbc",
+   "PunchThroughWithArmorAboveX.png": "https://wiki.warframe.com/images/PunchThroughWithArmorAboveX%28xWhite%29.png?45fbc",
+   "PunchThroughWithOvershields .png": "https://wiki.warframe.com/images/PunchThroughWithOvershields%28xWhite%29.png?45fbc",
+   "RadialAttackGroundFinisherKnockdown(xWhite).png": "https://wiki.warframe.com/images/RadialAttackGroundFinisherKnockdown%28xWhite%29.png?9b20c",
+   "RadialStunOnActivationFinisherKillsPulseStun(xWhite).png": "https://wiki.warframe.com/images/RadialStunOnActivationFinisherKillsPulseStun%28xWhite%29.png?45fbc",
+   "ReloadFromEmpty(xWhite).png": "https://wiki.warframe.com/images/ReloadFromEmpty%28xWhite%29.png?8f5d5",
+   "ReloadFromEmpty.png": "https://wiki.warframe.com/images/ReloadFromEmpty%28xWhite%29.png?8f5d5",
+   "ReloadOnEmptyGivesMagSize.png": "https://wiki.warframe.com/images/ReloadOnEmptyGivesMagSize%28xWhite%29.png?8f5d5",
+   "ReloadSpeedOnEmpty.png": "https://wiki.warframe.com/images/ReloadSpeedOnEmpty%28xWhite%29.png?8f5d5",
+   "ReloadWhileHolstered(xWhite).png": "https://wiki.warframe.com/images/ReloadWhileHolstered%28xWhite%29.png?2c36c",
+   "ReloadWhileHolstered.png": "https://wiki.warframe.com/images/ReloadWhileHolstered%28xWhite%29.png?2c36c",
+   "RestoreAmmoPickUpAmountToCapacity(xWhite).png": "https://wiki.warframe.com/images/RestoreAmmoPickUpAmountToCapacity%28xWhite%29.png?2c36c",
+   "RestoreAmmoPickUpAmountToCapacity.png": "https://wiki.warframe.com/images/RestoreAmmoPickUpAmountToCapacity%28xWhite%29.png?2c36c",
+   "SeekingFireballs(xWhite).png": "https://wiki.warframe.com/images/SeekingFireballs%28xWhite%29.png?f36e3",
+   "ShortRangeBeams(xWhite).png": "https://wiki.warframe.com/images/ShortRangeBeams%28xWhite%29.png?f36e3",
+   "ShortRangeBeams.png": "https://wiki.warframe.com/images/ShortRangeBeams%28xWhite%29.png?f36e3",
+   "ShotsAreSilent(xWhite).png": "https://wiki.warframe.com/images/ShotsAreSilent%28xWhite%29.png?dcb2d",
+   "SingleShotChargeExplosiveHit(xWhite).png": "https://wiki.warframe.com/images/SingleShotChargeExplosiveHit%28xWhite%29.png?f36e3",
+   "SlamsCreateIceFields(xWhite).png": "https://wiki.warframe.com/images/SlamsCreateIceFields%28xWhite%29.png?f36e3",
+   "SlideAttackSpeed(xWhite).png": "https://wiki.warframe.com/images/SlideAttackSpeed%28xWhite%29.png?a622e",
+   "SlideRangeSlashBias(xWhite).png": "https://wiki.warframe.com/images/SlideRangeSlashBias%28xWhite%29.png?e946e",
+   "StatusChanceBasedOnModdedPunctureDamage(xWhite).png": "https://wiki.warframe.com/images/StatusChanceBasedOnModdedPunctureDamage%28xWhite%29.png?f4e5c",
+   "StatusProcIncreasesRange(xWhite).png": "https://wiki.warframe.com/images/StatusProcIncreasesRange%28xWhite%29.png?5877e",
+   "UnchargedAndChargedProjectiles(xWhite).png": "https://wiki.warframe.com/images/UnchargedAndChargedProjectiles%28xWhite%29.png?63e42",
+   "VoidScytheTier0(xWhite).png": "https://wiki.warframe.com/images/VoidScytheTier0%28xWhite%29.png?c214d",
+   "WeaponStatusProcFireRate(xWhite).png": "https://wiki.warframe.com/images/WeaponStatusProcFireRate%28xWhite%29.png?e946e",
+   "XCritChanceYStatChance(xWhite).png": "https://wiki.warframe.com/images/XCritChanceYStatChance%28xWhite%29.png?d114d",
+   "XCritChanceYStatChance.png": "https://wiki.warframe.com/images/XCritChanceYStatChance%28xWhite%29.png?d114d",
+   "XDamageToEnemiesAtFullHealthAndBelowHalfHealth(xWhite).png": "https://wiki.warframe.com/images/XDamageToEnemiesAtFullHealthAndBelowHalfHealth%28xWhite%29.png?c44d9",
+   "XMultishotNoEnemiesWithinYm(xWhite).png": "https://wiki.warframe.com/images/XMultishotNoEnemiesWithinYm%28xWhite%29.png?0a93c",
+   "XStatChanceNegYCritChance(xWhite).png": "https://wiki.warframe.com/images/XStatChanceNegYCritChance%28xWhite%29.png?c44d9"
+  },
+  "pages": {
+   "Ack & Brunt Incarnon Genesis": {
+    "Abiding Hold": "IncarnonFireRate(xWhite).png",
+    "Absolute Valor": "HighCrit(xWhite).png",
+    "Incarnon Form": "HeavyAttacksSendOutSpectralAxeAndShield(xWhite).png",
+    "Orokin Reach": "MoreRange(xWhite).png",
+    "Rogue Readiness": "ChanceToReplenishMagOnHeadshot(xWhite).png",
+    "Shieldmaiden's Rush": "OnShieldBreakComboGainFromBlockedHits(xWhite).png",
+    "Swift Break": "ComboCounterPausedWhenHolstered(xWhite).png",
+    "Templar's Wrath": "HeavyEfficiencyWithArmour(xWhite).png",
+    "Versatile Creed": "XCritChanceYStatChance(xWhite).png"
+   },
+   "Angstrum Incarnon Genesis": {
+    "Critical Parallel": "IncarnonCritChanceCritDamage(xWhite).png",
+    "Fatal Affliction": "DamagePerActiveStatus(xWhite).png",
+    "Haven Foray": "DamageAndIncreasedDamageWithOvershields(xWhite).png",
+    "Hitman's Hoard": "IncarnonAmmoPool(xWhite).png",
+    "Incarnon Form": "SeekingFireballs(xWhite).png",
+    "Paladin Virtue": "IncreasedCritWithEnergy(xWhite).png",
+    "Rapid Reinforcement": "IncarnonReloadSpeed(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png",
+    "Swift Deliverance": "IncarnonProjectileSpeed(xWhite).png"
+   },
+   "Anku Incarnon Genesis": {
+    "Absolute Dominion": "HighStatus(xWhite).png",
+    "Absolute Valor": "HighCrit(xWhite).png",
+    "Edge of Justice": "AttackSpeedInSwordAloneMode(xWhite).png",
+    "Guardian's Promise": "DamageAndHeavyEfficiencyWithOvershield(xWhite).png",
+    "Incarnon Form": "SlideRangeSlashBias(xWhite).png",
+    "Standoff": "ComboCounterPausedWhenHolstered(xWhite).png",
+    "Subtle Force": "XCritChanceYStatChance(xWhite).png",
+    "Swift Break": "IncarnonWindUpSpeed(xWhite).png",
+    "Swordsman's Celerity": "MovementSpeedWhileEquipped(xWhite).png"
+   },
+   "Atomos Incarnon Genesis": {
+    "Commodore's Fortune": "HighCrit(xWhite).png",
+    "Elemental Balance": "HighStatus(xWhite).png",
+    "Hoplite Virtue": "DamageOnShieldLoss(xWhite).png",
+    "Incarnon Form": "IncarnonFormNapalmGrenadeLauncher(xWhite).png",
+    "Mercenary Chamber": "IncarnonAmmoPool(xWhite).png",
+    "Moonrise Velocity": "MoreRange(xWhite).png",
+    "Paladin Virtue": "IncreasedCritWithEnergy(xWhite).png",
+    "Resonant Restore": "IncarnonReloadSpeed(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png"
+   },
+   "Ballistica Incarnon Genesis": {
+    "Critical Parallel": "CritChanceCritDamage(xWhite).png",
+    "Elemental Balance": "HighStatus(xWhite).png",
+    "Headcracker": "OnHeadshotFireRateForXSecs(xWhite).png",
+    "Incarnon Form": "UnchargedAndChargedProjectiles(xWhite).png",
+    "Prolific Perforation": "AdditionalCCForEveryEnemyPunchedThrough(xWhite).png",
+    "Rapid Reinforcement": "IncarnonReloadSpeed(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png",
+    "Swift Deliverance": "IncarnonProjectileSpeed(xWhite).png",
+    "Void's Guidance": "LessRecoilMoreAccuracy(xWhite).png"
+   },
+   "Bo Incarnon Genesis": {
+    "Absolute Dominion": "HighStatus(xWhite).png",
+    "Flashing Bleed": "ChanceForSlashOnImpact(xWhite).png",
+    "Incarnon Form": "IncreaseRangeAndHeavyAttackEfficiency(xWhite).png",
+    "Orokin Reach": "MoreRange(xWhite).png",
+    "Overhand": "IncarnonHeavyEfficiency(xWhite).png",
+    "Stalwart Oak": "DmgAndIncreasedBlockAngleComboFromBlockedShotsWArmor(xWhite).png",
+    "Subtle Force": "XCritChanceYStatChance(xWhite).png",
+    "Swordsman's Celerity": "MovementSpeedWhileEquipped(xWhite).png",
+    "Swordsman's Flourish": "DamageAndComboGainInSwordAloneMode(xWhite).png"
+   },
+   "Boar Incarnon Genesis": {
+    "Critical Parallel": "CritChanceCritDamage.png",
+    "Elemental Balance": "HighStatus.png",
+    "Fortress Salvo": "PunchThroughWithArmorAboveX.png",
+    "Incarnon Form": "ShortRangeBeams.png",
+    "Mercenary Chamber": "IncarnonAmmoPool.png",
+    "Practiced Grip": "MoreAccuracy.png",
+    "Ready Retaliation": "ReloadSpeedOnEmpty.png",
+    "Reified Bane": "ReloadFromEmpty.png",
+    "Survivor's Edge": "XCritChanceYStatChance.png"
+   },
+   "Boltor Incarnon Genesis": {
+    "Commodore's Fortune": "HighCrit(xWhite).png",
+    "Crimson Overture": "DamageAmmoEfficiencyOnKill(xWhite).png",
+    "Elemental Balance": "HighStatus(xWhite).png",
+    "Extended Volley": "IncarnonClipSize(xWhite).png",
+    "Hunter's Mantra": "DamageAccuracyPunchThroughActiveChanAbility(xWhite).png",
+    "Incarnon Form": "IncarnonFormShrapnelMultishotIncreasedSlash(xWhite).png",
+    "Rapid Reinforcement": "IncarnonReloadSpeed(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png",
+    "Swift Deliverance": "IncarnonProjectileSpeed(xWhite).png"
+   },
+   "Braton Incarnon Genesis": {
+    "Critical Parallel": "IncarnonCritChanceCritDamage.png",
+    "Daring Reverie": "DamageAmmoEfficiencyDuringActiveChannelledAbility.png",
+    "Gunsmoke Pick Up": "RestoreAmmoPickUpAmountToCapacity.png",
+    "Incarnon Form": "IncarnonFormAOEonHit.png",
+    "Mercenary Chamber": "IncarnonAmmoPool.png",
+    "Munitions Grit": "MultishotCostsAmmoTakenFromPoolNotClip.png",
+    "Prelude of Might": "CritDamageWhenCritChanceIsBelowX.png",
+    "Survivor's Edge": "XCritChanceYStatChance.png",
+    "Void's Guidance": "EvolutionVoid'sGuidance.png"
+   },
+   "Bronco Incarnon Genesis": {
+    "Commodore's Fortune": "HighCrit(xWhite).png",
+    "Enough for Everyone": "AmmoEffWhenAimGlidingOrSliding(xWhite).png",
+    "Extended Volley": "IncarnonClipSize(xWhite).png",
+    "Incarnon Form": "IncarnonFormIncreasedRangeAndRicochet(xWhite).png",
+    "Infused Shots": "DamageWithEnergySpent(xWhite).png",
+    "Kinetic Battle": "LessRecoil(xWhite).png",
+    "Practised Grip": "MoreAccuracy(xWhite).png",
+    "Rain of Lead": "IncarnonMultishot(xWhite).png",
+    "Speeding Bullet": "DamageIncreasedFallOffRangeWithSprintSpeedLowerThanX(xWhite).png"
+   },
+   "Burston Incarnon Genesis": {
+    "Absolute Valor": "HighCrit.png",
+    "Extended Volley": "IncarnonClipSize.png",
+    "Fatal Affliction": "DamagePerActiveStatus.png",
+    "Forceful Finality": "MultishotOnLastBurstInMag.png",
+    "Fortress Salvo": "PunchThroughWithArmorAboveX.png",
+    "Incarnon Form": "AutomaticKillsExplode.png",
+    "Kinetic Battle": "LessRecoil.png",
+    "Reaver's Rapture": "DamageIncreaseOnFullBurstHitResetOnReload.png"
+   },
+   "Ceramic Dagger Incarnon Genesis": {
+    "Absolute Dominion": "HighStatus(xWhite).png",
+    "Absolute Valor": "HighCrit(xWhite).png",
+    "Adept Reflexes": "InitialComboCount(xWhite).png",
+    "Breacher's Opportunity": "DamageOnShieldBreak(xWhite).png",
+    "Gun and Blade": "InitialComboPerKillWithPrimaryWeapon(xWhite).png",
+    "Incarnon Form": "HeavyAttacksThrowSpectralDaggers(xWhite).png",
+    "Orokin Reach": "MoreRange(xWhite).png",
+    "Red Right Hand": "CritDamageOnFirstAttackFromAGunEquipped(xWhite).png",
+    "Rogue Readiness": "ChanceToReplenishMagOnHeadshot(xWhite).png"
+   },
+   "Cestra Incarnon Genesis": {
+    "Deathtrap Trigger": "CritDamage(xWhite).png",
+    "Fortress Salvo": "ArmorAboveXMultishot(xWhite).png",
+    "Incarnon Form": "OnEquipCritChanceDamageOnFirstAttack(xWhite).png",
+    "Rapid Reinforcement": "IncarnonReloadSpeed(xWhite).png",
+    "Slayer's Nerve": "LessRecoilMoreAccuracy(xWhite).png",
+    "Steadfast Grit": "OnShieldOverGuardbreakCritdamage(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png",
+    "Swift Deliverance": "IncarnonProjectileSpeed(xWhite).png",
+    "Wiseman's Regard": "GainStatusChanceOfCritChance(xWhite).png"
+   },
+   "Dera Incarnon Genesis": {
+    "Crimson Overture": "DamageAmmoEfficiencyOnKill(xWhite).png",
+    "Deathtrap Trigger": "CritChanceCritDamage(xWhite).png",
+    "Elemental Balance": "XCritChanceYStatChance(xWhite).png",
+    "Evolved Autoloader": "RestoreAmmoPickUpAmountToCapacity(xWhite).png",
+    "Extended Volley": "IncarnonClipSize(xWhite).png",
+    "High Ground": "CritDamageWhenCritChanceIsBelowX(xWhite).png",
+    "Incarnon Form": "ShortRangeBeams(xWhite).png",
+    "Paragon Essence": "WeaponStatusProcFireRate(xWhite).png",
+    "Swift Deliverance": "LessRecoilMoreAccuracy(xWhite).png"
+   },
+   "Despair Incarnon Genesis": {
+    "Critical Parallel": "HighCrit(xWhite).png",
+    "Elemental Balance": "HighStatus(xWhite).png",
+    "Fatal Affliction": "DamagePerActiveStatus(xWhite).png",
+    "Incarnon Form": "DespairExplodingKnives(xWhite).png",
+    "Marksman's Focus": "LowerFOV(xWhite).png",
+    "Rapid Reinforcement": "IncarnonReloadSpeed(xWhite).png",
+    "Stalker's Vendetta": "MultishotThatCostsAmmoWithDreadAndHateEquipped(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png",
+    "Swift Deliverance": "IncarnonProjectileSpeed(xWhite).png"
+   },
+   "Destreza Incarnon Genesis": {
+    "Absolute Dominion": "HighStatus(xWhite).png",
+    "Adept Reflexes": "InitialComboCount(xWhite).png",
+    "Critical Forte": "IncarnonBonusCritDamage(xWhite).png",
+    "Decisive Stature": "ConvertStatusChanceToCritChance(xWhite).png",
+    "Incarnon Form": "VoidScytheTier0(xWhite).png",
+    "Orokin Reach": "MoreRange(xWhite).png",
+    "Overhand": "IncarnonHeavyEfficiency(xWhite).png",
+    "Piercing Stature": "StatusChanceBasedOnModdedPunctureDamage(xWhite).png",
+    "Weighted Impetus": "HeavyAttackKillsGrantWindupSpeed(xWhite).png"
+   },
+   "Dread Incarnon Genesis": {
+    "Elemental Balance": "HighStatus(xWhite).png",
+    "Hitman's Hoard": "IncarnonAmmoPool(xWhite).png",
+    "Hitman's Opportunity": "DamageAndAdditionalDamageToEnemiesAtHalfHealth(xWhite).png",
+    "Incarnon Form": "IncarnonFormIncreaseDamageAndSizeOfProjectile(xWhite).png",
+    "Marksman's Focus": "LowerFOV(xWhite).png",
+    "Stalker's Resentment": "IncreasedFireRateWithDespairAndHateEquipped(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png",
+    "Swift Deliverance": "IncarnonProjectileSpeed(xWhite).png",
+    "Zeroed In": "CritDamage(xWhite).png"
+   },
+   "Dual Ichor Incarnon Genesis": {
+    "Absolute Valor": "HighStatus(xWhite).png",
+    "Alchemist's Wrath": "IncreasedComboGainOnTargetsEffectedByToxin(xWhite).png",
+    "Incarnon Form": "KillsLeaveAPoolOfToxicWaste(xWhite).png",
+    "Orokin Reach": "MoreRange(xWhite).png",
+    "Poison Parasite": "KillingATargetWithToxinAddsHealthRegen(xWhite).png",
+    "Resolute Force": "IncarnonComboTimer(xWhite).png",
+    "Ronin's Rush": "AttackSpeedForXOnKnockdown(xWhite).png",
+    "Swift Break": "IncarnonWindUpSpeed(xWhite).png",
+    "Universal Readiness": "ComboOnAmmoPickup(xWhite).png"
+   },
+   "Dual Toxocyst Incarnon Genesis": {
+    "Carnage Reign": "DamagePerStatusOnEnemyWithEnergyPool(xWhite).png",
+    "Commodore's Fortune": "HighCrit(xWhite).png",
+    "Evolved Autoloader": "IncarnonReloadSpeed(xWhite).png",
+    "Fevered Frenzy": "IncreasedFireRateOnAbilityUseStacks(xWhite).png",
+    "Incarnon Form": "IncarnonFormRicochetOnHittingEnemies(xWhite).png",
+    "Marksman's Hand": "LessRecoil(xWhite).png",
+    "Neurotoxin": "AdditionalViralDamageInFrenziedState(xWhite).png",
+    "Ready Retaliation": "IncarnonReloadSpeed(xWhite).png",
+    "Ripper Rounds": "OnKillPunchThrough(xWhite).png"
+   },
+   "Felarx": {
+    "Agile Executor": "MultishotWhileGlidingAndSliding.png",
+    "Attuned Accuracy": "MoreAccuracy.png",
+    "Brutal Edge": "EvolutionCriticalStatusUp.png",
+    "Devastating Attrition": "EvolutionNon-Critical.png",
+    "Evolved Autoloader": "ReloadWhileHolstered.png",
+    "Frictionless Flight": "EvolutionProjectileSpeed.png",
+    "Incarnon Catalyst": "IncreaseChargeGainedOnKills.png",
+    "Incarnon Form": "EvolutionIncarnonFormGun.png",
+    "Kinetic Baffle": "LessRecoil.png",
+    "Mounting Momentum": "FireRateIncreasesPerShellReloaded.png",
+    "Racking Wrath": "EvolutionTrade-Off.png",
+    "Ruptured Plentitude": "Hit3EnemiesAmmoEff.png"
+   },
+   "Furax Incarnon Genesis": {
+    "Absolute Dominion": "HighStatus(xWhite).png",
+    "Flashing Bleed": "ChanceForSlashOnImpact(xWhite).png",
+    "Incarnon Form": "IncarnonFormEfficientHeavySlamsWithDamageField(xWhite).png",
+    "Kill Joy": "DamageAndAttackSpeedIncreased(xWhite).png",
+    "Kinetic Killer": "CritDamageOnSlideAttacks(xWhite).png",
+    "Moonrise Velocity": "MoreRange(xWhite).png",
+    "Overhand": "IncarnonHeavyEfficiency(xWhite).png",
+    "Standoff": "ComboCounterPausedWhenHolstered(xWhite).png",
+    "Swordsman's Flourish": "DamageAndComboGainInSwordAloneMode(xWhite).png"
+   },
+   "Furis Incarnon Genesis": {
+    "Elemental Balance": "HighStatus(xWhite).png",
+    "Executioner's Fortune": "ChanceToReplenishMagOnHeadshot(xWhite).png",
+    "Extended Volley": "IncarnonClipSize(xWhite).png",
+    "Haven Foray": "DamageAndIncreasedDamageWithOvershields(xWhite).png",
+    "Headcracker": "OnHeadshotFireRateForXSecs(xWhite).png",
+    "Incarnon Form": "IncarnonFormFatBeamOfFire(xWhite).png",
+    "Practiced Grip": "MoreAccuracy(xWhite).png",
+    "Prelude of Might": "CritDamageWhenCritChanceIsBelowX(xWhite).png",
+    "Stormburst": "DamageAndOnHittingEnemyAffectedByElectricity(xWhite).png"
+   },
+   "Gammacor Incarnon Genesis": {
+    "Critical Parallel": "CritChanceCritDamage(xWhite).png",
+    "Elemental Balance": "HighStatus(xWhite).png",
+    "Evolved Autoloader": "ReloadWhileHolstered(xWhite).png",
+    "Extended Volley": "IncarnonClipSize(xWhite).png",
+    "Incarnon Form": "ProjectileBombFreezeProc(xWhite).png",
+    "Infused Shots": "DamageWithEnergySpent(xWhite).png",
+    "Moonrise Velocity": "MoreRange(xWhite).png",
+    "Sage's Resolve": "DamageAndMultishotWithActiveChanneledAbility(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png"
+   },
+   "Gorgon Incarnon Genesis": {
+    "Absolute Valor": "HighCrit.png",
+    "Elemental Balance": "HighStatus.png",
+    "Hoplite Virtue": "DamageOnShieldBreak.png",
+    "Hunter's Mantra": "DamageAccuracyPunchThroughActiveChanAbility.png",
+    "Incarnon Form": "ExplodingSpikes.png",
+    "Rapid Reinforcement": "IncarnonReloadSpeed.png",
+    "Resonant Restore": "ReloadOnEmptyGivesMagSize.png",
+    "Survivor's Edge": "XCritChanceYStatChance.png",
+    "Void's Guidance": "LessRecoil.png"
+   },
+   "Hate Incarnon Genesis": {
+    "Absolute Dominion": "HighStatus(xWhite).png",
+    "Absolute Valor": "HighCrit(xWhite).png",
+    "Incarnon Form": "NeutralStanceAttacksFlingSpinningBlades(xWhite).png",
+    "Orokin Reach": "MoreRange(xWhite).png",
+    "Resolute Force": "IncarnonComboTimer(xWhite).png",
+    "Stalker's Legacy": "ComboAndHeavyEfficiencyWithDreadAndDespairEquipped(xWhite).png",
+    "Subtle Force": "XCritChanceYStatChance(xWhite).png",
+    "Swift Break": "IncarnonWindUpSpeed(xWhite).png",
+    "Swordsman's Flourish": "ComboGainInSwordAloneMode(xWhite).png"
+   },
+   "Innodem": {
+    "Armed Inspiration": "EvolutionAmmoToCombo(xWhite).png",
+    "Blade Twister": "EvolutionBladeTwister(xWhite).png",
+    "Bladed Harmony": "EvolutionAttackSpeed(xWhite).png",
+    "Blood Anointed": "EvolutionBloodAnointed(xWhite).png",
+    "Hawk Momentum": "EvolutionHawkMomentum(xWhite).png",
+    "Incarnon Form": "EvolutionIncarnonFormBlade.png",
+    "Incarnon Imago": "EvolutionIncarnonFormBlade(xWhite).png",
+    "Orokin Reach": "EvolutionOrokinReach(xWhite).png",
+    "Protracted Execution": "EvolutionProtractedExecution(xWhite).png",
+    "Skyborne Hunter": "EvolutionSkyborneHunter(xWhite).png",
+    "Striking Swiftness": "EvolutionStrikingSwiftness(xWhite).png",
+    "Stunning Brutality": "EvolutionStunningBrutality(xWhite).png",
+    "Swooping Lunge": "EvolutionSwoopingLunge(xWhite).png"
+   },
+   "Kunai Incarnon Genesis": {
+    "Accelerating Volley": "IncarnonFireRate(xWhite).png",
+    "Deathtrap Trigger": "OnEquipCritChanceDamageOnFirstAttack(xWhite).png",
+    "Extended Volley": "IncarnonClipSize(xWhite).png",
+    "Incarnon Form": "AddMultishotAndKunaiSeekHeads(xWhite).png",
+    "Rapid Reinforcement": "IncarnonReloadSpeed(xWhite).png",
+    "Sage's Resolve": "DamageAndMultishotWithActiveChanneledAbility(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png",
+    "Swift Conclusion": "DamageAndAdditionalDamageToEnemiesAtHalfHealth(xWhite).png",
+    "Swift Deliverance": "IncarnonProjectileSpeed(xWhite).png"
+   },
+   "Laetum": {
+    "Awakened Readiness": "EvolutionHolsterReload.png",
+    "Caput Mortuum": "EvolutionCaputMortuum.png",
+    "Devouring Attrition": "EvolutionNon-Critical.png",
+    "Elemental Excess": "EvolutionTrade-Off.png",
+    "Feather of Justice": "EvolutionFeatherOfJustice.png",
+    "Incarnon Efficiency": "EvolutionFastTransmutation.png",
+    "Incarnon Form": "EvolutionIncarnonFormGun.png",
+    "Lethal Rearmament": "EvolutionLethalRearmament.png",
+    "Marksman's Hand": "EvolutionReducedRecoil.png",
+    "Overwhelming Attrition": "EvolutionOverwhelmingAttrition.png",
+    "Rapid Wrath": "EvolutionRapidWrath.png",
+    "Raptor's Chase": "EvolutionRaptor'sChase.png",
+    "Reaper's Plenty": "EvolutionReaper'sPlenty.png"
+   },
+   "Lato Incarnon Genesis": {
+    "Carnage Reign": "DamagePerActiveStatus(xWhite).png",
+    "Deathtrap Trigger": "OnEquipCritChanceDamageOnFirstAttack(xWhite).png",
+    "Exact Penance": "ChanceToReplenishMagOnHeadshot(xWhite).png",
+    "Haven Foray": "DamagePlusXDamageWithOvershields(xWhite).png",
+    "Incarnon Form": "IncarnonFormRicochetOnHittingEnemies(xWhite).png",
+    "Marksman's Gain": "OnHeadshotKillAmmoEff(xWhite).png",
+    "Reified Bane": "ReloadFromEmpty(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png",
+    "Void's Guidance": "LessRecoilMoreAccuracy(xWhite).png"
+   },
+   "Latron Incarnon Genesis": {
+    "Critical Parallel": "CritChanceCritDamage.png",
+    "Deadhead": "HeadshotDamage.png",
+    "Extended Volley": "IncarnonClipSize.png",
+    "Flensing Spikes": "ArmourStrippedForEveryStackOfPierce.png",
+    "Incarnon Form": "IncarnonFormFiresWavesOfEnergyThatBounceOff.png",
+    "Marksman's Focus": "LowerFOV.png",
+    "Marksman's Hand": "LessRecoil.png",
+    "Riddled Target": "DamageAndOnPierce.png",
+    "Swift Punishment": "DamageAndWithMoveSpeed.png"
+   },
+   "Lex Incarnon Genesis": {
+    "Critical Parallel": "CritChanceCritDamage(xWhite).png",
+    "Elemental Balance": "HighStatus(xWhite).png",
+    "Executioner's Dawn": "HeadshotDamage(xWhite).png",
+    "Extended Volley": "IncarnonClipSize(xWhite).png",
+    "Hoplite Virtue": "OnShieldLossDamage(xWhite).png",
+    "Incarnon Form": "IncarnonFormPassThroughWaveProj(xWhite).png",
+    "Lex Talionis": "OnHeadshotDecreaseRecoilIncreaseAccuracy(xWhite).png",
+    "Ready Retaliation": "IncarnonReloadSpeed(xWhite).png",
+    "Trusty Sidearm": "DamageAndMultishotWithActiveChanneledAbility(xWhite).png"
+   },
+   "Magistar Incarnon Genesis": {
+    "Critical Parallel": "CritChanceCritDamage(xWhite).png",
+    "Crushing Verdict": "IncarnonFallOff(xWhite).png",
+    "Edge Of Justice": "AttackSpeedInSwordAloneMode(xWhite).png",
+    "Flashing Bleed": "ChanceForSlashOnImpact(xWhite).png",
+    "Incarnon Form": "IncarnonFormEfficientSlidingHeavyAttacksFasterWindUp(xWhite).png",
+    "Orokin Reach": "MoreRange(xWhite).png",
+    "Seismic Slam": "IncarnonSlamRadius(xWhite).png",
+    "Subtle Force": "XCritChanceYStatChance(xWhite).png",
+    "Swift Break": "IncarnonWindUpSpeed(xWhite).png"
+   },
+   "Miter Incarnon Genesis": {
+    "Commodore's Fortune": "HighCrit(xWhite).png",
+    "Critical Parallel": "XCritChanceYStatChance(xWhite).png",
+    "Incarnon Form": "IncarnonFormHomingBouncingExplodingProjectiles(xWhite).png",
+    "Mercenary Chamber": "IncarnonAmmoPool(xWhite).png",
+    "Plentiful Mayhem": "MultishotCostsAmmoTakenFromPoolAdditionalDamage(xWhite).png",
+    "Ready Retaliation": "IncarnonReloadSpeed(xWhite).png",
+    "Sawblade Storm": "HoldChargedShotAOEonBounce(xWhite).png",
+    "Swift Deliverance": "IncarnonProjectileSpeed(xWhite).png",
+    "Swift Sawblades": "IncreasedFireRateWithActiveChanneledAbility(xWhite).png"
+   },
+   "Nami Solo Incarnon Genesis": {
+    "Absolute Dominion": "HighStatus(xWhite).png",
+    "Absolute Valor": "HighCrit(xWhite).png",
+    "Brigand's Frenzy": "IncarnonAttackSpeed(xWhite).png",
+    "Incarnon Form": "ExtremeRange(xWhite).png",
+    "Lone Blade": "MoreRange(xWhite).png",
+    "Master's Flourish": "OnFinisherHealthRegen(xWhite).png",
+    "Resolute Force": "IncarnonComboTimer(xWhite).png",
+    "Swift Break": "IncarnonWindUp(xWhite).png",
+    "Versatile Creed": "XCritChanceYStatChance(xWhite).png"
+   },
+   "Obex Incarnon Genesis": {
+    "Absolute Dominion": "HighStatus(xWhite).png",
+    "Armored Finisher": "ArmorOver700FinisherDamage(xWhite).png",
+    "Balanced Stagger": "NeutralComboChanceToStunAndFinishers(xWhite).png",
+    "Critical Coefficient": "CritDamage(xWhite).png",
+    "Incarnon Form": "VoidScytheTier0(xWhite).png",
+    "Orokin Reach": "MoreRange(xWhite).png",
+    "Rapid Conclusion": "OnFinisherIncreaseParkourVelocity(xWhite).png",
+    "Standoff": "ComboCounterPausedWhenHolstered(xWhite).png",
+    "Subtle Force": "XCritChanceYStatChance(xWhite).png"
+   },
+   "Okina Incarnon Genesis": {
+    "Alchemy of War": "HighStatus(xWhite).png",
+    "Commodore's Fortune": "HighCrit(xWhite).png",
+    "Incarnon Form": "OkinaGhosts(xWhite).png",
+    "Orokin Reach": "MoreRange(xWhite).png",
+    "Seeing Red": "5AdditionalCombosOnTargetsWithBleed(xWhite).png",
+    "Standoff": "ComboCounterPausedWhenHolstered(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png",
+    "Swordsman's Celerity": "MovementSpeedWhileEquipped(xWhite).png",
+    "Synergist Surety": "OnCriticalHitGainXStatusDamage(xWhite).png"
+   },
+   "Onos": {
+    "Devastation Cascade": "ChargeBeamCritChanceDmg(xWhite).png",
+    "Elemental Excess": "XStatChanceNegYCritChance(xWhite).png",
+    "Extended Volley": "IncarnonClipSize(xWhite).png",
+    "Hunter's Rearmament": "OnKillChancetogetXAmmo.png",
+    "Impaler's Ferocity": "OnPunchThroughIncreaseDmg(xWhite).png",
+    "Incarnon Efficiency": "IncreaseChargeGainedOnKills.png",
+    "Incarnon Form": "EvolutionIncarnonFormGun.png",
+    "Lethal Lance": "OnKillPunchThrough.png",
+    "Marksman's Hand": "LessRecoil(xWhite).png",
+    "Rapid Reinforcement": "IncarnonReloadSpeed(xWhite).png",
+    "Rapid Wrath": "IncarnonFireRate(xWhite).png",
+    "Sequential Skullbuster": "ConsecutivetHeadshotIncrDmg(xWhite).png",
+    "Swift Deliverance": "IncarnonProjectileSpeed(xWhite).png"
+   },
+   "Paris Incarnon Genesis": {
+    "Ardent Trigger": "HittingEnemyAfterPunchThroughEnvironment.png",
+    "Deadly Pace": "DamageAndIncreasedFireRateWithSprint.png",
+    "Elemental Balance": "HighStatus.png",
+    "Guardian's Might": "DamageAndIncreasedDamageWithOvershields.png",
+    "Incarnon Form": "IncarnonFormIncreaseDamageAndSizeOfProjectile.png",
+    "Markman's Focus": "LowerFOV.png",
+    "Striking Succession": "DamageIncreasesOnEachConsecutiveHit.png",
+    "Swift Deliverance": "IncarnonProjectileSpeed.png",
+    "Vicious Promise": "CritChanceDamageToEnemiesAtFullHealth.png"
+   },
+   "Phenmor": {
+    "Devouring Attrition": "EvolutionNon-Critical.png",
+    "Elemental Excess": "EvolutionTrade-Off.png",
+    "Executioner's Fortune": "EvolutionExecutioner'sFortune.png",
+    "Incarnon Efficiency": "EvolutionFastTransmutation.png",
+    "Incarnon Form": "EvolutionIncarnonFormGun.png",
+    "Lingering Judgement": "EvolutionLingeringJudgement.png",
+    "Rapid Wrath": "EvolutionRapidWrath.png",
+    "Ready Retaliation": "EvolutionReadyRetaliation.png",
+    "Retribution's Vessel": "EvolutionRetribution'sVessel.png",
+    "Spiteful Defilement": "EvolutionSpitefulDefilement.png",
+    "Survivor's Edge": "EvolutionCriticalStatusUp.png",
+    "Swift Deliverance": "EvolutionProjectileSpeed.png",
+    "Void's Guidance": "EvolutionVoid'sGuidance.png"
+   },
+   "Praedos": {
+    "Adept Reflexes": "EvolutionAdeptReflexes.png",
+    "Drifting Grace": "EvolutionDriftingGrace.png",
+    "Evolved Ascension": "EvolutionEvolvedAscension.png",
+    "Incarnon Form": "EvolutionIncarnonFormBlade.png",
+    "Kinetic Harmony": "EvolutionKineticHarmony.png",
+    "Reaching Lunge": "EvolutionReachingLunge.png",
+    "Seismic Slam": "EvolutionSeismicSlam.png",
+    "Shockwave Synergy": "EvolutionShockwaveSynergy.png",
+    "Swift Transmute": "EvolutionSwiftTransmute.png",
+    "Transfigured Momentum": "EvolutionTransfiguredMomentum.png",
+    "Universal Readiness": "EvolutionAmmoToCombo.png",
+    "Vaulting Leap": "EvolutionVaultingLeap.png",
+    "Whirling Flurry": "EvolutionAttackSpeed.png"
+   },
+   "Ruvox": {
+    "Adept Reflexes": "InitialComboCount(xWhite).png",
+    "Brutal Efficiency": "HeavyEffOnMultImpaled(xWhite).png",
+    "Gathering Momentum": "MoveSpdComboMult(xWhite).png",
+    "Incarnon Form": "HeavyAtkVoidSpikesComboCt(xWhite).png",
+    "Inspiring Execution": "ComboFromFinishers(xWhite).png",
+    "Lethal Impetus": "IncarnonAttackSpeed(xWhite).png",
+    "Orokin Reach": "MoreRange(xWhite).png",
+    "Permanent Perforation": "ImpaledPuncProcCrit(xWhite).png",
+    "Seismic Slam": "IncarnonSlamRadius(xWhite).png",
+    "Shockwave Synergy": "IncarnonSlamDamage(xWhite).png",
+    "Swift Transmute": "HeavyAttackTransformAt6x(xWhite).png",
+    "Ternary Vault": "IncarnonTripleJump(xWhite).png",
+    "Vulnerability Serum": "ImpaledStatusVuln(xWhite).png"
+   },
+   "Sibear Incarnon Genesis": {
+    "Absolute Valor": "HighCrit(xWhite).png",
+    "Incarnon Form": "SlamsCreateIceFields(xWhite).png",
+    "Kinetic Harmony": "IncarnonWindUpSpeed(xWhite).png",
+    "Master's Shatter": "IncreasedComboGainOnTargetsWithFreeze(xWhite).png",
+    "Mounting Avalanche": "KillingTargetStacksFreezeAddsOvershields(xWhite).png",
+    "Orokin Reach": "MoreRange(xWhite).png",
+    "Red Right Hand": "CritDamageOnFirstAttackFromAGunEquipped(xWhite).png",
+    "Resolute Force": "IncarnonComboTimer(xWhite).png",
+    "Thane's Wrath": "DamageWithArmorAboveX(xWhite).png"
+   },
+   "Sicarus Incarnon Genesis": {
+    "Commodore's Fortune": "HighCrit(xWhite).png",
+    "Extended Volley": "IncarnonClipSize(xWhite).png",
+    "Feigned Retreat": "XDamageToEnemiesAtFullHealthAndBelowHalfHealth(xWhite).png",
+    "Incarnon Form": "IncarnonFormRicochetOnHittingEnemies(xWhite).png",
+    "King's Gambit": "BodyShotsCantCritHeadshotsIncCritChance(xWhite).png",
+    "Rapid Reinforcement": "IncarnonReloadSpeed(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png",
+    "Void's Guidance": "MoreAccuracy(xWhite).png",
+    "Wiseman's Regard": "GainStatusChanceOfCritChance(xWhite).png"
+   },
+   "Skana Incarnon Genesis": {
+    "Absolute Valor": "HighCrit(xWhite).png",
+    "Elemental Excess": "HighStatus(xWhite).png",
+    "Guardian's Promise": "DamageAndHeavyEfficiencyWithOvershield(xWhite).png",
+    "Incarnon Form": "RadialStunOnActivationFinisherKillsPulseStun(xWhite).png",
+    "Orokin Reach": "MoreRange(xWhite).png",
+    "Resolute Force": "IncarnonComboTimer(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png",
+    "Swift Break": "IncarnonWindUpSpeed(xWhite).png",
+    "Wartime Nerve": "DamageAndComboGain(xWhite).png"
+   },
+   "Soma Incarnon Genesis": {
+    "Fatal Affliction": "DamagePerActiveStatus(xWhite).png",
+    "Fortifying Bloodshed": "OnKillSlashDamageAddOvershields(xWhite).png",
+    "Fortress Salvo": "PunchThroughWithArmorAboveX(xWhite).png",
+    "Fresh Havoc": "ReloadFromEmpty(xWhite).png",
+    "Incarnon Form": "IncarnonFormMultishotSlowerFireRate(xWhite).png",
+    "Kinetic Battle": "LessRecoil(xWhite).png",
+    "Practiced Grip": "LessRecoilMoreAccuracy(xWhite).png",
+    "Rapid Reinforcement": "IncarnonReloadSpeed(xWhite).png",
+    "Zeroed In": "CritDamage(xWhite).png"
+   },
+   "Strun Incarnon Genesis": {
+    "Blazing Barrel": "MultishotIncreasesOnEachShotResetsOnReload.png",
+    "Brutal Edge": "XCritChanceYStatChance.png",
+    "Commodore's Fortune": "HighCrit.png",
+    "Elemental Balance": "HighStatus.png",
+    "Galvanic Reload": "IncarnonFallOff.png",
+    "Incarnon Form": "IncarnonFormExplosiveSlugs.png",
+    "Rapid Reinforcement": "IncarnonReloadSpeed.png",
+    "Swift Deliverance": "HittingEnemyWElectricityStatusRestoresRound.png",
+    "Tenno Targeting": "PunchThroughWithOvershields .png"
+   },
+   "Stug Incarnon Genesis": {
+    "Blazing Barrel": "GainMultishotOnFireResetOnReload(xWhite).png",
+    "Deathtrap Trigger": "CritChanceCritDamage(xWhite).png",
+    "Elemental Dominance": "GainStatusChanceOfCritChance(xWhite).png",
+    "Incarnon Form": "ExplodingBouncyBallProjections(xWhite).png",
+    "Overcharge Blast": "MaxEnergyAboveXIncreaseRadialSize(xWhite).png",
+    "Rapid Reinforcement": "IncarnonReloadSpeed(xWhite).png",
+    "Resonant Restore": "IncarnonReloadSpeed(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png",
+    "Swift Deliverance": "IncarnonProjectileSpeed(xWhite).png"
+   },
+   "Sybaris Incarnon Genesis": {
+    "Blazing Barrel": "MultishotCostsAmmoTakenFromPoolNotClip.png",
+    "Elemental Dominance": "GainStatusChanceOfCritChance.png",
+    "Extended Volley": "IncarnonAmmoPool.png",
+    "Incarnon Form": "4RoundInnateBlast.png",
+    "Marksman's Hand": "LessRecoil.png",
+    "Ready Retaliation": "ReloadSpeedOnEmpty.png",
+    "Reaver's Rapture": "DamageIncreaseOnFullBurstHitResetOnReload.png",
+    "Survivor's Edge": "EvolutionCriticalStatusUp.png",
+    "Well Rehearsed": "ConsecutivetHeadshotIncrDmg.png"
+   },
+   "Thalys": {
+    "Adept Reflexes": "EvolutionAdeptReflexes(xWhite).png",
+    "Chain Shatter": "HeavyAttackDetonateShards(xWhite).png",
+    "Devastating Mercy": "RadialAttackGroundFinisherKnockdown(xWhite).png",
+    "Dreadful Reach": "StatusProcIncreasesRange(xWhite).png",
+    "Echoes of Rage": "ComboCountonShardEcho(xWhite).png",
+    "Explosive Growth": "GrowingShards(xWhite).png",
+    "Incarnon Form": "VoidScytheTier0(xWhite).png",
+    "Nimble Scythe": "ComboPointOnSlide(xWhite).png",
+    "Raging Drift": "SlideAttackSpeed(xWhite).png",
+    "Swift Transmute": "HeavyAttackTransformAt3x(xWhite).png",
+    "Vaulting Leap": "JumpHeight(xWhite).png",
+    "Void Splinters": "LongLastingShards(xWhite).png",
+    "Whirling Flurry": "EvolutionAttackSpeed(xWhite).png"
+   },
+   "Torid Incarnon Genesis": {
+    "Commodore's Fortune": "HighCrit(xWhite).png",
+    "Elemental Balance": "HighStatus(xWhite).png",
+    "Extended Volley": "IncarnonClipSize(xWhite).png",
+    "Final Fusillade": "DamageXMultishotOnLastShotInMag(xWhite).png",
+    "Incarnon Form": "IncarnonFormLongRangeBeam(xWhite).png",
+    "Plentiful Mayhem": "MultishotCostsAmmoTakenFromPoolAdditionalDamage(xWhite).png",
+    "Renewed Horror": "IncarnonReloadSpeed(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png",
+    "Swift Deliverance": "IncarnonProjectileSpeed(xWhite).png"
+   },
+   "Vasto Incarnon Genesis": {
+    "Awakened Readiness": "IncarnonReloadSpeed(xWhite).png",
+    "Commodore's Fortune": "HighCrit(xWhite).png",
+    "Deathtrap Trigger": "CritChanceAndDmgOnFirstShot(xWhite).png",
+    "Extended Volley": "IncarnonClipSize(xWhite).png",
+    "Incarnon Form": "HammerFanBurstShotgun(xWhite).png",
+    "Lone Gun": "DamageWithNoPrimaryOrMeleeEquipped(xWhite).png",
+    "Marksman's Hand": "LessRecoil(xWhite).png",
+    "Reaper's Plenty": "OnHeadshotAmmoEfficiency(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png"
+   },
+   "Vectis Incarnon Genesis": {
+    "Critical Parallel": "CritChanceCritDamage(xWhite).png",
+    "Deadhead": "HeadshotDamage(xWhite).png",
+    "Incarnon Form": "HeadshotsExplodeRadialSpheres(xWhite).png",
+    "Inciting Incident": "IncreasedFireRateWithActiveChanneledAbility(xWhite).png",
+    "Lone Enforcer": "XMultishotNoEnemiesWithinYm(xWhite).png",
+    "Marksman's Hand": "LessRecoil(xWhite).png",
+    "Rapid Reinforcement": "IncarnonReloadSpeed(xWhite).png",
+    "Silent Running": "ShotsAreSilent(xWhite).png",
+    "Survivor's Edge": "GainStatusChanceOfCritChance(xWhite).png"
+   },
+   "Zylok Incarnon Genesis": {
+    "Commodore's Fortune": "HighCrit(xWhite).png",
+    "Extended Volley": "IncarnonClipSize(xWhite).png",
+    "Fatal Affliction": "DamagePerActiveStatus(xWhite).png",
+    "Incarnon Form": "SingleShotChargeExplosiveHit(xWhite).png",
+    "Mauler's Magazine": "CritDamageOnReloadFromEmpty(xWhite).png",
+    "Precision's Payoff": "OnHeadshotFromFullBurst(xWhite).png",
+    "Rapid Reinforcement": "IncarnonReloadSpeed(xWhite).png",
+    "Survivor's Edge": "XCritChanceYStatChance(xWhite).png",
+    "Void's Guidance": "LessRecoilMoreAccuracy(xWhite).png"
+   }
+  },
+  "text": {
+   "Ack & Brunt Incarnon Genesis": {
+    "Abiding Hold": {
+     "d": [
+      "Combo Timer pauses when weapon is holstered."
+     ],
+     "v": []
+    },
+    "Absolute Valor": {
+     "d": [
+      "Increase Base Critical Chance by +17%."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Send forth a spectral axe during aerial and slide attacks.",
+      "+100% Melee Damage",
+      "+20% Sprint Speed",
+      "+20% to Parkour Velocity"
+     ],
+     "v": []
+    },
+    "Orokin Reach": {
+     "d": [
+      "+0.7 Range"
+     ],
+     "v": []
+    },
+    "Rogue Readiness": {
+     "d": [
+      "On Kill: 50% chance for Primary and Secondary weapons instantly reload."
+     ],
+     "v": []
+    },
+    "Shieldmaiden's Rush": {
+     "d": [
+      "Increase Base Damage by +150.",
+      "On Shield Break: +300% Combo Count Chance while Blocking for 11 seconds."
+     ],
+     "v": []
+    },
+    "Swift Break": {
+     "d": [
+      "+70% Heavy Attack Windup Speed"
+     ],
+     "v": []
+    },
+    "Templar's Wrath": {
+     "d": [
+      "Increase Base Damage by +150.",
+      "With Armor Over 450: +70% Heavy Attack Efficiency."
+     ],
+     "v": []
+    },
+    "Versatile Creed": {
+     "d": [
+      "Increase Base Critical Chance by +9%.",
+      "Increase Base Status Chance by +9%."
+     ],
+     "v": []
+    }
+   },
+   "Angstrum Incarnon Genesis": {
+    "Critical Parallel": {
+     "d": [
+      "Increase Base Critical Chance by +X%.",
+      "Increase Base Critical Damage Multiplier by +0.2x."
+     ],
+     "v": [
+      "X = 14%",
+      "X = 10%"
+     ]
+    },
+    "Fatal Affliction": {
+     "d": [
+      "+40% Direct Damage per Status Type affecting the target."
+     ],
+     "v": []
+    },
+    "Haven Foray": {
+     "d": [
+      "Increase Base Damage by +50.",
+      "With Overshields: Increase Base Damage by +50."
+     ],
+     "v": []
+    },
+    "Hitman's Hoard": {
+     "d": [
+      "Increase Base Ammo Capacity by +9."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Direct hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Launches target-seeking fireballs that ricochet towards enemies."
+     ],
+     "v": []
+    },
+    "Paladin Virtue": {
+     "d": [
+      "Increase Base Damage by +75.",
+      "With Energy Max Over 700: Increase Base Critical Damage Multiplier by +0.5x."
+     ],
+     "v": []
+    },
+    "Rapid Reinforcement": {
+     "d": [
+      "+50% Reload Speed."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +X%.",
+      "Increase Base Status Chance by +Y%."
+     ],
+     "v": [
+      "X = 9%Y = 9%",
+      "X = 6%Y = 6%"
+     ]
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+30% Projectile Speed."
+     ],
+     "v": []
+    }
+   },
+   "Anku Incarnon Genesis": {
+    "Absolute Dominion": {
+     "d": [
+      "Increase Base Status Chance by +20%."
+     ],
+     "v": []
+    },
+    "Absolute Valor": {
+     "d": [
+      "Increase Base Critical Chance by +12%."
+     ],
+     "v": []
+    },
+    "Edge of Justice": {
+     "d": [
+      "Increase Base Damage by +50.",
+      "With Melee Weapon Equipped: +40% Attack Speed."
+     ],
+     "v": []
+    },
+    "Guardian's Promise": {
+     "d": [
+      "Increase Base Damage by +50.",
+      "With Overshields: +80% Heavy Attack Efficiency."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Incarnon form temporarily increases Range and inflicts guaranteed Slash Status for all attacks after a successful slide attack.",
+      "+100% Melee Damage",
+      "+20% Sprint Speed",
+      "+20% Bullet Jump"
+     ],
+     "v": []
+    },
+    "Standoff": {
+     "d": [
+      "Combo Timer paused when weapon is holstered."
+     ],
+     "v": []
+    },
+    "Subtle Force": {
+     "d": [
+      "Increase Base Critical Chance by +6%.",
+      "Increase Base Status Chance by +14%."
+     ],
+     "v": []
+    },
+    "Swift Break": {
+     "d": [
+      "+60% Heavy Attack Wind Up Speed"
+     ],
+     "v": []
+    },
+    "Swordsman's Celerity": {
+     "d": [
+      "+20% Movement Speed"
+     ],
+     "v": []
+    }
+   },
+   "Atomos Incarnon Genesis": {
+    "Commodore's Fortune": {
+     "d": [
+      "Increase Base Critical Chance by +19%."
+     ],
+     "v": []
+    },
+    "Elemental Balance": {
+     "d": [
+      "Increase Base Status Chance by +20%."
+     ],
+     "v": []
+    },
+    "Hoplite Virtue": {
+     "d": [
+      "Increase Base Damage by +24.",
+      "On Shield Break: Increase Base Damage by +30 for 8s."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Fire high-powered grenades."
+     ],
+     "v": []
+    },
+    "Mercenary Chamber": {
+     "d": [
+      "Increase Base Ammo Capacity to 560."
+     ],
+     "v": []
+    },
+    "Moonrise Velocity": {
+     "d": [
+      "+7 Range."
+     ],
+     "v": []
+    },
+    "Paladin Virtue": {
+     "d": [
+      "Increase Base Damage by +24.",
+      "With Energy Max over 700: Increase Base Critical Damage Multiplier by +1x."
+     ],
+     "v": []
+    },
+    "Resonant Restore": {
+     "d": [
+      "On Reload From Empty: Increase Base Magazine Capacity by +5. Stacks up to 7x."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +10%.",
+      "Increase Base Status Chance by +10%."
+     ],
+     "v": []
+    }
+   },
+   "Ballistica Incarnon Genesis": {
+    "Critical Parallel": {
+     "d": [
+      "Increase Base Critical Chance by +X.",
+      "Increase Base Critical Damage Multiplier by +Y."
+     ],
+     "v": [
+      "X = 15%Y = 1.0x",
+      "X = 14%Y = 1.0x",
+      "X = 12%Y = 1.0x"
+     ]
+    },
+    "Elemental Balance": {
+     "d": [
+      "Increase Base Status by +X per projectile.",
+      "Increase Base Status by +Y for Incarnon Form."
+     ],
+     "v": [
+      "X = 20%Y = 20%",
+      "X = 20%Y = 20%",
+      "X = 18%Y = 72%"
+     ]
+    },
+    "Headcracker": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Headshot: +7.5% Fire Rate for 4s. Stacks up to 10x."
+     ],
+     "v": [
+      "X = 30",
+      "X = 10",
+      "X = 3"
+     ]
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge. Fire cross-shaped projectiles that punch through enemies"
+     ],
+     "v": []
+    },
+    "Prolific Perforation": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Punch Through Hit: +10% Critical Chance for 3s. Stacks up to 8x."
+     ],
+     "v": [
+      "X = 30",
+      "X = 10",
+      "X = 3"
+     ]
+    },
+    "Rapid Reinforcement": {
+     "d": [
+      "+50% Reload Speed"
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +X.",
+      "Increase Base Status by +Y per projectile.",
+      "Increase Base Status by +Z for Incarnon Form"
+     ],
+     "v": [
+      "X = 10%Y = 10%Z = 10%",
+      "X = 8%Y = 8%Z = 8%",
+      "X = 7%Y = 7%Z = 28%"
+     ]
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+50% Projectile Speed"
+     ],
+     "v": []
+    },
+    "Void's Guidance": {
+     "d": [
+      "+40% Accuracy",
+      "-40% Weapon Recoil"
+     ],
+     "v": []
+    }
+   },
+   "Bo Incarnon Genesis": {
+    "Absolute Dominion": {
+     "d": [
+      "Increase Base Status Chance by +X%."
+     ],
+     "v": [
+      "X = 34%",
+      "X = 38%",
+      "X = 30%"
+     ]
+    },
+    "Flashing Bleed": {
+     "d": [
+      "+40% chance of Slash Status on Impact Status Effect."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Incarnon form increases Range and Heavy Attack Efficiency.",
+      "+100% Melee Damage",
+      "+4 Range",
+      "+50% Heavy Attack Efficiency",
+      "+20% Sprint Speed",
+      "+20% to Bullet Jump"
+     ],
+     "v": []
+    },
+    "Orokin Reach": {
+     "d": [
+      "+0.5 Range"
+     ],
+     "v": []
+    },
+    "Overhand": {
+     "d": [
+      "Base Heavy Attack Efficiency set at 20%"
+     ],
+     "v": []
+    },
+    "Stalwart Oak": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Armor over 450:",
+      "+30 Parry Angle",
+      "+300% Combo Count Chance while Blocking."
+     ],
+     "v": [
+      "X = 110",
+      "X = 90",
+      "X = 34"
+     ]
+    },
+    "Subtle Force": {
+     "d": [
+      "Increase Base Critical Chance by +X%.",
+      "Increase Base Status Chance by +Y%."
+     ],
+     "v": [
+      "X = 12%Y = 12%",
+      "X = 15%Y = 15%",
+      "X = 6%Y = 6%"
+     ]
+    },
+    "Swordsman's Celerity": {
+     "d": [
+      "+20% Movement Speed"
+     ],
+     "v": []
+    },
+    "Swordsman's Flourish": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Melee Weapon Equipped: +100% Combo Count Chance."
+     ],
+     "v": [
+      "X = 100",
+      "X = 85",
+      "X = 30"
+     ]
+    }
+   },
+   "Boar Incarnon Genesis": {
+    "Critical Parallel": {
+     "d": [
+      "Increase Base Critical Chance by +20%.",
+      "Increase Base Critical Damage Multiplier by +0.5x."
+     ],
+     "v": []
+    },
+    "Elemental Balance": {
+     "d": [
+      "Increase Base Status Chance by +12% per projectile.",
+      "Increase Base Status Chance by +96% for Incarnon Form."
+     ],
+     "v": []
+    },
+    "Fortress Salvo": {
+     "d": [
+      "Increase Base Damage by +16.",
+      "With Armor Over 450: +4 Punch Through"
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Fires three short-range beams that chain link enemies."
+     ],
+     "v": []
+    },
+    "Mercenary Chamber": {
+     "d": [
+      "Increase Base Ammo Capacity to 195."
+     ],
+     "v": []
+    },
+    "Practiced Grip": {
+     "d": [
+      "Increase Accuracy by +50%."
+     ],
+     "v": []
+    },
+    "Ready Retaliation": {
+     "d": [
+      "On Reload From Empty: +100% Reload Speed."
+     ],
+     "v": []
+    },
+    "Reified Bane": {
+     "d": [
+      "Increase Base Damage by +10.",
+      "On Reload From Empty: Increase Base Damage by +14."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +10%.",
+      "Increase Base Status Chance by +6% per projectile.",
+      "Increase Base Status Chance by +48% for Incarnon Form."
+     ],
+     "v": []
+    }
+   },
+   "Boltor Incarnon Genesis": {
+    "Commodore's Fortune": {
+     "d": [
+      "Increase Base Critical Chance by +X%"
+     ],
+     "v": [
+      "X = 12%",
+      "X = 6%",
+      "X = 14%"
+     ]
+    },
+    "Crimson Overture": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Kill: +25% Ammo Efficiency for 5s. Stacks up to 3x."
+     ],
+     "v": [
+      "X = 12",
+      "X = 0",
+      "X = 0"
+     ]
+    },
+    "Elemental Balance": {
+     "d": [
+      "Increase Base Status Chance by +X%"
+     ],
+     "v": [
+      "X = 20%",
+      "X = 20%",
+      "X = 18%"
+     ]
+    },
+    "Extended Volley": {
+     "d": [
+      "Increase Base Magazine Capacity by +20."
+     ],
+     "v": []
+    },
+    "Hunter's Mantra": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Channeled Ability active: Punch Through +4 and +40% Accuracy."
+     ],
+     "v": [
+      "X = 18",
+      "X = 4",
+      "X = 4"
+     ]
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Prioritize Slash Damage and gain Multishot."
+     ],
+     "v": []
+    },
+    "Rapid Reinforcement": {
+     "d": [
+      "+60% Reload Speed."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +X%",
+      "Increase Base Status Chance by +Y%"
+     ],
+     "v": [
+      "X = 8%Y = 8%",
+      "X = 4%Y = 4%",
+      "X = 10%Y = 10%"
+     ]
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+60% Projectile Speed."
+     ],
+     "v": []
+    }
+   },
+   "Braton Incarnon Genesis": {
+    "Critical Parallel": {
+     "d": [
+      "Increase Base Critical Chance by +X.",
+      "Increase Base Critical Damage Multiplier by +Y."
+     ],
+     "v": [
+      "X = 16%Y = 0.4x",
+      "X = 18%Y = 0.5x",
+      "X = 16%Y = 0.4x",
+      "X = 18%Y = 0.2x"
+     ]
+    },
+    "Daring Reverie": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Channeled Ability active: Increase Base Damage by +Y. +50% Ammo Efficiency"
+     ],
+     "v": [
+      "X = 24Y = 30",
+      "X = 28Y = 22",
+      "X = 12Y = 34",
+      "X = 4Y = 38"
+     ]
+    },
+    "Gunsmoke Pick Up": {
+     "d": [
+      "On Punch Through Hit: 20% chance for 10% Ammo restored."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Gain Radial Heat damage."
+     ],
+     "v": []
+    },
+    "Mercenary Chamber": {
+     "d": [
+      "Increase Base Ammo Capacity to X."
+     ],
+     "v": [
+      "X = 675",
+      "X = 600",
+      "X = 750",
+      "X = 1125"
+     ]
+    },
+    "Munitions Grit": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "Multishot consumes ammo directly from Capacity and does +Y Damage. +20% Multishot."
+     ],
+     "v": [
+      "X = 14Y = 60%",
+      "X = 20Y = 48%",
+      "X = 8Y = 58%",
+      "X = 2Y = 54%"
+     ]
+    },
+    "Prelude of Might": {
+     "d": [
+      "With Critical Chance Below 50%: Increase Base Critical Damage Multiplier by +X."
+     ],
+     "v": [
+      "X = 3.4x",
+      "X = 3.3x",
+      "X = 3.0x",
+      "X = 3.0x"
+     ]
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +X.",
+      "Increase Base Status Chance by +Y."
+     ],
+     "v": [
+      "X = 10%Y = 12%",
+      "X = 12%Y = 12%",
+      "X = 10%Y = 12%",
+      "X = 10%Y = 14%"
+     ]
+    },
+    "Void's Guidance": {
+     "d": [
+      "+60% Accuracy",
+      "-60% Recoil"
+     ],
+     "v": []
+    }
+   },
+   "Bronco Incarnon Genesis": {
+    "Commodore's Fortune": {
+     "d": [
+      "Increase Base Critical Chance by +20%."
+     ],
+     "v": []
+    },
+    "Enough for Everyone": {
+     "d": [
+      "+75% Ammo efficiency when 6 enemies are within 6m."
+     ],
+     "v": []
+    },
+    "Extended Volley": {
+     "d": [
+      "Increase Base Magazine Capacity by +2."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Increase Range and Ricochet."
+     ],
+     "v": []
+    },
+    "Infused Shots": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On 50 Energy Spent: Increase Base Damage by +Y for 10s. Stacks up to 4x."
+     ],
+     "v": [
+      "X = 20Y = 10",
+      "X = 16Y = 9"
+     ]
+    },
+    "Kinetic Battle": {
+     "d": [
+      "-50% Weapon Recoil."
+     ],
+     "v": []
+    },
+    "Practised Grip": {
+     "d": [
+      "Increase Accuracy by +30%."
+     ],
+     "v": []
+    },
+    "Rain of Lead": {
+     "d": [
+      "+2 Base Multishot."
+     ],
+     "v": []
+    },
+    "Speeding Bullet": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Sprint Speed 1.2 or Higher: +60% Projectile Speed."
+     ],
+     "v": [
+      "X = 36",
+      "X = 30"
+     ]
+    }
+   },
+   "Burston Incarnon Genesis": {
+    "Absolute Valor": {
+     "d": [
+      "Increase Base Critical Chance by +22%."
+     ],
+     "v": []
+    },
+    "Extended Volley": {
+     "d": [
+      "Increase Base Magazine Capacity by +21."
+     ],
+     "v": []
+    },
+    "Fatal Affliction": {
+     "d": [
+      "+40% Direct Damage per Status Type affecting the target."
+     ],
+     "v": []
+    },
+    "Forceful Finality": {
+     "d": [
+      "Increase Base Damage by +42.",
+      "+5 Base Multishot on final magazine burst."
+     ],
+     "v": []
+    },
+    "Fortress Salvo": {
+     "d": [
+      "Increase Base Damage by +42.",
+      "With Armor Over 450: +2 Punch Through."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Gain an Auto Fire mode and deal Radial Heat Damage."
+     ],
+     "v": []
+    },
+    "Kinetic Battle": {
+     "d": [
+      "-50% Weapon Recoil."
+     ],
+     "v": []
+    },
+    "Reaver's Rapture": {
+     "d": [
+      "On Full Burst Hit: +20% Damage, resets on Reload."
+     ],
+     "v": []
+    }
+   },
+   "Ceramic Dagger Incarnon Genesis": {
+    "Absolute Dominion": {
+     "d": [
+      "Increase Base Status Chance by +30%."
+     ],
+     "v": []
+    },
+    "Absolute Valor": {
+     "d": [
+      "Increase Base Critical Chance by +30%."
+     ],
+     "v": []
+    },
+    "Adept Reflexes": {
+     "d": [
+      "+20 Initial Combo"
+     ],
+     "v": []
+    },
+    "Breacher's Opportunity": {
+     "d": [
+      "Increase Base Damage by +120.",
+      "On Shield Break: Increase Base Damage by +80 for 8s."
+     ],
+     "v": []
+    },
+    "Gun and Blade": {
+     "d": [
+      "Increase Base Damage by +100.",
+      "On Primary Kill: +1 Initial Combo. Stacks up to 100x."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Heavy Attacks sends forth spectral daggers.",
+      "+100% Melee Damage",
+      "+25% Sprint Speed",
+      "+25% to Parkour Velocity"
+     ],
+     "v": []
+    },
+    "Orokin Reach": {
+     "d": [
+      "+1 Range"
+     ],
+     "v": []
+    },
+    "Red Right Hand": {
+     "d": [
+      "On First Attack With Primary Equipped: Increase Base Critical Damage Multiplier by +2x."
+     ],
+     "v": []
+    },
+    "Rogue Readiness": {
+     "d": [
+      "On Kill: 40% chance for Instantly Reload Primary and Secondary weapons."
+     ],
+     "v": []
+    }
+   },
+   "Cestra Incarnon Genesis": {
+    "Deathtrap Trigger": {
+     "d": [
+      "Increase Base Critical Damage Multiplier by +2x."
+     ],
+     "v": []
+    },
+    "Fortress Salvo": {
+     "d": [
+      "Increase Base Damage by +10.",
+      "With Armor Over 450: +80% Multishot."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Critical Chance increases with uninterrupted shots fired."
+     ],
+     "v": []
+    },
+    "Rapid Reinforcement": {
+     "d": [
+      "+50% Reload Speed."
+     ],
+     "v": []
+    },
+    "Slayer's Nerve": {
+     "d": [
+      "On Hit: +6% Accuracy and -6% Weapon Recoil for 6s. Stacks up to 10x."
+     ],
+     "v": []
+    },
+    "Steadfast Grit": {
+     "d": [
+      "Increase Base Damage by +10.",
+      "On Shield/Overguard break: x3 Critical Damage for 6s."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +18%."
+     ],
+     "v": []
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+50% Projectile Speed."
+     ],
+     "v": []
+    },
+    "Wiseman's Regard": {
+     "d": [
+      "Increase Base Status Chance by 30% of current Critical Chance, up to 40%."
+     ],
+     "v": []
+    }
+   },
+   "Dera Incarnon Genesis": {
+    "Crimson Overture": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Kill: +25% Ammo Efficiency for 5s. Stacks up to 3x."
+     ],
+     "v": [
+      "X = 8",
+      "X = 6"
+     ]
+    },
+    "Deathtrap Trigger": {
+     "d": [
+      "Increase Base Critical Chance by +14%",
+      "Increase Base Critical Damage Multiplier by +X"
+     ],
+     "v": [
+      "X = 0.6x",
+      "X = 0.4x"
+     ]
+    },
+    "Elemental Balance": {
+     "d": [
+      "Increase Base Status Chance by +X%"
+     ],
+     "v": [
+      "X = 18%",
+      "X = 14%"
+     ]
+    },
+    "Evolved Autoloader": {
+     "d": [
+      "+50% Magazine Reloaded per second when Holstered."
+     ],
+     "v": []
+    },
+    "Extended Volley": {
+     "d": [
+      "Increase Base Magazine Capacity by +X"
+     ],
+     "v": [
+      "X = 22",
+      "X = 30"
+     ]
+    },
+    "High Ground": {
+     "d": [
+      "Increase Base Critical Chance by 25% of current Status Chance, up to 35%."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Fire high power beams and gain Magnetic Damage."
+     ],
+     "v": []
+    },
+    "Paragon Essence": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Status Effect: +5% Fire Rate for 5s. Stacks up to 6x."
+     ],
+     "v": [
+      "X = 6",
+      "X = 4"
+     ]
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+50% Projectile Speed"
+     ],
+     "v": []
+    }
+   },
+   "Despair Incarnon Genesis": {
+    "Critical Parallel": {
+     "d": [
+      "Increase Base Critical Chance by +18%",
+      "Increase Base Critical Damage Multiplier by +0.4x"
+     ],
+     "v": []
+    },
+    "Elemental Balance": {
+     "d": [
+      "Increase Status Chance by +24%."
+     ],
+     "v": []
+    },
+    "Fatal Affliction": {
+     "d": [
+      "Increase Damage by +50.",
+      "+40% Direct Damage per Status Type affecting the target."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Gain embedding projectiles that explode with Heat Damage."
+     ],
+     "v": []
+    },
+    "Marksman's Focus": {
+     "d": [
+      "-30% Zoom."
+     ],
+     "v": []
+    },
+    "Rapid Reinforcement": {
+     "d": [
+      "+100% Reload Speed."
+     ],
+     "v": []
+    },
+    "Stalker's Vendetta": {
+     "d": [
+      "Increase Damage by +60.",
+      "With Dread and Hate equipped:",
+      "Multishot consumes ammo directly from Capacity and increases Damage by +100%.",
+      "+30% Multishot."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Critical Chance by +12%",
+      "Increase Status Chance by +12%"
+     ],
+     "v": []
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+50% Projectile Speed."
+     ],
+     "v": []
+    }
+   },
+   "Destreza Incarnon Genesis": {
+    "Absolute Dominion": {
+     "d": [
+      "Increase Base Status Chance by +X"
+     ],
+     "v": [
+      "X = 20%",
+      "X = 16%"
+     ]
+    },
+    "Adept Reflexes": {
+     "d": [
+      "+20 Initial Combo"
+     ],
+     "v": []
+    },
+    "Critical Forte": {
+     "d": [
+      "Increase Base Critical Multiplier by +X"
+     ],
+     "v": [
+      "X = 1.2x",
+      "X = 0.6x"
+     ]
+    },
+    "Decisive Stature": {
+     "d": [
+      "Increase Base Critical Chance by 25% of current Status Chance, up to 35%"
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Heavy Attacks summon 5 spectral rapiers with that fly forward for 2 seconds.",
+      "+100% Melee Damage",
+      "+20% Sprint Speed",
+      "+20% Parkour Velocity",
+      "+10% Puncture Damage per Heavy Attack kill, up to 300% while transformed"
+     ],
+     "v": []
+    },
+    "Orokin Reach": {
+     "d": [
+      "+1 Range"
+     ],
+     "v": []
+    },
+    "Overhand": {
+     "d": [
+      "Base Heavy Attack Efficiency set at 30%"
+     ],
+     "v": []
+    },
+    "Piercing Stature": {
+     "d": [
+      "Increase Base Damage by +X",
+      "On Puncture Status Effect: Gain +20% Status Chance for 6 seconds. Stacks 5x"
+     ],
+     "v": [
+      "X = 50",
+      "X = 40"
+     ]
+    },
+    "Weighted Impetus": {
+     "d": [
+      "Increase Base Damage by +X",
+      "On Heavy Attack Kill: +100% Heavy Attack Wind Up Speed for 8s"
+     ],
+     "v": [
+      "X = 50",
+      "X = 40"
+     ]
+    }
+   },
+   "Dread Incarnon Genesis": {
+    "Elemental Balance": {
+     "d": [
+      "Increase Base Status Chance by +24%"
+     ],
+     "v": []
+    },
+    "Hitman's Hoard": {
+     "d": [
+      "Increase Base Ammo Capacity to 144"
+     ],
+     "v": []
+    },
+    "Hitman's Opportunity": {
+     "d": [
+      "Increase Base Damage by +70.",
+      "+100% Damage to enemies below half Health"
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Sacrifice silence for increased projectile size and Heat Damage."
+     ],
+     "v": []
+    },
+    "Marksman's Focus": {
+     "d": [
+      "-30% Zoom"
+     ],
+     "v": []
+    },
+    "Stalker's Resentment": {
+     "d": [
+      "Increase Base Damage by +50.",
+      "With Hate and Despair Equipped: Hits increase Base Damage by +10 and Fire Rate by +10%, stacks up to 5x. Resets on missed shot."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +10%",
+      "Increase Base Status Chance by +10%"
+     ],
+     "v": []
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+30% Projectile Speed"
+     ],
+     "v": []
+    },
+    "Zeroed In": {
+     "d": [
+      "Increase Base Critical Damage Multiplier by +1x"
+     ],
+     "v": []
+    }
+   },
+   "Dual Ichor Incarnon Genesis": {
+    "Absolute Valor": {
+     "d": [
+      "Increase Base Status Chance by +34%."
+     ],
+     "v": []
+    },
+    "Alchemist's Wrath": {
+     "d": [
+      "Increase Base Damage by +90.",
+      "5 additional Combos on targets affected by Toxin."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Kills create a Toxin Damage field",
+      "+100% Melee Damage",
+      "+20% Sprint Speed",
+      "+20% to Parkour Velocity"
+     ],
+     "v": []
+    },
+    "Orokin Reach": {
+     "d": [
+      "+0.6 Range"
+     ],
+     "v": []
+    },
+    "Poison Parasite": {
+     "d": [
+      "On killing an enemy with 3+ Toxin Stacks: +33 Heal Regen/s for 9s."
+     ],
+     "v": []
+    },
+    "Resolute Force": {
+     "d": [
+      "+7s Combo Duration."
+     ],
+     "v": []
+    },
+    "Ronin's Rush": {
+     "d": [
+      "Increase Base Damage by +90.",
+      "On striking target with final move of Neutral Combo: +30% Attack Speed for 33s."
+     ],
+     "v": []
+    },
+    "Swift Break": {
+     "d": [
+      "+100% Heavy Attack Windup Speed"
+     ],
+     "v": []
+    },
+    "Universal Readiness": {
+     "d": [
+      "Collecting ammo grants 5 Melee Combo counter."
+     ],
+     "v": []
+    }
+   },
+   "Dual Toxocyst Incarnon Genesis": {
+    "Carnage Reign": {
+     "d": [
+      "Increase Base Damage by +60.",
+      "+33% Direct Damage per Status Type affecting the target."
+     ],
+     "v": []
+    },
+    "Commodore's Fortune": {
+     "d": [
+      "Increase Base Critical Chance by +20%."
+     ],
+     "v": []
+    },
+    "Evolved Autoloader": {
+     "d": [
+      "+50% Magazine Reloaded/s when holstered."
+     ],
+     "v": []
+    },
+    "Fevered Frenzy": {
+     "d": [
+      "Increase Base Damage by +50.",
+      "On Ability Cast: +5% Multishot. Stacks up to 20x."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Gain an Auto Fire mode and Ricochet."
+     ],
+     "v": []
+    },
+    "Marksman's Hand": {
+     "d": [
+      "-50% Weapon Recoil."
+     ],
+     "v": []
+    },
+    "Neurotoxin": {
+     "d": [
+      "On Headshot: +70% Toxin for 3s."
+     ],
+     "v": []
+    },
+    "Ready Retaliation": {
+     "d": [
+      "On Reload from Empty: +100% Reload Speed."
+     ],
+     "v": []
+    },
+    "Ripper Rounds": {
+     "d": [
+      "On Kill: +3 Punch Through for 7s."
+     ],
+     "v": []
+    }
+   },
+   "Felarx": {
+    "Agile Executor": {
+     "d": [
+      "Gain 50% Ammo Efficiency while Aim Gliding and Sliding"
+     ],
+     "v": []
+    },
+    "Attuned Accuracy": {
+     "d": [
+      "+40% Accuracy when Aiming."
+     ],
+     "v": []
+    },
+    "Brutal Edge": {
+     "d": [
+      "+10% Critical Chance",
+      "+10% Status Chance"
+     ],
+     "v": []
+    },
+    "Devastating Attrition": {
+     "d": [
+      "50% chance to deal +2000% damage on non-critical hits"
+     ],
+     "v": []
+    },
+    "Evolved Autoloader": {
+     "d": [
+      "+50% Magazine Reloaded/s when Holstered"
+     ],
+     "v": []
+    },
+    "Frictionless Flight": {
+     "d": [
+      "+50% Projectile Speed"
+     ],
+     "v": []
+    },
+    "Incarnon Catalyst": {
+     "d": [
+      "Headshots Build +50% more Incarnon Transmutation charge."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint Hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge."
+     ],
+     "v": []
+    },
+    "Kinetic Baffle": {
+     "d": [
+      "-50% Weapon Recoil"
+     ],
+     "v": []
+    },
+    "Mounting Momentum": {
+     "d": [
+      "Reload increases Fire Rate by +10% per shell. Resets on reload."
+     ],
+     "v": []
+    },
+    "Racking Wrath": {
+     "d": [
+      "+20% Status Chance",
+      "-10% Critical Chance"
+     ],
+     "v": []
+    },
+    "Ruptured Plentitude": {
+     "d": [
+      "On Punch Through 3 enemies: +70% Ammo Efficiency for 20s"
+     ],
+     "v": []
+    }
+   },
+   "Furax Incarnon Genesis": {
+    "Absolute Dominion": {
+     "d": [
+      "Increase Base Status Chance by +X%."
+     ],
+     "v": [
+      "X = 24%",
+      "X = 22%",
+      "X = 14%"
+     ]
+    },
+    "Flashing Bleed": {
+     "d": [
+      "+40% chance of Slash on Impact Status Effect."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Incarnon Form gains 90% Heavy Slam Efficiency and leaves behind Heat Damage fields after Heavy Slams.",
+      "+100% Melee Damage",
+      "+25% Sprint Speed",
+      "+25% to Bullet Jump"
+     ],
+     "v": []
+    },
+    "Kill Joy": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "+10% Attack Speed per enemy within 6m, stacks up to 5x."
+     ],
+     "v": [
+      "X = 90",
+      "X = 80",
+      "X = 55"
+     ]
+    },
+    "Kinetic Killer": {
+     "d": [
+      "Increase Base Critical Damage Multiplier to 4x on Slide Attacks."
+     ],
+     "v": []
+    },
+    "Moonrise Velocity": {
+     "d": [
+      "+1 Range"
+     ],
+     "v": []
+    },
+    "Overhand": {
+     "d": [
+      "Heavy Attack Efficiency set at 20%"
+     ],
+     "v": []
+    },
+    "Standoff": {
+     "d": [
+      "Combo Timer pauses when weapon is holstered."
+     ],
+     "v": []
+    },
+    "Swordsman's Flourish": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Melee Weapon Equipped: +100% Combo Count Chance"
+     ],
+     "v": [
+      "X = 110",
+      "X = 100",
+      "X = 65"
+     ]
+    }
+   },
+   "Furis Incarnon Genesis": {
+    "Elemental Balance": {
+     "d": [
+      "Increase Base Status Chance by +X%."
+     ],
+     "v": [
+      "X = 28%",
+      "X = 39%"
+     ]
+    },
+    "Executioner's Fortune": {
+     "d": [
+      "On Headshot: 10% chance for Instant Reload"
+     ],
+     "v": []
+    },
+    "Extended Volley": {
+     "d": [
+      "Increase Base Magazine Capacity by +25."
+     ],
+     "v": []
+    },
+    "Haven Foray": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Overshields: Increase Base Damage by +30."
+     ],
+     "v": [
+      "X = 28",
+      "X = 34"
+     ]
+    },
+    "Headcracker": {
+     "d": [
+      "On Headshot: +5% Fire Rate for 2s. Stacks up to 10x."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Fire a wide Heat Damage beam."
+     ],
+     "v": []
+    },
+    "Practiced Grip": {
+     "d": [
+      "Increase Accuracy by +50%"
+     ],
+     "v": []
+    },
+    "Prelude of Might": {
+     "d": [
+      "With Critical Chance below 40%: Increase Base Critical Damage Multiplier by +3x."
+     ],
+     "v": []
+    },
+    "Stormburst": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On hitting enemies affected by Electricity Status: +0.4 Multishot for 2s. Stacks up to 3x."
+     ],
+     "v": [
+      "X = 28",
+      "X = 34"
+     ]
+    }
+   },
+   "Gammacor Incarnon Genesis": {
+    "Critical Parallel": {
+     "d": [
+      "Increase Base Critical Chance by +X%.",
+      "Increase Base Critical Damage Multiplier by +0.2x."
+     ],
+     "v": [
+      "X = 20%",
+      "X = 10%"
+     ]
+    },
+    "Elemental Balance": {
+     "d": [
+      "Increase Base Status Chance by +X%."
+     ],
+     "v": [
+      "X = 20%",
+      "X = 10%"
+     ]
+    },
+    "Evolved Autoloader": {
+     "d": [
+      "+50% Magazine Reloaded/s when Holstered"
+     ],
+     "v": []
+    },
+    "Extended Volley": {
+     "d": [
+      "Increase Base Magazine Capacity by +40."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Fires projectiles that pull enemies into a Cold Damage explosion."
+     ],
+     "v": []
+    },
+    "Infused Shots": {
+     "d": [
+      "Increase Base Damage by +6.",
+      "On 50 Energy Spent: Increase Base Damage by +5 for 10s. Stacks up to 4x."
+     ],
+     "v": []
+    },
+    "Moonrise Velocity": {
+     "d": [
+      "+8 Range"
+     ],
+     "v": []
+    },
+    "Sage's Resolve": {
+     "d": [
+      "Increase Base Damage by +10.",
+      "With Channeled Ability Active: +25% Multishot."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +X%.",
+      "Increase Base Status Chance by +Y%."
+     ],
+     "v": [
+      "X = 12%Y = 10%",
+      "X = 6%Y = 6%"
+     ]
+    }
+   },
+   "Gorgon Incarnon Genesis": {
+    "Absolute Valor": {
+     "d": [
+      "Increase Base Critical Chance by +X"
+     ],
+     "v": [
+      "X = 14%",
+      "X = 14%",
+      "X = 6%"
+     ]
+    },
+    "Elemental Balance": {
+     "d": [
+      "Increase Base Status Chance by +X"
+     ],
+     "v": [
+      "X = 16%",
+      "X = 14%",
+      "X = 12%"
+     ]
+    },
+    "Hoplite Virtue": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Shield Break: Increase Base Damage by +Y for 8s."
+     ],
+     "v": [
+      "X = 10Y = 13",
+      "X = 5Y = 8",
+      "X = 5Y = 8"
+     ]
+    },
+    "Hunter's Mantra": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Channeled Ability Active: +3 Punch Through, +40% Accuracy."
+     ],
+     "v": [
+      "X = 10",
+      "X = 5",
+      "X = 5"
+     ]
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Fire embedding projectiles that explode with Heat Damage."
+     ],
+     "v": []
+    },
+    "Rapid Reinforcement": {
+     "d": [
+      "+50% Reload Speed"
+     ],
+     "v": []
+    },
+    "Resonant Restore": {
+     "d": [
+      "On Reload From Empty: Increase Base Magazine Capacity by +15. Stacks up to 3x."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +X",
+      "Increase Base Status Chance by +Y"
+     ],
+     "v": [
+      "X = 8%Y = 9%",
+      "X = 8%Y = 6%",
+      "X = 2%Y = 6%"
+     ]
+    },
+    "Void's Guidance": {
+     "d": [
+      "-50% Weapon Recoil."
+     ],
+     "v": []
+    }
+   },
+   "Hate Incarnon Genesis": {
+    "Absolute Dominion": {
+     "d": [
+      "Increase Base Status Chance by +20%."
+     ],
+     "v": []
+    },
+    "Absolute Valor": {
+     "d": [
+      "Increase Base Critical Chance by +10%."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Forward and Neutral Combos embed explosive blades.",
+      "+100% Melee Damage",
+      "+20% Sprint Speed",
+      "+20% to Parkour Velocity"
+     ],
+     "v": []
+    },
+    "Orokin Reach": {
+     "d": [
+      "+0.8 Range"
+     ],
+     "v": []
+    },
+    "Resolute Force": {
+     "d": [
+      "+10s Combo Duration"
+     ],
+     "v": []
+    },
+    "Stalker's Legacy": {
+     "d": [
+      "Increase Base Damage by +30.",
+      "With Dread and Despair equipped: +30 Initial Combo."
+     ],
+     "v": []
+    },
+    "Subtle Force": {
+     "d": [
+      "Increase Base Critical Chance by +6%.",
+      "Increase Base Status Chance by +10%."
+     ],
+     "v": []
+    },
+    "Swift Break": {
+     "d": [
+      "+60% Heavy Attack Wind Up Speed"
+     ],
+     "v": []
+    },
+    "Swordsman's Flourish": {
+     "d": [
+      "Increase Base Damage by +30.",
+      "With Melee Weapon Equipped: +100% Combo Count Chance"
+     ],
+     "v": []
+    }
+   },
+   "Innodem": {
+    "Armed Inspiration": {
+     "d": [
+      "Collecting ammo grants 5 Melee Combo counter"
+     ],
+     "v": []
+    },
+    "Blade Twister": {
+     "d": [
+      "+60% Finisher Damage"
+     ],
+     "v": []
+    },
+    "Bladed Harmony": {
+     "d": [
+      "+25% Attack Speed"
+     ],
+     "v": []
+    },
+    "Blood Anointed": {
+     "d": [
+      "On Finisher: +40% Heavy Attack Efficiency for 40s"
+     ],
+     "v": []
+    },
+    "Hawk Momentum": {
+     "d": [
+      "Gain 5 Combo for every 10m of continuous slide"
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 5x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Aerial Attacks while Aim Gliding launch Radiation Damage projectiles, and Finishers increase Damage Reduction.",
+      "+3 Range",
+      "+40% Attack Speed"
+     ],
+     "v": []
+    },
+    "Incarnon Imago": {
+     "d": [
+      "Reach 3x Combo and Heavy Attack to activate Incarnon Form"
+     ],
+     "v": []
+    },
+    "Orokin Reach": {
+     "d": [
+      "+0.5 Range"
+     ],
+     "v": []
+    },
+    "Protracted Execution": {
+     "d": [
+      "On Finisher: 20 Combo on Finisher"
+     ],
+     "v": []
+    },
+    "Skyborne Hunter": {
+     "d": [
+      "Increase range of aerial melee attacks by +0.5m."
+     ],
+     "v": []
+    },
+    "Striking Swiftness": {
+     "d": [
+      "+30% Sprint Speed"
+     ],
+     "v": []
+    },
+    "Stunning Brutality": {
+     "d": [
+      "On Finisher: Stun aware enemies in a 10m Radius"
+     ],
+     "v": []
+    },
+    "Swooping Lunge": {
+     "d": [
+      "On Airborne Melee Kill: +50% Melee Damage for 10s. Stacks up to 3x."
+     ],
+     "v": []
+    }
+   },
+   "Kunai Incarnon Genesis": {
+    "Accelerating Volley": {
+     "d": [
+      "On Fire: +20% Fire Rate for 0.5s. Stacks up to 5x."
+     ],
+     "v": []
+    },
+    "Deathtrap Trigger": {
+     "d": [
+      "On equip from Primary:",
+      "Increase Base Critical Chance by +X% for 4s.",
+      "Increase Base Critical Damage Multiplier by +Y for 4s."
+     ],
+     "v": [
+      "X = 40%Y = 1.4x",
+      "X = 42%Y = 1x"
+     ]
+    },
+    "Extended Volley": {
+     "d": [
+      "Increase Base Magazine Capacity by +10."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Projectiles seek Headshots and have increased Multishot."
+     ],
+     "v": []
+    },
+    "Rapid Reinforcement": {
+     "d": [
+      "+50%  Reload Speed."
+     ],
+     "v": []
+    },
+    "Sage's Resolve": {
+     "d": [
+      "Increase Base Damage by +X",
+      "With Channeled Ability active: +100% Multishot."
+     ],
+     "v": [
+      "X = 80",
+      "X = 70"
+     ]
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +12%.",
+      "Increase Base Status Chance by +12%."
+     ],
+     "v": []
+    },
+    "Swift Conclusion": {
+     "d": [
+      "Increase Damage by +X.",
+      "Increase Damage by +200% if enemy has less than half health."
+     ],
+     "v": [
+      "X = 70",
+      "X = 80"
+     ]
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+60% Projectile Speed."
+     ],
+     "v": []
+    }
+   },
+   "Laetum": {
+    "Awakened Readiness": {
+     "d": [
+      "30% Magazine Reloaded per second while Holstered"
+     ],
+     "v": []
+    },
+    "Caput Mortuum": {
+     "d": [
+      "+50% Headshot damage"
+     ],
+     "v": []
+    },
+    "Devouring Attrition": {
+     "d": [
+      "50% chance to deal +2000% damage on non-critical hits"
+     ],
+     "v": []
+    },
+    "Elemental Excess": {
+     "d": [
+      "+20% Status Chance",
+      "-10% Critical Chance"
+     ],
+     "v": []
+    },
+    "Feather of Justice": {
+     "d": [
+      "Gain 60% Ammo Efficiency while Aim Gliding or Sliding."
+     ],
+     "v": []
+    },
+    "Incarnon Efficiency": {
+     "d": [
+      "Headshots Build +50% more Incarnon Transmutation charge."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint Hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge."
+     ],
+     "v": []
+    },
+    "Lethal Rearmament": {
+     "d": [
+      "On Headshot: +30% Reload Speed for 12 seconds. Stacks up to 3 times."
+     ],
+     "v": []
+    },
+    "Marksman's Hand": {
+     "d": [
+      "-40% Recoil"
+     ],
+     "v": []
+    },
+    "Overwhelming Attrition": {
+     "d": [
+      "On Hit that is neither Critical nor applies a Status Effect: +400% damage for 10 seconds. Stacks up to 3 times."
+     ],
+     "v": []
+    },
+    "Rapid Wrath": {
+     "d": [
+      "+20% Fire Rate"
+     ],
+     "v": []
+    },
+    "Raptor's Chase": {
+     "d": [
+      "+50% Movement Speed while Aiming"
+     ],
+     "v": []
+    },
+    "Reaper's Plenty": {
+     "d": [
+      "On Headshot: +40% Ammo Efficiency for 6 seconds."
+     ],
+     "v": []
+    }
+   },
+   "Lato Incarnon Genesis": {
+    "Carnage Reign": {
+     "d": [
+      "+40% Direct Damage per Status Type affecting the target."
+     ],
+     "v": []
+    },
+    "Deathtrap Trigger": {
+     "d": [
+      "On Equip from Primary:",
+      "Increase Base Critical Chance by +X% for 4s.",
+      "Increase Base Critical Damage Multiplier by +Y for 4s."
+     ],
+     "v": [
+      "X = 50%Y = 3.2x",
+      "X = 38%Y = 2.6x",
+      "X = 30%Y = 2.3x"
+     ]
+    },
+    "Exact Penance": {
+     "d": [
+      "On Kill: 50% chance for Instant Reload."
+     ],
+     "v": []
+    },
+    "Haven Foray": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Overshields: Increase Base Damage by +Y."
+     ],
+     "v": [
+      "X = 40Y = 40",
+      "X = 22Y = 40",
+      "X = 2Y = 34"
+     ]
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Gain Punch Through and Ricochet."
+     ],
+     "v": []
+    },
+    "Marksman's Gain": {
+     "d": [
+      "On Headshot: 20% chance for +50% Ammo Efficiency for 6s."
+     ],
+     "v": []
+    },
+    "Reified Bane": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Reload from Empty Magazine: Increase Base Damage by +Y."
+     ],
+     "v": [
+      "X = 30Y = 30",
+      "X = 12Y = 30",
+      "X = 2Y = 24"
+     ]
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +X%.",
+      "Increase Base Status Chance by +Y%."
+     ],
+     "v": [
+      "X = 20%Y = 12%",
+      "X = 6%Y = 12%",
+      "X = 4%Y = 10%"
+     ]
+    },
+    "Void's Guidance": {
+     "d": [
+      "+50% Accuracy",
+      "-50% Recoil"
+     ],
+     "v": []
+    }
+   },
+   "Latron Incarnon Genesis": {
+    "Critical Parallel": {
+     "d": [
+      "Increase Base Critical Chance by +X%.",
+      "Increase Base Critical Damage Multiplier by +Yx."
+     ],
+     "v": [
+      "X = 30%Y = 0.6x",
+      "X = 24%Y = 0.2x",
+      "X = 24%Y = 0.2x"
+     ]
+    },
+    "Deadhead": {
+     "d": [
+      "+100% Headshot Damage."
+     ],
+     "v": []
+    },
+    "Extended Volley": {
+     "d": [
+      "Increase Base Magazine Capacity by +15."
+     ],
+     "v": []
+    },
+    "Flensing Spikes": {
+     "d": [
+      "Remove 20% of enemy Armor per Puncture Status."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Fire Heat Damage energy waves that bounce off enemies and terrain."
+     ],
+     "v": []
+    },
+    "Marksman's Focus": {
+     "d": [
+      "-30% Zoom."
+     ],
+     "v": []
+    },
+    "Marksman's Hand": {
+     "d": [
+      "-60% Weapon Recoil."
+     ],
+     "v": []
+    },
+    "Riddled Target": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Puncture Status Effect: +25% Multishot for 8s. Stacks up to 4x."
+     ],
+     "v": [
+      "X = 48",
+      "X = 12",
+      "X = 6"
+     ]
+    },
+    "Swift Punishment": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Sprint Speed 1.2 or Higher: +30% Direct Damage per Status Type affecting the target."
+     ],
+     "v": [
+      "X = 48",
+      "X = 12",
+      "X = 6"
+     ]
+    }
+   },
+   "Lex Incarnon Genesis": {
+    "Critical Parallel": {
+     "d": [
+      "Increase Base Critical Chance by +X%.",
+      "Increase Base Critical Damage Multiplier by +0.4x."
+     ],
+     "v": [
+      "X = 20%",
+      "X = 19%"
+     ]
+    },
+    "Elemental Balance": {
+     "d": [
+      "Increase Base Status Chance by +X%."
+     ],
+     "v": [
+      "X = 40%",
+      "X = 30%"
+     ]
+    },
+    "Executioner's Dawn": {
+     "d": [
+      "On Equip: +100% Headshot Damage for 4s."
+     ],
+     "v": []
+    },
+    "Extended Volley": {
+     "d": [
+      "Increase Base Magazine Capacity by +10."
+     ],
+     "v": []
+    },
+    "Hoplite Virtue": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Shield Break: Increase Base Damage by +80 for 8 seconds."
+     ],
+     "v": [
+      "X = 80",
+      "X = 20"
+     ]
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Fire energy waves that deal Radiation and Punch Through damage."
+     ],
+     "v": []
+    },
+    "Lex Talionis": {
+     "d": [
+      "On Headshot: -20% Weapon Recoil and +20% Accuracy for 4s. Stacks up to 4x."
+     ],
+     "v": []
+    },
+    "Ready Retaliation": {
+     "d": [
+      "On Reload From Empty: +100% Reload Speed."
+     ],
+     "v": []
+    },
+    "Trusty Sidearm": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Channeled Ability active: +60% Ammo Efficiency."
+     ],
+     "v": [
+      "X = 80",
+      "X = 20"
+     ]
+    }
+   },
+   "Magistar Incarnon Genesis": {
+    "Critical Parallel": {
+     "d": [
+      "Increase Base Critical Chance by +X%.",
+      "Increase Base Critical Damage Multiplier by +Y."
+     ],
+     "v": [
+      "X = 16%Y = 1x",
+      "X = 12%Y = 0.2x"
+     ]
+    },
+    "Crushing Verdict": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Channeled Ability active: Increase Follow Through by +40%."
+     ],
+     "v": [
+      "X = 100",
+      "X = 20"
+     ]
+    },
+    "Edge Of Justice": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Melee Weapon Equipped: +40% Attack Speed."
+     ],
+     "v": [
+      "X = 100",
+      "X = 20"
+     ]
+    },
+    "Flashing Bleed": {
+     "d": [
+      "+50% Chance of Slash on Impact Status Effect."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Incarnon Form increases Initial Combo and Wind Up Speed",
+      "+100% Melee Damage",
+      "+30 Initial Combo",
+      "+50% Heavy Attack Wind Up Speed",
+      "+10% Sprint Speed",
+      "+10% to Bullet Jump."
+     ],
+     "v": []
+    },
+    "Orokin Reach": {
+     "d": [
+      "+1.4 Range"
+     ],
+     "v": []
+    },
+    "Seismic Slam": {
+     "d": [
+      "+100% Slam Radius."
+     ],
+     "v": []
+    },
+    "Subtle Force": {
+     "d": [
+      "Increase Base Critical Chance by +8%.",
+      "Increase Base Status Chance by +8%."
+     ],
+     "v": []
+    },
+    "Swift Break": {
+     "d": [
+      "+30% Heavy Attack Wind Up Speed."
+     ],
+     "v": []
+    }
+   },
+   "Miter Incarnon Genesis": {
+    "Commodore's Fortune": {
+     "d": [
+      "Increase Base Critical Chance by +22%"
+     ],
+     "v": []
+    },
+    "Critical Parallel": {
+     "d": [
+      "Increase Base Critical Chance by +12%",
+      "Increase Base Status Chance by +12%"
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Fire homing and bouncing Heat Damage explosives."
+     ],
+     "v": []
+    },
+    "Mercenary Chamber": {
+     "d": [
+      "Increase Base Ammo Capacity to 160"
+     ],
+     "v": []
+    },
+    "Plentiful Mayhem": {
+     "d": [
+      "Increase Base Damage by +57.",
+      "Multishot consumes ammo directly from Capacity and increases Damage by +20."
+     ],
+     "v": []
+    },
+    "Ready Retaliation": {
+     "d": [
+      "On Reload from Empty: +100% Reload Speed"
+     ],
+     "v": []
+    },
+    "Sawblade Storm": {
+     "d": [
+      "Hold charged shot for 1s to increase area of effect."
+     ],
+     "v": []
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+50% Projectile Speed"
+     ],
+     "v": []
+    },
+    "Swift Sawblades": {
+     "d": [
+      "Increase Base Damage by +77.",
+      "With Channeled Ability active: +70% Fire Rate."
+     ],
+     "v": []
+    }
+   },
+   "Nami Solo Incarnon Genesis": {
+    "Absolute Dominion": {
+     "d": [
+      "Increase Base Status Chance by +30%."
+     ],
+     "v": []
+    },
+    "Absolute Valor": {
+     "d": [
+      "Increase Base Critical Chance by +21%."
+     ],
+     "v": []
+    },
+    "Brigand's Frenzy": {
+     "d": [
+      "Increase Base Damage by +80.",
+      "On Equip: +30% Attack Speed for 4s."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Greatly increase Range",
+      "+3 Range",
+      "+100% Melee Damage",
+      "+20% Sprint Speed",
+      "+20% to Parkour Velocity"
+     ],
+     "v": []
+    },
+    "Lone Blade": {
+     "d": [
+      "With Melee Weapon Equipped: Increase Base Follow Through by +60%"
+     ],
+     "v": []
+    },
+    "Master's Flourish": {
+     "d": [
+      "Increase Base Damage by +80.",
+      "On Finisher Kill: +40 Health per second for 10s."
+     ],
+     "v": []
+    },
+    "Resolute Force": {
+     "d": [
+      "+6s Combo Duration"
+     ],
+     "v": []
+    },
+    "Swift Break": {
+     "d": [
+      "+50% Heavy Attack Windup Speed"
+     ],
+     "v": []
+    },
+    "Versatile Creed": {
+     "d": [
+      "Increase Base Critical Chance by +14%.",
+      "Increase Base Status Chance by +14%."
+     ],
+     "v": []
+    }
+   },
+   "Obex Incarnon Genesis": {
+    "Absolute Dominion": {
+     "d": [
+      "Increase Base Status Chance by +X"
+     ],
+     "v": [
+      "X = 28%",
+      "X = 20%"
+     ]
+    },
+    "Armored Finisher": {
+     "d": [
+      "Increase Base Damage by +X",
+      "With Armor over 450: +80%  Finisher Damage."
+     ],
+     "v": [
+      "x = 50",
+      "X = 10"
+     ]
+    },
+    "Balanced Stagger": {
+     "d": [
+      "Increase Base Damage by +X",
+      "20% chance to stun enemies hit by a Neutral Combo, opening them to finishers."
+     ],
+     "v": [
+      "X = 50",
+      "X = 10"
+     ]
+    },
+    "Critical Coefficient": {
+     "d": [
+      "Increase Base Critical Damage Multiplier by +0.6x. Effect doubles in Incarnon Form."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Perform a large radial attack for each Finisher strike.",
+      "+100% Melee Damage",
+      "+20% Sprint Speed",
+      "+20% Parkour Velocity"
+     ],
+     "v": []
+    },
+    "Orokin Reach": {
+     "d": [
+      "+1.2 Range"
+     ],
+     "v": []
+    },
+    "Rapid Conclusion": {
+     "d": [
+      "On Finisher Kill: +2.5% Parkour Velocity. Stacks up to 16x."
+     ],
+     "v": []
+    },
+    "Standoff": {
+     "d": [
+      "Combo Timer pauses when weapon is holstered."
+     ],
+     "v": []
+    },
+    "Subtle Force": {
+     "d": [
+      "Increase Base Critical Chance by +10%",
+      "Increase Base Status Chance by +X"
+     ],
+     "v": [
+      "X = 18%",
+      "X = 12%"
+     ]
+    }
+   },
+   "Okina Incarnon Genesis": {
+    "Alchemy of War": {
+     "d": [
+      "Increase Base Status Chance by +X%.",
+      "+25% Status Duration"
+     ],
+     "v": [
+      "X = 16%",
+      "X = 12%"
+     ]
+    },
+    "Commodore's Fortune": {
+     "d": [
+      "Increase Base Critical Chance by +X%."
+     ],
+     "v": [
+      "X = 12%",
+      "X = 6%"
+     ]
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Kills generate spectral daggers that target enemies, applying max Cold Status stacks.",
+      "+100% Melee Damage",
+      "+20% Sprint Speed",
+      "+20% to Parkour Velocity"
+     ],
+     "v": []
+    },
+    "Orokin Reach": {
+     "d": [
+      "+1 Range"
+     ],
+     "v": []
+    },
+    "Seeing Red": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "5 additional Combos on targets affected by Slash Status"
+     ],
+     "v": [
+      "X = 60",
+      "X = 20"
+     ]
+    },
+    "Standoff": {
+     "d": [
+      "Combo Timer pauses when weapon is holstered"
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +X",
+      "Increase Base Status Chance by +Y%"
+     ],
+     "v": [
+      "X = 6%Y = 10%",
+      "X = 2%Y = 8%"
+     ]
+    },
+    "Swordsman's Celerity": {
+     "d": [
+      "+30% Movement Speed"
+     ],
+     "v": []
+    },
+    "Synergist Surety": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Critical Hit: +Y% Status Damage for 10s. Stacks up to 5x."
+     ],
+     "v": [
+      "X = 60Y = 8%",
+      "X = 20Y = 6%"
+     ]
+    }
+   },
+   "Onos": {
+    "Devastation Cascade": {
+     "d": [
+      "Hitting enemies in Incarnon Form increases the Critical Chance and Critical Damage of the fully charged blast by +5%. Stacks up to 50 times."
+     ],
+     "v": []
+    },
+    "Elemental Excess": {
+     "d": [
+      "+20% Status Chance",
+      "-10% Critical Chance"
+     ],
+     "v": []
+    },
+    "Extended Volley": {
+     "d": [
+      "+10 Base Magazine Capacity"
+     ],
+     "v": []
+    },
+    "Hunter's Rearmament": {
+     "d": [
+      "On Kill: 10% chance to replenish 10 Ammo"
+     ],
+     "v": []
+    },
+    "Impaler's Ferocity": {
+     "d": [
+      "On Punch Through Hit: +200% Damage for 10s."
+     ],
+     "v": []
+    },
+    "Incarnon Efficiency": {
+     "d": [
+      "Headshots Build +50% more Incarnon Transmutation charge."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint Hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge."
+     ],
+     "v": []
+    },
+    "Lethal Lance": {
+     "d": [
+      "On Kill: +2.5 Punch Through for 20s"
+     ],
+     "v": []
+    },
+    "Marksman's Hand": {
+     "d": [
+      "-30% Recoil"
+     ],
+     "v": []
+    },
+    "Rapid Reinforcement": {
+     "d": [
+      "+30% Reload Speed"
+     ],
+     "v": []
+    },
+    "Rapid Wrath": {
+     "d": [
+      "+25% Fire Rate"
+     ],
+     "v": []
+    },
+    "Sequential Skullbuster": {
+     "d": [
+      "On Consecutive Weakpoint Hits: +30% Headshot Damage. Stacks up to 4x"
+     ],
+     "v": []
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+50% Projectile Speed"
+     ],
+     "v": []
+    }
+   },
+   "Paris Incarnon Genesis": {
+    "Ardent Trigger": {
+     "d": [
+      "On Punch Through Hit: +40% Fire Rate for 6s."
+     ],
+     "v": []
+    },
+    "Deadly Pace": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Sprint Speed 1.2 or Higher: +80% Fire Rate."
+     ],
+     "v": [
+      "X = 40",
+      "X = 50",
+      "X = 20"
+     ]
+    },
+    "Elemental Balance": {
+     "d": [
+      "Increase Base Status Chance by +60%."
+     ],
+     "v": []
+    },
+    "Guardian's Might": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Overshields: Increase Base Damage by +Y."
+     ],
+     "v": [
+      "X = 40Y = 52",
+      "X = 50Y = 40",
+      "X = 20Y = 74"
+     ]
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Sacrifice silence for increased projectile size and Heat Damage."
+     ],
+     "v": []
+    },
+    "Markman's Focus": {
+     "d": [
+      "-30% Zoom."
+     ],
+     "v": []
+    },
+    "Striking Succession": {
+     "d": [
+      "On Hit: Increase Base Damage by +15 for 3s. Stacks up to 4x."
+     ],
+     "v": []
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+60% Projectile Speed."
+     ],
+     "v": []
+    },
+    "Vicious Promise": {
+     "d": [
+      "Increase Base Critical Chance by +40% on undamaged enemies.",
+      "Increase Base Critical Damage Multiplier by +2x on undamaged enemies."
+     ],
+     "v": []
+    }
+   },
+   "Phenmor": {
+    "Devouring Attrition": {
+     "d": [
+      "50% chance to deal +2000% damage on non-critical hits"
+     ],
+     "v": []
+    },
+    "Elemental Excess": {
+     "d": [
+      "+20% Status Chance",
+      "-10% Critical Chance"
+     ],
+     "v": []
+    },
+    "Executioner's Fortune": {
+     "d": [
+      "On Headshot kill: 20% chance to instant Reload."
+     ],
+     "v": []
+    },
+    "Incarnon Efficiency": {
+     "d": [
+      "Headshots Build +50% more Incarnon Transmutation charge."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint Hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge."
+     ],
+     "v": []
+    },
+    "Lingering Judgement": {
+     "d": [
+      "On 2 headshots within 2 seconds: +50% Headshot damage for 8 seconds."
+     ],
+     "v": []
+    },
+    "Rapid Wrath": {
+     "d": [
+      "+20% Fire Rate"
+     ],
+     "v": []
+    },
+    "Ready Retaliation": {
+     "d": [
+      "On Reload from Empty: +100% Reload Speed for 6 seconds"
+     ],
+     "v": []
+    },
+    "Retribution's Vessel": {
+     "d": [
+      "+50% Magazine Capacity"
+     ],
+     "v": []
+    },
+    "Spiteful Defilement": {
+     "d": [
+      "Enemies suffering from fewer than 3 Status Effects will receive: +100% Critical Damage"
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "+10% Critical Chance",
+      "+10% Status Chance"
+     ],
+     "v": []
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+80% Projectile Speed"
+     ],
+     "v": []
+    },
+    "Void's Guidance": {
+     "d": [
+      "+50% Accuracy and +50% less Recoil while Aiming"
+     ],
+     "v": []
+    }
+   },
+   "Praedos": {
+    "Adept Reflexes": {
+     "d": [
+      "+20 Initial Combo"
+     ],
+     "v": []
+    },
+    "Drifting Grace": {
+     "d": [
+      "+20% Sprint Speed",
+      "+20% Slide"
+     ],
+     "v": []
+    },
+    "Evolved Ascension": {
+     "d": [
+      "+30% Parkour Velocity"
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 5x Combo and then Heavy Attack to activate Incarnon Form.",
+      "+3 Range",
+      "+40% Attack Speed"
+     ],
+     "v": []
+    },
+    "Kinetic Harmony": {
+     "d": [
+      "+100% Heavy Attack Wind Up Speed"
+     ],
+     "v": []
+    },
+    "Reaching Lunge": {
+     "d": [
+      "+1.5m Slide Attack Range"
+     ],
+     "v": []
+    },
+    "Seismic Slam": {
+     "d": [
+      "+50% Slam Radius"
+     ],
+     "v": []
+    },
+    "Shockwave Synergy": {
+     "d": [
+      "For each enemy hit by Slam radius, gain 4 Combo Count"
+     ],
+     "v": []
+    },
+    "Swift Transmute": {
+     "d": [
+      "Reach 3x Combo and Heavy Attack to activate Incarnon Form"
+     ],
+     "v": []
+    },
+    "Transfigured Momentum": {
+     "d": [
+      "On Slide Kill: +50% Heavy Attack Efficiency for 30s"
+     ],
+     "v": []
+    },
+    "Universal Readiness": {
+     "d": [
+      "Collecting ammo grants 5 Melee Combo counter"
+     ],
+     "v": []
+    },
+    "Vaulting Leap": {
+     "d": [
+      "Increase Double Jump strength by +100%"
+     ],
+     "v": []
+    },
+    "Whirling Flurry": {
+     "d": [
+      "+20% Attack Speed"
+     ],
+     "v": []
+    }
+   },
+   "Ruvox": {
+    "Adept Reflexes": {
+     "d": [
+      "+20 Initial Combo"
+     ],
+     "v": []
+    },
+    "Brutal Efficiency": {
+     "d": [
+      "Gain +40% Heavy Attack Efficiency for 20s when impaling 5 or more enemies."
+     ],
+     "v": []
+    },
+    "Gathering Momentum": {
+     "d": [
+      "Gain +5% Movement Speed per Melee Combo Multiplier"
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Heavy Slam attacks impale nearby enemies on Void Spikes.",
+      "+3 Range",
+      "-35% Max Melee Attack Speed",
+      "+100% of Impact Damage converted to Puncture Damage"
+     ],
+     "v": []
+    },
+    "Inspiring Execution": {
+     "d": [
+      "+30% Combo Count Chance on Finishers for 20s"
+     ],
+     "v": []
+    },
+    "Lethal Impetus": {
+     "d": [
+      "On Kill: +15% Attack Speed for 15s. Stacks up to 3x."
+     ],
+     "v": []
+    },
+    "Orokin Reach": {
+     "d": [
+      "+1 Range"
+     ],
+     "v": []
+    },
+    "Permanent Perforation": {
+     "d": [
+      "Enemies suffer 5 Puncture Status while impaled"
+     ],
+     "v": []
+    },
+    "Seismic Slam": {
+     "d": [
+      "+60% Slam Radius"
+     ],
+     "v": []
+    },
+    "Shockwave Synergy": {
+     "d": [
+      "For each enemy hit by Slam radius, gain 4 Combo Count."
+     ],
+     "v": []
+    },
+    "Swift Transmute": {
+     "d": [
+      "Reach 3x Combo and Heavy Attack to activate Incarnon Form"
+     ],
+     "v": []
+    },
+    "Ternary Vault": {
+     "d": [
+      "Gain +1 mid-air jumps"
+     ],
+     "v": []
+    },
+    "Vulnerability Serum": {
+     "d": [
+      "Impaled enemies are +35% more vulnerable to Status Chance"
+     ],
+     "v": []
+    }
+   },
+   "Sibear Incarnon Genesis": {
+    "Absolute Valor": {
+     "d": [
+      "Increase Base Critical Chance by +25%."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Create a Cold Blast Radius with Heavy Slams.",
+      "+100% Melee Damage",
+      "+50% Heavy Attack Wind Up Speed",
+      "+10% Sprint Speed",
+      "+10% to Parkour Velocity"
+     ],
+     "v": []
+    },
+    "Kinetic Harmony": {
+     "d": [
+      "+60% Heavy Attack Wind Up Speed"
+     ],
+     "v": []
+    },
+    "Master's Shatter": {
+     "d": [
+      "Increase Base Damage by +20.",
+      "10 additional Combo on targets affected by Cold Status."
+     ],
+     "v": []
+    },
+    "Mounting Avalanche": {
+     "d": [
+      "On Killing Enemy With 3+ Cold Stacks: +15 Initial Combo for 10s. Stacks up to 4x."
+     ],
+     "v": []
+    },
+    "Orokin Reach": {
+     "d": [
+      "+1 Range"
+     ],
+     "v": []
+    },
+    "Red Right Hand": {
+     "d": [
+      "On First Attack With Primary Equipped: Increase Base Critical Damage Multiplier by +2x."
+     ],
+     "v": []
+    },
+    "Resolute Force": {
+     "d": [
+      "+6s Combo Duration"
+     ],
+     "v": []
+    },
+    "Thane's Wrath": {
+     "d": [
+      "Increase Base Damage by +20.",
+      "With Armor Over 450: Increase Base Damage by +40."
+     ],
+     "v": []
+    }
+   },
+   "Sicarus Incarnon Genesis": {
+    "Commodore's Fortune": {
+     "d": [
+      "Increase Base Critical Chance by +X%."
+     ],
+     "v": [
+      "X = 18",
+      "X = 14"
+     ]
+    },
+    "Extended Volley": {
+     "d": [
+      "Increase Base Magazine Capacity by +X."
+     ],
+     "v": [
+      "X = 9",
+      "X = 12"
+     ]
+    },
+    "Feigned Retreat": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "+40% Damage to enemies below half Health."
+     ],
+     "v": [
+      "X = 50",
+      "X = 40"
+     ]
+    },
+    "Incarnon Form": {
+     "d": [
+      "Bullets ricochet."
+     ],
+     "v": []
+    },
+    "King's Gambit": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "x0 Critical Chance on Bodyshots, +150% Critical Chance on Weakpoint Hits."
+     ],
+     "v": [
+      "X = 50",
+      "X = 40"
+     ]
+    },
+    "Rapid Reinforcement": {
+     "d": [
+      "+50% Reload Speed."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by X%.",
+      "Increase Base Status Chance to Y%."
+     ],
+     "v": [
+      "X = 12 Y = 12",
+      "X = 9 Y = 9"
+     ]
+    },
+    "Void's Guidance": {
+     "d": [
+      "+40% Accuracy."
+     ],
+     "v": []
+    },
+    "Wiseman's Regard": {
+     "d": [
+      "Increase Base Status Chance by 30% of current Critical Chance, up to 40%"
+     ],
+     "v": []
+    }
+   },
+   "Skana Incarnon Genesis": {
+    "Absolute Valor": {
+     "d": [
+      "Increase Base Critical Chance by +X%."
+     ],
+     "v": [
+      "X = 25%",
+      "X = 25%",
+      "X = 4%"
+     ]
+    },
+    "Elemental Excess": {
+     "d": [
+      "Increase Base Status Chance by +X%."
+     ],
+     "v": [
+      "X = 20%",
+      "X = 20%",
+      "X = 10%"
+     ]
+    },
+    "Guardian's Promise": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Overshields: +80% Heavy Attack Efficiency."
+     ],
+     "v": [
+      "X = 100",
+      "X = 100",
+      "X = 10"
+     ]
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Incarnon Form stuns nearby enemies when it enters Incarnon Form and after Finisher attacks.",
+      "+100% Melee Damage",
+      "+20% Sprint Speed",
+      "+20% Parkour Velocity"
+     ],
+     "v": []
+    },
+    "Orokin Reach": {
+     "d": [
+      "+0.4 Range"
+     ],
+     "v": []
+    },
+    "Resolute Force": {
+     "d": [
+      "+6s Combo Duration"
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +X%.",
+      "Increase Base Status Chance by +Y%."
+     ],
+     "v": [
+      "X = 12%Y = 10%",
+      "X = 12%Y = 10%",
+      "X = 2%Y = 4%"
+     ]
+    },
+    "Swift Break": {
+     "d": [
+      "+50% Heavy Attack Wind Up Speed."
+     ],
+     "v": []
+    },
+    "Wartime Nerve": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "+9 Combo Count on undamaged enemies."
+     ],
+     "v": [
+      "X = 90",
+      "X = 90",
+      "X = 10"
+     ]
+    }
+   },
+   "Soma Incarnon Genesis": {
+    "Fatal Affliction": {
+     "d": [
+      "+40% Direct Damage per Status Type affecting the target."
+     ],
+     "v": []
+    },
+    "Fortifying Bloodshed": {
+     "d": [
+      "Increase Base Damage by +10.",
+      "On Slash Status Kill: +100 Overshield."
+     ],
+     "v": []
+    },
+    "Fortress Salvo": {
+     "d": [
+      "Increase Base Damage by +12.",
+      "With Armor Over 450: +4 Punch Through."
+     ],
+     "v": []
+    },
+    "Fresh Havoc": {
+     "d": [
+      "On Reload From Empty: Increase Base Damage by +6. Stacks up to 2x."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Gain increased Status Chance and Multishot while slowing fire rate."
+     ],
+     "v": []
+    },
+    "Kinetic Battle": {
+     "d": [
+      "-50% Weapon Recoil."
+     ],
+     "v": []
+    },
+    "Practiced Grip": {
+     "d": [
+      "Increase Accuracy by +50%."
+     ],
+     "v": []
+    },
+    "Rapid Reinforcement": {
+     "d": [
+      "+50% Reload Speed."
+     ],
+     "v": []
+    },
+    "Zeroed In": {
+     "d": [
+      "Increase Base Critical Damage Multiplier by +0.6x."
+     ],
+     "v": []
+    }
+   },
+   "Strun Incarnon Genesis": {
+    "Blazing Barrel": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Firing: +0.05 Base Multishot. Stacks up to 5x."
+     ],
+     "v": [
+      "X = 54",
+      "X = 68",
+      "X = 24",
+      "X = 2"
+     ]
+    },
+    "Brutal Edge": {
+     "d": [
+      "Increase Base Critical Chance by +X%.",
+      "Increase Base Status Chance by +Y%.",
+      "Increase Base Status Chance by +Z% for Incarnon Form."
+     ],
+     "v": [
+      "X = 4%Y = 4%Z = 48%",
+      "X = 2%Y = 2%Z = 20%",
+      "X = 4%Y = 4.8%Z = 48%",
+      "X = 4%Y = 4%Z = 48%"
+     ]
+    },
+    "Commodore's Fortune": {
+     "d": [
+      "Increase Base Critical Chance by +X%."
+     ],
+     "v": [
+      "X = 16%",
+      "X = 10%",
+      "X = 12%",
+      "X = 12%"
+     ]
+    },
+    "Elemental Balance": {
+     "d": [
+      "Increase Base Status Chance by +X%.",
+      "Increase Base Status Chance by +Y% for Incarnon Form."
+     ],
+     "v": [
+      "X = 11%Y = 132%",
+      "X = 11%Y = 110%",
+      "X = 10%Y = 100%",
+      "X = 11.3%Y = 136%"
+     ]
+    },
+    "Galvanic Reload": {
+     "d": [
+      "On hitting a target affected by an Electricity status, 40% chance to restore 1 round in the magazine from ammo pool."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Fire staggering explosive projectiles."
+     ],
+     "v": []
+    },
+    "Rapid Reinforcement": {
+     "d": [
+      "+60% Reload Speed."
+     ],
+     "v": []
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+30% Projectile Speed."
+     ],
+     "v": []
+    },
+    "Tenno Targeting": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Channeled Ability Active: +4 Punch Through"
+     ],
+     "v": [
+      "X = 54",
+      "X = 68",
+      "X = 24",
+      "X = 2"
+     ]
+    }
+   },
+   "Stug Incarnon Genesis": {
+    "Blazing Barrel": {
+     "d": [
+      "Increase Base Damage by +175.",
+      "On Firing: +5% Multishot. Stacks up to 10x"
+     ],
+     "v": []
+    },
+    "Deathtrap Trigger": {
+     "d": [
+      "Increase Base Critical Chance by +25%.",
+      "Increase Base Critical Damage Multiplier by +1.5x."
+     ],
+     "v": []
+    },
+    "Elemental Dominance": {
+     "d": [
+      "Increase Base Status Chance by +20%. Effect doubles in Incarnon Form."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Direct hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge. Unleash a chaotic maelstrom of bouncing corrosive blobs."
+     ],
+     "v": []
+    },
+    "Overcharge Blast": {
+     "d": [
+      "Increase Base Damage by +300.",
+      "With Energy Max above 700: +50% Blast Radius"
+     ],
+     "v": []
+    },
+    "Rapid Reinforcement": {
+     "d": [
+      "+50% Reload Speed"
+     ],
+     "v": []
+    },
+    "Resonant Restore": {
+     "d": [
+      "On Reload From Empty: Increase Base Magazine Capacity by +10. Stacks up to 3x."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +15%.",
+      "Increase Base Status Chance by +15%."
+     ],
+     "v": []
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+50% Projectile Speed."
+     ],
+     "v": []
+    }
+   },
+   "Sybaris Incarnon Genesis": {
+    "Blazing Barrel": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Firing: +5% Multishot. Stacks up to 10x."
+     ],
+     "v": [
+      "X = 20",
+      "X = 15",
+      "X = 15"
+     ]
+    },
+    "Elemental Dominance": {
+     "d": [
+      "Increase Base Status Chance by +X Effect doubles in Incarnon Form."
+     ],
+     "v": [
+      "X = 15%",
+      "X = 15%",
+      "X = 8%"
+     ]
+    },
+    "Extended Volley": {
+     "d": [
+      "Increase Base Magazine Capacity by +X."
+     ],
+     "v": [
+      "X = 8",
+      "X = 10",
+      "X = 12"
+     ]
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Fire 4-round bursts and gain Blast Status"
+     ],
+     "v": []
+    },
+    "Marksman's Hand": {
+     "d": [
+      "-60% Weapon Recoil."
+     ],
+     "v": []
+    },
+    "Ready Retaliation": {
+     "d": [
+      "On Reload From Empty: +60% Reload Speed."
+     ],
+     "v": []
+    },
+    "Reaver's Rapture": {
+     "d": [
+      "On Full Burst Hit: +20% Damage, resets on Reload"
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Critical Chance by +X.",
+      "Increase Status Chance by +Y."
+     ],
+     "v": [
+      "X = 5%Y = 10%",
+      "X = 5%Y = 10%",
+      "X = 5%Y = 10%"
+     ]
+    },
+    "Well Rehearsed": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Consecutive Weakpoint Hits: Increase Base Damage by +5. Stacks up to 3x."
+     ],
+     "v": [
+      "X = 20",
+      "X = 15",
+      "X = 15"
+     ]
+    }
+   },
+   "Thalys": {
+    "Adept Reflexes": {
+     "d": [
+      "+20 Initial Combo"
+     ],
+     "v": []
+    },
+    "Chain Shatter": {
+     "d": [
+      "Heavy attacks detonate shards. Shards caught within the blast radius will also detonate"
+     ],
+     "v": []
+    },
+    "Devastating Mercy": {
+     "d": [
+      "Ground Finishers knock enemies down in 6m radius"
+     ],
+     "v": []
+    },
+    "Dreadful Reach": {
+     "d": [
+      "On Weapon Status Effect: +0.1 Range for 8 seconds. Stacks 20x"
+     ],
+     "v": []
+    },
+    "Echoes of Rage": {
+     "d": [
+      "+1 Combo Count on Shard Damage"
+     ],
+     "v": []
+    },
+    "Explosive Growth": {
+     "d": [
+      "Shards grow when a new shard is created, up to 3 times. Fully grown shards erupt out of the embedded enemy, dealing x2 damage and impaling them on the spot."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Reach 6x Combo and then Heavy Attack to activate Incarnon Form.",
+      "Attacks embed a damaging shard in enemies. Each time a new shard is created, existing shards deal 75% of weapon damage to embedded foes.",
+      "+3 Range",
+      "+40% Attack Speed"
+     ],
+     "v": []
+    },
+    "Nimble Scythe": {
+     "d": [
+      "For each enemy hit by Slide Attack, gain +5 Combo Count"
+     ],
+     "v": []
+    },
+    "Raging Drift": {
+     "d": [
+      "+80% Attack Speed while sliding",
+      "+20% Slide"
+     ],
+     "v": []
+    },
+    "Swift Transmute": {
+     "d": [
+      "Reach 3x Combo and Heavy Attack to activate Incarnon Form"
+     ],
+     "v": []
+    },
+    "Vaulting Leap": {
+     "d": [
+      "+100% Jump and Double Jump Height"
+     ],
+     "v": []
+    },
+    "Void Splinters": {
+     "d": [
+      "Shard duration is increased to 30s. Shards become weak spots that have +100% Critical Chance when damaged. Shard damage is reduced by -50%."
+     ],
+     "v": []
+    },
+    "Whirling Flurry": {
+     "d": [
+      "+20% Attack Speed"
+     ],
+     "v": []
+    }
+   },
+   "Torid Incarnon Genesis": {
+    "Commodore's Fortune": {
+     "d": [
+      "Increase Base Critical Chance by +20%."
+     ],
+     "v": []
+    },
+    "Elemental Balance": {
+     "d": [
+      "Increase Base Status Chance by +34%."
+     ],
+     "v": []
+    },
+    "Extended Volley": {
+     "d": [
+      "Increase Base Magazine Capacity by +9."
+     ],
+     "v": []
+    },
+    "Final Fusillade": {
+     "d": [
+      "Increase Base Damage by +51.",
+      "+3 Multishot on last shot in magazine."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Direct shots charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Fire a long-range Toxin beam."
+     ],
+     "v": []
+    },
+    "Plentiful Mayhem": {
+     "d": [
+      "Increase Base Damage by +31.",
+      "Multishot consumes ammo directly from Capacity and increases Damage by +60%."
+     ],
+     "v": []
+    },
+    "Renewed Horror": {
+     "d": [
+      "On Reload from Empty: Lingering damage field duration doubles on first shot."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +15%.",
+      "Increase Base Status Chance by +15%."
+     ],
+     "v": []
+    },
+    "Swift Deliverance": {
+     "d": [
+      "+50% Projectile Speed"
+     ],
+     "v": []
+    }
+   },
+   "Vasto Incarnon Genesis": {
+    "Awakened Readiness": {
+     "d": [
+      "+20% Magazine Reloaded per second when Holstered."
+     ],
+     "v": []
+    },
+    "Commodore's Fortune": {
+     "d": [
+      "Increase Base Critical Chance by +X%."
+     ],
+     "v": [
+      "X = 16%",
+      "X = 18%"
+     ]
+    },
+    "Deathtrap Trigger": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Equip From Primary:",
+      "Increase Base Critical Chance by +30% for 3s.",
+      "Increase Base Critical Damage Multiplier by +Y for 3s."
+     ],
+     "v": [
+      "X = 66Y = 2.2x",
+      "X = 24Y = 0.8x"
+     ]
+    },
+    "Extended Volley": {
+     "d": [
+      "Increase Base Magazine Capacity by +6."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Rapidly empty a full magazine."
+     ],
+     "v": []
+    },
+    "Lone Gun": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With No Primary Equipped:",
+      "Increase Base Damage by +40",
+      "Increase Base Magazine Capacity by +14."
+     ],
+     "v": [
+      "X = 66",
+      "X = 24"
+     ]
+    },
+    "Marksman's Hand": {
+     "d": [
+      "-50% Weapon Recoil."
+     ],
+     "v": []
+    },
+    "Reaper's Plenty": {
+     "d": [
+      "On Headshot: Infinite Ammo for 2s."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +10%.",
+      "Increase Base Status Chance by +10%."
+     ],
+     "v": []
+    }
+   },
+   "Vectis Incarnon Genesis": {
+    "Critical Parallel": {
+     "d": [
+      "Increase Base Critical Chance by +X.",
+      "Increase Base Critical Damage Multiplier by +0.5x."
+     ],
+     "v": [
+      "X = 10%",
+      "X = 8%"
+     ]
+    },
+    "Deadhead": {
+     "d": [
+      "+25% Headshot Damage."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; alt fire transmutes. Switching back will expend any remaining charge.",
+      "Fire slowing projectiles that explode on headshot"
+     ],
+     "v": []
+    },
+    "Inciting Incident": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "With Channeled Ability Active: +2 Punch Through"
+     ],
+     "v": [
+      "X = 100",
+      "X = 200"
+     ]
+    },
+    "Lone Enforcer": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "+25% Multishot if no enemies are within 5m."
+     ],
+     "v": [
+      "X = 75",
+      "X = 150"
+     ]
+    },
+    "Marksman's Hand": {
+     "d": [
+      "-60% Recoil."
+     ],
+     "v": []
+    },
+    "Rapid Reinforcement": {
+     "d": [
+      "+60% Reload Speed."
+     ],
+     "v": []
+    },
+    "Silent Running": {
+     "d": [
+      "Reduce the chance an enemy will hear gunfire by 100%."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Status Chance by 30% of current Critical Chance, up to 40%"
+     ],
+     "v": []
+    }
+   },
+   "Zylok Incarnon Genesis": {
+    "Commodore's Fortune": {
+     "d": [
+      "Increase Base Critical Chance by +X%."
+     ],
+     "v": [
+      "X = 32%",
+      "X = 30%"
+     ]
+    },
+    "Extended Volley": {
+     "d": [
+      "Increase Base Magazine Capacity by +X."
+     ],
+     "v": [
+      "X = 12",
+      "X = 18"
+     ]
+    },
+    "Fatal Affliction": {
+     "d": [
+      "+40% Direct Damage per Status Type affecting the target."
+     ],
+     "v": []
+    },
+    "Incarnon Form": {
+     "d": [
+      "Weakpoint hits charge Incarnon Transmutation; Alt Fire transmutes. Switching back will expend any remaining charge.",
+      "Charge a large single shot that deals Radial Heat Damage."
+     ],
+     "v": []
+    },
+    "Mauler's Magazine": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Reload From Empty: Increase Base Critical Damage Multiplier by +1x. Stacks up to 2x."
+     ],
+     "v": [
+      "X = 76",
+      "X = 30"
+     ]
+    },
+    "Precision's Payoff": {
+     "d": [
+      "Increase Base Damage by +X.",
+      "On Burst Headshots: Increase Base Damage by +20. Stacks up to 3x."
+     ],
+     "v": [
+      "X = 76",
+      "X = 30"
+     ]
+    },
+    "Rapid Reinforcement": {
+     "d": [
+      "+50% Reload Speed."
+     ],
+     "v": []
+    },
+    "Survivor's Edge": {
+     "d": [
+      "Increase Base Critical Chance by +X%.",
+      "Increase Base Status Chance by +Y%."
+     ],
+     "v": [
+      "X = 20%Y = 20%",
+      "X = 22%Y = 16%"
+     ]
+    },
+    "Void's Guidance": {
+     "d": [
+      "+60% Accuracy",
+      "-60% Recoil"
+     ],
+     "v": []
+    }
+   }
+  },
+  "variants": {
+   "Ack & Brunt Incarnon Genesis": [
+    "Ack & Brunt"
+   ],
+   "Angstrum Incarnon Genesis": [
+    "Angstrum",
+    "Prisma Angstrum"
+   ],
+   "Anku Incarnon Genesis": [
+    "Anku"
+   ],
+   "Atomos Incarnon Genesis": [],
+   "Ballistica Incarnon Genesis": [
+    "Ballistica",
+    "Rakta Ballistica",
+    "Ballistica Prime"
+   ],
+   "Bo Incarnon Genesis": [
+    "Mk1-Bo",
+    "Bo Prime"
+   ],
+   "Boar Incarnon Genesis": [
+    "Boar",
+    "Boar Prime"
+   ],
+   "Boltor Incarnon Genesis": [
+    "Boltor",
+    "Telos Boltor",
+    "Boltor Prime"
+   ],
+   "Braton Incarnon Genesis": [
+    "Braton",
+    "Mk1-Braton",
+    "Braton Vandal",
+    "Braton Prime"
+   ],
+   "Bronco Incarnon Genesis": [
+    "Bronco",
+    "Bronco Prime"
+   ],
+   "Burston Incarnon Genesis": [
+    "Burston",
+    "Burston Prime"
+   ],
+   "Ceramic Dagger Incarnon Genesis": [
+    "Ceramic Dagger"
+   ],
+   "Cestra Incarnon Genesis": [
+    "Kill 30 enemies without reloading"
+   ],
+   "Dera Incarnon Genesis": [
+    "Dera",
+    "Dera Vandal"
+   ],
+   "Despair Incarnon Genesis": [
+    "Despair"
+   ],
+   "Destreza Incarnon Genesis": [
+    "Destreza",
+    "Destreza Prime"
+   ],
+   "Dread Incarnon Genesis": [
+    "Dread"
+   ],
+   "Dual Ichor Incarnon Genesis": [
+    "Dual Ichor"
+   ],
+   "Dual Toxocyst Incarnon Genesis": [
+    "Get 17 consecutive headshots"
+   ],
+   "Felarx": [],
+   "Furax Incarnon Genesis": [
+    "Furax",
+    "Mk1-Furax",
+    "Furax Wraith"
+   ],
+   "Furis Incarnon Genesis": [
+    "Furis",
+    "Mk1-Furis"
+   ],
+   "Gammacor Incarnon Genesis": [
+    "Gammacor",
+    "Synoid Gammacor"
+   ],
+   "Gorgon Incarnon Genesis": [
+    "Gorgon",
+    "Gorgon Wraith",
+    "Prisma Gorgon"
+   ],
+   "Hate Incarnon Genesis": [],
+   "Innodem": [],
+   "Kunai Incarnon Genesis": [
+    "Kunai",
+    "Mk1-Kunai"
+   ],
+   "Laetum": [],
+   "Lato Incarnon Genesis": [
+    "Lato",
+    "Lato Vandal",
+    "Lato Prime"
+   ],
+   "Latron Incarnon Genesis": [
+    "Latron",
+    "Latron Wraith",
+    "Latron Prime"
+   ],
+   "Lex Incarnon Genesis": [
+    "Lex Prime"
+   ],
+   "Magistar Incarnon Genesis": [
+    "Magistar",
+    "Sancti Magistar"
+   ],
+   "Miter Incarnon Genesis": [
+    "Miter"
+   ],
+   "Nami Solo Incarnon Genesis": [
+    "Nami Solo"
+   ],
+   "Obex Incarnon Genesis": [
+    "Obex",
+    "Prisma Obex"
+   ],
+   "Okina Incarnon Genesis": [
+    "Okina",
+    "Okina Prime"
+   ],
+   "Onos": [],
+   "Paris Incarnon Genesis": [
+    "Paris",
+    "Mk1-Paris",
+    "Paris Prime"
+   ],
+   "Phenmor": [],
+   "Praedos": [],
+   "Ruvox": [],
+   "Sibear Incarnon Genesis": [
+    "Sibear"
+   ],
+   "Sicarus Incarnon Genesis": [
+    "Sicarus",
+    "Sicarus Prime"
+   ],
+   "Skana Incarnon Genesis": [
+    "Skana",
+    "Prisma Skana",
+    "Skana Prime"
+   ],
+   "Soma Incarnon Genesis": [
+    "Soma",
+    "Soma Prime"
+   ],
+   "Strun Incarnon Genesis": [
+    "Strun",
+    "Mk1-Strun",
+    "Strun Wraith",
+    "Strun Prime"
+   ],
+   "Stug Incarnon Genesis": [
+    "Stug"
+   ],
+   "Sybaris Incarnon Genesis": [
+    "Sybaris",
+    "Dex Sybaris",
+    "Sybaris Prime"
+   ],
+   "Thalys": [],
+   "Torid Incarnon Genesis": [
+    "Torid"
+   ],
+   "Vasto Incarnon Genesis": [
+    "Vasto",
+    "Vasto Prime"
+   ],
+   "Vectis Incarnon Genesis": [
+    "Vectis",
+    "Vectis Prime"
+   ],
+   "Zylok Incarnon Genesis": [
+    "Zylok",
+    "Zylok Prime"
+   ]
+  }
+ },
+ "readAt": 1795809900808
+}

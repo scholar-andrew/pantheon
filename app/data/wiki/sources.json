@@ -1,0 +1,462 @@
+{
+ "_licence": "WARFRAME Wiki (wiki.warframe.com), CC BY-NC-SA 3.0. Converted from Lua data modules; see sources.json.",
+ "readAt": 1795254911924,
+ "sources": [
+  {
+   "table": "damage-types",
+   "module": "Module:DamageTypes/data",
+   "url": "https://wiki.warframe.com/index.php?title=Module:DamageTypes/data&action=raw",
+   "readAt": 1795254911924,
+   "sha256": "6aca680cce7d2729ac6f9e03dbd1207282584f7c6b7ef5a7f96fafdb9fe8007c",
+   "entries": 20
+  },
+  {
+   "table": "enemies",
+   "module": "Module:Enemies/data/grineer",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Enemies/data/grineer&action=raw",
+   "readAt": 1795254911924,
+   "sha256": "5cb3288d8d9c0158826d7b0079956d6030deb9a5eff976f1527485f9a516c3e7",
+   "entries": 281
+  },
+  {
+   "table": "enemies",
+   "module": "Module:Enemies/data/corpus",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Enemies/data/corpus&action=raw",
+   "readAt": 1795254911924,
+   "sha256": "f71a163c483d6857912f904b9b987c642da3e16ba6c80afe1d4ff231ad4bccaf",
+   "entries": 352
+  },
+  {
+   "table": "enemies",
+   "module": "Module:Enemies/data/infestation",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Enemies/data/infestation&action=raw",
+   "readAt": 1795254911924,
+   "sha256": "cbc05484352073528957efb78585fb69be471d4439ff13f540314bf14686b809",
+   "entries": 86
+  },
+  {
+   "table": "enemies",
+   "module": "Module:Enemies/data/orokin",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Enemies/data/orokin&action=raw",
+   "readAt": 1795254911924,
+   "sha256": "d96dca7eefe7f98c85aefb26a88553a440db15b0f2b5b55a38710dc94e3df04a",
+   "entries": 32
+  },
+  {
+   "table": "enemies",
+   "module": "Module:Enemies/data/sentient",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Enemies/data/sentient&action=raw",
+   "readAt": 1795254911924,
+   "sha256": "55164247d8b9d4d0d69230d50e2b5a6dece1af6d3a0b54192fc145245bb03451",
+   "entries": 33
+  },
+  {
+   "table": "enemies",
+   "module": "Module:Enemies/data/stalker",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Enemies/data/stalker&action=raw",
+   "readAt": 1795254911924,
+   "sha256": "4ac89db8e1a484ed705fc1c617d41bf72b7f662b395cb7312fa3d17419da697d",
+   "entries": 9
+  },
+  {
+   "table": "enemies",
+   "module": "Module:Enemies/data/narmer",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Enemies/data/narmer&action=raw",
+   "readAt": 1795254911924,
+   "sha256": "e4b7c3e65b2ee12e4b00f4a5dd4b20f6f13921f19244f3aa1709cbe037211fc8",
+   "entries": 42
+  },
+  {
+   "table": "enemies",
+   "module": "Module:Enemies/data/themurmur",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Enemies/data/themurmur&action=raw",
+   "readAt": 1795254911924,
+   "sha256": "985450a9e3e2ece1d1de6ff003ba875c50ac3669eb351b083a9dc770253049f5",
+   "entries": 27
+  },
+  {
+   "table": "enemies",
+   "module": "Module:Enemies/data/techrot",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Enemies/data/techrot&action=raw",
+   "readAt": 1795254911924,
+   "sha256": "33bf7d4a96811de571314d9c45d3205bfa3b469b736d6bc05e5d923309b39114",
+   "entries": 13
+  },
+  {
+   "table": "enemies",
+   "module": "Module:Enemies/data/scaldra",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Enemies/data/scaldra&action=raw",
+   "readAt": 1795254911924,
+   "sha256": "2e51f40dc11de6843e8b3365e4a5c6306e7e776950b3dcaa37856930f17222c0",
+   "entries": 11
+  },
+  {
+   "table": "enemies",
+   "module": "Module:Enemies/data/anarchs",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Enemies/data/anarchs&action=raw",
+   "readAt": 1795254911924,
+   "sha256": "856db5a1bb68b62f9b549d6cf6660f1f6c76d5e56a74bcc14f5f13d76c15d514",
+   "entries": 26
+  },
+  {
+   "table": "enemies",
+   "module": "Module:Enemies/data/unaffiliated",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Enemies/data/unaffiliated&action=raw",
+   "readAt": 1795254911924,
+   "sha256": "0d8477a880e65e06da27c78a043cd5727f95ff0df92d4d8f1bd38b14e6e284c5",
+   "entries": 108
+  },
+  {
+   "table": "weapon-attacks",
+   "module": "Module:Weapons/data/primary",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/primary&action=raw",
+   "readAt": 1795289044742,
+   "sha256": "4df3199cc9233c20f93c13944126e3ebd47e805bd196e31f05a6495df216e21c",
+   "entries": 140
+  },
+  {
+   "table": "weapon-attacks",
+   "module": "Module:Weapons/data/secondary",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/secondary&action=raw",
+   "readAt": 1795289044742,
+   "sha256": "ae871e3a6f3279551f8cc5cb4f3c20d93e619d7c8f1d18e306b18c50bc2c0e41",
+   "entries": 81
+  },
+  {
+   "table": "weapon-attacks",
+   "module": "Module:Weapons/data/melee",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/melee&action=raw",
+   "readAt": 1795289044742,
+   "sha256": "633f674dc86fb9d511b5760bd9f20721ac8ed97d478aa7f9b9c9ca52326e0edf",
+   "entries": 242
+  },
+  {
+   "table": "weapon-attacks",
+   "module": "Module:Weapons/data/archwing",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/archwing&action=raw",
+   "readAt": 1795289044742,
+   "sha256": "5a7643c946e117977d4cc4a1ce1dc73a5665e3d781ae55132be8cc2e946ff77c",
+   "entries": 25
+  },
+  {
+   "table": "weapon-attacks",
+   "module": "Module:Weapons/data/modular",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/modular&action=raw",
+   "readAt": 1795289044742,
+   "sha256": "00e43434f9f0e2d6b11d44d701714680e9428007327b10be86133bf32f511fcb",
+   "entries": 12
+  },
+  {
+   "table": "weapon-slots",
+   "module": "Module:Weapons/data/primary",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/primary&action=raw",
+   "readAt": 1795424748602,
+   "sha256": "4df3199cc9233c20f93c13944126e3ebd47e805bd196e31f05a6495df216e21c",
+   "entries": 200
+  },
+  {
+   "table": "weapon-slots",
+   "module": "Module:Weapons/data/secondary",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/secondary&action=raw",
+   "readAt": 1795424748602,
+   "sha256": "ae871e3a6f3279551f8cc5cb4f3c20d93e619d7c8f1d18e306b18c50bc2c0e41",
+   "entries": 156
+  },
+  {
+   "table": "weapon-slots",
+   "module": "Module:Weapons/data/melee",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/melee&action=raw",
+   "readAt": 1795424748602,
+   "sha256": "633f674dc86fb9d511b5760bd9f20721ac8ed97d478aa7f9b9c9ca52326e0edf",
+   "entries": 250
+  },
+  {
+   "table": "weapon-slots",
+   "module": "Module:Weapons/data/archwing",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/archwing&action=raw",
+   "readAt": 1795424748602,
+   "sha256": "5a7643c946e117977d4cc4a1ce1dc73a5665e3d781ae55132be8cc2e946ff77c",
+   "entries": 48
+  },
+  {
+   "table": "weapon-slots",
+   "module": "Module:Weapons/data/modular",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/modular&action=raw",
+   "readAt": 1795424748602,
+   "sha256": "00e43434f9f0e2d6b11d44d701714680e9428007327b10be86133bf32f511fcb",
+   "entries": 39
+  },
+  {
+   "table": "vendors",
+   "module": "Syndicate and vendor shop pages (via Syndicates & Vendors: Warframe wiki syndicate and vendor pages, fetched 2026-11-21)",
+   "url": "https://wiki.warframe.com/w/Syndicates",
+   "readAt": 1795444612797,
+   "sha256": "79eea3ed3315582ea52d43dfd132787dad4813be4c6df3528fbbd13dfb33f1a3",
+   "entries": 3557
+  },
+  {
+   "table": "market",
+   "module": "Module:Blueprints/data",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Blueprints/data&action=raw",
+   "readAt": 1795445225754,
+   "sha256": "ac428f25fb2ffa1baf74d18cc4053d8514510bd31ef026e314ca01edd3545aaa",
+   "entries": 397
+  },
+  {
+   "table": "research",
+   "module": "Module:Research/data",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Research/data&action=raw",
+   "readAt": 1795445852736,
+   "sha256": "5e2b564feb4d39e0e7d144708d62843e75d0034bb3c62f90cf8f9b0775b46e4d",
+   "entries": 188
+  },
+  {
+   "table": "abilities",
+   "module": "Module:Ability/data",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Ability/data&action=raw",
+   "readAt": 1795595816394,
+   "sha256": "bb51cce36c9cce74b771f5dc6e761519605d47ff8e5fc4482d6e234e70ff7740",
+   "entries": 339
+  },
+  {
+   "table": "abilities",
+   "module": "Module:Warframes/data",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Warframes/data&action=raw",
+   "readAt": 1795595816394,
+   "sha256": "7a61208520deb8d0b21d1435ddfe567f9003fa265fff4c476ac2d7b19748fbb9",
+   "entries": 134
+  },
+  {
+   "table": "abilities",
+   "module": "ability pages (template AbilityU10.3)",
+   "url": "https://wiki.warframe.com/api.php",
+   "readAt": 1795595816394,
+   "sha256": "39a8c731335f9907aea7ac7046c5ed51383dd96f0250a73d0d8b9755d24fd6bc",
+   "entries": 337
+  },
+  {
+   "table": "abilities",
+   "module": "ability pages' categories and the Abilities/<type> lists (tags)",
+   "url": "https://wiki.warframe.com/api.php",
+   "readAt": 1795595816394,
+   "sha256": "e13369a33d4cd7cd65580320b063955d1ebfe64b04b12b3b45230e110bdb2835",
+   "entries": 337
+  },
+  {
+   "table": "abilities",
+   "module": "Focus school pages (template FocusNode) and Operator power pages",
+   "url": "https://wiki.warframe.com/api.php",
+   "readAt": 1795595816394,
+   "sha256": "ffca53f0110b2f53d0e85f15b19a0130a2e2cc87bbae2c05a75fed1409c59fbd",
+   "entries": 79
+  },
+  {
+   "table": "abilities",
+   "module": "Module:Weapons/data/primary (exalted weapons)",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/primary&action=raw",
+   "readAt": 1795595819881,
+   "sha256": "4df3199cc9233c20f93c13944126e3ebd47e805bd196e31f05a6495df216e21c",
+   "entries": 4
+  },
+  {
+   "table": "abilities",
+   "module": "Module:Weapons/data/secondary (exalted weapons)",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/secondary&action=raw",
+   "readAt": 1795595819881,
+   "sha256": "ae871e3a6f3279551f8cc5cb4f3c20d93e619d7c8f1d18e306b18c50bc2c0e41",
+   "entries": 8
+  },
+  {
+   "table": "abilities",
+   "module": "Module:Weapons/data/melee (exalted weapons)",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/melee&action=raw",
+   "readAt": 1795595819881,
+   "sha256": "633f674dc86fb9d511b5760bd9f20721ac8ed97d478aa7f9b9c9ca52326e0edf",
+   "entries": 21
+  },
+  {
+   "table": "abilities",
+   "module": "Module:Weapons/data/archwing (exalted weapons)",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/archwing&action=raw",
+   "readAt": 1795595819881,
+   "sha256": "5a7643c946e117977d4cc4a1ce1dc73a5665e3d781ae55132be8cc2e946ff77c",
+   "entries": 2
+  },
+  {
+   "table": "abilities",
+   "module": "Module:Weapons/data/modular (exalted weapons)",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/modular&action=raw",
+   "readAt": 1795595819881,
+   "sha256": "00e43434f9f0e2d6b11d44d701714680e9428007327b10be86133bf32f511fcb",
+   "entries": 0
+  },
+  {
+   "table": "abilities",
+   "module": "Module:Weapons/data/modular (Amp parts)",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/modular&action=raw",
+   "readAt": 1795595826241,
+   "sha256": "00e43434f9f0e2d6b11d44d701714680e9428007327b10be86133bf32f511fcb",
+   "entries": 16
+  },
+  {
+   "table": "abilities",
+   "module": "Module:Arcane/data (Operator and Amp arcanes)",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Arcane/data&action=raw",
+   "readAt": 1795595826241,
+   "sha256": "fe6393df436db1f988c4fccacf3a63b9df42253e3baaa7679932bff5ef3da663",
+   "entries": 35
+  },
+  {
+   "table": "abilities",
+   "module": "Reactor and Railjack/Intrinsics/Tactical pages (Railjack battle stats)",
+   "url": "https://wiki.warframe.com/api.php",
+   "readAt": 1795595816394,
+   "entries": 4,
+   "sha256": "bc9f10cf4e105b3666d37f8aa9a878936323a1b0bda412c376631172e37924c0"
+  },
+  {
+   "table": "weapon-extras",
+   "module": "Module:Weapons/data/primary",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/primary&action=raw",
+   "readAt": 1795653824633,
+   "sha256": "4df3199cc9233c20f93c13944126e3ebd47e805bd196e31f05a6495df216e21c",
+   "entries": 199
+  },
+  {
+   "table": "weapon-extras",
+   "module": "Module:Weapons/data/secondary",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/secondary&action=raw",
+   "readAt": 1795653824633,
+   "sha256": "ae871e3a6f3279551f8cc5cb4f3c20d93e619d7c8f1d18e306b18c50bc2c0e41",
+   "entries": 156
+  },
+  {
+   "table": "weapon-extras",
+   "module": "Module:Weapons/data/melee",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/melee&action=raw",
+   "readAt": 1795653824633,
+   "sha256": "633f674dc86fb9d511b5760bd9f20721ac8ed97d478aa7f9b9c9ca52326e0edf",
+   "entries": 250
+  },
+  {
+   "table": "stances",
+   "module": "Module:Stances/data",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Stances/data&action=raw",
+   "readAt": 1795653956493,
+   "sha256": "b9cbdc14d6ff200fa7c4d80058e1153bdf1130398c725be5a6d0b348fa765ee1",
+   "entries": 134
+  },
+  {
+   "table": "mod-incompatible",
+   "module": "Module:Mods/data",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Mods/data&action=raw",
+   "readAt": 1795719532491,
+   "sha256": "b52b63015dfd3ffa3da00e393fc3e4bfff33c0ae85acc11f05fa382123ca9563",
+   "entries": 477
+  },
+  {
+   "table": "frame-slots",
+   "module": "Module:Warframes/data",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Warframes/data&action=raw",
+   "readAt": 1795721212305,
+   "sha256": "7a61208520deb8d0b21d1435ddfe567f9003fa265fff4c476ac2d7b19748fbb9",
+   "entries": 130
+  },
+  {
+   "table": "arcanes",
+   "module": "Module:Arcane/data",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Arcane/data&action=raw",
+   "readAt": 1795754082556,
+   "sha256": "fe6393df436db1f988c4fccacf3a63b9df42253e3baaa7679932bff5ef3da663",
+   "entries": 166
+  },
+  {
+   "table": "gear",
+   "module": "Module:Companions/data",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Companions/data&action=raw",
+   "readAt": 1795832374972,
+   "sha256": "a071dd78100536a7eaa63d8ccae4460bdf34729f30b2005f8671167576da2e90",
+   "entries": 40
+  },
+  {
+   "table": "gear",
+   "module": "Page: MOA (Companion)",
+   "url": "https://wiki.warframe.com/w/MOA_%28Companion%29",
+   "readAt": 1795832374972,
+   "sha256": "27dfc4ab3b3ded7b820fb8ca205a228dcd214b87f2f51184e08a8527ce21fe40",
+   "rev": "2026-11-02T01:00:20Z",
+   "entries": 12
+  },
+  {
+   "table": "gear",
+   "module": "Page: Netracells",
+   "url": "https://wiki.warframe.com/w/Netracells",
+   "readAt": 1795832374972,
+   "sha256": "3091b50cb7d8b12a68e766ae8128e062fa853bb8e511e1f6d4d1251e08957da3",
+   "rev": "2026-10-08T20:38:41Z",
+   "entries": 8
+  },
+  {
+   "table": "gear",
+   "module": "Page: Deep Archimedea",
+   "url": "https://wiki.warframe.com/w/Deep_Archimedea",
+   "readAt": 1795832374972,
+   "sha256": "4bcce6544b5a1d1b7536bea63ee75b2a48b2ac787dcd9add300df0c3b371add4",
+   "rev": "2026-10-28T08:15:09Z",
+   "entries": 39
+  },
+  {
+   "table": "weapon-melee",
+   "module": "Module:Weapons/data/melee",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/melee&action=raw",
+   "readAt": 1795840177349,
+   "sha256": "633f674dc86fb9d511b5760bd9f20721ac8ed97d478aa7f9b9c9ca52326e0edf",
+   "entries": 250
+  },
+  {
+   "table": "weapon-melee",
+   "module": "Module:Weapons/data/archwing",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/archwing&action=raw",
+   "readAt": 1795840177349,
+   "sha256": "5a7643c946e117977d4cc4a1ce1dc73a5665e3d781ae55132be8cc2e946ff77c",
+   "entries": 9
+  },
+  {
+   "table": "weapon-melee",
+   "module": "Module:Weapons/data/companion",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/companion&action=raw",
+   "readAt": 1795840177349,
+   "sha256": "7c27c73434d2e4f44e8a817635b490d3ea5f2722cf7fc29f256353e559ed4448",
+   "entries": 0
+  },
+  {
+   "table": "weapon-rates",
+   "module": "Module:Weapons/data/primary",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/primary&action=raw",
+   "readAt": 1795842188529,
+   "sha256": "4df3199cc9233c20f93c13944126e3ebd47e805bd196e31f05a6495df216e21c",
+   "entries": 75
+  },
+  {
+   "table": "weapon-rates",
+   "module": "Module:Weapons/data/secondary",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/secondary&action=raw",
+   "readAt": 1795842188529,
+   "sha256": "ae871e3a6f3279551f8cc5cb4f3c20d93e619d7c8f1d18e306b18c50bc2c0e41",
+   "entries": 34
+  },
+  {
+   "table": "weapon-rates",
+   "module": "Module:Weapons/data/archwing",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/archwing&action=raw",
+   "readAt": 1795842188529,
+   "sha256": "5a7643c946e117977d4cc4a1ce1dc73a5665e3d781ae55132be8cc2e946ff77c",
+   "entries": 18
+  }
+ ],
+ "warnings": [
+  "Module:Enemies/data/grineer line 9483: number 0075 has a leading zero (read as 75, as Lua does)",
+  "Module:Stances/data: a proc without quotes read as text: Procs = { \"\", Knockdown, \"\" }",
+  "Module:Stances/data: a proc without quotes read as text: Procs = { \"\", Knockdown, \"\" }"
+ ]
+}

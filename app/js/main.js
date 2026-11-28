@@ -1,0 +1,2714 @@
+// Pantheon page shell (M0): top tabs for daily modules, a side menu for the rest,
+// and the Home status cards. Talks only to the local helper (same origin) with the session token.
+'use strict';
+
+const TOKEN = document.querySelector('meta[name="pantheon-token"]').content;
+
+const DAILY = [
+  { id: 'home', name: 'Pantheon', job: 'Home' },
+  { id: 'hephaestus', name: 'Hephaestus', job: 'Forge', milestone: 'M3' },
+  { id: 'athena', name: 'Athena', job: 'War', milestone: 'M5' },
+  { id: 'ganesha', name: 'Ganesha', job: 'Paths', milestone: 'M6' },
+  { id: 'kairos', name: 'Kairos', job: 'Timing', milestone: 'M9' },
+  { id: 'lachesis', name: 'Lachesis', job: 'Fortune', milestone: 'M7' },
+  { id: 'ebisu', name: 'Ebisu', job: 'Trade', milestone: 'M9' }   // plan 24: standing, trade-ins and shops (the owner: in the top row)
+];
+const MORE = [
+  { id: 'muninn', name: 'Muninn', job: 'Memory', milestone: 'M2' },
+  { id: 'norns', name: 'Norns', job: 'Timeline', milestone: 'M2' },
+  { id: 'thoth', name: 'Thoth', job: 'Grades', milestone: 'M3' },
+  { id: 'omoikane', name: 'Omoikane', job: 'Counsel', milestone: 'M8' },
+  { id: 'seshat', name: 'Seshat', job: 'Ledger', milestone: 'M6' },
+  { id: 'lugh', name: 'Lugh', job: 'Mastery', milestone: 'M9' },
+  { id: 'mimir', name: 'Mímir', job: 'Knowledge', milestone: 'M1' },
+  { id: 'huginn', name: 'Huginn', job: 'News', milestone: 'M9' },
+  { id: 'hermes', name: 'Hermes', job: 'Connections', milestone: 'M2' },
+  { id: 'settings', name: 'Settings', job: '', milestone: 'M1' }
+];
+
+let current = 'home';
+let lastStatus = null;
+let dataStatus = null;
+// The helper's answer about the game data, with its lists always lists (s48 audit: before any game data was
+// downloaded an older helper sent them as empty objects, and Mimir and Hermes then failed to open).
+function gameDataStatus(d) {
+  if (d && typeof d === 'object') for (const k of ['files', 'warnings']) if (!Array.isArray(d[k])) d[k] = [];
+  return d;
+}
+let catalogue = null;
+let catalogueBuild = null;
+let gameFiles = null; // raw export files of the current build (Hephaestus reads weapons and mods from them)
+let dataPoll = null;
+
+// One theme for the whole app. Inspired by the owner's visual samples (design/visual-references.md).
+const THEMES = [
+  { id: 'vitruvian', name: 'Vitruvian Blueprint', about: 'Gold filament on deep indigo (default)', chips: ['#110f20', '#c9a24a', '#f3d27a', '#b5522e'], decor: '<div class="arches"></div><div class="grain"></div>', motes: 10 },
+  { id: 'pantheon', name: 'Pantheon', about: 'Gold filament, cool halo, drifting dust', chips: ['#11101f', '#c9a24a', '#6f8fe0', '#6fcfbf'], decor: '<div class="grain"></div><div class="halo"></div>', motes: 14 },
+  { id: 'nocturne', name: 'Nocturne', about: 'Light on blue and red darkness', chips: ['#0a0f33', '#200712', '#4fb6ff', '#e8f6ff'], decor: '<div class="halo"></div><div class="ring"></div>', motes: 12 },
+  { id: 'dune', name: 'Dune', about: 'Warm dusk, drifting sand', chips: ['#2b1a16', '#b9734a', '#f2c46d', '#fff1c2'], decor: '<div class="sun"></div>', motes: 22 },
+  { id: 'tide', name: 'Tide', about: 'Deep sea teal with terracotta', chips: ['#06384a', '#2fc9b0', '#f0a35c', '#c8fff3'], decor: '<div class="shaft"></div>', motes: 16 },
+  { id: 'wash', name: 'Watercolour', about: 'Light paper with rose and teal washes', chips: ['#fbf8f3', '#e0566b', '#4fa3a5', '#2a2a35'], decor: '<div class="paper"></div>', motes: 8 },
+  { id: 'quiet', name: 'Quiet', about: 'Plain, no decoration or motion', chips: ['#12151b', '#1a1f28', '#6fc3d6', '#e6e9ef'], decor: '', motes: 0 }
+];
+const MOTION = [
+  { id: 'auto', name: 'Follow Windows' },
+  { id: 'reduced', name: 'Reduced' },
+  { id: 'full', name: 'Full' }
+];
+// Session 6: the icon for the tray, this tab and the shortcuts (app/icons/pantheon-<id>.ico).
+const ICONS = [
+  { id: 'tile', name: 'Tile', about: 'Gold temple on a dark tile' },
+  { id: 'disc', name: 'Disc', about: 'Dark temple on a gold disc' },
+  { id: 'temple', name: 'Temple', about: 'Gold temple, no background' }
+];
+let userSettings = { theme: 'vitruvian', motion: 'auto', icon: 'tile' };
+// The helper's settings file is the record; this browser copy only avoids a flash of the default theme on start.
+try { const cached = JSON.parse(localStorage.getItem('pantheon.look') || 'null'); if (cached && cached.theme) userSettings = Object.assign(userSettings, cached); } catch (e) { /* storage unavailable */ }
+
+function applyTheme() {
+  const theme = THEMES.find(t => t.id === userSettings.theme) || THEMES[0];
+  document.documentElement.dataset.theme = theme.id;
+  document.documentElement.dataset.motion = userSettings.motion;
+  const icon = ICONS.find(i => i.id === userSettings.icon) || ICONS[0];
+  const favicon = document.getElementById('favicon');
+  if (favicon && !favicon.href.endsWith('/icons/pantheon-' + icon.id + '.ico')) favicon.href = '/icons/pantheon-' + icon.id + '.ico';
+  try { localStorage.setItem('pantheon.look', JSON.stringify({ theme: theme.id, motion: userSettings.motion, icon: icon.id })); } catch (e) { /* storage unavailable */ }
+  // Decoration is fixed markup from THEMES above (no user text), so innerHTML is safe here.
+  const fx = document.getElementById('fx');
+  fx.innerHTML = theme.decor;
+  for (let i = 0; i < theme.motes; i++) {
+    const mote = document.createElement('span');
+    mote.className = 'mote';
+    mote.style.left = (Math.random() * 100) + '%';
+    mote.style.top = (55 + Math.random() * 50) + '%';
+    mote.style.setProperty('--dx', (Math.random() * 80 - 40) + 'px');
+    mote.style.animationDuration = (14 + Math.random() * 16) + 's';
+    mote.style.animationDelay = (-Math.random() * 24) + 's';
+    fx.append(mote);
+  }
+}
+
+// Plan 25: how Pantheon opened on this start ({ mode: 'window' | 'browser' | 'none', why, open }), from the helper.
+let windowInfo = null;
+// True inside Pantheon's own window (the helper adds this word to the window's name for itself).
+const IN_OWN_WINDOW = /\bPantheonWindow\b/.test(navigator.userAgent);
+
+async function loadSettings() {
+  try { const answer = await api('/api/settings'); userSettings = answer.settings; windowInfo = answer.window || null; } catch (e) { /* keep defaults */ }
+  applyTheme();
+  drawTextSize();
+  if (typeof cephalonMount === 'function') cephalonMount();   // the local AI's mark, when it is switched on
+}
+
+// Text size (plan 25): the own window has no browser zoom menu, so the status strip carries the buttons there.
+const TEXT_SIZES = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300];
+function textSizeStep(now, up) {
+  const size = Number(now) || 100;
+  if (up) return TEXT_SIZES.find(s => s > size) || 300;
+  return TEXT_SIZES.slice().reverse().find(s => s < size) || 50;
+}
+function textSizeButtons() {
+  const size = Number(userSettings.textSize) || 100;
+  return el('span', { class: 'text-size', role: 'group', 'aria-label': 'Text size' },
+    el('button', { class: 'btn btn-secondary btn-tiny', type: 'button', title: 'Smaller text', 'aria-label': 'Smaller text', disabled: size <= 50 ? '' : null, onclick: () => saveSettings({ textSize: textSizeStep(size, false) }) }, 'A−'),
+    el('button', { class: 'btn btn-secondary btn-tiny', type: 'button', title: 'Back to the normal text size', 'aria-label': 'Text size ' + size + ' percent. Back to normal', onclick: () => saveSettings({ textSize: 100 }) }, size + '%'),
+    el('button', { class: 'btn btn-secondary btn-tiny', type: 'button', title: 'Larger text', 'aria-label': 'Larger text', disabled: size >= 300 ? '' : null, onclick: () => saveSettings({ textSize: textSizeStep(size, true) }) }, 'A+'));
+}
+function drawTextSize() {
+  const spot = document.getElementById('textSize');
+  if (!spot) return;
+  spot.replaceChildren(...(IN_OWN_WINDOW ? [textSizeButtons()] : []));
+}
+
+async function saveSettings(changes) {
+  const previous = Object.assign({}, userSettings);
+  userSettings = Object.assign({}, userSettings, changes);
+  applyTheme();
+  try {
+    const answer = await api('/api/settings', { method: 'POST', headers: { 'X-Pantheon-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(changes) });
+    userSettings = answer.settings;
+    if (answer.window) windowInfo = answer.window;
+  } catch (e) {
+    userSettings = previous;
+    applyTheme();
+  }
+  drawTextSize();
+  if (typeof cephalonMount === 'function') cephalonMount();
+  if (current === 'settings') show('settings');
+}
+
+function renderSettings() {
+  const themeGrid = el('div', { class: 'theme-grid', role: 'radiogroup', 'aria-label': 'Theme' });
+  for (const t of THEMES) {
+    const chips = el('span', { class: 'chips' });
+    for (const c of t.chips) { const chip = el('i', {}); chip.style.background = c; chips.append(chip); }
+    themeGrid.append(el('button', { class: 'theme-option', type: 'button', role: 'radio', 'aria-checked': String(t.id === userSettings.theme), onclick: () => saveSettings({ theme: t.id }) },
+      el('span', { class: 'name' }, t.name), el('span', { class: 'about' }, t.about), chips));
+  }
+  const motionRow = el('div', { class: 'choice-row', role: 'radiogroup', 'aria-label': 'Background motion' });
+  for (const m of MOTION) {
+    motionRow.append(el('button', { class: 'btn ' + (m.id === userSettings.motion ? 'btn-main' : 'btn-secondary'), type: 'button', role: 'radio', 'aria-checked': String(m.id === userSettings.motion), onclick: () => saveSettings({ motion: m.id }) }, m.name));
+  }
+  return [
+    el('h1', {}, 'Settings'),
+    el('p', { class: 'lead' }, 'Saved on this PC for this Windows user.'),
+    el('section', { class: 'section' }, el('h2', {}, 'Theme'), el('p', { class: 'dim' }, 'One look for every page.'), themeGrid),
+    el('section', { class: 'section' }, el('h2', {}, 'Background motion'),
+      el('p', { class: 'dim' }, 'Drifting dust, halos and light. "Follow Windows" turns it off when Windows\' reduce-motion setting is on.'), motionRow),
+    renderOwnWindow(),
+    renderKeepRules(),
+    renderWikiData(),
+    renderOutsideSites(),
+    renderCephalon(),
+    renderIconAndShortcuts(),
+    renderAbout()
+  ];
+}
+
+// Plan 26 (the owner, 2026-11-27): the local AI is opt-in, with a guide for setting it up. The facts come from the
+// helper (/api/cephalon; nothing is asked while the switch is off), the words from PantheonCephalon (engine/cephalon.js).
+const cephalonUi = { status: null, loading: false, problem: '', timer: null, note: '' };
+function cephalonRedraw() { if (current === 'settings') show('settings'); }
+async function cephalonLoad() {
+  if (cephalonUi.loading) return;
+  cephalonUi.loading = true;
+  try { cephalonUi.status = await api('/api/cephalon'); cephalonUi.problem = ''; } catch (e) { cephalonUi.problem = 'Pantheon\'s helper did not answer.'; }
+  cephalonUi.loading = false;
+  // While the test question is out, ask again every two seconds.
+  clearTimeout(cephalonUi.timer);
+  if (cephalonUi.status && cephalonUi.status.test && cephalonUi.status.test.running) cephalonUi.timer = setTimeout(cephalonLoad, 2000);
+  cephalonRedraw();
+}
+// The download of a model from the guide (s52; the owner: yes, behind a typed confirmation "download <model> model").
+// Pantheon asks the local AI program to fetch it; the box shows while a model is picked or a download runs.
+function cephalonPullBox() {
+  const ui = cephalonUi, pull = ui.pull || null;
+  if (!ui.pullAsked) { ui.pullAsked = true; cephalonPullPoll(); }
+  if (pull && pull.running) return el('p', { class: 'lo-message', role: 'status' }, 'Downloading ' + pull.model + ' through Ollama. It is several GB, so this can take a while; you can leave this page.');
+  const done = pull && !pull.running ? el('p', { class: 'dim', role: 'status' }, pull.ok ? pull.model + ' was downloaded. Press "Check again" and choose it below.' : 'The download of ' + pull.model + ' did not finish (' + (pull.problem || 'no answer') + '). Is Ollama running?') : null;
+  if (!ui.pullFor) return done;
+  const words = 'download ' + ui.pullFor + ' model';
+  const box = el('input', { class: 'field field-small', type: 'text', maxlength: '60', 'aria-label': 'Type the words to confirm the download', placeholder: words, value: ui.pullTyped || '' });
+  box.addEventListener('input', () => { ui.pullTyped = box.value; });
+  const go = async () => {
+    if (String(ui.pullTyped || '').trim() !== words) { ui.pullNote = 'Type exactly: ' + words; cephalonRedraw(); return; }
+    try { const r = await postJson('/api/cephalon/pull', { model: ui.pullFor, confirm: ui.pullTyped.trim() }); ui.pull = r.pull || null; ui.pullFor = ''; ui.pullNote = ''; cephalonPullPoll(); }
+    catch (e) { ui.pullNote = 'The download was not started (' + ((e && e.message) || e) + ').'; }
+    cephalonRedraw();
+  };
+  return el('div', { class: 'lo-gave' }, el('b', {}, 'Download ' + ui.pullFor + '?'),
+    el('p', {}, 'Ollama will fetch the model from its own site onto this PC. To go ahead, type: ', el('code', {}, words)),
+    el('div', { class: 'row-actions' }, box, el('button', { class: 'btn btn-main', type: 'button', 'data-pull-go': '1', onclick: go }, 'Download'),
+      el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { ui.pullFor = ''; ui.pullNote = ''; cephalonRedraw(); } }, 'Cancel'), el('span', { class: 'dim', role: 'status' }, ui.pullNote || '')), done);
+}
+// Asks the helper how the download stands, again every three seconds while it runs.
+async function cephalonPullPoll() {
+  try { const r = await api('/api/cephalon/pull'); const was = cephalonUi.pull && cephalonUi.pull.running; cephalonUi.pull = r.pull || null; if (was || (r.pull && r.pull.running)) cephalonRedraw(); if (r.pull && r.pull.running) setTimeout(cephalonPullPoll, 3000); }
+  catch (e) { /* asked again when the page is next drawn */ }
+}
+function renderCephalon() {
+  const on = userSettings.cephalon === 'on';
+  const box = el('input', { type: 'checkbox', role: 'switch' });
+  box.checked = on;
+  box.addEventListener('change', async () => { cephalonUi.status = null; cephalonUi.note = ''; await saveSettings({ cephalon: box.checked ? 'on' : 'off' }); cephalonRedraw(); });
+  const kids = [el('h2', {}, 'Local AI (Cephalon)'),
+    el('div', { class: 'setting-row' }, el('label', { class: 'sec-toggle' }, box, el('strong', {}, 'Use an AI that runs on this PC')),
+      el('p', { class: 'dim' }, 'Off at first. Pantheon works the same without it. Switched on, Pantheon talks to an AI program on your own PC (Ollama) and to nothing else: no question, no answer and nothing about your account leaves this computer.'),
+      el('p', { class: 'dim' }, 'What works today: this guide, which gets the AI set up and tested, and the Cephalon, a small mark in the corner of every page that opens a question panel. It answers from Pantheon\'s own data (your account, the game data, the shops, the game\'s live info, the page you are on) and only reads.'))];
+  // The conversation trail stays readable with the switch off (nothing new is added to it then).
+  const trail = () => (typeof cephalonTrailSection === 'function' && typeof PantheonCephalonTools !== 'undefined' ? cephalonTrailSection() : null);
+  if (!on || typeof PantheonCephalon === 'undefined') return el('section', { class: 'section' }, ...kids, trail());
+  if (!cephalonUi.status || cephalonUi.status.setting !== 'on') {
+    if (!cephalonUi.loading) cephalonLoad();
+    kids.push(el('p', { class: 'dim', role: 'status' }, cephalonUi.problem || 'Looking at this PC\u2026'));
+    return el('section', { class: 'section' }, ...kids);
+  }
+  const st = cephalonUi.status, a = PantheonCephalon.advise(st), pc = st.pc || {};
+  const again = el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => { cephalonUi.note = ''; cephalonLoad(); } }, cephalonUi.loading ? 'Checking\u2026' : 'Check again');
+  if (a.state === 'unavailable') { kids.push(el('p', { role: 'status' }, 'This copy of Pantheon was started with the local AI switched off (a test set-up).')); return el('section', { class: 'section' }, ...kids); }
+  kids.push(el('h3', {}, a.ready ? 'Set up: the local AI answers' : 'Setting it up, step by step'),
+    el('ol', { class: 'cephalon-steps' }, ...a.steps.map(s => el('li', { class: s.done ? 'step-done' : a.state === s.id ? 'step-now' : 'dim' }, el('b', {}, (s.done ? '\u2713 ' : '') + s.title + (a.state === s.id ? ' (you are here)' : '') + ': '), s.text))),
+    el('div', { class: 'row-actions' }, again));
+  // This PC, and the models to choose from.
+  const facts = [pc.gpu ? pc.gpu + (pc.gpuGb ? ' with ' + pc.gpuGb + ' GB' : '') : 'no graphics card found', pc.ramGb ? pc.ramGb + ' GB of memory' : null, pc.diskGb != null ? pc.diskGb + ' GB of free disk space' : null].filter(Boolean);
+  const FIT = { good: 'Fits well', slow: 'Would be slow', no: 'Does not fit', unknown: 'Not known' };
+  const copyLine = o => el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Copy the line that downloads ' + o.model, onclick: async () => {
+    try { await navigator.clipboard.writeText(o.command); cephalonUi.note = 'Copied "' + o.command + '". Paste it into a terminal and press Enter.'; }
+    catch (e) { cephalonUi.note = 'Type this into a terminal and press Enter: ' + o.command; }
+    cephalonRedraw();
+  } }, 'Copy');
+  const table = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Model'), el('th', {}, 'Download'), el('th', {}, 'On this PC'), el('th', {}, 'What Pantheon knows of it'), el('th', {}, 'To get it')),
+    ...a.options.map(o => el('tr', {},
+      el('td', {}, el('b', {}, o.model), ' (' + o.words + ')', o.model === a.recommended ? el('div', {}, el('em', {}, 'Suggested for this PC')) : null),
+      el('td', {}, 'about ' + o.sizeGb + ' GB'),
+      el('td', {}, el('b', {}, FIT[o.fit] || ''), el('div', { class: 'dim' }, o.why)),
+      el('td', { class: 'dim' }, o.note),
+      el('td', {}, o.have ? 'You have it' : el('span', {}, el('code', {}, o.command), ' ', copyLine(o), ' ',
+        el('button', { class: 'btn btn-quiet', type: 'button', 'data-pull-pick': o.model, onclick: () => { cephalonUi.pullFor = o.model; cephalonUi.pullTyped = ''; cephalonUi.pullNote = ''; cephalonRedraw(); } }, 'Download it here'))))));
+  const pullBox = cephalonPullBox();
+  kids.push(el('h3', {}, 'Models to choose from'),
+    el('p', { class: 'dim' }, 'This PC: ' + facts.join(', ') + '. A model answers quickly when it fits in the graphics card\'s memory; while Warframe runs, the game uses part of that memory too. "Fits well" and "would be slow" are Pantheon\'s estimates from those sizes.'),
+    el('div', { class: 'table-wrap' }, table), pullBox,
+    el('p', { class: 'dim' }, 'Getting a model: press "Download it here" and type the words it asks for, or open a terminal (Start menu, type "Terminal" or "PowerShell"), paste the model\'s line and press Enter. Ollama downloads it; Pantheon downloads nothing. Any other chat model you have in Ollama can be chosen below as well. To remove one later: ', el('code', {}, 'ollama rm'), ' and its name.'),
+    cephalonUi.note ? el('p', { role: 'status' }, cephalonUi.note) : null);
+  // Choosing and testing.
+  const have = (st.models || []).filter(m => m.chat);
+  if (have.length) {
+    const sel = el('select', { class: 'field', 'aria-label': 'The model Pantheon uses' }, el('option', { value: '' }, 'Choose a model\u2026'), ...have.map(m => el('option', { value: m.name }, m.name + ' (' + m.sizeGb + ' GB' + (m.parameters ? ', ' + m.parameters : '') + ')')));
+    sel.value = a.chosen;
+    sel.addEventListener('change', async () => { await saveSettings({ cephalonModel: sel.value }); cephalonUi.status = null; cephalonRedraw(); });
+    const t = st.test, running = !!(t && t.running);
+    const ask = el('button', { class: 'btn btn-main', type: 'button', onclick: async () => {
+      try { await postJson('/api/cephalon/test', {}); } catch (e) { cephalonUi.note = 'The test could not be started (' + e.message + ').'; }
+      cephalonLoad();
+    } }, running ? 'Waiting for the answer\u2026' : 'Ask a test question');
+    if (!a.chosen || running) ask.disabled = true;
+    kids.push(el('h3', {}, 'The model Pantheon uses'), el('div', { class: 'row-actions' }, sel, ask));
+    if (running) kids.push(el('p', { role: 'status' }, 'Asked ' + t.model + '. The first answer can take a minute while the model loads.'));
+    else if (t && t.ok) kids.push(el('p', { role: 'status' }, el('b', {}, t.model + ' answered in ' + t.seconds + ' seconds: '), '"' + t.answer + '"'));
+    else if (t) kids.push(el('p', { class: 'inv-warning', role: 'alert' }, PantheonCephalon.trouble(t, st)));
+  }
+  if (a.chosen) kids.push(el('p', { role: 'status' }, el('b', {}, 'The Cephalon is on: '), 'its mark (\u25c8) sits in the bottom corner of every page. Press it to ask a question.'));
+  kids.push(trail());
+  kids.push(plainDetails('settings.cephalon', 'What this does on your PC',
+    el('p', { class: 'dim' }, 'With the switch on, Pantheon\'s helper asks the AI program on this PC (the address 127.0.0.1, port 11434) whether it runs and which models it has, reads your graphics card\'s memory, your PC\'s memory and the free disk space to say which model fits, and sends the test question, or a question you ask, when you press the button. A question you ask goes to that program together with what Pantheon looked up for it (for example your Mastery Rank, or which Warframes you own): to the program on this PC, and nowhere else. It never talks to another address, never downloads the program or a model, and never starts or stops the program.'),
+    el('p', { class: 'dim' }, 'Every question you ask is kept on this PC with its answer, what was looked up for it and your Right or Wrong mark (the conversation trail above), so answers can be looked over and improved. It is a file in Pantheon\'s data folder, sent nowhere; "Delete the trail" removes it.'),
+    el('p', { class: 'dim' }, 'With the switch off, none of that happens; a trail already kept stays until you delete it.')));
+  return el('section', { class: 'section' }, ...kids.filter(Boolean));
+}
+
+function renderWikiData() {
+  // Plan 24 (the owner, 2026-11-27): what Ebisu needs from the WARFRAME Wiki is read by default; this turns it off.
+  const box = el('input', { type: 'checkbox', role: 'switch' });
+  box.checked = userSettings.wikiData !== 'off';
+  box.addEventListener('change', () => saveSettings({ wikiData: box.checked ? 'on' : 'off' }));
+  return el('section', { class: 'section' }, el('h2', {}, 'WARFRAME Wiki'),
+    el('div', { class: 'setting-row' }, el('label', { class: 'sec-toggle' }, box, el('strong', {}, 'Read what Ebisu needs from the WARFRAME Wiki')),
+      el('p', { class: 'dim' }, 'On at first. Two things are read: Acrithis\'s picks of the week, which players report on one wiki page (at most every three hours), and pictures the game\'s own picture list lacks (wares with no game item, rank insignia), each fetched once and kept on this PC.'),
+      el('p', { class: 'dim' }, 'Nothing about you or your account is sent: the requests only name the page or the picture. Off: Ebisu keeps working from what it already has; those picks show a question mark and those pictures stay blank.')));
+}
+
+// Settings > Trade prices (s52): an outside site Pantheon reads only when a button is pressed.
+function renderOutsideSites() {
+  const onOff = (key, label, about) => {
+    const box = el('input', { type: 'checkbox', role: 'switch' });
+    box.checked = userSettings[key] !== 'off';
+    box.addEventListener('change', () => saveSettings({ [key]: box.checked ? 'on' : 'off' }));
+    return el('div', { class: 'setting-row' }, el('label', { class: 'sec-toggle' }, box, el('strong', {}, label)), ...about.map(t => el('p', { class: 'dim' }, t)));
+  };
+  return el('section', { class: 'section' }, el('h2', {}, 'Trade prices'),
+    onOff('marketPrices', 'Let Seshat ask warframe.market for trade prices', [
+      'On at first, and nothing is asked until you press "Get prices" in Seshat. Then each spare Prime part is asked about by name, one at a time, and the answer kept for six hours.',
+      'Nothing about you or your account is sent: a request only names the item. Off: the button is greyed out.']));
+}
+// Settings > Things to keep (s52; the owner: keep-rules are the player's to set). Names of Warframes, weapons or mods
+// Pantheon must never call safe to use up or sell: a step that would use one up gets a warning (today: subsuming a
+// Warframe in the Warframe planner), and Seshat's Selling tab leaves them and their parts out. Kept by the helper with the other settings.
+function renderKeepRules() {
+  const G = typeof PantheonGuard !== 'undefined' ? PantheonGuard : null, keep = G ? G.keepList(userSettings.keep) : [];
+  const box = el('input', { class: 'field field-small', type: 'text', maxlength: '80', placeholder: 'A name, as the game writes it', 'aria-label': 'Something to keep' });
+  const note = el('span', { class: 'dim', role: 'status' });
+  const save = async list => { try { await saveSettings({ keep: G.keepList(list) }); } catch (e) { note.textContent = 'Not saved.'; return; } if (current === 'settings') show('settings'); };
+  const add = () => { const n = box.value.trim(); if (!n) { note.textContent = 'Type a name first.'; return; } save(keep.concat([n])); };
+  box.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+  return el('section', { class: 'section' }, el('h2', {}, 'Things to keep'),
+    el('p', { class: 'dim' }, 'Name anything Pantheon should never call safe to use up or sell: a Warframe, a weapon, a mod. A step that would use it up then comes with a warning, and Seshat leaves it and its parts out of what you could sell. Pantheon already warns about the only copy of a Warframe that carries a build; this list is yours to add to.'),
+    el('div', { class: 'row-actions' }, box, el('button', { class: 'btn btn-secondary', type: 'button', 'data-keep-add': '1', onclick: add }, 'Keep this'), note),
+    keep.length ? el('ul', { class: 'lo-extra' }, ...keep.map(n => el('li', {}, n + ' ', el('button', { class: 'btn btn-quiet btn-tiny', type: 'button', 'aria-label': 'Stop keeping ' + n, onclick: () => save(keep.filter(x => x !== n)) }, 'Remove'))))
+      : el('p', { class: 'dim' }, 'Nothing on your list yet.'));
+}
+function renderOwnWindow() {
+  // Plan 25: Pantheon in its own window, the close rule (the owner's: off by default) and the text size.
+  const onOff = (key, label, about) => {
+    const box = el('input', { type: 'checkbox', role: 'switch' });
+    box.checked = userSettings[key] === 'on';
+    box.addEventListener('change', () => saveSettings({ [key]: box.checked ? 'on' : 'off' }));
+    return el('div', { class: 'setting-row' }, el('label', { class: 'sec-toggle' }, box, el('strong', {}, label)), ...about.map(t => el('p', { class: 'dim' }, t)));
+  };
+  const info = windowInfo || { mode: '', why: '' };
+  let now = null;
+  if (info.mode === 'window') now = 'Right now Pantheon is in its own window.';
+  else if (info.mode === 'browser' && userSettings.ownWindow === 'on' && info.why) now = 'Right now Pantheon is in your browser instead: ' + info.why;
+  else if (info.mode === 'browser') now = 'Right now Pantheon is in your browser.';
+  return el('section', { class: 'section' }, el('h2', {}, 'Window'),
+    onOff('ownWindow', 'Open Pantheon in its own window', [
+      'Its own window, with its own button on the taskbar, in place of a tab in your browser. Links to other websites still open in your browser.',
+      'A change here counts from the next time Pantheon starts. If the window cannot open on this PC, Pantheon opens in your browser as before.']),
+    now ? el('p', { class: info.why && userSettings.ownWindow === 'on' && info.mode === 'browser' ? 'bad' : 'dim', role: 'status' }, now) : null,
+    onOff('keepRunning', 'Keep Pantheon running in the background when the window is closed', [
+      'Off: closing the window quits Pantheon. The world checks, phone alerts, mission tracking from the game\'s log and new game data then run only while the window is open.',
+      'On: closing the window leaves Pantheon running with its icon near the clock. Open Pantheon there brings the window back, and Quit Pantheon stops it.',
+      'This is about Pantheon\'s own window. Opened in your browser, Pantheon keeps running until you choose Quit Pantheon at its icon near the clock.']),
+    el('h3', {}, 'Text size'),
+    el('p', { class: 'dim' }, 'For Pantheon\'s own window. In a browser, use the browser\'s own zoom (Ctrl and + or -).'),
+    el('div', { class: 'choice-row' }, textSizeButtons()));
+}
+
+function renderIconAndShortcuts() {
+  // Session 6: one icon for the tray, this tab and the shortcuts; the Desktop and Start menu shortcuts.
+  const iconGrid = el('div', { class: 'theme-grid', role: 'radiogroup', 'aria-label': 'Icon' });
+  for (const i of ICONS) {
+    iconGrid.append(el('button', { class: 'theme-option icon-option', type: 'button', role: 'radio', 'aria-checked': String(i.id === userSettings.icon), onclick: () => saveSettings({ icon: i.id }) },
+      el('img', { src: '/icons/pantheon-' + i.id + '.ico', alt: '', width: '48', height: '48' }),
+      el('span', {}, el('span', { class: 'name' }, i.name), el('span', { class: 'about' }, i.about))));
+  }
+  const status = el('ul', { class: 'shortcut-status' }, el('li', { class: 'dim' }, 'Looking for the shortcuts...'));
+  const result = el('p', { class: 'dim', role: 'status' });
+  const show = (s) => {
+    const row = (ok, name, missing) => el('li', {}, el('span', { class: ok ? 'ok-mark' : 'dim' }, ok ? '✓ ' : '○ '), name, ok ? '' : el('span', { class: 'dim' }, ': ' + missing));
+    status.replaceChildren(
+      row(s.desktop, 'On the desktop', 'not there'),
+      row(s.startMenu, 'In the Start menu', 'not there'),
+      row(s.taskbar, 'Pinned to the taskbar', 'open Start, find Pantheon, right-click it, then More > Pin to taskbar (Windows lets only you pin)'));
+  };
+  const make = el('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => {
+    make.disabled = true;
+    result.textContent = 'Making the shortcuts...';
+    try {
+      const r = await api('/api/shortcuts', { method: 'POST', headers: { 'X-Pantheon-Token': TOKEN } });
+      show(r.status);
+      userSettings = r.settings;
+      result.textContent = r.problems.length ? 'Not all made: ' + r.problems.join('; ') : 'Made on the desktop and in the Start menu.';
+    } catch (e) { result.textContent = 'The shortcuts could not be made (' + e.message + ').'; }
+    make.disabled = false;
+  } }, userSettings.shortcutsAt ? 'Make the shortcuts again' : 'Make the shortcuts');
+  api('/api/shortcuts').then(r => show(r.status)).catch(() => status.replaceChildren(el('li', { class: 'dim' }, 'Could not look for the shortcuts.')));
+  return el('section', { class: 'section' }, el('h2', {}, 'Icon and shortcuts'),
+    el('p', { class: 'dim' }, 'One icon for the tray, this browser tab and the shortcuts. A taskbar pin may keep the old picture until Windows next starts.'), iconGrid,
+    el('h3', {}, 'Shortcuts'),
+    el('p', { class: 'dim' }, 'Pantheon makes these once, on its first start. Clicking one while Pantheon runs opens it.'), status,
+    el('div', { class: 'choice-row' }, make), result);
+}
+
+function renderAbout() {
+  const s = lastStatus || {};
+  const pkg = s.package;
+  const result = el('div', {});
+  const check = el('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => {
+    check.disabled = true;
+    result.replaceChildren(el('p', { class: 'dim' }, 'Checking files…'));
+    try {
+      const r = await api('/api/integrity');
+      if (!r.packaged) result.replaceChildren(el('p', { class: 'dim' }, 'This is a development copy (no package manifest), so there is nothing to compare.'));
+      else if (r.ok) result.replaceChildren(el('p', { class: 'ok' }, 'All ' + r.checked + ' files match the package.'));
+      else result.replaceChildren(el('p', { class: 'bad' }, r.problems.length + ' file(s) differ from the package. Download Pantheon again and replace the folder:'), el('ul', {}, ...r.problems.slice(0, 30).map(p => el('li', {}, p))));
+    } catch (e) { result.replaceChildren(el('p', { class: 'bad' }, 'Could not check: ' + e.message)); }
+    check.disabled = false;
+  } }, 'Check Pantheon\'s files');
+  return el('section', { class: 'section' }, el('h2', {}, 'About Pantheon'),
+    el('p', {}, 'Version ' + (s.version || '?') + (pkg ? ' · package built ' + formatLocal(pkg.builtAt) + ' · passed ' + pkg.testedChecks + ' checks' : ' · development copy')),
+    el('p', { class: 'dim' }, 'Free and non-commercial. Game data: Digital Extremes, WFCD, WARFRAME Wiki (CC BY-NC-SA). Not affiliated with Digital Extremes.'),
+    el('div', { class: 'row-actions' }, check), result);
+}
+
+
+async function api(path, options) {
+  const answer = await fetch(path, Object.assign({ headers: { 'X-Pantheon-Token': TOKEN } }, options || {}));
+  if (!answer.ok && answer.status !== 202) throw new Error('HTTP ' + answer.status);
+  return answer.json();
+}
+
+// el(), the helper every page builds its nodes with, is in dom.js (loaded first), so the engine test page can load
+// the real one.
+
+// What a page shows while it has no game data (s48 audit: every page said "still loading" even when nothing had
+// been downloaded yet, which never ends by itself): not downloaded yet, with a way to Mimir; downloading; or loading.
+function gameDataWaiting() {
+  const d = dataStatus;
+  if (d && !d.current && !d.running) return el('p', {}, 'The game data isn\'t downloaded yet, and this page needs it. ',
+    el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => show('mimir') }, 'Open Mímir to get it'));
+  if (d && d.running) return el('p', { class: 'dim' }, 'Pantheon is downloading the game data. This page fills in when it is done.');
+  return el('p', { class: 'dim' }, 'Pantheon is still loading game data. If this stays, check Mímir.');
+}
+
+function formatLocal(ms) {
+  if (!ms) return 'never';
+  return new Date(ms).toLocaleString();
+}
+
+// Put a page's new content in place of the old (owner, 2026-11-26: pages refreshed in the background jumped to the top
+// and lost open sections and searches). When the same page is drawn again (a timer, new account or game data, its own
+// data arriving, or a button on it), what the player was doing is kept: the scroll position, the sections they opened
+// and the box they were typing in. What a page's settings and searches hold is the page's own state, drawn again from
+// it (Mímir's search is kept by swapping only its game-data section). Moving to another page starts it fresh.
+function swapMain(main, nodes, view) {
+  const same = main.dataset.view === view && main.childNodes.length > 0;
+  main.dataset.view = view;
+  if (!same) { main.replaceChildren(...nodes); return; }
+  const y = window.scrollY;
+  // Elements are matched by a key (a section's title, a box's label) and its place among those with the same key.
+  const keyed = (root, sel, keyOf) => { const seen = {}, out = []; for (const n of root.querySelectorAll(sel)) { const k = keyOf(n); if (!k) continue; seen[k] = (seen[k] || 0) + 1; out.push([k + '#' + seen[k], n]); } return out; };
+  const detKey = d => { const s = d.querySelector(':scope > summary'); return s ? 'd:' + s.textContent.trim() : null; };
+  const boxKey = n => (/^(text|search|number|)$/.test(n.type || '') || n.tagName === 'TEXTAREA') ? 'i:' + (n.getAttribute('aria-label') || n.getAttribute('placeholder') || n.name || n.id || '') : null;
+  const open = new Set(keyed(main, 'details', detKey).filter(([, d]) => d.open).map(([k]) => k));
+  const active = document.activeElement && main.contains(document.activeElement) ? keyed(main, 'input, textarea', boxKey).find(([, n]) => n === document.activeElement) : null;
+  const caret = active ? [active[1].selectionStart, active[1].selectionEnd] : null;
+  main.replaceChildren(...nodes);
+  for (const [k, d] of keyed(main, 'details', detKey)) if (open.has(k) && !d.open) d.open = true;
+  if (active) {
+    const again = keyed(main, 'input, textarea', boxKey).find(([k]) => k === active[0]);
+    if (again) { again[1].focus({ preventScroll: true }); try { if (caret[0] != null) again[1].setSelectionRange(caret[0], caret[1]); } catch (e) { /* a number box has no caret */ } }
+  }
+  window.scrollTo(0, y);
+  requestAnimationFrame(() => { if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y); });
+}
+
+// Plain pages (docs/developer/writing-guide.md), shared by every page:
+// a collapsed box ("How we worked it out", "Advanced settings"...) whose open state is kept across redraws under key,
+const plainOpen = {};
+function plainDetails(key, summary, ...kids) {
+  const box = el('details', { class: 'diff', ontoggle: e => { plainOpen[key] = e.target.open; } }, el('summary', {}, summary), ...kids);
+  if (plainOpen[key]) box.open = true;
+  return box;
+}
+// and a problem said plainly ("Couldn't save the goal."), with the helper's own error kept for a hover.
+function plainProblem(what, problem) { return { text: what + ' Try again.', detail: problem && problem.message ? problem.message : String(problem || '') }; }
+// A status line from a plain string or a plainProblem().
+function plainStatus(message) {
+  if (!message) return null;
+  return typeof message === 'string' ? el('p', { role: 'status' }, message) : el('p', { role: 'status', title: message.detail ? 'Details: ' + message.detail : '' }, message.text);
+}
+
+function renderNav() {
+  const tabs = document.getElementById('tabs');
+  tabs.replaceChildren(...DAILY.map(m => el('button', {
+    class: 'tab', type: 'button', role: 'tab', 'aria-selected': String(m.id === current), title: typeof mythText === 'function' ? mythText(m.name) : '',
+    onclick: () => show(m.id)
+  }, m.name, el('span', { class: 'job' }, m.job))));
+  const side = document.getElementById('sideNav');
+  side.replaceChildren(...MORE.map(m => el('button', {
+    class: 'side-item', type: 'button', title: typeof mythText === 'function' ? mythText(m.name) : '', onclick: () => { show(m.id); toggleMenu(false); }
+  }, m.name, el('span', { class: 'job' }, m.job))));
+}
+
+function toggleMenu(open) {
+  const menu = document.getElementById('sideMenu');
+  const button = document.getElementById('menuButton');
+  const next = open === undefined ? menu.hidden : open;
+  menu.hidden = !next;
+  button.setAttribute('aria-expanded', String(next));
+}
+
+function renderHome() {
+  const s = lastStatus;
+  const card = (title, value, note) => el('section', { class: 'card' },
+    el('h2', {}, title), el('div', { class: 'value' }, value), el('div', { class: 'note' }, note || ''));
+  // Plan 22 (s48): the player's own things first, as tiles that lead to their pages (account, today, the top goal,
+  // the last mission); how Pantheon itself is doing comes after, smaller.
+  const again = () => { if (current === 'home') show('home'); };
+  const tile = (page, title, picture, value, note) => el('button', { class: 'card home-tile', type: 'button', onclick: () => show(page), 'aria-label': title + ': ' + value + '. Open ' + page },
+    picture || null, el('span', { class: 'home-tile-text' }, el('span', { class: 'home-tile-title' }, title), el('span', { class: 'value' }, value), el('span', { class: 'note' }, note || '')));
+  const pic = (id, label) => (typeof itemPicture === 'function' && id ? itemPicture(id, 'm', label || '') : null);
+  const tiles = [];
+  // Your account: its most levelled Warframe stands for it.
+  if (account) {
+    const frames = account.arsenal.filter(a => a.source === 'Suits').sort((a, b) => (b.xp || 0) - (a.xp || 0));
+    tiles.push(tile('muninn', 'Your account', frames[0] ? pic(frames[0].picture || frames[0].type, frames[0].name) : null, (currentAccountMeta() || {}).name || 'Imported',
+      (account.summary.mr != null ? 'Mastery Rank ' + account.summary.mr + ' \u00b7 ' : '') + account.arsenal.length + ' items'));
+  } else tiles.push(tile('muninn', 'Your account', null, 'Not loaded yet', 'Open Muninn to read it from AlecaFrame or load a file'));
+  if (typeof kairosHomeCard === 'function') { const k = kairosHomeCard(); tiles.push(tile('kairos', 'Today', null, k.value, k.note)); }
+  // Standing and trade (Ebisu, plan 24): what is left to earn today and what your trade-ins are worth.
+  if (account && typeof ebisuHomeCard === 'function') {
+    if (ebisuConfig === null && typeof ebisuLoad === 'function') ebisuLoad().then(again);
+    const e = ebisuHomeCard();
+    if (e) tiles.push(tile('ebisu', 'Trade', null, e.value, e.note));
+  }
+  // The top goal (Ganesha's order).
+  if (typeof ganeshaGoals !== 'undefined') {
+    if (ganeshaGoals === null) { if (typeof loadGaneshaGoals === 'function' && dataStatus && dataStatus.current) loadGaneshaGoals().then(again); }
+    else {
+      const open = ganeshaGoals.filter(g => !g.done);
+      if (open.length) tiles.push(tile('ganesha', open.length === 1 ? 'Your goal' : 'Your ' + open.length + ' goals', pic(open[0].item, ''), typeof ganeshaName === 'function' && catalogueById ? ganeshaName(open[0].item) : 'Top goal', open.length > 1 ? 'first of ' + open.length + ' \u00b7 see what it still takes' : 'see what it still takes'));
+      else tiles.push(tile('ganesha', 'Goals', null, 'None yet', 'Set one to see what it takes'));
+    }
+  }
+  // The last mission the log shows.
+  const last = accountMissions && accountMissions[0];
+  if (last) {
+    let place = '', kind = '';
+    try { place = missionPlace(last) || ''; kind = missionTypeLabel(last.missionType) || ''; } catch (e) { /* the game data is not loaded yet: the tile says less */ }
+    tiles.push(tile('lachesis', 'Last mission', null, place || kind || 'A mission', [place ? kind : '', last.outcome || 'not finished', last.endedAt ? formatLocal(last.endedAt) : ''].filter(Boolean).join(' \u00b7 ')));
+  }
+  return [
+    el('h1', {}, 'Pantheon'),
+    el('p', { class: 'lead' }, 'Your Warframe planner: what you own, what to do today, and builds that fit how you play.'),
+    // (s53, audit N8)
+    account ? null : el('p', { role: 'status', 'data-no-account': '1' }, 'No account loaded, so the pages cannot show what you own. Load your account in Muninn.'),
+    el('div', { class: 'cards home-tiles' }, ...tiles),
+    el('h2', { class: 'home-state' }, 'How Pantheon is doing'),
+    el('div', { class: 'cards' },
+      card('Helper', s ? 'Connected' : 'Not connected', s ? 'Started ' + formatLocal(s.startedAt) : 'Start Pantheon with Start-Pantheon.cmd'),
+      card('Game build', s && s.gameBuild ? s.gameBuild : 'unknown',
+        s ? (s.worldOk ? 'World state from ' + formatLocal(s.worldAt) : 'World state not reached: ' + (s.problem || 'no answer')) : ''),
+      card('Pantheon version', s ? s.version : '-', 'In development'),
+      card('Game data', dataSummary().value, dataSummary().note),
+      card('Account read', account ? 'Yes' : 'Not yet',
+        account ? 'imported ' + formatLocal((currentAccountMeta() || {}).importedAt) : 'Open Muninn to connect AlecaFrame or import a file')
+    )
+  ];
+}
+
+function dataSummary() {
+  const d = dataStatus;
+  if (!d) return { value: 'Checking', note: '' };
+  if (d.running && d.progress) return { value: 'Downloading', note: (d.progress.step || '') + ' (' + d.progress.done + '/' + d.progress.total + ')' };
+  if (!d.current) return { value: 'Not downloaded', note: 'Open Mímir to download it' };
+  if (d.needsUpdate) return { value: 'Out of date', note: 'The game has been updated since ' + formatLocal(d.current.at) };
+  const entries = d.files.reduce((sum, f) => sum + (f.entries || 0), 0);
+  return { value: 'Up to date', note: entries.toLocaleString() + ' entries, downloaded ' + formatLocal(d.current.at) };
+}
+
+async function refreshData() {
+  try { dataStatus = gameDataStatus(await api('/api/gamedata')); } catch (e) { dataStatus = null; }
+  if (dataStatus && dataStatus.current && !accountLoadedFor) refreshAccounts();
+  if (dataStatus && dataStatus.running && !dataPoll) dataPoll = setInterval(refreshData, 1500);
+  if ((!dataStatus || !dataStatus.running) && dataPoll) { clearInterval(dataPoll); dataPoll = null; }
+  if (current === 'home' || current === 'mimir') show(current);
+}
+
+let wiki = null;      // { damage, enemies, sources } snapshot tables shipped with Pantheon
+let dropIndex = null; // item name -> where it drops
+let auditIndex = null;     // P2.5: DE's own drop tables (DeDrops), indexed for the reward audit
+let communityDrops = null; // WFCD's copy (Drops), kept to compare with DE's tables
+let catalogueById = null;  // game-data row by unique name
+
+async function loadWiki() {
+  if (wiki) return wiki;
+  const get = async name => { const a = await fetch('/data/wiki/' + name); if (!a.ok) throw new Error(name); return a.json(); };
+  try {
+    const [damage, enemies, sources] = await Promise.all([get('damage-types.json'), get('enemies.json'), get('sources.json')]);
+    // Which damage types belong to which attack of a weapon (Hephaestus); optional.
+    let weaponAttacks = {};
+    try { weaponAttacks = (await get('weapon-attacks.json')).data || {}; } catch (e) { weaponAttacks = {}; }
+    // Each weapon's own slot polarities (Hephaestus: Exilus and stance slots, and which polarities its mod slots carry); optional.
+    let weaponSlots = {};
+    try { weaponSlots = (await get('weapon-slots.json')).data || {}; } catch (e) { weaponSlots = {}; }
+    // Each Warframe's own slot polarities (Omoikane's Warframe planner: aura, Exilus and mod slots); optional.
+    let frameSlots = {};
+    try { frameSlots = (await get('frame-slots.json')).data || {}; } catch (e) { frameSlots = {}; }
+    // (s52) Companions' slot polarities and attacks, a MOA's parts, Netracell and Deep Archimedea modifiers; optional.
+    let gear = null;
+    try { gear = (await get('gear.json')).data || null; } catch (e) { gear = null; }
+    // Sourced corrections on top of the snapshot (app/data/wiki/corrections.json); optional.
+    let corrections = {};
+    try { corrections = await get('corrections.json'); } catch (e) { corrections = {}; }
+    // Every ability's numbers per rank and each frame's abilities with its passive (M4, PantheonAbilities); optional.
+    let abilities = null;
+    try { abilities = await get('abilities.json'); } catch (e) { abilities = null; }
+    // The build planner's extras (plan 20, s35): Incarnon charges, melee form lengths, spread, class; stance combos. Optional.
+    let weaponExtras = {}, stances = {};
+    try { weaponExtras = (await get('weapon-extras.json')).data || {}; } catch (e) { weaponExtras = {}; }
+    try { stances = (await get('stances.json')).data || {}; } catch (e) { stances = {}; }
+    // Which icon file each Incarnon evolution uses on the wiki (tools/data/update_incarnon_icons.py); optional.
+    let incarnonIcons = { pages: {}, files: {} };
+    try { incarnonIcons = (await get('incarnon-icons.json')).data || incarnonIcons; } catch (e) { /* numerals only */ }
+    // How a weapon is got, for the few Pantheon's own data says nothing about (tools/data/update_acquisition.py); optional.
+    let acquisition = {};
+    try { acquisition = (await get('acquisition.json')).data || {}; } catch (e) { acquisition = {}; }
+    // Mods the game does not let you fit together (Module:Mods/data); without it the engine's name rules are used.
+    try { if (typeof PantheonWeapon !== 'undefined') PantheonWeapon.useIncompatible(await get('mod-incompatible.json')); } catch (e) { /* name rules only */ }
+    // What gear each arcane goes on (Module:Arcane/data); without it the engine goes by the arcane's name.
+    try { if (typeof PantheonWeapon !== 'undefined') PantheonWeapon.useArcaneTypes(await get('arcanes.json')); } catch (e) { /* name rules only */ }
+    if (typeof PantheonAttacks !== 'undefined') weaponAttacks = PantheonAttacks.applyCorrections(weaponAttacks, corrections);
+    // Each primary's class (shotgun, sniper, bow, rifle) from the wiki's weapon table; without it the weapon's internal path decides.
+    try { if (typeof PantheonWeapon !== 'undefined') PantheonWeapon.useWeaponClasses(weaponSlots, weaponExtras); } catch (e) { /* path rules only */ }
+    // (s53) A melee weapon's heavy, slide and slam damage, reach and wind-up from the wiki's weapon table; without it
+    // the game data's own numbers are used.
+    let weaponMelee = {};
+    try { weaponMelee = (await get('weapon-melee.json')).data || {}; if (typeof PantheonWeapon !== 'undefined' && PantheonWeapon.useMeleeFacts) PantheonWeapon.useMeleeFacts(weaponMelee); } catch (e) { weaponMelee = {}; }
+    // (s53) A finisher's multiple of the weapon's damage by kind of weapon (the wiki's Finisher page); optional.
+    try { if (typeof PantheonWeapon !== 'undefined' && PantheonWeapon.useFinishers) PantheonWeapon.useFinishers(await get('finishers.json')); } catch (e) { /* the finisher cards say so */ }
+    // (s53) A gun's charge time and the rounds a shot uses, from the wiki's weapon table; optional.
+    try { if (typeof PantheonWeapon !== 'undefined' && PantheonWeapon.useRateFacts) PantheonWeapon.useRateFacts(await get('weapon-rates.json')); } catch (e) { /* the arsenal's rate is used */ }
+    wiki = { weaponMelee, damage: damage.data, enemies: PantheonDrops.applyEnemyCorrections(enemies.data, corrections), weaponAttacks, weaponSlots, frameSlots, gear, weaponExtras, stances, corrections, sources, abilities, incarnonIcons, acquisition };
+  } catch (e) { wiki = { damage: {}, enemies: {}, sources: { sources: [], warnings: [] }, failed: true }; }
+  // Weapons the wiki files under another internal name get their rows (hephaestus.js).
+  try { if (typeof forgeWikiAlias === 'function') forgeWikiAlias(); } catch (e) { /* those few weapons go without */ }
+  return wiki;
+}
+
+async function loadCatalogue() {
+  const d = dataStatus;
+  if (!d || !d.current) return null;
+  if (catalogue && catalogueBuild === d.current.build) return catalogue;
+  const files = {};
+  let drops = null, deDrops = null;
+  for (const f of d.files.filter(x => x.ok)) {
+    const json = await api('/api/gamedata/file?build=' + encodeURIComponent(d.current.build) + '&key=' + encodeURIComponent(f.key));
+    if (f.key === 'Drops') drops = json; else if (f.key === 'DeDrops') deDrops = json; else files[f.key] = json;
+  }
+  const w = await loadWiki();
+  catalogue = PantheonGameData.buildCatalogue(files).concat(PantheonDrops.enemyRows(w.enemies));
+  catalogue.sort((a, b) => a.name.localeCompare(b.name));
+  dropIndex = PantheonDrops.buildDropIndex(drops);
+  auditIndex = deDrops ? PantheonAudit.buildDeIndex(deDrops) : null;
+  communityDrops = drops;
+  catalogueById = new Map(catalogue.map(r => [r.id, r]));
+  gameFiles = files;
+  catalogueBuild = d.current.build;
+  return catalogue;
+}
+
+// Patch almanac: every export file compared between the previous and the current game build kept on this PC
+// (PantheonGameData.diffFile), once per pair of builds. Returns { previous, current, files: [[key, diff]], numbers:
+// Map(game id -> { name, fields }) of entries whose numbers changed }, or null when no previous build is kept.
+let almanacCache = null;
+async function loadAlmanac() {
+  const d = dataStatus;
+  if (!d || !d.current || !d.current.previousBuild) return null;
+  const pair = d.current.previousBuild + '>' + d.current.build;
+  if (almanacCache && almanacCache.pair === pair) return almanacCache;
+  const files = [], numbers = new Map();
+  for (const f of d.files.filter(x => x.ok)) {
+    let before = null;
+    try { before = await api('/api/gamedata/file?build=' + encodeURIComponent(d.current.previousBuild) + '&key=' + encodeURIComponent(f.key)); } catch (e) { continue; }
+    const after = await api('/api/gamedata/file?build=' + encodeURIComponent(d.current.build) + '&key=' + encodeURIComponent(f.key));
+    const diff = PantheonGameData.diffFile(before, after);
+    files.push([f.key, diff]);
+    for (const c of diff.changed) if (c.fields && c.fields.length && !numbers.has(c.id)) numbers.set(c.id, { name: c.name, fields: c.fields, file: f.key });
+  }
+  almanacCache = { pair, previous: d.current.previousBuild, current: d.current.build, files, numbers };
+  return almanacCache;
+}
+
+// Huginn N-D: DE's drop tables compared. The current copy against the one a re-read replaced (DE edits the page
+// between game builds), else against the previous build's copy. Returns the diff (PantheonAudit.diffDropTables)
+// with `against` ('re-read' | 'build') and `previousBuild`, or null when there is nothing to compare with.
+let dropDiffCache = null;
+async function loadDropDiff() {
+  const d = dataStatus;
+  if (!d || !d.current || !d.deDrops || !d.deDrops.ok) return null;
+  const src = d.deDrops.hasPrevious ? { build: d.current.build, key: 'DeDropsPrev', against: 're-read' }
+    : d.current.previousBuild ? { build: d.current.previousBuild, key: 'DeDrops', against: 'build' } : null;
+  if (!src) return null;
+  const stamp = src.build + '/' + src.key + '>' + d.current.build + '|' + (d.deDrops.replacedAt || '') + '|' + (d.deDrops.lastUpdate || '');
+  if (dropDiffCache && dropDiffCache.stamp === stamp) return dropDiffCache.diff;
+  let before = null, after = null;
+  try {
+    before = await api('/api/gamedata/file?build=' + encodeURIComponent(src.build) + '&key=' + src.key);
+    after = await api('/api/gamedata/file?build=' + encodeURIComponent(d.current.build) + '&key=DeDrops');
+  } catch (e) { return null; }   // e.g. the previous build was kept from before Pantheon read DE's page
+  const diff = Object.assign(PantheonAudit.diffDropTables(before, after), { against: src.against, previousBuild: src.against === 'build' ? src.build : null });
+  dropDiffCache = { stamp, diff };
+  return diff;
+}
+// What this account farms, for the drop-table changes: goal items (Kairos' kairosWanted: what Ganesha's goals hold
+// and still need), items gained on recorded missions (Lachesis), and the nodes played.
+function dropInterest() {
+  const items = [], nodes = [];
+  let wanted = [];
+  try { wanted = typeof kairosWanted === 'function' ? kairosWanted() : []; } catch (e) { wanted = []; }
+  for (const w of wanted) if (w && w.name) items.push({ name: w.name, why: { kind: 'goal', text: w.goal ? 'a goal of yours' : 'a goal needs it' } });
+  const gained = new Map(), played = new Map();
+  for (const m of correctedMissions(accountMissions || [])) {
+    if (m.confidence === 'full') for (const [k, pair] of Object.entries(m.changes || {})) {
+      if (PantheonPlay.delta(pair) <= 0 || !/^(MiscItems|Recipes|RawUpgrades|Consumables)\|/.test(k)) continue;
+      const n = auditNameOf(k);
+      if (n && n.name) gained.set(n.name, (gained.get(n.name) || 0) + 1);
+    }
+    const node = auditNodeOf(m);
+    if (node) { const k = node.planet + '/' + node.name; if (!played.has(k)) played.set(k, Object.assign({ count: 0 }, node)); played.get(k).count++; }
+  }
+  for (const [name, n] of gained) items.push({ name, why: { kind: 'farmed', text: 'gained on ' + n + ' recorded mission' + (n === 1 ? '' : 's') } });
+  for (const p of played.values()) nodes.push({ name: p.name, planet: p.planet, why: { kind: 'node', text: 'from ' + p.name + ' (' + p.planet + '), played ' + p.count + ' time' + (p.count === 1 ? '' : 's') } });
+  return { items, nodes };
+}
+// The drop-table changes that touch this account, as cards (Huginn's For you and Mímir).
+function renderDropMine(diff, interest, limit) {
+  const mine = PantheonAudit.dropChangesFor(diff, interest);
+  if (!mine.length) return [el('p', {}, 'None of the changed drops is in a goal of yours, something you gained on recorded missions, or a node you play.')];
+  const out = mine.slice(0, limit || 50).map(r => el('div', { class: 'card' }, el('h3', {}, r.name, el('span', { class: 'dim' }, ' · ' + r.reasons.map(x => x.text).join('; '))),
+    el('ul', {}, ...r.changes.slice(0, 12).map(c => el('li', { class: c.kind === 'removed' ? 'bad' : '' }, PantheonAudit.dropChangeText(c)))),
+    r.changes.length > 12 ? el('p', { class: 'dim' }, '…and ' + (r.changes.length - 12) + ' more places.') : ''));
+  if (mine.length > (limit || 50)) out.push(el('p', { class: 'dim' }, '…and ' + (mine.length - (limit || 50)) + ' more items.'));
+  return out;
+}
+// Mímir: every change, those for you first.
+function renderDropDiff(diff, interest) {
+  const parts = [el('p', {}, dropDiffSource(diff) + ': ' + diff.changes.length + ' changed row' + (diff.changes.length === 1 ? '' : 's') +
+    (diff.tablesAdded.length ? ', ' + diff.tablesAdded.length + ' new table' + (diff.tablesAdded.length === 1 ? '' : 's') : '') +
+    (diff.tablesRemoved.length ? ', ' + diff.tablesRemoved.length + ' table' + (diff.tablesRemoved.length === 1 ? '' : 's') + ' gone' : '') + '.')];
+  if (!diff.changes.length) return parts;
+  parts.push(el('h3', {}, 'For you'), ...renderDropMine(diff, interest, 30));
+  const bySection = new Map();
+  for (const c of diff.changes) { if (!bySection.has(c.section)) bySection.set(c.section, []); bySection.get(c.section).push(c); }
+  parts.push(el('h3', {}, 'All changes'));
+  for (const [section, list] of [...bySection.entries()].sort((a, b) => b[1].length - a[1].length)) {
+    const n = k => list.filter(c => c.kind === k).length;
+    parts.push(el('details', { class: 'diff' }, el('summary', {}, (PantheonAudit.SECTION_LABEL[section] || section) + ': ' + n('added') + ' new, ' + n('removed') + ' removed, ' + n('changed') + ' changed'),
+      el('ul', {}, ...list.slice(0, 200).map(c => el('li', {}, el('strong', {}, c.name), ' · ' + PantheonAudit.dropChangeText(c))),
+        ...(list.length > 200 ? [el('li', { class: 'dim' }, '…and ' + (list.length - 200) + ' more')] : []))));
+  }
+  return parts;
+}
+// What the comparison stands on, as words.
+function dropDiffSource(diff) {
+  return 'DE\'s drop tables of ' + (diff.after || 'unknown date') + ' against ' + (diff.against === 're-read' ? 'the copy read before them' : 'the previous game build\'s copy') + ' (of ' + (diff.before || 'unknown date') + ')';
+}
+
+// ---------- Account (Hermes import, Muninn arsenal, Norns history) ----------
+let accountsStatus = null;   // /api/accounts
+let account = null;          // PantheonAccount.buildAccount result for the current account
+let accountInventory = null; // the account's inventory as the helper keeps it (Ebisu's standing rules read it); in memory only
+let accountLoadedFor = null; // "<key>|<importedAt>|<catalogueBuild>"
+let accountHistory = [];
+let accountInfusionLog = []; // /api/account/file infusions.json: the helper's log of Helminth infusions (s32)
+let accountBaseline = null;   // /api/account/baseline: each value chosen across sources, with provenance
+let accountPlay = null;       // /api/eelog: EE.log setting, status and play sessions for the current account
+let accountMissions = [];     // /api/missions: the mission ledger (P1), newest first
+let lachesisView = { period: 'all', steelPath: '', squad: '', type: '' };
+// Plan 22 rule 2: Lachesis back to every mission (no filter picked).
+function lachesisClear() { lachesisView = { period: 'all', steelPath: '', squad: '', type: '' }; if (current === 'lachesis') show('lachesis'); }
+if (typeof clearPlace === 'function') clearPlace({
+  id: 'lachesis', page: 'lachesis', label: 'Lachesis: the filters on your missions',
+  picked: () => lachesisView.period !== 'all' || !!lachesisView.steelPath || !!lachesisView.squad || !!lachesisView.type,
+  clear: lachesisClear,
+  pick: async () => { lachesisView.period = '30'; lachesisView.squad = 'solo'; show('lachesis'); }
+});
+let muninnView = { tab: 'Warframes', filter: '', look: 'grid' };   // look: the arsenal as pictures ('grid') or as a table ('list')
+
+function currentAccountMeta() {
+  const s = accountsStatus;
+  if (!s || !s.current) return null;
+  return (s.accounts || []).find(a => a.key === s.current) || null;
+}
+
+let accountsSignature = '';
+let accountProblem = '';   // why the account on file could not be read into the page ('' when it could)
+// The mission ledger is asked for again only when the log reading says something changed (its setting, a new read),
+// when the account changes, or once a minute (s48 audit: it was fetched whole every 10 seconds).
+let accountMissionsFor = null, accountMissionsAt = 0;
+async function refreshAccounts() {
+  try { accountsStatus = await api('/api/accounts'); } catch (e) { accountsStatus = null; }
+  const metaNow = currentAccountMeta();
+  try { accountPlay = await api('/api/eelog' + (metaNow ? '?key=' + metaNow.key : '')); } catch (e) { accountPlay = null; }
+  const missionsFor = metaNow ? metaNow.key + '|' + (accountPlay ? accountPlay.setting + ':' + (accountPlay.reading ? 1 : 0) + ':' + (accountPlay.sessions || []).map(x => x.readAt).join(',') : 'none') : null;
+  if (!metaNow) { accountMissions = []; accountMissionsFor = null; }
+  else if (missionsFor !== accountMissionsFor || Date.now() - accountMissionsAt > 60000) {
+    try { accountMissions = (await api('/api/missions?key=' + metaNow.key)).missions || []; accountMissionsFor = missionsFor; accountMissionsAt = Date.now(); } catch (e) { accountMissions = []; accountMissionsFor = null; }
+  }
+  const playSig = (accountPlay ? accountPlay.setting + ':' + (accountPlay.reading ? 1 : 0) + ':' + (accountPlay.sessions || []).map(x => x.readAt).join(',') : '') +
+    ':' + accountMissions.length + ':' + (accountMissions[0] ? accountMissions[0].id + '/' + accountMissions[0].endedAt : '');
+  const signature = JSON.stringify(accountsStatus) + '|' + playSig + '|' + accountLoadedFor + '|' + (dataStatus && dataStatus.current ? dataStatus.current.build : '');
+  if (signature === accountsSignature) return; // nothing changed: don't redraw (keeps open sections and scroll)
+  accountsSignature = signature;
+  const meta = currentAccountMeta();
+  if (meta) { try { accountBaseline = await api('/api/account/baseline?key=' + meta.key); } catch (e) { accountBaseline = null; } }
+  else { accountBaseline = null; }
+  if (meta && dataStatus && dataStatus.current) {
+    const stamp = meta.key + '|' + meta.importedAt + '|' + dataStatus.current.build;
+    if (stamp !== accountLoadedFor) {
+      try {
+        const cat = await loadCatalogue();
+        const inv = await api('/api/account/file?key=' + meta.key + '&name=inventory.json');
+        account = PantheonAccount.buildAccount(inv, cat);
+        accountInventory = inv;
+        accountProblem = '';
+        accountHistory = (await api('/api/account/history?key=' + meta.key)).history || [];
+        // The helper's infusion log (session s32): every import with a Helminth infusion, kept whole.
+        try { accountInfusionLog = await api('/api/account/file?key=' + meta.key + '&name=infusions.json'); } catch (e) { accountInfusionLog = []; }
+        if (!Array.isArray(accountInfusionLog)) accountInfusionLog = [];
+        accountLoadedFor = stamp;
+        accountsSignature = JSON.stringify(accountsStatus) + '|' + playSig + '|' + accountLoadedFor + '|' + dataStatus.current.build;
+      } catch (e) { account = null; accountInventory = null; accountProblem = String((e && e.message) || e); }
+    }
+  } else if (!meta) { account = null; accountInventory = null; accountLoadedFor = null; accountProblem = ''; }
+  // The header's tabs count what is left to do: drawn again when the account or the mission history has changed.
+  if (typeof worldTabsDraw === 'function') worldTabsDraw();
+  if (current === 'home' || current === 'muninn' || current === 'norns' || current === 'ebisu') show(current);
+}
+
+async function importInventoryFile(file, statusNode) {
+  statusNode.textContent = 'Importing ' + file.name + '…';
+  try {
+    const text = await file.text();
+    const answer = await fetch('/api/account/import', { method: 'POST', headers: { 'X-Pantheon-Token': TOKEN, 'Content-Type': 'application/json' }, body: text });
+    const result = await answer.json();
+    statusNode.textContent = result.ok ? 'Imported.' : 'Not imported: ' + (result.problem || result.error || 'unknown reason');
+  } catch (e) { statusNode.textContent = 'Not imported: ' + e.message; }
+  refreshAccounts();
+}
+
+function accountBar() {
+  const s = accountsStatus || { accounts: [], alecaframe: {} };
+  const meta = currentAccountMeta();
+  const status = el('p', { class: 'dim' });
+  const aleca = s.alecaframe || {};
+  const job = s.job;
+  let line = aleca.setting === 'off' ? 'Reading AlecaFrame is off.' : (aleca.found ? 'Pantheon reads AlecaFrame\'s inventory file whenever it changes.' : 'AlecaFrame\'s inventory file isn\'t on this PC yet. Start AlecaFrame and the game once.');
+  if (job && job.state === 'running') line += ' Reading now…';
+  const last = aleca.lastResult || (job && job.result);
+  if (last && last.ok === false) { line += ' The last read didn\'t work.'; status.title = 'Details: ' + last.problem; }
+  // (An account on file that the page could not read: said here, with the reason on hover.)
+  if (meta && !account && accountProblem) { line += ' Pantheon couldn\'t read this account\'s inventory; reading it again from AlecaFrame or loading a fresh file should fix it.'; status.title = 'Details: ' + accountProblem; }
+  status.textContent = line;
+
+  const fileInput = el('input', { type: 'file', accept: '.json,application/json', class: 'field', 'aria-label': 'Inventory file to load (JSON)' });
+  const fileStatus = el('span', { class: 'dim' });
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) importInventoryFile(fileInput.files[0], fileStatus); });
+
+  const controls = el('div', { class: 'row-actions' },
+    el('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => { await api('/api/account/refresh', { method: 'POST' }).catch(() => {}); setTimeout(refreshAccounts, 2500); } }, 'Read AlecaFrame now'),
+    el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => saveSettings({ alecaframe: aleca.setting === 'off' ? 'on' : 'off' }).then(refreshAccounts) }, aleca.setting === 'off' ? 'Turn AlecaFrame reading on' : 'Turn AlecaFrame reading off'));
+
+  // DE public profile (S4): by account id, refreshed at most once an hour per account.
+  const idInput = el('input', { type: 'text', class: 'field', placeholder: '24-character account id', 'aria-label': 'Warframe account id', maxlength: '24', spellcheck: 'false', autocomplete: 'off' });
+  const platformSelect = el('select', { class: 'field', 'aria-label': 'Platform' },
+    ...[['pc', 'PC'], ['playstation', 'PlayStation'], ['xbox', 'Xbox'], ['switch', 'Switch'], ['ios', 'iPhone / iPad'], ['android', 'Android']].map(([v, t]) => el('option', { value: v }, t)));
+  const profileStatus = el('span', { class: 'dim' });
+  // Plain pages (s38): what happened in a sentence; the helper's own reason goes on a hover.
+  function profileMessage(result) {
+    profileStatus.title = (!result.ok || result.cached) && (result.problem || result.error) ? 'Details: ' + (result.problem || result.error) : '';
+    if (!result.ok) return 'Couldn\'t read the profile.' + (result.nextAllowedAt ? ' You can try again after ' + formatLocal(result.nextAllowedAt) + '.' : ' Try again later.');
+    if (result.cached) return 'Showing the profile from ' + fmtAge(result.fetchedAt) + '. You can look up again after ' + formatLocal(result.nextAllowedAt) + '.';
+    return 'Public profile read: Mastery Rank ' + (result.masteryRank ?? '?') + '. You can look up again after ' + formatLocal(result.nextAllowedAt) + '.';
+  }
+  async function askProfile(body) {
+    profileStatus.textContent = 'Asking Digital Extremes…';
+    try {
+      const answer = await fetch('/api/account/profile', { method: 'POST', headers: { 'X-Pantheon-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const result = await answer.json();
+      profileStatus.textContent = profileMessage(result);
+      if (result.ok) refreshAccounts();
+    } catch (e) { profileStatus.textContent = 'Couldn\'t read the profile. Try again later.'; profileStatus.title = 'Details: ' + e.message; }
+  }
+  function lookUpProfile() {
+    const id = idInput.value.trim().toLowerCase();
+    if (!/^[0-9a-f]{24}$/.test(id)) { profileStatus.textContent = 'An account id is 24 characters, digits 0-9 and letters a-f.'; return; }
+    askProfile({ accountId: id, platform: platformSelect.value });
+  }
+  idInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); lookUpProfile(); } });
+  const lookupBtn = el('button', { class: 'btn btn-secondary', type: 'button', onclick: lookUpProfile }, 'Look up');
+
+  // Optional: fill the id by logging in through a throwaway browser that only loads warframe.com.
+  const connectRow = el('div', { class: 'row-actions' });
+  const connectStatus = el('span', { class: 'dim' });
+  function resetConnectRow() { connectRow.replaceChildren(connectBtn, connectStatus); }
+  async function connectPost(path) { return (await (await fetch(path, { method: 'POST', headers: { 'X-Pantheon-Token': TOKEN } })).json()); }
+  const connectBtn = el('button', { class: 'btn btn-quiet', type: 'button', onclick: async () => {
+    connectStatus.textContent = 'Opening a private browser window…';
+    let r; try { r = await connectPost('/api/connect/start'); } catch (e) { connectStatus.textContent = 'Couldn\'t open a browser window. Try again.'; connectStatus.title = 'Details: ' + e.message; return; }
+    if (!r.ok) { connectStatus.textContent = r.problem || 'Couldn\'t open a browser window.'; return; }
+    const doneBtn = el('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => {
+      connectStatus.textContent = 'Reading your account id…';
+      let f; try { f = await connectPost('/api/connect/finish'); } catch (e) { connectStatus.textContent = 'Couldn\'t read your account id. Try again.'; connectStatus.title = 'Details: ' + e.message; resetConnectRow(); return; }
+      if (f.ok) { idInput.value = f.accountId; connectStatus.textContent = 'Account id filled in. Pick your platform and press Look up.'; }
+      else { connectStatus.textContent = f.problem || 'No account id found.'; }
+      resetConnectRow();
+    } }, 'I’ve signed in — get my id');
+    const cancelBtn = el('button', { class: 'btn btn-quiet', type: 'button', onclick: async () => { try { await connectPost('/api/connect/cancel'); } catch (e) { } connectStatus.textContent = 'Cancelled.'; resetConnectRow(); } }, 'Cancel');
+    connectRow.replaceChildren(doneBtn, cancelBtn, connectStatus);
+    connectStatus.textContent = 'A window opened on warframe.com. Sign in there (' + (r.browser || 'your browser') + '), then come back and press “get my id”. Pantheon never sees your password.';
+  } }, 'Log in to fetch my id');
+  resetConnectRow();
+  const howTo = el('details', { class: 'diff' }, el('summary', {}, 'Find your account id by hand'),
+    el('p', { class: 'dim' }, 'Sign in at warframe.com in your browser, press F12, open Application (Storage in Firefox) → Cookies → https://www.warframe.com, and look at the cookie named user-info: your account id is the 24-character code of digits and letters a-f inside it. Pantheon never reads your browser for you; you copy it once and Pantheon keeps it with the account.'),
+    el('p', { class: 'dim' }, 'Digital Extremes limits these lookups. Pantheon asks at most once an hour per account, spaces lookups out, and waits 6 hours if Digital Extremes refuses one.'));
+  const linked = accountBaseline && (accountBaseline.sources || []).some(x => x.source === 'de-profile');
+  const profileRow = el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Read your public profile from Digital Extremes (no AlecaFrame needed, once an hour at most):'), idInput, platformSelect, lookupBtn);
+  if (linked && meta) profileRow.append(el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => askProfile({ key: meta.key }) }, 'Refresh public profile'));
+  profileRow.append(profileStatus);
+
+  // The game's log, EE.log (S3): opt-in, read-only. Shown as "mission tracking" (plain pages, s38): the file's name
+  // only in the hover.
+  const play = accountPlay || {};
+  const eeOn = play.setting === 'on';
+  let eeLine = eeOn ? (play.found ? 'Mission tracking is on: Pantheon reads the game\'s log to record your missions. It never changes the game.' : 'Mission tracking is on, but the game\'s log isn\'t on this PC yet.')
+                    : 'Mission tracking is off. Turn it on to record your missions, play time and trades for Lachesis.';
+  if (eeOn && play.reading) eeLine += ' Reading now…';
+  const lastSession = (play.sessions || [])[0];
+  if (eeOn && lastSession) eeLine += ' Last session: ' + formatLocal(lastSession.startedAt) + ', ' + (lastSession.missions || []).length + ((lastSession.missions || []).length === 1 ? ' mission' : ' missions') + ', ' + (lastSession.trades || []).length + ((lastSession.trades || []).length === 1 ? ' trade.' : ' trades.');
+  const eeFailed = eeOn && play.lastResult && play.lastResult.ok === false;
+  if (eeFailed) eeLine += ' The last read didn\'t work.';
+  const eeRow = el('div', { class: 'row-actions' }, el('span', { class: 'dim', title: 'The game\'s log is EE.log, read only.' + (eeFailed ? ' Details: ' + play.lastResult.problem : '') }, eeLine),
+    el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => saveSettings({ eelog: eeOn ? 'off' : 'on' }).then(refreshAccounts) }, eeOn ? 'Turn mission tracking off' : 'Turn mission tracking on'));
+  if (eeOn) eeRow.append(el('button', { class: 'btn btn-quiet', type: 'button', onclick: async () => { await api('/api/eelog/read', { method: 'POST' }).catch(() => {}); setTimeout(refreshAccounts, 2500); } }, 'Read the log now'));
+
+  const other = plainDetails('muninn.other', 'Other ways to load your account',
+    el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Import an inventory file (JSON):'), fileInput, fileStatus),
+    profileRow, connectRow, howTo);
+  if (!meta && !(plainOpen['muninn.other'] === false)) other.open = true;   // nothing loaded yet: show the ways in
+  const parts = [status, controls, eeRow, other];
+  if ((s.accounts || []).length > 1) {
+    const select = el('select', { class: 'field', 'aria-label': 'Account' });
+    for (const a of s.accounts) select.append(el('option', Object.assign({ value: a.key }, a.key === s.current ? { selected: 'selected' } : {}), a.name));
+    select.addEventListener('change', () => saveSettings({ account: select.value }).then(refreshAccounts));
+    parts.unshift(el('div', { class: 'row-actions' }, el('span', {}, 'Account:'), select));
+  }
+  if (meta) {
+    const rename = el('button', { class: 'btn btn-quiet', type: 'button', onclick: async () => {
+      const name = prompt('Name for this account', meta.name);
+      if (!name) return;
+      await fetch('/api/account/rename', { method: 'POST', headers: { 'X-Pantheon-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ key: meta.key, name }) });
+      refreshAccounts();
+    } }, 'Rename');
+    parts.unshift(el('p', {}, el('strong', {}, meta.name), el('span', { title: formatLocal(meta.importedAt) }, ' · read from ' + (meta.source === 'aleca' ? 'AlecaFrame' : 'a JSON file') + ' ' + fmtAge(meta.importedAt)), ' ', rename));
+  }
+  return el('section', { class: 'card' }, ...parts);
+}
+
+// ---------- Source provenance (Auto merge) ----------
+const SOURCE_LABEL = { aleca: 'AlecaFrame', json: 'a JSON file', 'de-profile': 'public profile', screen: 'screen reading', eelog: 'the game\'s log', manual: 'entered by hand' };
+function sourceLabel(s) { return SOURCE_LABEL[s] || s; }
+function fmtAge(at) {
+  if (!at) return '';
+  const m = Math.round((Date.now() - at) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return m + ' min ago';
+  const h = Math.round(m / 60);
+  if (h < 24) return h + ' h ago';
+  return Math.round(h / 24) + ' d ago';
+}
+function provNote(field, fieldName) {
+  if (!field) return '';
+  const conflict = fieldName && accountBaseline && (accountBaseline.conflicts || []).some(c => c.field === fieldName);
+  return 'from ' + sourceLabel(field.source) + (field.at ? ' · ' + fmtAge(field.at) : '') + (conflict ? ' · sources differ' : '');
+}
+function sourcesLine() {
+  const b = accountBaseline;
+  if (!b || !b.sources || !b.sources.length) return null;
+  return el('p', { class: 'dim' }, 'Read from: ' + b.sources.map(s => sourceLabel(s.source) + (s.at ? ' (' + fmtAge(s.at) + ')' : '')).join(' · '));
+}
+function leafName(t) { return String(t).split('/').pop(); }
+function baselinePanel() {
+  const b = accountBaseline;
+  const card = (t, v, n) => el('section', { class: 'card' }, el('h2', {}, t), el('div', { class: 'value' }, v), el('div', { class: 'note' }, n || ''));
+  const cards = [];
+  if (b.masteryRank) cards.push(card('Mastery Rank', String(b.masteryRank.value ?? '?'), provNote(b.masteryRank, 'masteryRank')));
+  if (b.masteredCount) cards.push(card('Items mastered', Number(b.masteredCount.value).toLocaleString(), provNote(b.masteredCount, 'masteredCount')));
+  if (b.lifetimeStats && b.lifetimeStats.value) {
+    const st = b.lifetimeStats.value;
+    const bits = [];
+    if (st.MissionsCompleted != null) bits.push(Number(st.MissionsCompleted).toLocaleString() + ' missions');
+    if (st.TimePlayedSec != null) bits.push(Math.round(st.TimePlayedSec / 3600).toLocaleString() + ' h played');
+    if (st.MeleeKills != null) bits.push(Number(st.MeleeKills).toLocaleString() + ' melee kills');
+    if (bits.length) cards.push(card('Lifetime', bits[0], (bits.slice(1).join(' · ') + ' · ' + provNote(b.lifetimeStats)).replace(/^ · /, '')));
+  }
+  const parts = [];
+  if (cards.length) parts.push(el('div', { class: 'cards section' }, ...cards));
+  if (b.equippedLoadout && b.equippedLoadout.value) {
+    const lo = b.equippedLoadout.value;
+    const rows = [];
+    for (const [slot, label] of [['suits', 'Warframe'], ['primary', 'Primary'], ['secondary', 'Secondary'], ['melee', 'Melee']]) {
+      const arr = lo[slot];
+      if (arr && arr.length) rows.push(el('tr', {}, el('td', {}, label), el('td', {}, arr.map(leafName).join(', '))));
+    }
+    if (rows.length) parts.push(el('section', { class: 'section' }, el('h2', {}, 'Equipped (public)'),
+      el('div', { class: 'table-wrap' }, el('table', { class: 'data' }, ...rows)), el('p', { class: 'dim' }, provNote(b.equippedLoadout))));
+  }
+  return parts;
+}
+
+// The Invigoration offers in the inventory carry the week they were rolled for; after a weekly reset they are last
+// week's until the game rolls new ones (when the Helminth's Invigorations are opened) and the inventory is read again.
+function invigorationNote(helminth) {
+  const v = PantheonAccount.invigorationState(helminth, Date.now()), list = v.offers.join(', ');
+  if (v.state === 'none') return 'Invigoration offers: none';
+  if (v.state === 'old') return 'This week\'s Invigorations aren\'t loaded yet. Open them at the Helminth, then pass a loading screen. ' + (v.weeksOld === 1 ? 'Last week\'s' : 'Older') + ' offers: ' + list;
+  return 'Invigoration offers' + (v.state === 'current' ? ' this week' : '') + ': ' + list;
+}
+
+// The Helminth (session s32): secretions in percent of the tank, the Warframes invigorated now (from the account)
+// and the infusions found between imports with what they cost.
+function helminthPanel(h) {
+  const now = Date.now(), pct = v => (Math.round(v * 10) / 10).toLocaleString() + '%';
+  const secretions = (h && h.secretions) || [];
+  const active = account.arsenal.filter(a => a.group === 'Warframes' && a.invigoration && PantheonAccount.invigorationActive(a.invigoration, now));
+  // The infusion log (kept whole) and, before it began, the import history.
+  const logStart = accountInfusionLog.length ? Math.min(...accountInfusionLog.map(e => Number(e.sourceTime) || Number(e.at) || Infinity)) : Infinity;
+  const all = PantheonAccount.infusions(accountInfusionLog.concat(accountHistory.filter(r => (Number(r.sourceTime) || Number(r.at) || 0) < logStart)), account.arsenal);
+  const costs = PantheonAccount.infusionCosts(all);
+  const done = all.slice(0, 10);
+  const costText = c => Object.entries(c).sort((a, b) => b[1] - a[1]).map(([s, v]) => pct(v) + ' ' + s).join(', ');
+  const frameCost = f => { const k = costs.lookup(f.name, f.week); return k ? ' [' + costText(k.cost) + (k.how === 'seen' ? '' : ', ' + k.how) + ']' : ''; };
+  const out = [el('h2', {}, 'Helminth')];
+  if (secretions.length) out.push(el('p', {}, el('strong', {}, 'Secretions: '), secretions.slice().sort((a, b) => a.name.localeCompare(b.name)).map(x => x.name + ' ' + pct(x.percent)).join(' · ')));
+  out.push(el('p', {}, el('strong', {}, 'Invigorated now: '), active.length
+    ? active.map(a => a.name + ' (' + [a.invigoration.offensive, a.invigoration.utility].filter(Boolean).map(x => x.name).join(', ') + (a.invigoration.expiresAt ? ', ' + ((a.invigoration.expiresAt - now) / 86400000).toFixed(1) + ' days left' : '') + ')').join(' · ')
+    : 'none (a new one shows after your next login)'));
+  if (done.length) {
+    out.push(el('p', {}, el('strong', {}, 'Recent infusions:')),
+      el('ul', {}, ...done.map(d => el('li', {}, formatLocal(d.at) + ': ' + (d.override ? (d.count > 1 ? d.count + ' infusions, the last by Override: ' : 'Override: ') : d.count > 1 ? d.count + ' infusions: ' : '') + (d.frames.length ? d.frames.map(f => f.name + ([f.offensive, f.utility].some(Boolean) ? ' (' + [f.offensive, f.utility].filter(Boolean).map(x => x.name).join(', ') + ')' : '') + (d.count > 1 ? frameCost(f) : '')).join(', ') : (d.count === 1 && !d.override ? 'an infusion' : 'a Warframe') + ' (which one isn\'t known yet)')
+        + (d.cost.length ? ' · cost' + (d.count > 1 ? ' together' : '') + ' ' + d.cost.map(c => pct(c.percent) + ' ' + c.name + ' (' + pct(c.before) + ' → ' + pct(c.after) + ')').join(', ') : '')))));
+  } else out.push(el('p', { class: 'dim' }, 'No infusions seen yet. Your next one shows here, with what it cost.'));
+  // What each Warframe's infusion has cost, per game week (its offer): seen alone, or inferred from a shared import.
+  const frames = Object.entries(costs.byFrame).sort((a, b) => a[0].localeCompare(b[0]));
+  const how = [el('p', { class: 'dim' }, 'Infusions are found by comparing one inventory read with the next: the secretions that went down and the Warframe that was invigorated. An invigoration only shows after the game next syncs your inventory, at login.')];
+  if (frames.length) {
+    const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Warframe'), el('th', {}, 'Week of'), el('th', {}, 'Cost'), el('th', {}, 'How sure')));
+    for (const [name, f] of frames) {
+      for (const w of f.weeks) t.append(el('tr', {}, el('td', {}, name), el('td', {}, new Date(1391990400000 + w.week * 604800000).toLocaleDateString(undefined, { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })), el('td', {}, costText(w.cost)),
+        el('td', { class: 'dim' }, (w.how === 'seen' ? 'Seen' : 'Estimate') + (f.stable === true ? ' · same every week' : f.stable === false ? ' · changes weekly' : ''))));
+    }
+    out.push(el('p', {}, el('strong', {}, 'Infusion costs per Warframe:')), el('div', { class: 'table-wrap' }, t));
+    how.push(el('p', { class: 'dim' }, 'The wiki says each infusion takes two secretions of 20–90%, re-rolled each time a Warframe is offered, so a cost counts for its week. "Seen" means the infusion was alone between two inventory reads. "Estimate" means several infusions fell between the same two reads: once a Warframe shows the same cost in two or more weeks, Pantheon uses that cost to work out the others.'));
+  }
+  if (costs.conflicts.length) how.push(el('p', { class: 'dim' }, 'Inventory reads that did not add up (not learned from): ' + costs.conflicts.map(c => formatLocal(c.at) + ' ' + c.frames.join(', ') + ' (' + c.reason + ')').join('; ') + '.'));
+  out.push(plainDetails('muninn.helminth', 'How we worked it out', ...how));
+  return el('section', { class: 'section' }, ...out);
+}
+
+function renderMuninn() {
+  const parts = [el('h1', {}, 'Muninn'), el('p', { class: 'lead' }, 'Your account: everything you own, read from AlecaFrame. Nothing is sent anywhere.'), accountBar()];
+  if (!dataStatus || !dataStatus.current) { parts.push(gameDataWaiting()); return parts; }
+  if (!account) {
+    const b = accountBaseline;
+    if (currentAccountMeta() && b && (b.masteryRank || b.equippedLoadout || b.lifetimeStats)) {
+      parts.push(el('p', { class: 'dim' }, 'Public profile only: Mastery Rank, lifetime stats and what\'s equipped. Start AlecaFrame and the game once for your full arsenal.'));
+      const sl = sourcesLine(); if (sl) parts.push(sl);
+      parts.push(...baselinePanel());
+      return parts;
+    }
+    parts.push(el('p', { class: 'dim' }, currentAccountMeta() ? 'Loading your account…' : 'No account yet. Start AlecaFrame and the game once, or use one of the other ways above.'));
+    return parts;
+  }
+  const s = account.summary;
+  const card = (t, v, n) => el('section', { class: 'card' }, el('h2', {}, t), el('div', { class: 'value' }, v), el('div', { class: 'note' }, n || ''));
+  const mrNote = s.mastered + ' items mastered · ' + s.questsDone + ' quests done' + (accountBaseline && accountBaseline.masteryRank ? ' · ' + provNote(accountBaseline.masteryRank, 'masteryRank') : '');
+  // Platinum moved by trades after the snapshot (EE.log) wins over the snapshot's own number.
+  const bp = accountBaseline && accountBaseline.platinum;
+  const platNow = bp && bp.source === 'eelog' ? Number(bp.value) : s.platinum;
+  const platNote = platNow.toLocaleString() + ' platinum' + (bp && bp.source === 'eelog' ? ' (after ' + accountBaseline.tradesSinceSnapshot + ' trade' + (accountBaseline.tradesSinceSnapshot === 1 ? '' : 's') + ' since the last inventory read)' : '');
+  const fresh = accountBaseline && accountBaseline.freshness;
+  if (fresh && fresh.stale) parts.push(el('p', { class: 'dim', title: 'The game pulled your inventory from Digital Extremes at ' + formatLocal(fresh.gameRefreshedAt) + ', after AlecaFrame\'s last read (' + formatLocal(fresh.inventoryAt) + '). AlecaFrame writes its file again at login or a loading screen.' }, 'Counts may be a little behind. They update at your next loading screen.'));
+  parts.push(el('div', { class: 'cards section' },
+    card('Mastery Rank', String(s.mr ?? '?'), mrNote),
+    card('Credits · Endo', s.credits.toLocaleString() + ' · ' + s.endo.toLocaleString(), platNote),
+    card('Helminth', s.helminth.subsumed.length + ' frames subsumed', invigorationNote(s.helminth) + (s.helminth.invigorationsApplied != null ? ' · ' + (s.helminth.invigorationsApplied >= 10 ? 'Override available' : 'Override: ' + s.helminth.invigorationsApplied + ' / 10 Invigorations') : '')),
+    card('Focus', s.focus.active || 'none', s.focus.points.map(p => p.school + ' ' + p.points.toLocaleString()).join(' · '))));
+  const sl = sourcesLine(); if (sl) parts.push(sl);
+  parts.push(helminthPanel(s.helminth));
+  if (typeof invigorationPanel === 'function') parts.push(invigorationPanel(s.helminth));   // s47: the next offers, predicted and checked (app/js/invigorations.js)
+
+  // Arsenal table by group.
+  const groups = [...new Set(account.arsenal.map(a => a.group))];
+  if (!groups.includes(muninnView.tab)) muninnView.tab = groups[0];
+  const tabs = el('div', { class: 'choice-row', role: 'tablist' }, ...groups.map(g => el('button', {
+    class: 'btn ' + (g === muninnView.tab ? 'btn-main' : 'btn-secondary'), type: 'button', role: 'tab', 'aria-selected': String(g === muninnView.tab),
+    onclick: () => { muninnView.tab = g; show('muninn'); } }, g + ' (' + account.arsenal.filter(a => a.group === g).length + ')')));
+  const filter = el('input', { class: 'field', type: 'search', placeholder: 'Filter by name', value: muninnView.filter, 'aria-label': 'Filter arsenal' });
+  const tableWrap = el('div', { class: 'table-wrap' });
+  // Plan 22 (s48): the arsenal as a grid of pictures (rank, Forma, Catalyst or Reactor marks on each); the table
+  // with every detail is one click away.
+  const lookRow = el('span', { class: 'choice-row', role: 'group', 'aria-label': 'Show the arsenal as' }, ...[['grid', 'Pictures'], ['list', 'Table']].map(([k, label]) => el('button', {
+    class: 'btn ' + (muninnView.look === k ? 'btn-main' : 'btn-quiet'), type: 'button', 'aria-pressed': String(muninnView.look === k), onclick: () => { muninnView.look = k; show('muninn'); } }, label)));
+  const detailsOf = a => {
+    const details = [];
+    if (a.parts && a.parts.length > 1) details.push('Parts: ' + a.parts.join(', '));
+    if (a.valence) details.push(a.valence.element + ' ' + a.valence.percent + '%');
+    if (a.helminth) details.push('Helminth: ' + a.helminth.ability + ' (slot ' + a.helminth.slot + ')');
+    if (a.shards.length) details.push(a.shards.map(x => (x.tauforged ? 'Tauforged ' : '') + x.colour + ' ' + x.stat).join(', '));
+    if (a.invigoration && PantheonAccount.invigorationActive(a.invigoration, Date.now())) {
+      details.push('Invigorated: ' + [a.invigoration.offensive, a.invigoration.utility].filter(Boolean).map(x => x.name).join(', ') + (a.invigoration.expiresAt ? ' (ends ' + formatLocal(a.invigoration.expiresAt) + ')' : ''));
+    }
+    if (a.incarnonRank != null) details.push('Incarnon rank ' + a.incarnonRank);
+    return details;
+  };
+  const drawTable = () => {
+    const words = filter.value.toLowerCase();
+    const rows = account.arsenal.filter(a => a.group === muninnView.tab && (!words || (a.name + ' ' + (a.customName || '')).toLowerCase().includes(words)));
+    if (muninnView.look === 'grid' && typeof itemPicture === 'function') {
+      const boosted = a => a.features.includes('Catalyst/Reactor');
+      const grid = el('div', { class: 'ars-grid', role: 'list', 'aria-label': muninnView.tab + ' you own' }, ...rows.map(a => {
+        const details = detailsOf(a), frameLike = /^(Warframes|Archwing|Necramech|Companion)$/.test(a.group);
+        const marks = [];
+        if (boosted(a)) marks.push(typeof coreItem === 'function' ? coreItem(frameLike ? 'reactor' : 'catalyst', 's', frameLike ? 'Orokin Reactor fitted' : 'Orokin Catalyst fitted') : null);
+        if (a.forma) marks.push(el('span', { class: 'ars-mark', title: a.forma + ' Forma used' }, typeof coreItem === 'function' ? coreItem('forma', 's', '') : null, '\u00d7' + a.forma));
+        if (a.shards.length) marks.push(el('span', { class: 'ars-mark', title: a.shards.length + ' Archon shards' }, a.shards.length + ' shards'));
+        if (a.incarnonRank != null) marks.push(el('span', { class: 'ars-mark' }, 'Incarnon'));
+        return el('div', { class: 'ars-tile' + (a.mastered ? '' : ' ars-new'), role: 'listitem', title: details.join(' \u00b7 ') },
+          itemPicture(a.picture || a.type, 'm', ''),
+          el('div', { class: 'ars-name' }, a.name), a.customName ? el('div', { class: 'ars-custom dim' }, '\u201c' + a.customName + '\u201d') : null,
+          el('div', { class: 'ars-meta dim' }, 'Rank ' + a.rank + (a.mastered ? '' : ' \u00b7 not mastered')),
+          marks.length ? el('div', { class: 'ars-marks' }, ...marks) : null);
+      }));
+      tableWrap.replaceChildren(rows.length ? grid : el('p', { class: 'dim' }, 'Nothing here matches.'));
+      return;
+    }
+    const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Name'), el('th', {}, 'Rank'), el('th', {}, 'Forma'), el('th', {}, 'Upgrades'), el('th', {}, 'Details')));
+    for (const a of rows) {
+      const details = detailsOf(a);
+      t.append(el('tr', {}, el('td', {}, a.name + (a.customName ? ' "' + a.customName + '"' : '')),
+        el('td', {}, String(a.rank) + (a.mastered ? '' : ' · not mastered')), el('td', {}, String(a.forma)),
+        el('td', {}, a.features.join(', ') || '—'), el('td', {}, details.join(' · '))));
+    }
+    tableWrap.replaceChildren(t);
+  };
+  filter.addEventListener('input', () => { muninnView.filter = filter.value; drawTable(); });
+  drawTable();
+  parts.push(el('section', { class: 'section' }, el('h2', {}, 'Arsenal'), tabs, el('div', { class: 'row-actions' }, filter, lookRow), tableWrap));
+
+  // Resources, mods and arcanes, rivens.
+  const listSection = (title, items, cols, rowFn, placeholder) => {
+    const f = el('input', { class: 'field', type: 'search', placeholder, 'aria-label': 'Filter ' + title });
+    const wrap = el('div', { class: 'table-wrap' });
+    const draw = () => {
+      const w = f.value.toLowerCase();
+      const hits = items.filter(i => !w || JSON.stringify(i).toLowerCase().includes(w)).slice(0, 300);
+      wrap.replaceChildren(el('table', { class: 'data' }, el('tr', {}, ...cols.map(c => el('th', {}, c))), ...hits.map(rowFn)));
+    };
+    f.addEventListener('input', draw); draw();
+    return el('details', { class: 'diff section' }, el('summary', {}, title + ' (' + items.length + ')'), el('div', { class: 'row-actions' }, f), wrap);
+  };
+  parts.push(listSection('Resources', account.resources, ['Name', 'Count'], r => el('tr', {}, el('td', {}, r.name), el('td', {}, r.count.toLocaleString())), 'Filter resources'));
+  parts.push(listSection('Mods and arcanes', account.mods, ['Name', 'Type', 'Copies', 'Best rank'], m => el('tr', {}, el('td', {}, m.name), el('td', {}, m.kind), el('td', {}, String(m.copies)), el('td', {}, String(m.bestRank))), 'Filter mods and arcanes'));
+  parts.push(listSection('Rivens', account.rivens, ['Weapon', 'Rank', 'Rerolls', 'Stats (how good each roll is)'], r => el('tr', {},
+    el('td', {}, r.veiled ? 'Veiled ' + r.type + ' riven' + (r.challenge ? ' (' + r.challenge.progress + '/' + r.challenge.required + ')' : '') : (r.weapon || r.type)),
+    el('td', {}, r.rank == null ? '' : String(r.rank)), el('td', {}, r.rerolls == null ? '' : String(r.rerolls)),
+    el('td', {}, r.buffs.map(b => '+' + b.tag + ' ' + b.roll + '%').concat(r.curses.map(c => '−' + c.tag + ' ' + c.roll + '%')).join(', '))), 'Filter rivens'));
+  parts.push(listSection('Standing', s.standing, ['Syndicate', 'Rank', 'Standing'], x => el('tr', {}, el('td', {}, x.name), el('td', {}, String(x.rank ?? '')), el('td', {}, x.standing.toLocaleString())), 'Filter syndicates'));
+  parts.push(listSection('Intrinsics', s.intrinsics, ['Class', 'Rank'], x => el('tr', {}, el('td', {}, x.name), el('td', {}, String(x.rank))), 'Filter intrinsics'));
+  return parts;
+}
+
+// ---------- Play log (S3, EE.log) ----------
+const KIND_LABEL = { orbiter: 'Orbiter', hub: 'Hub', dojo: 'Dojo', railjack: 'Railjack', 'open world': 'Open world', duviri: 'Duviri', quest: 'Quest', mission: 'Mission', other: 'Other' };
+const MISSION_KINDS = ['mission', 'open world', 'railjack', 'duviri', 'quest'];
+// DE's internal mission type names that differ from what the game shows (MT_ARTIFACT confirmed on the owner's
+// Disruption alert, 2026-11-23); the rest read as written.
+const MISSION_TYPE_NAMES = { MT_ARTIFACT: 'Disruption', MT_TERRITORY: 'Interception', MT_RETRIEVAL: 'Hijack', MT_EVACUATION: 'Defection',
+  MT_INTEL: 'Spy', MT_EXCAVATE: 'Excavation', MT_LANDSCAPE: 'Free roam', MT_ARENA: 'Rathuum', MT_RACE: 'Rush', MT_CORRUPTION: 'Void Flood', MT_ENDLESS_CAPTURE: 'Void Cascade' };
+function missionTypeLabel(t) {
+  if (!t || t === 'MT_PVP') return '';   // hubs report MT_PVP
+  if (MISSION_TYPE_NAMES[t]) return MISSION_TYPE_NAMES[t];
+  return String(t).replace(/^MT_/, '').toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+function placeLabel(a) {
+  if (a.name) return a.name + (a.planet ? ' (' + a.planet + ')' : '');
+  const node = a.node ? String(a.node).replace(/_HUB$/, '') : '';
+  if (node && catalogue) {
+    const row = catalogue.find(r => r.id === node && r.category === 'Star chart node');
+    if (row) return row.name + (row.entry && row.entry.systemName ? ' (' + row.entry.systemName + ')' : '');
+  }
+  return node || a.hub || '';
+}
+function spanLabel(ms) { if (ms == null) return '—'; const m = ms / 60000; return m < 1 ? '<1 min' : (m < 60 ? Math.round(m) + ' min' : (m / 60).toFixed(1) + ' h'); }
+function playLogParts() {
+  const play = accountPlay || {};
+  const out = [el('h2', {}, 'Where you played')];
+  if (play.setting !== 'on') { out.push(el('p', { class: 'dim' }, 'Turn mission tracking on in Muninn to record where you play, missions, time and trades.')); return [el('section', { class: 'section' }, ...out)]; }
+  const sessions = play.sessions || [];
+  if (!sessions.length) { out.push(el('p', { class: 'dim' }, 'No play sessions recorded yet.')); return [el('section', { class: 'section' }, ...out)]; }
+  for (const sess of sessions.slice(0, 10)) {
+    const acts = sess.activities || [];
+    // (The game's own screen names stay on a hover: they are internal names, s38.)
+    const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'From'), el('th', {}, 'What'), el('th', {}, 'Where'), el('th', {}, 'Mission type'), el('th', {}, 'Time')));
+    for (const a of acts) {
+      const inMission = MISSION_KINDS.includes(a.kind) && a.inMissionMs ? ' (' + spanLabel(a.inMissionMs) + ' in the mission)' : '';
+      const screens = (a.screens || []).slice(0, 3).map(x => x.name).join(', ');
+      t.append(el('tr', { title: screens ? 'Screens: ' + screens : '' }, el('td', {}, new Date(a.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })), el('td', {}, KIND_LABEL[a.kind] || a.kind),
+        el('td', {}, placeLabel(a)), el('td', {}, missionTypeLabel(a.missionType)), el('td', {}, spanLabel(a.durationMs) + inMission)));
+    }
+    const kids = [el('h3', { title: sess.build ? 'Game build ' + sess.build : '' }, formatLocal(sess.startedAt) + ' · ' + spanLabel((sess.endedAt || sess.startedAt) - sess.startedAt) + ' · ' + (sess.missions || []).length + ((sess.missions || []).length === 1 ? ' mission' : ' missions')),
+      el('div', { class: 'table-wrap' }, t)];
+    const trades = sess.trades || [];
+    if (trades.length) {
+      const side = (arr, plat) => [(arr || []).map(i => i.name + (i.count > 1 ? ' ×' + i.count : '')).join(', '), plat ? plat + ' platinum' : ''].filter(Boolean).join(', ') || 'nothing';
+      kids.push(el('h4', {}, 'Trades'), el('ul', {}, ...trades.map(tr => el('li', {}, formatLocal(tr.at) + ' · ' + tr.outcome + ' · gave ' + side(tr.gave, tr.platinumGave) + ' · got ' + side(tr.got, tr.platinumGot)))));
+    }
+    out.push(el('section', { class: 'card section' }, ...kids));
+  }
+  return [el('section', { class: 'section' }, ...out)];
+}
+
+function renderNorns() {
+  // Plain pages (s38): each inventory read as a card. Gains and losses first, in game words ("+300 Kuva"); the XP each
+  // item gained folded into one line; Nightwave acts named once. The before → after numbers are on a hover.
+  const parts = [el('h1', {}, 'Norns'), el('p', { class: 'lead' }, 'What changed in your account over time, and where you played.')];
+  if (!account) parts.push(el('p', { class: 'dim' }, 'No account yet. Load it in Muninn.'));
+  else if (!accountHistory.length) parts.push(el('p', { class: 'dim' }, 'No history yet. It starts with your next inventory read.'));
+  else {
+    const itemName = id => { const row = account.arsenal.find(a => a.id === id); return row ? (row.customName || row.name) : null; };
+    const signed = (n, u) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toLocaleString() + (u || '');
+    const lineEl = l => el('li', { class: 'reward-item', title: l.before.toLocaleString() + (l.unit || '') + ' → ' + l.after.toLocaleString() + (l.unit || '') }, changePicture(l), (l.kind === 'invig' || l.kind === 'nwact') ? l.label : signed(l.change, l.unit) + ' ' + l.label.replace(/ \(%\)$/, ''));
+    // Plan 22 (s50): the timeline at a glance: one row an inventory read, a bar for how much was gained and how much
+    // spent (against the busiest read shown), and the pictures of the first things gained. The cards below say what.
+    const glance = accountHistory.slice(0, 20).filter(r => !r.first).map(record => {
+      const lines = PantheonAccount.describeChanges(record, catalogue, 0, { itemName }).filter(l => l.change !== 0 && l.kind !== 'xp');
+      return { at: record.at, gained: lines.filter(l => l.change > 0), lost: lines.filter(l => l.change < 0) };
+    });
+    const busiest = Math.max(1, ...glance.map(g => g.gained.length + g.lost.length));
+    if (glance.length > 1) {
+      const rows = glance.map(g => {
+        const bar = el('span', { class: 'tl-bar', role: 'img', 'aria-label': g.gained.length + ' kinds of thing gained, ' + g.lost.length + ' spent or used up' },
+          el('i', { class: 'tl-gain', style: 'width:' + (100 * g.gained.length / busiest).toFixed(1) + '%' }), el('i', { class: 'tl-loss', style: 'width:' + (100 * g.lost.length / busiest).toFixed(1) + '%' }));
+        const pics = g.gained.map(l => changePicture(l)).filter(Boolean).slice(0, 8);
+        return el('li', { class: 'tl-row' }, el('span', { class: 'tl-when dim' }, formatLocal(g.at)), bar,
+          el('span', { class: 'tl-count' }, '+' + g.gained.length + (g.lost.length ? ' / −' + g.lost.length : '')), el('span', { class: 'tl-pics' }, ...pics));
+      });
+      parts.push(el('section', { class: 'section' }, el('h2', {}, 'At a glance'),
+        el('p', { class: 'dim' }, 'Each row is one inventory read, newest first: how many kinds of thing came in (gold) and went out (grey), with the first things gained.'),
+        el('ul', { class: 'plain tl-list no-names' }, ...rows)));
+    }
+    for (const record of accountHistory.slice(0, 20)) {
+      if (record.first) { parts.push(el('section', { class: 'card section' }, el('h2', {}, formatLocal(record.at)), el('p', { class: 'dim' }, 'First inventory read: later changes are counted from here.'))); continue; }
+      const all = PantheonAccount.describeChanges(record, catalogue, 0, { itemName }).filter(l => l.change !== 0);
+      const xp = all.filter(l => l.kind === 'xp' && l.change > 0), rest = all.filter(l => l.kind !== 'xp');
+      const gained = rest.filter(l => l.change > 0), lost = rest.filter(l => l.change < 0);
+      const kids = [el('h2', {}, formatLocal(record.at))];
+      if (gained.length) kids.push(el('p', {}, el('strong', {}, 'Gained')), el('ul', {}, ...gained.slice(0, 15).map(lineEl)), gained.length > 15 ? el('p', { class: 'dim' }, '…and ' + (gained.length - 15) + ' more.') : null);
+      if (lost.length) kids.push(el('p', {}, el('strong', {}, 'Spent or used up')), el('ul', {}, ...lost.slice(0, 15).map(lineEl)), lost.length > 15 ? el('p', { class: 'dim' }, '…and ' + (lost.length - 15) + ' more.') : null);
+      if (xp.length) kids.push(plainDetails('norns.xp.' + record.at, 'XP on ' + xp.length + (xp.length === 1 ? ' item' : ' items'), el('ul', {}, ...xp.slice(0, 40).map(lineEl))));
+      if (!gained.length && !lost.length && !xp.length) kids.push(el('p', { class: 'dim' }, 'Nothing changed.'));
+      parts.push(el('section', { class: 'card section' }, ...kids));
+    }
+  }
+  parts.push(...playLogParts());
+  return parts;
+}
+
+// ---------- Lachesis: play analytics over the mission ledger (P1, docs/planning/18-play-analytics.md) ----------
+const SLOT_LABEL = { SUIT_SLOT: 'Warframe', LONG_GUN_SLOT: 'Primary', PISTOL_SLOT: 'Secondary', MELEE_SLOT: 'Melee', HEAVY_GUN_SLOT: 'Arch-gun', SPECIAL_A_SLOT: 'Exalted' };
+function itemNameById(itemId, slot) {
+  const row = account && itemId ? account.arsenal.find(a => a.id === itemId) : null;
+  if (row) return row.customName ? row.customName + ' (' + row.name + ')' : row.name;
+  return (SLOT_LABEL[slot] || 'Item') + ' ' + String(itemId || '').slice(-6);
+}
+function missionPlace(m) { return placeLabel(m) || missionTypeLabel(m.missionType) || '—'; }
+// Mode: Steel Path, Alert, Nightmare (as the mission name says), else Normal. A rule set (e.g. a game-rules leaf) is shown apart.
+const MODE_VARIANTS = { alert: 'Alert', nightmare: 'Nightmare' };
+// A Steel Path mode in the name ("- STEEL PATH INCURSION", owner's Mot run 2026-11-23) is shown as written, once.
+const titleCase = s => String(s).toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+function spTag(m) {
+  if (m.steelPath && /steel path/i.test(m.variant || '')) return titleCase(m.variant) + (m.alert ? ' · Alert' : '');
+  return m.steelPath ? 'Steel Path' + (m.alert ? ' · Alert' : '') : (MODE_VARIANTS[m.variant] || (m.alert ? 'Alert' : 'Normal'));
+}
+function ruleSetTag(m) { return m.variant && m.variant !== 'normal' && !MODE_VARIANTS[m.variant] && !/steel path/i.test(m.variant) ? ' · ' + m.variant : ''; }
+// An item's name from its type path (catalogue row id = unique name), else the path's last part.
+function itemTypeName(t) {
+  const row = catalogue ? catalogue.find(r => r.id === t) : null;
+  return row ? row.name : String(t || '').split('/').pop().replace(/([a-z])([A-Z])/g, '$1 $2');
+}
+function fixedRewardText(m) {
+  const list = items => (items || []).map(it => (it.count || 1).toLocaleString() + ' ' + itemTypeName(it.itemType)).join(', ');
+  const parts = [];
+  const f = m.fixedReward;
+  if (f && (f.items || []).length) parts.push(list(f.items) + (m.alert ? ' (alert reward)' : ' (fixed reward)'));
+  return parts.join(' · ');
+}
+// R146 4a: what kind of mission it was, when that is more than its type (an invasion and its side, a quest).
+// ledger: PantheonAudit.invasionLedger over the missions as read (run count, reward due or arrived).
+function missionKindText(m, ledger) {
+  if (m.invasion) {
+    const who = /\(([^)]+)\)/.exec(m.mode || '');
+    const side = who ? 'the ' + who[1] : m.invasion.side === 'defender' ? 'the defenders' : m.invasion.side === 'attacker' ? 'the attackers' : '';
+    let text = 'Invasion' + (side ? ', fighting for ' + side : '');
+    const run = ledger && ledger.runOf.get(m.id), inv = ledger && ledger.invasions.find(i => i.id === m.invasion.id);
+    if (run) text += run.extra ? ' (an extra run: the reward was already earned)' : ': win ' + run.run + ' of ' + PantheonAudit.INVASION_RUNS;
+    const items = (inv && inv.items.length ? inv.items : (m.invasion.reward && m.invasion.reward.items) || []).map(it => (it.count || 1).toLocaleString() + ' ' + itemTypeName(it.itemType)).join(', ');
+    if (inv && inv.earned) text += inv.paidAt ? '. Reward (' + items + ') arrived by ' + formatLocal(inv.paidAt) : '. Reward earned (' + items + '): it arrives by inbox when the invasion ends';
+    else if (items) text += '. Reward for ' + PantheonAudit.INVASION_RUNS + ' wins: ' + items;
+    else text += ' (reward unknown)';
+    return text;
+  }
+  if (m.quest) return 'Quest: ' + m.quest;
+  const k = PantheonAudit.missionKind(m);
+  return k ? k.label.charAt(0).toUpperCase() + k.label.slice(1) + (k.from === 'words' ? ' (going by its name)' : '') : '';
+}
+function factionLabel(f) { return f ? String(f).replace(/^FC_/, '').toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : '—'; }
+
+// P2: inventory changes across a mission (from the snapshots before and after it), named by describeChanges.
+function changeLines(changes, limit) {
+  // (Per-item XP and invigoration times are not rewards: "What you used" has the XP, s38.)
+  let lines = PantheonAccount.describeChanges({ changes: changes || {} }, catalogue).filter(l => l.kind !== 'xp' && l.kind !== 'invig');
+  // R147: Nightwave acts done in the window are named on the Nightwave standing line, not listed as +1s.
+  const acts = lines.filter(l => l.kind === 'nwact' && l.change > 0).map(l => l.label.replace(/^Nightwave act done: /, ''));
+  if (lines.some(l => l.kind === 'nwact')) {
+    lines = lines.filter(l => l.kind !== 'nwact');
+    const nw = lines.find(l => l.kind === 'standing' && /^Nightwave/.test(l.label) && l.change > 0);
+    if (nw && acts.length) nw.label += ' from ' + (acts.length === 1 ? 'the act ' : 'the acts ') + acts.join(', ');
+    else if (acts.length) lines.push({ kind: 'nwact', label: 'Nightwave act' + (acts.length === 1 ? '' : 's') + ' done: ' + acts.join(', '), change: acts.length });
+  }
+  const gained = lines.filter(l => l.change > 0), spent = lines.filter(l => l.change < 0);
+  const fmt = arr => arr.slice(0, limit || 12).map(l => (l.change > 0 ? '+' : '') + l.change.toLocaleString() + ' ' + l.label).join(', ') + (arr.length > (limit || 12) ? ', …' : '');
+  return { gained, spent, gainedText: fmt(gained), spentText: fmt(spent) };
+}
+// Plan 22 (s48): a change line's picture (its key is "kind|game id" for things the game has pictures of), and a row
+// of change lines as chips with their pictures ("+3 Orokin Cell").
+function changePicture(l) {
+  const id = l && typeof l.key === 'string' && l.key.includes('|') ? l.key.split('|')[1] : '';
+  return typeof itemPicture === 'function' && /^\/Lotus\//.test(id) ? itemPicture(id.replace('/Lotus/StoreItems/', '/Lotus/'), 's', '') : null;
+}
+function changeChips(lines, limit) {
+  const n = limit || 12, list = (lines || []).slice(0, n);
+  return el('span', { class: 'reward-list' }, ...list.map(l => el('span', { class: 'reward-item' }, changePicture(l), (l.change > 0 ? '+' : '') + l.change.toLocaleString() + ' ' + l.label)),
+    (lines || []).length > n ? el('span', { class: 'dim' }, 'and ' + ((lines || []).length - n) + ' more') : null);
+}
+function rewardNote(m) {
+  // Plain pages (s38): "inventory check" for AlecaFrame's snapshot, "the game's log" for EE.log.
+  if (m.confidence === 'full') return 'Earned: from the inventory checks just before and after this mission.';
+  if (m.confidence === 'shared-window') return 'AlecaFrame didn\'t check your inventory between these ' + (m.windowMissions || 'several') + ' missions, so their rewards are counted together.';
+  return 'AlecaFrame wasn\'t running, so only what the game\'s log shows is known.';
+}
+// R145: the preset recorded with the snapshot, else the saved preset that matches the gear EE.log lists. Shown as
+// "loadout", the game's word.
+const accountPresets = () => (account && account.presets) || [];
+function presetLabel(p) {
+  if (!p) return '';
+  return p.name + (p.how === 'gear' ? ' (matched by gear)' : p.how === 'closest' ? ' (closest loadout)' : '')
+    + (p.also && p.also.length ? ' — ' + p.also.slice(0, 3).join(', ') + (p.also.length > 3 ? ', …' : '') + ' fit' + (p.also.length === 1 ? 's' : '') + ' as well' : '');
+}
+function presetText(m) {
+  const lo = m.loadout, p = PantheonPlay.presetMatch(m, accountPresets());
+  const extra = lo ? [lo.companion ? 'companion ' + lo.companion : '', lo.archwing ? 'archwing ' + lo.archwing : ''].filter(Boolean).join(', ') : '';
+  if (!p) return (accountPresets().length ? 'No saved loadout has this Warframe' : 'No loadout recorded') + (extra ? ' (' + extra + ')' : '');
+  return presetLabel(p) + (p.how === 'recorded' && extra ? ' (' + extra + ')' : '');
+}
+
+// P2.5: the reward audit's name and node resolvers (game-data catalogue), and one window's audit as text.
+function auditNameOf(key) {
+  const row = catalogueById ? catalogueById.get(key.slice(key.indexOf('|') + 1)) : null;
+  return row ? { name: row.name, category: row.category } : null;
+}
+function auditNodeOf(m) {
+  const row = catalogueById && m.node ? catalogueById.get(m.node) : null;
+  if (row && row.category === 'Star chart node') return { name: row.name, planet: row.entry && row.entry.systemName };
+  return m.name && m.planet ? { name: m.name, planet: m.planet } : null;
+}
+const VERDICT_LABEL = { mission: 'mission table', enemy: 'enemy drop', fixed: 'fixed reward', pickup: 'pickup', activity: 'fissure, sortie, bounty or activity reward', kind: "the mission kind's own reward", owed: 'invasion reward by inbox', elsewhere: 'drops elsewhere', unknown: 'on no drop table', unnamed: 'name not known' };
+// R146: the ledger with gains that DE's tables place elsewhere moved out of the missions' rewards (cached per
+// ledger, drop tables and catalogue). Without the drop tables the ledger is used as read.
+let correctedLedger = null;
+// R146 option 3: the player's calls on where a gain came from (/api/rewardcalls, per account), loaded on first use.
+let rewardCalls = null, rewardCallsFor = null, rewardCallNote = '';
+// Layer 5: mission checks marked "looks right" (/api/missionchecks), per account.
+let missionChecksOk = {}, missionChecksFor = null, missionChecksNote = '';
+function loadMissionChecks() {
+  const meta = currentAccountMeta();
+  if (!meta || missionChecksFor === meta.key) return;
+  missionChecksFor = meta.key;
+  api('/api/missionchecks?key=' + meta.key).then(r => { missionChecksOk = r.ok || {}; if (current === 'lachesis') show('lachesis'); }).catch(() => { missionChecksOk = {}; });
+}
+async function setMissionCheckOk(id, rule, ok) {
+  const meta = currentAccountMeta();
+  if (!meta) return;
+  try { missionChecksOk = (await postJson('/api/missionchecks/set', { key: meta.key, id, rule, ok })).marks || {}; missionChecksNote = ''; }
+  catch (e) { missionChecksNote = 'Couldn\'t save that. Try again.'; }
+  if (current === 'lachesis') show('lachesis');
+}
+const CHECK_RULE_LABEL = { 'results-moved': 'Results moved back', 'kind-from-evidence': 'Kind of place', node: 'Node', 'no-result': 'No result', credits: 'Credits', orphan: 'Lost its play session' };
+// The checks on the recorded missions: corrected ones (listed, folded away), doubts to look at (with "Looks right").
+function missionChecksSection(missions) {
+  loadMissionChecks();
+  const rows = [];
+  for (const m of missions || []) for (const c of m.checks || []) rows.push({ m, c, ok: !!missionChecksOk[m.id + '|' + c.rule] });
+  if (!rows.length) return null;
+  const doubts = rows.filter(r => r.c.action === 'doubt' && !r.ok), seen = rows.filter(r => r.c.action === 'doubt' && r.ok), fixed = rows.filter(r => r.c.action === 'corrected');
+  const line = r => el('li', {}, el('span', { class: 'dim' }, formatLocal(r.m.startedAt) + ' · ' + missionPlace(r.m) + ' · ' + (CHECK_RULE_LABEL[r.c.rule] || r.c.rule) + ': '), r.c.text,
+    r.c.action === 'doubt' ? ' ' : '', r.c.action === 'doubt' ? el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => setMissionCheckOk(r.m.id, r.c.rule, !r.ok) }, r.ok ? 'Undo' : 'Looks right') : '');
+  const kids = [el('h2', {}, 'Missions Pantheon wasn\'t sure about'),
+    el('p', {}, doubts.length ? doubts.length + (doubts.length === 1 ? ' thing looked odd. ' : ' things looked odd. ') + 'If it\'s right, press "Looks right". ' : 'Nothing to check. ',
+      fixed.length ? fixed.length + ' fixed automatically.' : '')];
+  if (doubts.length) kids.push(el('ul', { class: 'plain' }, ...doubts.slice(0, 30).map(line)));
+  if (fixed.length) kids.push(el('details', {}, el('summary', {}, 'Fixed automatically (' + fixed.length + ')'), el('ul', { class: 'plain' }, ...fixed.slice(0, 60).map(line))));
+  if (seen.length) kids.push(el('details', {}, el('summary', {}, 'Marked as right (' + seen.length + ')'), el('ul', { class: 'plain' }, ...seen.slice(0, 60).map(line))));
+  if (missionChecksNote) kids.push(el('p', { role: 'status' }, missionChecksNote));
+  kids.push(plainDetails('lachesis.checks', 'How we worked it out', el('p', { class: 'dim' }, 'Every read of the game\'s log (EE.log) checks itself: results written after the next place loaded go back to their mission, a place with a mission\'s own settings stays a mission, nodes are checked, credits are compared with what AlecaFrame saw, and older readings are read again from their kept extract when the rules improve.')));
+  return el('section', { class: 'card section' }, ...kids);
+}
+function loadRewardCalls() {
+  const meta = currentAccountMeta();
+  if (!meta || rewardCallsFor === meta.key) return;
+  rewardCallsFor = meta.key;
+  api('/api/rewardcalls?key=' + meta.key).then(r => { rewardCalls = r.calls || {}; if (current === 'lachesis') show('lachesis'); }).catch(() => { rewardCalls = {}; });
+}
+async function setRewardCall(windowKey, item, call) {
+  const meta = currentAccountMeta();
+  if (!meta) return;
+  try { rewardCalls = (await postJson('/api/rewardcalls/set', { key: meta.key, window: windowKey, item, call })).calls || {}; rewardCallNote = ''; }
+  catch (e) { rewardCallNote = 'Couldn\'t save that. Try again.'; }
+  if (current === 'lachesis') show('lachesis');
+}
+function correctedMissions(raw) {
+  if (!auditIndex || !raw.length) return raw;
+  loadRewardCalls();
+  const c = correctedLedger;
+  if (c && c.raw === raw && c.index === auditIndex && c.names === catalogueById && c.calls === rewardCalls) return c.out;
+  const out = PantheonAudit.moveOutElsewhere(auditIndex, raw, auditNameOf, auditNodeOf, rewardCalls || {});
+  correctedLedger = { raw, index: auditIndex, names: catalogueById, calls: rewardCalls, out };
+  return out;
+}
+// A gain with the buttons to say where it came from (or to take the call back).
+function rewardCallItem(m, i, kind) {
+  const btn = (text, call, label) => el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': label, onclick: () => setRewardCall(m.windowKey, i.key, call) }, text);
+  const what = '+' + i.change.toLocaleString() + ' ' + i.name;
+  if (kind === 'unclear') return el('li', {}, what + ' ', btn('From the mission', 'mission', what + ' came from the mission'), ' ', btn('Not from it', 'elsewhere', what + ' did not come from the mission'));
+  if (kind === 'moved') return el('li', {}, what + (i.called ? ' (you said so) ' : (i.where ? ' (drops at ' + i.where + ') ' : ' ')),
+    i.called ? btn('Undo', null, 'Take back the call on ' + what) : btn('It was from the mission', 'mission', what + ' came from the mission'));
+  return el('li', {}, what + ' (you said so) ', btn('Undo', null, 'Take back the call on ' + what));
+}
+// Every unclear gain over the given missions, once per window, newest first: [{ m, i }].
+function unclearGains(ms) {
+  const seen = new Set(), out = [];
+  for (const m of ms.slice().sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0))) {
+    if (!m.unclear || seen.has(m.windowKey)) continue;
+    seen.add(m.windowKey);
+    for (const i of m.unclear) out.push({ m, i });
+  }
+  return out;
+}
+// What was moved out, once per window, added up by item: [{ name, change, where, times }].
+function movedOutTotals(ms) {
+  const seen = new Set(), map = new Map();
+  for (const m of ms) {
+    if (!m.notFromMission) continue;
+    const wk = m.confidence === 'shared-window' && m.snapshots ? m.snapshots.before + '|' + m.snapshots.after : m.id;
+    if (seen.has(wk)) continue;
+    seen.add(wk);
+    for (const i of m.notFromMission) {
+      if (!map.has(i.key)) map.set(i.key, { name: i.name, change: 0, where: i.where, times: 0 });
+      const r = map.get(i.key); r.change += i.change; r.times++;
+    }
+  }
+  return [...map.values()].sort((a, b) => b.change - a.change);
+}
+const movedText = list => list.map(i => '+' + i.change.toLocaleString() + ' ' + i.name + (i.where ? ' (drops at ' + i.where + ')' : '')).join(', ');
+function auditText(a) {
+  const c = a.counts;
+  const parts = ['mission', 'enemy', 'fixed', 'pickup'].filter(k => c[k]).map(k => c[k] + ' ' + VERDICT_LABEL[k]);
+  let text = a.explained + ' of ' + a.considered + ' gains explained' + (parts.length ? ' (' + parts.join(', ') + ')' : '');
+  const bad = a.items.filter(i => i.verdict === 'elsewhere');
+  if (bad.length) text += '. Not from this mission: ' + bad.slice(0, 5).map(i => i.name + ' (' + i.where + ')').join('; ');
+  const none = a.items.filter(i => i.verdict === 'unknown');
+  if (none.length) text += '. On no drop table: ' + none.slice(0, 5).map(i => i.name).join('; ');
+  const maybe = a.items.filter(i => i.verdict === 'activity');
+  if (maybe.length) text += '. Kept, may be a fissure, sortie, bounty or activity reward: ' + maybe.slice(0, 5).map(i => i.name + ' (' + i.where + ')').join('; ');
+  const paid = a.items.filter(i => i.verdict === 'owed');
+  if (paid.length) text += '. Came by inbox, not from this mission: ' + paid.map(i => i.name + ' (' + i.where + ')').join('; ');
+  const own = a.items.filter(i => i.verdict === 'kind');
+  if (own.length) text += '. On no drop table, kept (' + own[0].where + '): ' + own.slice(0, 5).map(i => i.name).join('; ');
+  if (a.noTable) text += '. DE lists no table for this node.';
+  if (a.steelPathMismatch) text += '. Steel Essence in a run not marked Steel Path.';
+  if (a.low) text += ' Mostly unexplained: left out of rates.';
+  return text;
+}
+
+// ---------- P3: the mission explorer (filter, group, measure, sort; saved views) ----------
+let savedViews = null;   // /api/views, loaded on first use
+let exploreSpec = { period: 'all', filters: [], groupBy: 'type', sortBy: 'count', desc: true, rewardKey: '' };
+let exploreDraft = { field: 'mode', op: 'is', value: '' };
+function exploreCtx() {
+  return { nodeOf: auditNodeOf, itemName: (id, slot) => itemNameById(id, slot), typeLabel: missionTypeLabel, timeLabel: formatLocal, presetOf: m => PantheonPlay.presetOf(m, accountPresets()) };
+}
+function rewardLabel(key) {
+  const l = PantheonAccount.describeChanges({ changes: { [key]: [0, 1] } }, catalogue)[0];
+  return l ? l.label : key;
+}
+async function postJson(path, data) {
+  return api(path, { method: 'POST', headers: { 'X-Pantheon-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+}
+function renderExplorer(all) {
+  const X = PantheonExplore, ctx = exploreCtx(), spec = exploreSpec;
+  if (savedViews === null) { savedViews = []; api('/api/views').then(v => { savedViews = v.views || []; if (current === 'lachesis') show('lachesis'); }).catch(() => {}); }
+  const redraw = () => show('lachesis');
+  const set = changes => { exploreSpec = X.cleanSpec(Object.assign({}, exploreSpec, changes)); redraw(); };
+  const opt = (value, label, cur) => el('option', Object.assign({ value }, String(cur) === String(value) ? { selected: '' } : {}), label);
+  const select = (label, value, options, onchange) => {
+    const s = el('select', { class: 'field', 'aria-label': label }, ...options.map(([v, t]) => opt(v, t, value)));
+    s.onchange = () => onchange(s.value);
+    return el('label', { class: 'dim' }, label + ' ', s);
+  };
+  const kids = [el('h2', {}, 'Explore your missions'),
+    el('p', { class: 'dim' }, 'Make your own table of missions: filter, group, sort, and save it by name.')];
+
+  // Views: ready-made ones for the common questions, then the ones you saved.
+  const viewBtns = X.BUILT_IN.map(b => el('button', { class: 'btn btn-secondary', type: 'button', title: b.ref, onclick: () => { exploreSpec = X.cleanSpec(b.spec); redraw(); } }, b.name));
+  kids.push(el('div', { class: 'row-actions' }, ...viewBtns));
+  if (savedViews.length) kids.push(el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Saved:'), ...savedViews.map(v => el('span', {},
+    el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => { exploreSpec = X.cleanSpec(v.spec); redraw(); } }, v.name),
+    el('button', { class: 'btn btn-secondary', type: 'button', 'aria-label': 'Delete the view ' + v.name, title: 'Delete', onclick: async () => {
+      try { await postJson('/api/views/delete', { id: v.id }); savedViews = savedViews.filter(x => x.id !== v.id); } catch (e) { }
+      redraw();
+    } }, '×')))));
+
+  // Settings.
+  const groups = [['', 'Nothing (all together)']].concat(Object.entries(X.FIELDS).map(([k, d]) => [k, d.label]));
+  const measures = Object.entries(X.MEASURES).map(([k, l]) => [k, l]);
+  const rewards = [['', 'None']].concat(X.rewardKeys(all).slice(0, 80).map(r => [r.key, rewardLabel(r.key) + ' (' + r.missions + ')']));
+  kids.push(el('div', { class: 'row-actions' },
+    select('When', spec.period, [['all', 'All time'], ['1', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']], v => set({ period: v })),
+    select('Group by', spec.groupBy, groups, v => set({ groupBy: v })),
+    select('Sort by', spec.sortBy, measures, v => set({ sortBy: v })),
+    el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => set({ desc: !spec.desc }) }, spec.desc ? 'Highest first' : 'Lowest first'),
+    select('Reward', spec.rewardKey, rewards, v => set({ rewardKey: v, sortBy: v ? 'rewardPerHour' : spec.sortBy }))));
+
+  // Filters: the active ones as removable chips, and a row to add one.
+  const fieldLabel = f => (X.FIELDS[f] || X.NUMBERS[f] || {}).label || f;
+  const OPS = { is: 'is', isnot: 'is not', atleast: 'at least', atmost: 'at most' };
+  const valueLabel = f => {
+    if (X.NUMBERS[f.field]) return f.value;
+    const hit = X.valuesOf(all, f.field, ctx).find(v => v.value === f.value);
+    return hit ? hit.label : f.value;
+  };
+  if (spec.filters.length) kids.push(el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Only missions where'), ...spec.filters.map((f, i) =>
+    el('button', { class: 'btn btn-secondary', type: 'button', title: 'Remove this filter', onclick: () => set({ filters: spec.filters.filter((_, j) => j !== i) }) },
+      fieldLabel(f.field) + ' ' + OPS[f.op] + ' ' + valueLabel(f) + ' ×'))));
+  const d = exploreDraft, isNum = !!X.NUMBERS[d.field];
+  const fieldOpts = Object.entries(X.FIELDS).map(([k, f]) => [k, f.label]).concat(Object.entries(X.NUMBERS).map(([k, f]) => [k, f.label]));
+  const opOpts = isNum ? [['atleast', 'at least'], ['atmost', 'at most']] : [['is', 'is'], ['isnot', 'is not']];
+  if (!opOpts.some(o => o[0] === d.op)) d.op = opOpts[0][0];
+  let valueEl;
+  if (isNum) {
+    valueEl = el('input', { class: 'field', type: 'number', min: '0', step: '1', 'aria-label': 'Value', value: d.value || '' });
+    valueEl.onchange = () => { exploreDraft.value = valueEl.value; };
+  } else {
+    const vals = X.valuesOf(all, d.field, ctx).slice(0, 200);
+    if (!vals.some(v => v.value === d.value)) d.value = vals.length ? vals[0].value : '';
+    valueEl = el('select', { class: 'field', 'aria-label': 'Value' }, ...vals.map(v => opt(v.value, v.label + ' (' + v.count + ')', d.value)));
+    valueEl.onchange = () => { exploreDraft.value = valueEl.value; };
+  }
+  const fieldSel = el('select', { class: 'field', 'aria-label': 'Filter on' }, ...fieldOpts.map(([v, t]) => opt(v, t, d.field)));
+  fieldSel.onchange = () => { exploreDraft = { field: fieldSel.value, op: '', value: '' }; redraw(); };
+  const opSel = el('select', { class: 'field', 'aria-label': 'How' }, ...opOpts.map(([v, t]) => opt(v, t, d.op)));
+  opSel.onchange = () => { exploreDraft.op = opSel.value; };
+  kids.push(el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Add a filter:'), fieldSel, opSel, valueEl,
+    el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => {
+      const v = isNum ? valueEl.value : exploreDraft.value;
+      if (v === '' || v == null) return;
+      set({ filters: spec.filters.concat([{ field: exploreDraft.field, op: exploreDraft.op, value: String(v) }]) });
+    } }, 'Add')));
+
+  // Save the view by name.
+  const nameIn = el('input', { class: 'field', type: 'text', maxlength: '60', placeholder: 'Name this view', 'aria-label': 'View name' });
+  const saveNote = el('span', { class: 'dim' });
+  kids.push(el('div', { class: 'row-actions' }, nameIn, el('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => {
+    const name = nameIn.value.trim();
+    if (!name) { saveNote.textContent = 'Give it a name first.'; return; }
+    const id = Array.from({ length: 12 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
+    try {
+      const r = await postJson('/api/views/save', { id, name, spec: exploreSpec });
+      savedViews = [r.view].concat(savedViews || []);
+      redraw();
+    } catch (e) { saveNote.textContent = 'Couldn\'t save the view. Try again.'; saveNote.title = 'Details: ' + e.message; }
+  } }, 'Save view'), saveNote));
+
+  // The result.
+  const res = X.explore(all, spec, ctx);
+  const pct = x => Math.round(x * 100) + '%';
+  const num = x => x == null ? '—' : Math.round(x).toLocaleString();
+  const heads = ['', 'Missions', 'Time', 'Average', 'Fastest', 'Succeeded', 'Credits per hour'].concat(spec.rewardKey ? ['Reward gained', 'Per hour'] : []).concat(['XP from own use', 'Rewards counted']);
+  const t = el('table', { class: 'data' }, el('tr', {}, ...heads.map(h => el('th', {}, h || (spec.groupBy ? X.FIELDS[spec.groupBy].label : '')))));
+  for (const r of res.rows.slice(0, 200)) {
+    const cells = [r.label, r.count + ' (' + pct(r.share) + ')', spanLabel(r.timeMs), spanLabel(r.avgMs), spanLabel(r.bestMs), pct(r.successRate), num(r.creditsPerHour)];
+    if (spec.rewardKey) cells.push(r.rewardMissions ? num(r.rewardTotal) : '—', r.rewardMissions ? num(r.rewardPerHour) + ' (' + r.rewardMissions + ')' : '—');
+    cells.push(num(r.ownXp), r.snapshots.full + ' of ' + r.count + (r.snapshots.shared ? ' (+' + r.snapshots.shared + ' together)' : ''));
+    t.append(el('tr', {}, ...cells.map(c => el('td', {}, String(c)))));
+  }
+  kids.push(el('p', {}, res.total + (res.total === 1 ? ' mission' : ' missions') + (res.rows.length > 1 ? ' in ' + res.rows.length + ' groups' : '') + '.'),
+    el('div', { class: 'table-wrap' }, t));
+  kids.push(plainDetails('lachesis.explore', 'How we worked it out',
+    el('p', { class: 'dim' }, '"Rewards counted" is how many missions in the row had an inventory check of their own before and after; "together" ones were counted with the missions next to them.'),
+    el('p', { class: 'dim' }, 'A reward per hour uses only missions with their own inventory checks (their number is in brackets); missions counted together are left out of it.')));
+  return el('section', { class: 'card section' }, ...kids);
+}
+
+function renderLachesis() {
+  const parts = [el('h1', {}, 'Lachesis'), el('p', { class: 'lead' }, 'Your missions: what you played, how long it took, what you used and what you earned.')];
+  const raw = accountMissions || [];
+  const all = correctedMissions(raw);   // R146: gains the drop tables place elsewhere are not the missions'
+  // (s53, audit N8) Missions are kept for the account that played them.
+  if (!account) parts.push(el('p', { role: 'status', 'data-no-account': '1' }, 'No account loaded. Missions are kept for the account that played them: load your account in Muninn.'));
+  if (!all.length) {
+    parts.push(el('p', { class: 'dim' }, (accountPlay && accountPlay.setting === 'on') ? 'No missions recorded yet. Play a mission and it shows here within a minute.' : 'Turn mission tracking on in Muninn to start recording missions.'));
+    return parts;
+  }
+  const P = PantheonPlay, v = lachesisView;
+  // Filters
+  const opt = (value, label, cur) => el('option', Object.assign({ value }, cur === value ? { selected: '' } : {}), label);
+  const pick = (key, label, options) => {
+    const s = el('select', { class: 'field', 'aria-label': label }, ...options.map(([val, text]) => opt(val, text, v[key])));
+    s.onchange = () => { lachesisView[key] = s.value; show('lachesis'); };
+    return el('label', { class: 'dim' }, label + ' ', s);
+  };
+  const types = [...new Set(all.map(m => m.missionType).filter(Boolean))].sort();
+  parts.push(el('div', { class: 'row-actions' },
+    pick('period', 'When', [['all', 'All time'], ['1', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days']]),
+    pick('steelPath', 'Mode', [['', 'Both'], ['no', 'Normal'], ['yes', 'Steel Path']]),
+    pick('squad', 'Squad', [['', 'Both'], ['solo', 'Solo'], ['squad', 'In a squad']]),
+    pick('type', 'Mission type', [['', 'All types']].concat(types.map(t => [t, missionTypeLabel(t) || t]))), clearSelection('lachesis')));
+  const since = v.period === 'all' ? 0 : Date.now() - Number(v.period) * 86400000;
+  const ms = P.filter(all, { sinceMs: since, steelPath: v.steelPath === '' ? null : v.steelPath === 'yes', squad: v.squad || null, type: v.type || null });
+
+  // Last mission
+  const last = P.newest(all);
+  const invLedger = PantheonAudit.invasionLedger(raw);
+  const lastRows = [
+    ['Where', missionPlace(last)], ['Type', (missionTypeLabel(last.missionType) || '—') + ' · ' + spTag(last) + (last.invasion ? '' : ruleSetTag(last)) + (last.maxWaves ? ' · up to ' + last.maxWaves + ' rounds' : '') + (missionKindText(last, invLedger) ? ' · ' + missionKindText(last, invLedger) : '')],
+    ['When', formatLocal(last.startedAt)], ['How long', spanLabel(last.durationMs) + (last.inMissionMs ? ' (' + spanLabel(last.inMissionMs) + ' in the mission)' : '')],
+    ['Outcome', last.outcome || 'not finished'], ['Squad', P.isSolo(last) ? 'Solo' : 'Up to ' + last.squadMax + ' players'],
+    ['Loadout', presetText(last)],
+    ['Reward', [last.outcome === 'succeeded' ? fixedRewardText(last) : '', last.creditsReward ? last.creditsReward.toLocaleString() + ' credits' : '', last.standingXp ? last.standingXp.toLocaleString() + ' standing' : ''].filter(Boolean).join(' · ') || '—'],
+    ['Enemies', factionLabel(last.faction) + (last.enemyLevels && last.enemyLevels.min != null ? ' · level ' + last.enemyLevels.min + '–' + last.enemyLevels.max : '')]
+  ];
+  const lastCh = changeLines(last.changes, 20);
+  if (last.confidence && last.confidence !== 'no-snapshot') {
+    lastRows.push([last.confidence === 'shared-window' ? 'Earned (together with the missions next to it)' : 'Earned', lastCh.gained.length ? changeChips(lastCh.gained, 20) : 'nothing']);
+    if (last.notFromMission) lastRows.push(['Probably not from this mission', el('div', {}, el('ul', { class: 'plain' }, ...last.notFromMission.map(i => rewardCallItem(last, i, 'moved'))),
+      el('span', { class: 'dim', title: 'Earned between the same two inventory checks, but DE\'s drop tables place them elsewhere.' + (last.noTable ? ' DE lists no drop table for this node, so this rests on where the item does drop.' : '') },
+        last.notFromMission.some(i => !i.called) ? 'They drop somewhere else, so they\'re left out of this mission\'s rewards.' : 'Left out because you said so.'))]);
+    // R146 option 3: gains on no drop table at all, kept out of the totals until you say where they came from.
+    if (last.unclear) lastRows.push(['Where did this come from?', el('div', {}, el('ul', { class: 'plain' }, ...last.unclear.map(i => rewardCallItem(last, i, 'unclear'))),
+      el('span', { class: 'dim', title: 'It may have been crafted, bought or traded in between, or be a quest, junction, invasion, Lich or event reward.' }, 'It isn\'t on any drop table. Not counted until you say.'))]);
+    if (last.calledMission) lastRows.push(['From this mission (you said)', el('ul', { class: 'plain' }, ...last.calledMission.map(i => rewardCallItem(last, i, 'called')))]);
+    if (rewardCallNote) lastRows.push(['', rewardCallNote]);
+    if (lastCh.spent.length) lastRows.push(['Spent or used up', changeChips(lastCh.spent, 20)]);
+    if (auditIndex) {
+      // The check is on the gains as read, before anything was moved out.
+      const rawLast = raw.find(m => m.id === last.id) || last;
+      const w = PantheonAudit.windowsOf(raw).find(x => x.missions.includes(rawLast));
+      if (w) {
+        const a = PantheonAudit.auditWindow(auditIndex, { missions: w.missions, changes: w.changes, nameOf: auditNameOf, nodeOf: auditNodeOf, owed: invLedger.byWindow.get(w.key) });
+        lastRows.push(['Drop table check', el('div', {}, a.explained + ' of ' + a.considered + ' rewards match the drop tables' + (a.low ? '. Mostly unexplained, so left out of rates.' : '.'),
+          plainDetails('lachesis.lastaudit', 'Details', el('p', { class: 'dim' }, auditText(a))))]);
+      }
+    }
+  }
+  const lastUsed = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Slot'), el('th', {}, 'Item'), el('th', {}, 'XP gained'), el('th', {}, 'XP from its own use')));
+  const u = last.usage || {};
+  for (const e of last.used || []) {
+    const own = e.slot === 'SUIT_SLOT' ? u.abilityOnly : (u.weaponKills && u.weaponKills[e.itemId] != null ? u.weaponKills[e.itemId] : null);
+    lastUsed.append(el('tr', {}, el('td', {}, SLOT_LABEL[e.slot] || e.slot), el('td', {}, itemNameById(e.itemId, e.slot)), el('td', {}, (e.xp || 0).toLocaleString()),
+      el('td', {}, /^SPECIAL_/.test(e.slot) ? 'same as the Warframe' : own == null ? '—' : Math.max(0, own).toLocaleString())));
+  }
+  parts.push(el('section', { class: 'card section' }, el('h2', {}, 'Last mission'),
+    el('table', { class: 'data' }, ...lastRows.map(([k, val]) => el('tr', {}, el('th', {}, k), el('td', {}, val)))),
+    el('p', { class: 'dim' }, rewardNote(last)),
+    el('h3', {}, 'What you used'), el('div', { class: 'table-wrap' }, lastUsed),
+    plainDetails('lachesis.used', 'How we worked it out', el('p', { class: 'dim' }, 'Every equipped weapon gets an even share of squad and ability XP, so only XP from its own kills shows it was used. For the Warframe it is the XP from its abilities.'))));
+
+  if (!ms.length) { parts.push(el('p', { class: 'dim' }, 'No missions match these filters.')); return parts; }
+
+  // Totals and solo/squad
+  const t = P.totals(ms), ss = P.soloSquad(ms);
+  parts.push(el('section', { class: 'card section' }, el('h2', {}, 'Summary'),
+    el('p', {}, t.count + (t.count === 1 ? ' mission · ' : ' missions · ') + spanLabel(t.timeMs) + ' · ' + t.succeeded + ' succeeded · ' + t.steelPath + ' Steel Path · ' + t.credits.toLocaleString() + ' credits from rewards' + (t.alerts ? ' · ' + t.alerts + (t.alerts === 1 ? ' alert' : ' alerts') : '')),
+    ...(Object.keys(t.fixedItems).length ? [el('p', {}, 'From alert and fixed rewards: ' + Object.entries(t.fixedItems).map(([k, n]) => n.toLocaleString() + ' ' + itemTypeName(k)).join(', '))] : []),
+    el('p', {}, 'Preferred mission type: ' + (missionTypeLabel(P.preferredType(ms)) || '—')),
+    el('p', {}, 'Solo ' + ss.solo.count + ' (avg ' + spanLabel(ss.solo.avgMs) + ') · in a squad ' + ss.squad.count + ' (avg ' + spanLabel(ss.squad.avgMs) + ')')));
+
+  // Rewards (P2): only missions with their own snapshots are added up; shared windows are listed apart.
+  const rw = P.rewards(ms);
+  const fullPairs = {};
+  for (const [k, n] of Object.entries(rw.full)) fullPairs[k] = [0, n];
+  const fullCh = changeLines(fullPairs, 30);
+  const rwKids = [el('h2', {}, 'Rewards'),
+    // Plan 22 (s50): what was earned and spent as chips with their pictures, not as a run of text.
+    el('p', {}, rw.fullCount ? 'Earned over ' + rw.fullCount + (rw.fullCount === 1 ? ' mission: ' : ' missions: ') : 'No rewards counted yet. They count once AlecaFrame checks your inventory before and after a mission.',
+      rw.fullCount ? (fullCh.gained.length ? changeChips(fullCh.gained, 30) : 'nothing') : null),
+    ...(fullCh.spent.length ? [el('p', {}, 'Spent or used up: ', changeChips(fullCh.spent, 30))] : [])];
+  for (const w of rw.windows.slice(0, 10)) {
+    const wc = changeLines(w.changes, 12);
+    rwKids.push(el('p', {}, formatLocal(w.before) + ' → ' + formatLocal(w.after) + ' (' + w.missions + ' missions together): ', wc.gained.length ? changeChips(wc.gained, 12) : 'nothing'));
+  }
+  const moved = movedOutTotals(ms);
+  if (moved.length) rwKids.push(el('p', {}, 'Left out because they drop somewhere else: ' + movedText(moved) + '.'));
+  const toSort = unclearGains(ms);
+  if (toSort.length) rwKids.push(el('p', {}, toSort.length + (toSort.length === 1 ? ' reward is' : ' rewards are') + ' waiting for you to say where ' + (toSort.length === 1 ? 'it' : 'they') + ' came from (below).'));
+  rwKids.push(plainDetails('lachesis.rewards', 'How we worked it out', el('p', { class: 'dim' }, 'Rewards come from AlecaFrame\'s inventory checks before and after each mission, so trades, crafting or buying in between show up too. '
+    + 'Where AlecaFrame didn\'t check between missions, their rewards are shown together, never split. '
+    + (moved.length ? 'Things left out were earned between the same inventory checks, but DE\'s drop tables place them elsewhere (a relay, a bounty, another node). ' : '')
+    + (rw.noSnapshot ? rw.noSnapshot + (rw.noSnapshot === 1 ? ' mission has' : ' missions have') + ' no inventory check around it.' : ''))));
+  parts.push(el('section', { class: 'card section' }, ...rwKids));
+
+  // R146 option 3: every unclear gain, newest mission first, with the buttons to sort it.
+  if (toSort.length) {
+    const list = el('ul', { class: 'plain' });
+    for (const { m, i } of toSort.slice(0, 40)) {
+      const li = rewardCallItem(m, i, 'unclear');
+      li.prepend(el('span', { class: 'dim' }, formatLocal(m.startedAt) + ' · ' + missionPlace(m) + (m.confidence === 'shared-window' ? ' (counted together)' : '') + ': '));
+      list.append(li);
+    }
+    parts.push(el('section', { class: 'card section' }, el('h2', {}, 'Where did these come from?'),
+      el('p', { class: 'dim', title: 'Pantheon can\'t tell whether a mission gave them (a quest, junction, invasion, Lich or event reward) or they came from crafting, buying or trading in between.' }, 'These aren\'t on any drop table. Say whether the mission gave them, and Pantheon remembers.'),
+      list, toSort.length > 40 ? el('p', { class: 'dim' }, '…and ' + (toSort.length - 40) + ' more.') : '', rewardCallNote ? el('p', { role: 'status' }, rewardCallNote) : ''));
+  }
+
+  // Layer 5: what the log reading corrected by itself and what it could not settle (the missions' checks).
+  const checkCard = missionChecksSection(raw);
+  if (checkCard) parts.push(checkCard);
+
+  // Reward audit (P2.5): every gain checked against DE's own drop tables.
+  if (auditIndex) {
+    // Checked on the gains as read: what was moved out of the rewards (R146) still shows here as not explained.
+    const asRead = ms.map(m => m.changesAsRead ? Object.assign({}, m, { changes: m.changesAsRead }) : m);
+    const la = PantheonAudit.auditLedger(auditIndex, asRead, auditNameOf, auditNodeOf);
+    const pct = x => Math.round(x * 100) + '%';
+    const akids = [el('h2', {}, 'How sure are these rewards?'),
+      el('p', {}, la.windows ? pct(la.share) + ' of your rewards match the drop tables.' + (la.low ? ' ' + la.low + (la.low === 1 ? ' mission is' : ' missions are') + ' mostly unexplained, so left out of rates.' : '') : 'Nothing to check yet: no mission here has an inventory check.')];
+    const details = [];
+    if (la.windows) details.push(el('p', { class: 'dim' }, pct(la.share) + ' of ' + la.considered + ' gains explained over ' + la.windows + (la.windows === 1 ? ' mission or group of missions counted together' : ' missions and groups of missions counted together')
+      + (la.noTable ? '; ' + la.noTable + ' on nodes DE lists no table for' : '') + (la.steelPathMismatch ? '; ' + la.steelPathMismatch + ' with Steel Essence in a run not marked Steel Path' : '') + '.'));
+    if (la.byType.length) {
+      const at = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Type'), el('th', {}, 'Missions'), el('th', {}, 'Explained')));
+      for (const r of la.byType) at.append(el('tr', {}, el('td', {}, r.type === 'shared window' ? 'Counted together' : (missionTypeLabel(r.type) || r.type)), el('td', {}, String(r.windows)), el('td', {}, r.considered ? pct(r.share) + ' (' + r.explained + '/' + r.considered + ')' : '—')));
+      details.push(el('div', { class: 'table-wrap' }, at));
+    }
+    if (la.unexplained.length) details.push(el('h3', {}, 'Not explained by the missions'), el('ul', {}, ...la.unexplained.slice(0, 20).map(u =>
+      el('li', {}, u.name + ' ×' + u.total.toLocaleString() + (u.times > 1 ? ' (' + u.times + ' times)' : '') + ': ' + (u.where ? 'drops elsewhere: ' + u.where : 'on no drop table (crafted, bought, traded or a login reward?)')))));
+    const cmp = communityDrops ? PantheonAudit.compareWithCommunity(auditIndex, communityDrops) : null;
+    details.push(el('p', { class: 'dim' }, 'Checked against DE\'s drop tables of ' + (auditIndex.lastUpdate || 'unknown date') + ' (' + auditIndex.titles.missionRewards.length + ' mission tables'
+      + (cmp ? '; the community copy lacks ' + cmp.missing.length + ' of them, mostly Railjack extras' : '') + '). Enemy drops are matched to any enemy, not yet only the mission\'s faction; endless rotations are not yet checked against time played.'
+      + (la.unnamed.length ? ' ' + la.unnamed.length + ' gained item' + (la.unnamed.length === 1 ? ' has' : 's have') + ' no name in the game data and ' + (la.unnamed.length === 1 ? 'is' : 'are') + ' left out.' : '')));
+    akids.push(plainDetails('lachesis.audit', 'Details', ...details));
+    parts.push(el('section', { class: 'card section' }, ...akids));
+  } else {
+    parts.push(el('p', { class: 'dim' }, 'Drop tables aren\'t downloaded yet, so rewards aren\'t checked. Mímir downloads them with the game data.'));
+  }
+
+  parts.push(renderExplorer(all));
+
+  // By mission type
+  const bt = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Type'), el('th', {}, 'Played'), el('th', {}, 'Normal / Steel Path'), el('th', {}, 'Solo / squad'), el('th', {}, 'Succeeded'), el('th', {}, 'Average time')));
+  for (const r of P.byType(ms)) bt.append(el('tr', {}, el('td', {}, missionTypeLabel(r.type) || r.type), el('td', {}, String(r.count)), el('td', {}, r.normal + ' / ' + r.steelPath),
+    el('td', {}, r.solo + ' / ' + r.squad), el('td', {}, String(r.succeeded)), el('td', {}, spanLabel(r.avgMs))));
+  parts.push(el('section', { class: 'card section' }, el('h2', {}, 'By mission type'), el('div', { class: 'table-wrap' }, bt)));
+
+  // Usage
+  const ut = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Item'), el('th', {}, 'Slot'), el('th', {}, 'Missions'), el('th', {}, 'XP from own use'), el('th', {}, 'XP in all')));
+  for (const r of P.usage(ms).slice(0, 30)) ut.append(el('tr', {}, el('td', {}, itemNameById(r.itemId, r.slot)), el('td', {}, SLOT_LABEL[r.slot] || r.slot), el('td', {}, String(r.missions)),
+    el('td', {}, r.ownXp.toLocaleString()), el('td', {}, r.totalXp.toLocaleString())));
+  parts.push(el('section', { class: 'card section' }, el('h2', {}, 'What you used most'), el('div', { class: 'table-wrap' }, ut)));
+
+  // Loadouts per mission type
+  const lt = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Type'), el('th', {}, 'Loadout'), el('th', {}, 'Missions'), el('th', {}, 'Steel Path')));
+  for (const g of P.loadoutsByType(ms, accountPresets())) for (const lo of g.loadouts.slice(0, 3)) lt.append(el('tr', {}, el('td', {}, missionTypeLabel(g.type) || g.type),
+    el('td', {}, (lo.match ? lo.match.name + (lo.match.how === 'recorded' ? '' : lo.match.how === 'gear' ? ' (by gear)' : ' (closest)') : 'No saved loadout') + ': ' + lo.parts.map(p => itemNameById(p.itemId, p.slot)).join(' · ')), el('td', {}, String(lo.count)), el('td', {}, String(lo.steelPath))));
+  parts.push(el('section', { class: 'card section' }, el('h2', {}, 'Loadouts per mission type'), el('div', { class: 'table-wrap' }, lt),
+    plainDetails('lachesis.loadouts', 'How we worked it out', el('p', { class: 'dim' }, 'A loadout name comes from the inventory check of the mission when it recorded the loadout you had on. Where it didn\'t (missions from before Pantheon recorded loadouts, or the active loadout was another), the gear you used is matched against your saved loadouts as they are now: "by gear" means the same Warframe and weapons, "closest" the same Warframe with some weapons different.'))));
+  const bp = P.byPreset(ms, accountPresets());
+  if (bp.length) {
+    const pt = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Loadout'), el('th', {}, 'Missions'), el('th', {}, 'Time'), el('th', {}, 'Mission types')));
+    for (const r of bp.slice(0, 20)) pt.append(el('tr', {}, el('td', {}, r.preset), el('td', {}, String(r.count)), el('td', {}, spanLabel(r.timeMs)),
+      el('td', {}, Object.entries(r.types).sort((a, b) => b[1] - a[1]).map(([k, n]) => (missionTypeLabel(k) || k) + ' ' + n).join(', '))));
+    parts.push(el('section', { class: 'card section' }, el('h2', {}, 'Loadouts you play'), el('div', { class: 'table-wrap' }, pt)));
+  }
+
+  // Mission list
+  const mt = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'Where'), el('th', {}, 'Type'), el('th', {}, 'Mode'), el('th', {}, 'Squad'), el('th', {}, 'Time'), el('th', {}, 'Outcome'), el('th', {}, 'Credits'), el('th', {}, 'Earned')));
+  for (const m of ms.slice(0, 100)) mt.append(el('tr', {}, el('td', {}, formatLocal(m.startedAt)), el('td', {}, missionPlace(m)), el('td', {}, missionTypeLabel(m.missionType)),
+    el('td', {}, spTag(m)), el('td', {}, P.isSolo(m) ? 'Solo' : String(m.squadMax)), el('td', {}, spanLabel(m.durationMs)), el('td', {}, m.outcome || '—'), el('td', {}, m.creditsReward ? m.creditsReward.toLocaleString() : '—'),
+    el('td', {}, m.confidence === 'full' ? (changeLines(m.changes, 3).gainedText || 'nothing') : m.confidence === 'shared-window' ? 'together with ' + ((m.windowMissions || 2) - 1) + ' other mission' + ((m.windowMissions || 2) > 2 ? 's' : '') : '—')));
+  parts.push(el('section', { class: 'card section' }, el('h2', {}, 'Missions' + (ms.length > 100 ? ' (newest 100 of ' + ms.length + ')' : '')), el('div', { class: 'table-wrap' }, mt)));
+  // Plan 22 (s48): the nine cards under five sub-tabs; the filters stay above them.
+  return typeof sectionsToTabs === 'function' ? sectionsToTabs('lachesis', parts, [
+    { id: 'last', label: 'Last mission', titles: ['Last mission'] },
+    { id: 'rewards', label: 'Rewards', titles: ['Summary', 'Rewards', 'How sure are these rewards?'] },
+    { id: 'types', label: 'By mission type', titles: ['By mission type', /^Missions/], count: ms.length || null },
+    { id: 'loadouts', label: 'Loadouts', titles: ['What you used most', 'Loadouts per mission type'] },
+    { id: 'explore', label: 'Explore', titles: ['Explore your missions'] }]) : parts;
+}
+
+// A Warframe's health, shields, armour, energy and sprint speed (plan 20 step 2a, s41) as one line of game numbers.
+function frameStatsLine(s) {
+  const n = v => Math.round(v).toLocaleString();
+  return [n(s.health) + ' health', s.shield ? n(s.shield) + ' shields' : 'no shields', n(s.armor) + ' armour',
+    s.energy ? n(s.energy) + ' energy' : 'no energy', 'sprint speed ' + Math.round(s.sprint * 100) / 100].join(' · ');
+}
+// The base stats of a Warframe (a wiki frame entry or a catalogue row: game id first, then name), from DE's game data.
+function frameBaseFor(frame) {
+  if (typeof PantheonFrameStats === 'undefined' || !frame) return null;
+  const list = (gameFiles && gameFiles.ExportWarframes && gameFiles.ExportWarframes.ExportWarframes) || [];
+  const e = (frame.id && list.find(x => x.uniqueName === frame.id)) || list.find(x => x.name === frame.name && x.productCategory === 'Suits');
+  return e ? PantheonFrameStats.forRow(e) : null;
+}
+function frameBaseHow(b) {
+  const g = b.gains, got = [g.health && '+' + g.health + ' health', g.shield && '+' + g.shield + ' shields', g.armor && '+' + g.armor + ' armour', g.energy && '+' + g.energy + ' energy'].filter(Boolean);
+  return el('p', { class: 'dim' }, 'At rank 0, ' + b.name + ' has ' + frameStatsLine(b.rank0) + ' (Digital Extremes\' game data). Rank 30 adds '
+    + (got.join(', ') || 'nothing') + '. ' + (b.exception ? b.name + ' is one of the Warframes the WARFRAME Wiki lists as gaining differently from the usual +100 health, +100 shields and +50 energy.'
+      : 'That is the usual for most Warframes (WARFRAME Wiki).') + ' Sprint speed never grows with rank, and armour only does for a few Warframes.');
+}
+
+function renderItemDetail(row) {
+  // The picture header (plan 22 step 3, app/js/mimir.js): a mod as its card, an arcane on its device, any other
+  // thing's own picture, an enemy's faction emblem.
+  const parts = typeof itemHeader === 'function' ? [itemHeader(row)] : [el('h3', {}, row.name), el('p', { class: 'dim', title: row.id }, row.category)];
+  const how = [];   // "How we worked it out" for this card (plain pages, s38)
+  const frameBase = row.category === 'Warframe' && typeof PantheonFrameStats !== 'undefined' ? PantheonFrameStats.forRow(row) : null;
+  if (frameBase) {
+    parts.push(el('p', {}, el('strong', {}, 'At rank 30, no mods: '), frameStatsLine(frameBase.rank30)));
+    how.push(frameBaseHow(frameBase));
+  }
+  const sources = dropIndex ? PantheonDrops.sourcesFor(dropIndex, row.matchName || row.name) : [];
+  // A weapon's own numbers (plan 22 step 3, the rest; app/js/mimir.js).
+  if (typeof mimirWeaponNumbers === 'function') { try { parts.push(...mimirWeaponNumbers(row)); } catch (e) { /* the page goes on without them */ } }
+  if (row.category.startsWith('Enemy')) {
+    const s = (row.entry && row.entry.Stats) || {};
+    const g = (row.entry && row.entry.General) || {};
+    const fac = PantheonDrops.enemyFaction(row.entry);
+    parts.push(el('p', {}, g.Type ? g.Type + ' · ' : null, factionBadge(fac.display, 's'), fac.overridden && fac.damageClass !== fac.display ? ' (takes ' + fac.damageClass + ' faction damage)' : null));
+    parts.push(el('p', {}, 'Base level ' + (s.BaseLevel ?? '?') + (s.SpawnLevel != null ? ' (usually met from level ' + s.SpawnLevel + ')' : '') + ' · health ' + (s.Health ?? '-') + ' · shield ' + (s.Shield ?? '-') + ' · armor ' + (s.Armor ?? '-') + (s.Multis ? ' · ' + [].concat(s.Multis).join(', ') : '')));
+    // Weaknesses of its health class, from the wiki's damage-type table.
+    const weak = wiki && wiki.damage ? PantheonDrops.factionTable(wiki.damage).get(fac.damageClass) : null;
+    if (weak) {
+      parts.push(damageChips('Weak to', weak.vulnerable), damageChips('Resists', weak.resistant));
+      how.push(el('p', { class: 'dim' }, 'Weak to: takes 1.5× damage. Resists: takes 0.5× damage. From the wiki\'s damage-type table for ' + fac.damageClass + '.'));
+    } else {
+      parts.push(el('p', { class: 'dim' }, 'No weaknesses known.'));
+      how.push(el('p', { class: 'dim' }, 'The wiki\'s damage-type table has no entry for ' + fac.damageClass + '.'));
+    }
+    const where = [].concat(g.Planets || [], g.TileSets || []).filter(Boolean);
+    if (where.length) parts.push(el('p', {}, 'Found on ' + where.join(', ') + '.'));
+    if (g.Description) parts.push(el('p', { class: 'dim' }, g.Description));
+    if (row.entry && row.entry._corrections) {
+      const c = row.entry._corrections;
+      parts.push(el('p', {}, 'Corrected by Pantheon: ' + Object.entries(c.set).map(([k, v]) => k.split('.').pop().toLowerCase() + ' ' + v).join(', ') + '.'));
+      how.push(el('p', { class: 'dim' }, 'Corrected: ' + Object.entries(c.set).map(([k, v]) => k.split('.').pop().toLowerCase() + ' ' + v + (c.was && c.was[k] != null ? ' (wiki table: ' + c.was[k] + ')' : '')).join(', ') + '. ' + c.source));
+    }
+    how.push(el('p', { class: 'dim' }, 'Source: WARFRAME Wiki (CC BY-NC-SA), Pantheon\'s copy' + (row.wikiKey ? ' (entry "' + row.wikiKey + '")' : '') + '.'));
+  }
+  const frame = wiki && wiki.abilities ? PantheonAbilities.frameOf(wiki.abilities, row) : null;
+  if (frame) parts.push(renderAbilities(frame));
+  else if (wiki && wiki.abilities && wiki.abilities.amps && row.category === 'Amp') {
+    // An Amp part: its attacks as the wiki lists them (by game id, else by name).
+    const amps = wiki.abilities.amps;
+    const name = Object.keys(amps).find(n => row.id && amps[n].id === row.id) || Object.keys(amps).find(n => n.toLowerCase() === String(row.name || '').toLowerCase());
+    if (name) parts.push(el('h3', {}, 'As an Amp part'), ampTable([name]));
+  }
+  else if (wiki && wiki.abilities && /^(Railjack avionic|Focus way)$/.test(row.category)) {
+    // A Railjack battle avionic or a Focus way: the one ability it is, by game id, else by name.
+    const A = wiki.abilities.abilities || {};
+    // Names are matched whatever their case: DE writes one Focus way in capitals ("PROTECTIVE SLING").
+    const same = (x, y) => String(x || '').toLowerCase() === String(y || '').toLowerCase();
+    const hit = Object.entries(A).find(([, a]) => row.id && a.id === row.id) ||
+      Object.entries(A).find(([n, a]) => same(a.shownAs || n, row.name) && (a.frame === 'Railjack' || a.school));
+    // DE's own text per rank (levelStats) goes along, so the page can show it and check the wiki's numbers against it.
+    const levelStats = row.entry && Array.isArray(row.entry.levelStats) ? { [hit ? hit[0] : '']: row.entry.levelStats } : null;
+    if (hit) parts.push(renderAbilities({ name: hit[1].frame || row.name, list: [Object.assign({ name: hit[0] }, hit[1])], levelStats }));
+  }
+  // What the kept patch notes changed on it (Huginn N-D); not inside Huginn's own release view.
+  if (typeof huginnItemHistory === 'function' && current !== 'huginn' && !row.category.startsWith('Enemy')) parts.push(huginnItemHistory(row));
+  // What it is built from and what it goes into, with pictures.
+  if (typeof mimirRecipeParts === 'function' && !row.category.startsWith('Enemy')) { try { parts.push(...mimirRecipeParts(row)); } catch (e) { /* the page goes on without them */ } }
+  if (sources.length) {
+    const table = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Where'), el('th', {}, 'Type'), el('th', {}, 'Rotation'), el('th', {}, 'Amount'), el('th', {}, 'Chance')));
+    for (const s of sources.slice(0, 40)) {
+      table.append(el('tr', {}, el('td', {}, s.where + (s.note ? ' — ' + s.note : '')), el('td', {}, s.kind), el('td', {}, s.rotation || ''),
+        el('td', {}, s.amount > 1 ? '×' + s.amount.toLocaleString() : ''),
+        el('td', {}, s.chance == null ? (s.cost || '') : (Math.round(s.chance * 100) / 100) + '%')));
+    }
+    parts.push(el('h3', {}, 'Where to get it'), el('div', { class: 'table-wrap' }, table));
+    if (sources.length > 40) parts.push(el('p', { class: 'dim' }, '…and ' + (sources.length - 40) + ' more sources.'));
+  } else if (!row.category.startsWith('Enemy')) {
+    parts.push(el('p', { class: 'dim' }, 'Doesn\'t drop. It\'s probably bought, built or a reward the drop tables don\'t cover.'));
+  }
+  if (how.length) parts.push(plainDetails('mimir.item', 'How we worked it out', ...how));
+  return el('section', { class: 'card detail' }, ...parts);
+}
+
+// A frame's passive and abilities (M4): numbers per rank from the wiki's ability pages, scaled by the Strength,
+// Duration, Range and Efficiency typed in (100% = no mods). The settings are kept while the page is open.
+let abilityInputs = { rank: 3, strength: 100, duration: 100, range: 100, efficiency: 100 };
+// Per ability: the conditions its rules work out for (heat, combo, Mutation stacks...) and whether it is shown as
+// Helminth gives it (M4 step 3); kept while the page is open.
+const abilityConditions = {}, abilityHelminth = {};
+// The Operator's Amp parts (prisms, scaffolds, whole Amps) as the wiki lists them: each attack's damage, critical, status
+// and rate (session s31). names: which parts (all when left out).
+function ampTable(names) {
+  const amps = (wiki && wiki.abilities && wiki.abilities.amps) || {};
+  const fmt = v => (v == null ? '' : (Math.round(v * 100) / 100).toLocaleString());
+  const PART = { prism: 'prism (main fire)', scaffold: 'scaffold (alt fire)', whole: 'whole Amp' };
+  const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Part'), el('th', {}, 'Attack'), el('th', {}, 'Damage'), el('th', {}, 'Critical'),
+    el('th', {}, 'Status'), el('th', {}, 'Rate'), el('th', {}, 'Energy')));
+  for (const name of names || Object.keys(amps).sort((x, y) => (amps[x].part || '').localeCompare(amps[y].part || '') || x.localeCompare(y))) {
+    const w = amps[name];
+    if (!w) continue;
+    for (const x of PantheonAbilities.exaltedRows(w, {})) {
+      t.append(el('tr', {}, el('td', {}, name + ' · ' + (PART[w.part] || w.part)), el('td', {}, x.name + (x.shotType ? ' (' + x.shotType + ')' : '')),
+        el('td', {}, fmt(x.total) + (x.types.length ? ' · ' + x.types.join(', ') : '')), el('td', {}, x.critChance != null ? fmt(x.critChance) + '% ×' + fmt(x.critMultiplier) : ''),
+        el('td', {}, x.statusChance != null ? fmt(x.statusChance) + '%' : ''), el('td', {}, x.fireRate != null ? fmt(x.fireRate) + '/s' + (x.multishot > 1 ? ' ×' + fmt(x.multishot) : '') : ''),
+        el('td', {}, w.energy != null ? fmt(w.energy) + (w.rechargeRate != null ? ' (+' + fmt(w.rechargeRate) + '/s after ' + fmt(w.rechargeDelay) + ' s)' : '') : '')));
+    }
+  }
+  return el('div', { class: 'table-wrap' }, t);
+}
+// The Operator's Amp parts and its arcanes (Magus for the Operator, Virtuos for Amps), for the Operator view.
+function operatorGear() {
+  const ab = (wiki && wiki.abilities) || {};
+  const out = [];
+  if (ab.amps && Object.keys(ab.amps).length) {
+    out.push(el('h3', {}, 'Amp parts'), el('p', { class: 'dim' }, 'An Amp is a prism (main fire), a scaffold (alt fire) and a brace; the numbers are each part\'s own, before braces, arcanes and Focus.'), ampTable());
+  }
+  const arc = ab.operatorArcanes || {};
+  if (Object.keys(arc).length) {
+    const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Arcane'), el('th', {}, 'For'), el('th', {}, 'At its top rank')));
+    for (const [name, a] of Object.entries(arc).sort((x, y) => x[1].type.localeCompare(y[1].type) || x[0].localeCompare(y[0]))) {
+      t.append(el('tr', {}, el('td', {}, name), el('td', {}, a.type === 'Amp' ? 'Amp' : 'Operator'), el('td', {}, (a.description || '') + (a.maxRank != null ? ' (rank ' + a.maxRank + ')' : ''))));
+    }
+    out.push(el('h3', {}, 'Arcanes'), el('p', { class: 'dim' }, 'What each does at its top rank; an arcane found by Search shows every rank from the game\'s own data.'), el('div', { class: 'table-wrap' }, t));
+  }
+  return out;
+}
+
+// A frame's tags (session s32): the wiki's playstyle words and, per tag, how many of its abilities carry it.
+function frameTagLine(frameName) {
+  const f = wiki && wiki.abilities && wiki.abilities.frames && wiki.abilities.frames[frameName];
+  if (!f || (f.type && !/Warframe/i.test(f.type))) return '';
+  const ft = PantheonAbilities.frameTags(wiki.abilities, frameName);
+  if (!ft.playstyle.length && !ft.abilities.length) return '';
+  return el('p', {}, el('strong', {}, 'Tags: '),
+    ft.playstyle.length ? 'playstyle (wiki) ' + ft.playstyle.join(', ') : '',
+    ft.playstyle.length && ft.abilities.length ? ' · ' : '',
+    ...ft.abilities.flatMap((x, i) => [i ? ', ' : 'abilities: ', el('span', { title: x.abilities.join(', ') }, x.tag + ' ×' + x.abilities.length)]));
+}
+
+// Frames by tag (session s32): every Warframe whose wiki playstyle names the tag or whose abilities carry it.
+function renderFramesByTag() {
+  const out = el('div', {});
+  const pick = tag => {
+    const rows = PantheonAbilities.framesWithTag(wiki.abilities, tag, 1);
+    const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Warframe'), el('th', {}, 'Wiki playstyle'), el('th', {}, 'Abilities with this tag')));
+    const shown = el('div', {});
+    for (const r of rows) {
+      const b = el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => {
+        const f = wiki.abilities.frames[r.frame];
+        shown.replaceChildren(renderAbilities(Object.assign({ name: r.frame }, f)));
+        shown.scrollIntoView({ block: 'nearest' });
+      } }, r.frame);
+      t.append(el('tr', {}, el('td', {}, b), el('td', {}, r.playstyle ? tag : ''), el('td', {}, r.abilities.join(', '))));
+    }
+    out.replaceChildren(el('p', { class: 'dim', title: 'A tag on an ability comes from the wiki\'s ability lists, its page\'s categories or its number rows (hover a tag on a frame\'s page to see which).' }, rows.length + ' Warframes.'),
+      el('div', { class: 'table-wrap' }, t), shown);
+  };
+  return el('div', {}, el('div', { class: 'row-actions' }, ...PantheonAbilities.TAGS.map(tag => el('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => { await loadWiki(); pick(tag); } }, tag))), out);
+}
+
+// Synergies and conflicts in a Warframe build (Omoikane's finder for frames, PantheonKitSynergy): every source of the
+// four stats measured on this kit's own numbers, and the rules (wasted stats, drawbacks, 175% Efficiency, channelled
+// drain, caps, the Helminth slot, augments).
+function kitSynergySection(frame, built, mods, helminth, rank) {
+  if (typeof PantheonKitSynergy === 'undefined') return '';
+  let r;
+  try { r = PantheonKitSynergy.kitInterplay({ table: wiki.abilities, frame: frame.name, rank, built, mods, helminth }); }
+  catch (e) { return el('p', { role: 'status', title: 'Details: ' + (e && e.message ? e.message : e) }, 'Couldn\'t check this build for synergies.'); }
+  const mark = { bad: '✗', warn: '!', good: '✓', info: 'i' };
+  const pct = x => (Math.round(x * 1000) / 10).toLocaleString('en-US') + '%';
+  const bad = r.findings.filter(f => f.level === 'bad').length, warn = r.findings.filter(f => f.level === 'warn').length, good = r.findings.filter(f => f.level === 'good').length;
+  const head = (bad ? bad + ' conflict' + (bad === 1 ? '' : 's') + ' to fix' : warn ? warn + ' thing' + (warn === 1 ? '' : 's') + ' working against the abilities' : 'No conflicts found') + (good ? ', ' + good + ' synerg' + (good === 1 ? 'y' : 'ies') : '') + '.';
+  const kit = r.kit.map(k => k.key + ' ' + k.name + (k.helminth ? ' (Helminth, in place of ' + k.replaced + ')' : '')).join(' · ');
+  const lean = ['strength', 'duration', 'range'].map(s => ({ strength: 'Strength', duration: 'Duration', range: 'Range' })[s] + ' ' + r.usage[s].rows).join(' · ');
+  const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Mod or source'), el('th', {}, 'Stat'), el('th', {}, 'Numbers it changes'), el('th', {}, 'By about'), el('th', {}, 'Over the cap')));
+  for (const s of r.sources.filter(x => x.counted && x.stat)) {
+    t.append(el('tr', {}, el('td', {}, s.name), el('td', {}, (s.value >= 0 ? '+' : '') + pct(s.value) + ' ' + s.stat + (s.onlyKey ? ' (ability ' + s.onlyKey + ')' : '')),
+      el('td', {}, s.moved ? s.moved + ' on ' + s.abilities.join(', ') : '—'), el('td', {}, s.moved ? (s.change >= 0 ? '+' : '') + pct(s.change) : '—'),
+      el('td', { title: s.cappedRows.join('; ') }, s.capped ? String(s.capped) : '—')));
+  }
+  return el('div', {}, el('h4', {}, 'Synergies and conflicts'),
+    el('p', {}, el('b', {}, head)),
+    r.findings.length ? el('ul', {}, ...r.findings.map(f => el('li', {}, el('b', {}, mark[f.level] + ' ' + f.title + '. '), f.why))) : '',
+    r.sources.some(x => x.counted && x.stat) ? el('div', { class: 'table-wrap' }, t) : '',
+    plainDetails('mimir.synergy', 'How we worked it out',
+      el('p', { class: 'dim' }, 'Abilities: ' + kit + '. How many numbers follow each stat: ' + lean + '.'),
+      el('p', { class: 'dim' }, 'Each source is taken out in turn and the abilities worked out again at the chosen rank, with the written rules and their caps: "by about" is the middle change of the numbers it changes (a lower cast cost counts as a gain). The rules check stats no ability follows, drawbacks, Efficiency past 175% and channelled drain, numbers held at a cap, the Helminth slot and augments. Passives, other abilities\' buffs and squadmates are not counted.')));
+}
+
+function renderAbilities(frame) {
+  const box = el('div', {});
+  // Railjack battle avionics have their own ranks (0-10) and follow the Railjack's battle stats; the Operator's and the
+  // Drifter's follow no ability stats (session s31). Every rank count keeps its own chosen rank.
+  const shown = frame.list || [].concat(PantheonAbilities.forFrame(wiki.abilities, frame.name), (frame.focus || []).map(n => wiki.abilities.abilities[n] || {}));
+  const rankTop = Math.max(4, ...shown.map(a => PantheonAbilities.rankCount(a)));
+  const rankKey = rankTop === 4 ? 'rank' : 'rank' + rankTop;
+  if (abilityInputs[rankKey] == null) abilityInputs[rankKey] = rankTop - 1;
+  const railjack = shown.some(a => a.statsFrom === 'railjack');
+  const scales = shown.some(a => (a.stats || []).some(x => x.scalesWith));
+  // The Railjack's battle stats are kept apart from the Warframe's (railStrength ...), both from 100%.
+  const sk = k => (railjack ? 'rail' + k[0].toUpperCase() + k.slice(1) : k);
+  for (const k of ['strength', 'duration', 'range', 'efficiency']) if (abilityInputs[sk(k)] == null) abilityInputs[sk(k)] = 100;
+  const fmt = v => (v == null ? '' : (Math.round(v * 100) / 100).toLocaleString());
+  const STAT_LABEL = { strength: 'Strength', duration: 'Duration', range: 'Range', efficiency: 'Efficiency' };
+  const draw = () => {
+    // Abilities that follow no ability stats (Operator, Drifter) are drawn at 100%, whatever was typed for a Warframe.
+    const stats = scales ? { strength: abilityInputs[sk('strength')] / 100, duration: abilityInputs[sk('duration')] / 100, range: abilityInputs[sk('range')] / 100, efficiency: abilityInputs[sk('efficiency')] / 100 } : {};
+    const out = [];
+    const warn = PantheonAbilities.modifiers(stats).warnings;
+    if (warn.length) out.push(el('p', {}, el('strong', {}, warn.join(' '))));
+    abilityRows(frame.list || PantheonAbilities.forFrame(wiki.abilities, frame.name), stats, out);
+    // The Operator's Focus ways by school; the Drifter's Kaithe abilities and its New War ones (session s31).
+    const named = names => names.map(n => (wiki.abilities.abilities[n] ? Object.assign({ name: n }, wiki.abilities.abilities[n]) : { name: n, missing: true }));
+    if (!frame.list && Array.isArray(frame.focus)) {
+      for (const school of [...new Set(frame.focus.map(n => (wiki.abilities.abilities[n] || {}).school).filter(Boolean))]) {
+        out.push(el('h3', {}, 'Focus: ' + school));
+        abilityRows(named(frame.focus.filter(n => (wiki.abilities.abilities[n] || {}).school === school)), stats, out);
+      }
+    }
+    if (!frame.list && frame.name === 'Operator') out.push(...operatorGear());
+    if (!frame.list && Array.isArray(frame.riding) && frame.riding.length) { out.push(el('h3', {}, 'While riding the Kaithe')); abilityRows(named(frame.riding), stats, out); }
+    if (!frame.list && Array.isArray(frame.newWar) && frame.newWar.length) { out.push(el('h3', {}, 'In The New War (quest only)')); abilityRows(named(frame.newWar), stats, out); }
+    // Parts of this frame that DE's data does not list as frames of their own (Sevagoth's Shadow), with their
+    // abilities (owner 2026-11-23; PantheonRelease). A frame played as bodies already lists its bodies' abilities.
+    if (!frame.bodies && !frame.list) {
+      const ids = typeof catalogue !== 'undefined' && catalogue ? PantheonRelease.knownIds(catalogue) : null;
+      for (const p of PantheonRelease.partsOf(wiki.abilities, frame.name)) {
+        const st = PantheonRelease.frameState(wiki.abilities, p, ids);
+        if (st.state === 'unconfirmed') continue;
+        const pf = wiki.abilities.frames[p];
+        out.push(el('h3', {}, p), el('p', { class: 'dim' }, 'Part of ' + frame.name + ' (its own abilities while it is out).'));
+        if (pf.passive && !/^\s*none\s*$/i.test(pf.passive)) out.push(el('p', {}, el('strong', {}, 'Passive: '), pf.passive));
+        abilityRows(PantheonAbilities.forFrame(wiki.abilities, p), stats, out);
+      }
+    }
+    box.replaceChildren(...out);
+  };
+  const abilityRows = (list, frameStats, out) => {
+    for (const a of list) {
+      if (a.missing) { out.push(el('p', { class: 'dim' }, a.name + ': no details yet.')); continue; }
+      const aHow = [];   // this ability's "How we worked it out" (plain pages, s38)
+      // A build source that counts for one ability only (Precision Intensify: the 4th) is added for that ability.
+      const stats = scales && !railjack && a.key && keyExtra[a.key] ? PantheonAbilities.statsForKey({ stats: frameStats, byKey: keyExtra }, a.key) : frameStats;
+      const FOCUS_KIND = { first: 'First Ability', second: 'Second Ability', tauron: 'Tauron Strike', passive: 'passive', way: 'way' };
+      const head = [a.key && !a.school ? a.key + '. ' : '', a.shownAs || a.name, a.school ? ' · ' + FOCUS_KIND[a.focus] + (a.waybound ? ' · waybound' : '') + (a.warframe && a.operator ? ' · Warframe and Operator' : a.warframe ? ' · Warframe' : '') : '',
+        a.costType === 'time' && a.cost ? ' · cooldown ' + a.cost + ' s' : '', a.statsFrom === 'railjack' ? ' · ranks ' + (a.rankFrom || 0) + '–' + ((a.rankFrom || 0) + a.ranks - 1) : '',
+        abilityInputs[rankKey] >= PantheonAbilities.rankCount(a) ? ' · shown at its top rank, ' + (PantheonAbilities.rankCount(a) - 1) : '',
+        a.subsumable ? ' · Helminth can take it' : '', a.channelled ? ' · channelled' : '', a.augments && a.augments.length ? ' · augments: ' + a.augments.join(', ') : ''].join('');
+      out.push(el('h4', {}, head));
+      if (a.description) out.push(el('p', { class: 'dim' }, a.description.replace(/<[A-Z_]+>/g, '')));   // DE's colour tags (<DT_FIRE_COLOR>)
+      // Tags (session s32): what the wiki says the ability does, with the evidence on hover.
+      const tg = PantheonAbilities.tags(a);
+      if (tg.length) out.push(el('p', {}, el('span', { class: 'dim' }, 'Tags: '), ...tg.flatMap((t, i) => [i ? ' · ' : '', el('span', { title: t.why.join('; ') }, t.tag)]),
+        stats !== frameStats ? el('span', { class: 'dim' }, ' · with ' + Object.entries(keyExtra[a.key]).map(([k, v]) => (v >= 0 ? '+' : '') + Math.round(v * 100) + '% ' + STAT_LABEL[k]).join(', ') + ' for this ability only') : ''));
+      else if (stats !== frameStats) out.push(el('p', { class: 'dim' }, 'With ' + Object.entries(keyExtra[a.key]).map(([k, v]) => (v >= 0 ? '+' : '') + Math.round(v * 100) + '% ' + STAT_LABEL[k]).join(', ') + ' for this ability only.'));
+      if (!a.stats || !a.stats.length) { out.push(el('p', { class: 'dim' }, 'No numbers known for this ability yet.')); continue; }
+      // M4 step 3: the ability's rules (caps, combos, stacks, the Helminth version) from PantheonAbilities.withRules.
+      const rule = PantheonAbilities.RULES[a.name];
+      const asHelminth = !!(abilityHelminth[a.name] && a.subsumable);
+      const res = PantheonAbilities.withRules(a, abilityInputs[rankKey], stats, { conditions: abilityConditions[a.name] || {}, helminth: asHelminth });
+      const table = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'What'), el('th', {}, 'Base'), el('th', {}, 'With your stats'), el('th', {}, 'Grows with')));
+      for (const r of res.rows) {
+        const what = r.field === 'energy' ? 'Energy cost' + (r.unit ? ' (' + r.unit + ')' : '') : (r.tab ? r.tab + ': ' : '') + (r.label || (r.tab ? r.field : r.text) || r.field) + (r.damageTypes ? ' · ' + r.damageTypes.join(', ') : '');
+        const unit = r.field === 'energy' ? '' : r.unit;
+        const show = (v, vmax, vals) => (vals ? vals.map(fmt).join(' / ') : fmt(v) + (vmax != null ? ' – ' + fmt(vmax) : '')) + (v != null || vals ? unit : '');
+        const times = r.times != null ? ' ×' + fmt(r.times) : '';   // a count beside the number (Hall of Mirrors: 40% ×2)
+        const base = r.effect ? '' : r.infinite ? '∞' : show(r.base, r.baseMax, r.baseValues) + times;
+        let now = r.effect || r.infinite ? '' : show(r.value, r.valueMax, r.values) + times;
+        if (r.capped != null) now += ' (capped' + (r.capNote ? ', ' + r.capNote : '') + '; ' + show(r.uncapped != null ? r.uncapped : r.value, r.uncappedMax != null ? r.uncappedMax : r.valueMax, r.uncappedValues) + ' without the cap)';
+        const follows = r.scalesWith ? STAT_LABEL[r.scalesWith] + (r.from ? ' (' + r.from + ')' : '') : (r.note ? 'none (' + r.note + ')' : '');
+        table.append(el('tr', {}, el('td', {}, (r.op === 'multiply' ? '× ' : r.op === 'add' ? '+ ' : '') + what), el('td', {}, base),
+          el('td', {}, r.factor !== 1 || r.capped != null ? el('strong', {}, now) : now), el('td', { class: 'dim' }, follows + (r.note === 'Helminth version' ? ' · Helminth version' : ''))));
+      }
+      if (rule && (res.conditions.length || (a.subsumable && rule.helminthNotes))) {
+        const line = el('p', {}, res.conditions.length ? 'Work it out for: ' : 'Show it ');
+        for (const c of res.conditions) {
+          const i = el('input', { type: 'number', min: String(c.min), max: String(c.max), step: String(c.step || 1), value: String(c.value), style: 'width:5em' });
+          i.addEventListener('change', () => { (abilityConditions[a.name] = abilityConditions[a.name] || {})[c.key] = i.value; draw(); });
+          line.append(' ' + c.label + ' ', i, c.unit ? c.unit : '', ' ·');
+        }
+        if (a.subsumable && rule.helminthNotes) {
+          const cb = el('input', { type: 'checkbox' }); cb.checked = asHelminth;
+          cb.addEventListener('change', () => { abilityHelminth[a.name] = cb.checked; draw(); });
+          line.append(' ', el('label', {}, cb, ' as Helminth gives it to another frame'));
+          if (asHelminth) line.append(el('span', { class: 'dim' }, ' (Helminth\'s own caps and numbers)'));
+        }
+        out.push(line);
+      }
+      out.push(el('div', { class: 'table-wrap' }, table));
+      if (res.extra.length) {
+        const t2 = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'More numbers'), el('th', {}, 'Value')));
+        for (const x of res.extra) {
+          const v = x.value == null ? '' : fmt(x.value) + (x.unit || '') + (x.capped != null ? ' (capped; ' + fmt(x.uncapped) + (x.unit || '') + ' without the cap)' : '');
+          t2.append(el('tr', {}, el('td', {}, x.label + (x.damageTypes ? ' · ' + x.damageTypes.join(', ') : '')), el('td', { title: x.formula || '' }, el('strong', {}, v))));
+          if (x.formula) aHow.push(el('p', { class: 'dim' }, x.label + ': ' + x.formula));
+        }
+        out.push(el('div', { class: 'table-wrap' }, t2));
+      }
+      if (res.notes.length) out.push(el('ul', { class: 'dim' }, ...res.notes.map(n => el('li', {}, n))));
+      // DE's own text at this rank (Focus ways: ExportFocusUpgrades), and any wiki number it does not carry.
+      const chk = frame.levelStats && frame.levelStats[a.name] ? PantheonAbilities.exportCheck(a, frame.levelStats[a.name], abilityInputs[rankKey]) : null;
+      if (chk && chk.numbers.length) {
+        out.push(el('p', {}, el('strong', {}, 'The game says at this rank: '), chk.text));
+        if (chk.differs.length) out.push(el('p', { class: 'bad' }, 'The wiki says otherwise: ' + chk.differs.map(x => x.label + ' ' + fmt(x.wiki)).join(', ') + '. Trust the game; the wiki may be behind a change.'));
+      }
+      // The page's own Helminth part, shown with the Helminth version (what the numbers above are read from).
+      if (asHelminth && a.helminth && a.helminth.text) out.push(el('p', { class: 'dim' }, 'Its wiki page on the Helminth version: ' + a.helminth.text));
+      // Exalted weapons the ability gives, at the chosen rank (the ability's own per-rank damage rows; Strength raises most
+      // exalted weapons' base damage).
+      const exRank = Math.min(abilityInputs[rankKey], PantheonAbilities.rankCount(a) - 1);
+      for (const w of PantheonAbilities.exaltedFor(wiki.abilities, a, frame.name)) {
+        const t3 = el('table', { class: 'data' }, el('tr', {}, el('th', {}, w.name + ' (exalted weapon)'), el('th', {}, 'Damage at rank ' + exRank), el('th', {}, 'With your Strength'),
+          el('th', {}, 'Critical'), el('th', {}, 'Status'), el('th', {}, 'Rate')));
+        const xs = PantheonAbilities.exaltedRows(w, stats, a, exRank);
+        for (const x of xs) {
+          t3.append(el('tr', {}, el('td', {}, x.name + (x.shotType ? ' (' + x.shotType + ')' : '') + (x.assumed ? ' *' : '')), el('td', {}, fmt(x.total) + (x.types.length ? ' · ' + x.types.join(', ') : '')),
+            el('td', {}, el('strong', {}, fmt(x.withStrength))), el('td', {}, x.critChance != null ? fmt(x.critChance) + '% ×' + fmt(x.critMultiplier) : ''),
+            el('td', {}, x.statusChance != null ? fmt(x.statusChance) + '%' : ''), el('td', {}, x.fireRate != null ? fmt(x.fireRate) + '/s' + (x.multishot > 1 ? ' ×' + fmt(x.multishot) : '') : '')));
+        }
+        out.push(el('div', { class: 'table-wrap' }, t3));
+        // What the rank is read from, once per row the weapon follows.
+        const seen = new Set(), how = [];
+        for (const x of xs) {
+          const key = x.follows && x.follows.kind + '|' + x.follows.from + '|' + x.follows.values.join();
+          if (!x.follows || seen.has(key)) continue;
+          seen.add(key);
+          const list = x.follows.values.map(fmt).join(' / ');
+          how.push(x.follows.kind === 'multiply' ? 'the listed base damage × its damage multiplier (' + list + 'x), times Strength'
+            : x.follows.kind === 'bonus' ? 'the listed base damage × (1 + its base damage bonus +' + list + '% × Strength)'
+            : 'its "' + x.follows.from + '" row (' + list + ')');
+        }
+        if (xs.some(x => x.assumed)) out.push(el('p', { class: 'dim' }, '* Estimate.'));
+        aHow.push(el('p', { class: 'dim' }, w.name + ': ' + (how.length ? 'damage follows the ability\'s rank by ' + how.join('; ') + '. Critical, status and rate are the same at every rank.' : 'the wiki gives one set of numbers for this weapon; Pantheon shows them at every rank.')
+          + (xs.some(x => x.assumed) ? ' * The page gives no per-rank numbers for this attack, so it is assumed to follow the same row.' : '')));
+      }
+      const flags = PantheonAbilities.summary(a).flags;
+      const kinds = Object.keys(flags);
+      if (rule && !kinds.length) { /* a rule from the page's notes alone (Railjack, Focus ways): its notes are above */ }
+      else if (rule) aHow.push(el('p', { class: 'dim' }, rule.reviewed && !res.notes.length ? 'Its wiki page\'s flagged lines were read: nothing there changes these numbers.' : 'The rules its wiki page notes (' + kinds.map(k => k + ' ' + flags[k]).join(', ') + ') are applied above.'));
+      else if (kinds.length) {
+        out.push(el('p', { class: 'dim' }, 'Some of its rules aren\'t counted yet.'));
+        aHow.push(el('p', { class: 'dim' }, 'Its wiki page also notes rules these numbers do not show (' + kinds.map(k => k + ' ' + flags[k]).join(', ') + '); Pantheon does not apply them yet.'));
+      }
+      if (aHow.length) out.push(plainDetails('mimir.ability.' + (frame.name || '') + '.' + a.name, 'How we worked it out', ...aHow));
+    }
+  };
+  const statBoxes = {};
+  const inputs = el('p', {}, 'Rank ', (() => {
+    const s = el('select', {});
+    for (let r = 0; r < rankTop; r++) { const o = el('option', { value: String(r) }, String(r)); if (r === abilityInputs[rankKey]) o.selected = true; s.append(o); }
+    s.addEventListener('change', () => { abilityInputs[rankKey] = Number(s.value); draw(); });
+    return s;
+  })(), ...(scales ? ['strength', 'duration', 'range', 'efficiency'].flatMap(k => {
+    const i = el('input', { type: 'number', step: '1', value: String(abilityInputs[sk(k)]), style: 'width:5em' });
+    statBoxes[k] = i;
+    i.addEventListener('input', () => { const v = Number(i.value); if (Number.isFinite(v)) { abilityInputs[sk(k)] = v; draw(); } });
+    return [' · ' + (railjack ? 'battle ' : '') + STAT_LABEL[k] + ' ', i, '%'];
+  }) : [el('span', { class: 'dim' }, ' · ' + (frame.name === 'Drifter' ? 'the Drifter\'s abilities follow no ability stats (Intrinsics change some).' : 'Operator powers and Focus ways follow no ability stats; Focus ways have ranks 0–3.'))]));
+  // The Railjack's battle stats from a reactor (House, Mk and where its rolls sit in the wiki's range) and the account's
+  // Tactical Intrinsic (rank 6: battle avionics cost 25% less, shown as Efficiency 125%). They fill the boxes above,
+  // which stay open for a reactor's exact rolls (Pantheon does not read the reactor from the account yet).
+  let reactorLine = '';
+  if (railjack && wiki.abilities.railjack && wiki.abilities.railjack.reactors) {
+    const R = wiki.abilities.railjack.reactors;
+    const intr = account && account.summary && Array.isArray(account.summary.intrinsics) ? account.summary.intrinsics.find(x => x.name === 'Railjack Tactical') : null;
+    const tactical = intr ? intr.rank : null;
+    const pick = abilityInputs.railReactor || (abilityInputs.railReactor = { mark: 'Mk III', house: 'Zetki', roll: 1, applied: false });
+    const sel = (opts, cur, set) => { const x = el('select', {}); for (const o of opts) { const op = el('option', { value: o }, o); if (o === cur) op.selected = true; x.append(op); } x.addEventListener('change', () => set(x.value)); return x; };
+    const ROLLS = { 'low end': 0, 'middle': 0.5, 'high end': 1 };
+    // The reactor fitted on the account's Railjack, with its own rolls (PantheonAccount.railjack, session s31).
+    const fitted = account && account.summary && account.summary.railjack ? account.summary.railjack.fitted : null;
+    const setBoxes = res => {
+      for (const k of ['strength', 'duration', 'range', 'efficiency']) {
+        abilityInputs[sk(k)] = Math.round(res.stats[k] * 1000) / 10;
+        if (statBoxes[k]) statBoxes[k].value = String(abilityInputs[sk(k)]);
+      }
+    };
+    const useFitted = () => { setBoxes(PantheonAbilities.railjackStats(wiki.abilities, fitted, tactical)); pick.applied = 'fitted'; draw(); };
+    const apply = () => {
+      const res = PantheonAbilities.railjackStats(wiki.abilities, pick, tactical);
+      for (const k of ['strength', 'duration', 'range', 'efficiency']) {
+        abilityInputs[sk(k)] = Math.round(res.stats[k] * 1000) / 10;
+        if (statBoxes[k]) statBoxes[k].value = String(abilityInputs[sk(k)]);
+      }
+      pick.applied = true;
+      draw();
+    };
+    const houses = () => Object.keys(R[pick.mark] || {});
+    const houseSel = sel(houses(), pick.house, v => { pick.house = v; });
+    const markSel = sel(Object.keys(R), pick.mark, v => { pick.mark = v; houseSel.replaceChildren(...houses().map(h => el('option', { value: h }, h))); pick.house = houses()[0]; });
+    const rollSel = sel(Object.keys(ROLLS), Object.keys(ROLLS).find(k => ROLLS[k] === pick.roll) || 'high end', v => { pick.roll = ROLLS[v]; });
+    const use = el('button', { class: 'btn btn-secondary', type: 'button', onclick: apply }, 'Use this reactor');
+    const spanText = () => { const r = R[pick.mark] && R[pick.mark][pick.house]; return r ? 'This reactor rolls ' + ['strength', 'duration', 'range'].map(k => STAT_LABEL[k] + ' +' + r[k][0] + (r[k][1] !== r[k][0] ? '–' + r[k][1] : '') + '%').join(', ') + '.' : ''; };
+    const spanEl = el('span', { class: 'dim' }, ' ' + spanText());
+    for (const x of [markSel, houseSel, rollSel]) x.addEventListener('change', () => { spanEl.textContent = ' ' + spanText(); });
+    reactorLine = el('p', {}, 'Reactor ', markSel, ' ', houseSel, ', rolls at the ', rollSel, ' ', use,
+      el('span', { class: 'dim' }, ' · ' + (tactical == null ? 'Tactical Intrinsic: no account loaded (rank ' + ((wiki.abilities.railjack.tacticalEfficiency || {}).rank || 6) + ' makes battle avionics cost 25% less).'
+        : 'Tactical Intrinsic rank ' + tactical + ' from your account' + (tactical >= ((wiki.abilities.railjack.tacticalEfficiency || {}).rank || 6) ? ': battle avionics cost 25% less (Efficiency 125%).' : ': rank 6 would make battle avionics cost 25% less.'))
+        + ' A reactor\'s exact rolls can be typed into the boxes above.'), spanEl);
+    if (fitted) {
+      const res = PantheonAbilities.railjackStats(wiki.abilities, fitted, tactical);
+      const rolled = Object.entries(fitted.rolls || {}).map(([k, f]) => STAT_LABEL[k] + ' ' + Math.round(f * 100) + '% of the best');
+      const gives = ['strength', 'duration', 'range'].filter(k => res.reactor[k]).map(k => STAT_LABEL[k] + ' +' + (Math.round(res.reactor[k] * 10) / 10) + '%');
+      reactorLine = el('div', {}, el('p', {}, el('strong', {}, 'Your fitted reactor: '), fitted.house + ' ' + fitted.mark + (rolled.length ? ', rolls ' + rolled.join(', ') : '') + ' → ' + (gives.join(', ') || 'no bonus') + '. ',
+        el('button', { class: 'btn btn-secondary', type: 'button', onclick: useFitted }, 'Use your reactor'),
+        el('span', { class: 'dim', title: 'A roll is read as a share of the wiki\'s range for its House and Mk.' }, ' (from your inventory)')), reactorLine);
+    } else if (account && account.summary && account.summary.railjack && account.summary.railjack.hasShip === false) {
+      reactorLine = el('div', {}, el('p', { class: 'dim' }, 'No Railjack on this account.'), reactorLine);
+    }
+    // First time with an account: its fitted reactor (and Tactical rank) fill the boxes; with no reactor read, the
+    // Tactical rank alone goes into Efficiency.
+    if (fitted && !pick.applied) { setBoxes(PantheonAbilities.railjackStats(wiki.abilities, fitted, tactical)); pick.applied = 'fitted'; }
+    if (tactical != null && !pick.applied && abilityInputs.railEfficiency === 100 && tactical >= ((wiki.abilities.railjack.tacticalEfficiency || {}).rank || 6)) {
+      abilityInputs.railEfficiency = 100 + ((wiki.abilities.railjack.tacticalEfficiency || {}).costCut || 25);
+      if (statBoxes.efficiency) statBoxes.efficiency.value = String(abilityInputs.railEfficiency);
+    }
+  }
+  // The four stats from one of the account's builds of this frame (session s32): its mods and arcanes read from DE's
+  // own text, its Archon shards, its Helminth invigoration (read from the account while it runs; the two boxes can
+  // change it) and the conditional sources (arcanes, Growing Power, Energy Conversion...) only when ticked, at full value.
+  let keyExtra = abilityInputs.keyExtraFor === frame.name && abilityInputs.keyExtra ? abilityInputs.keyExtra : {};
+  let buildLine = '';
+  const frameBase = railjack ? null : frameBaseFor(frame);
+  const owned = scales && !railjack && account && Array.isArray(account.arsenal)
+    ? account.arsenal.filter(x => x.group === 'Warframes' && x.name === frame.name && (x.builds || []).length) : [];
+  if (owned.length) {
+    const ups = (gameFiles && gameFiles.ExportUpgrades) || {};
+    const modsById = new Map((ups.ExportUpgrades || []).map(m => [m.uniqueName, m]));
+    const arcById = new Map(((gameFiles && gameFiles.ExportRelicArcane && gameFiles.ExportRelicArcane.ExportRelicArcane) || []).map(a => [a.uniqueName, a]));
+    const choices = owned.flatMap(item => item.builds.map(b => ({ item, b,
+      label: (owned.length > 1 ? (item.customName || item.name) + ' · ' : '') + (b.name || 'Config ' + (b.config + 1)) })));
+    const pickB = abilityInputs.buildPick && abilityInputs.buildPick.frame === frame.name ? abilityInputs.buildPick
+      : (abilityInputs.buildPick = { frame: frame.name, i: 0, offense: '', utility: '', invFor: null, use: {} });
+    const detail = el('div', {});
+    // The chosen item's invigoration from the account: both boxes take its ability-stat part when it still runs
+    // (another buff, such as +250% Secondary Damage, leaves its box at "none or another buff").
+    const itemOf = () => choices[Math.min(pickB.i, choices.length - 1)].item;
+    const fromAccount = () => {
+      const item = itemOf(), v = item.invigoration;
+      pickB.invFor = item.id || item.name;
+      const on = v && PantheonAccount.invigorationActive(v, Date.now());
+      pickB.offense = on && v.offensive && v.offensive.stat ? v.offensive.stat : '';
+      // A utility buff on health, armour, energy or sprint speed (plan 20 step 2a) is taken too.
+      pickB.utility = on && v.utility ? (v.utility.stat || (typeof PantheonFrameStats !== 'undefined' && PantheonFrameStats.invigorationKey(v.utility.name)) || '') : '';
+    };
+    if (pickB.invFor !== (itemOf().id || itemOf().name)) fromAccount();
+    const invNote = el('span', { class: 'dim' });
+    const noteInv = () => {
+      const v = itemOf().invigoration, now = Date.now();
+      if (!v) { invNote.textContent = ' (no invigoration on this frame in the account)'; return; }
+      const days = v.expiresAt ? Math.abs(v.expiresAt - now) / 86400000 : null;
+      const what = [v.offensive, v.utility].filter(Boolean).map(x => x.name).join(' and ');
+      invNote.textContent = PantheonAccount.invigorationActive(v, now)
+        ? ' (your invigoration: ' + what + (days != null ? ', ends in ' + days.toFixed(1) + ' days' : '') + ')'
+        : ' (its last invigoration, ' + what + ', ended ' + (days != null ? days.toFixed(1) + ' days ago' : '') + ')';
+    };
+    const compute = () => {
+      const c = choices[Math.min(pickB.i, choices.length - 1)];
+      const slots = [].concat(c.b.mods || [], [c.b.aura, c.b.exilus]).filter(Boolean);
+      const mods = slots.map(s => ({ mod: modsById.get(s.type), rank: s.rank })).filter(x => x.mod);
+      const arcanes = (c.b.arcanes || []).map(s => ({ arcane: arcById.get(s.type), rank: s.rank })).filter(x => x.arcane);
+      const fr = frameBase ? PantheonFrameStats.build(frameBase, { mods, arcanes, shards: c.item.shards || [], invigorations: [pickB.utility].filter(Boolean), use: pickB.use }) : null;
+      return { c, mods, fr, res: PantheonAbilities.buildStats({ mods, arcanes, shards: c.item.shards || [], invigorations: [pickB.offense, pickB.utility].filter(Boolean), use: pickB.use, statusCount: PantheonAbilities.kitStatusTypes(wiki.abilities, c.item.name, null).length }), unknown: slots.length - mods.length + (c.b.arcanes || []).length - arcanes.length };
+    };
+    const show = () => {
+      const { res, unknown, c, mods, fr } = compute();
+      const pct = v => (v >= 0 ? '+' : '') + Math.round(v * 1000) / 10 + '%';
+      const amount = s => s.how === 'times' ? '×' + s.value : s.how === 'flat' ? (s.value >= 0 ? '+' : '') + Math.round(s.value).toLocaleString() : pct(s.value);
+      const list = el('ul', {});
+      // Both lists in one: the four ability stats, then health, shields, armour, energy and sprint speed.
+      const all = res.sources.map(s => Object.assign({ line: s.name + ': ' + pct(s.value) + ' ' + STAT_LABEL[s.stat] + (s.onlyKey ? ' (ability ' + s.onlyKey + ' only)' : '') }, s))
+        .concat(fr ? fr.sources.map(s => Object.assign({ line: s.name + ': ' + amount(s) + ' ' + PantheonFrameStats.LABEL[s.stat].toLowerCase() + (s.note ? ' (doesn\'t count: ' + s.note.replace(/\.$/, '') + ')' : '') }, s)) : []);
+      for (const s of all) {
+        const li = el('li', s.note ? { class: 'dim' } : {}, s.line);
+        if (s.conditional && !s.note) {
+          const cb = el('input', { type: 'checkbox' }); cb.checked = !!pickB.use[s.id];
+          cb.addEventListener('change', () => { pickB.use[s.id] = cb.checked; show(); });
+          li.append(' ', el('label', { class: 'dim', title: 'Only while: ' + s.text.replace(/\s+/g, ' ') }, cb, ' count it (it only works some of the time)'));
+        }
+        list.append(li);
+      }
+      const total = ['strength', 'duration', 'range', 'efficiency'].map(k => STAT_LABEL[k] + ' ' + Math.round(res.stats[k] * 1000) / 10 + '%').join(' · ');
+      detail.replaceChildren(all.length ? list : el('p', { class: 'dim' }, 'Nothing in this build changes these stats.'),
+        el('p', {}, el('strong', {}, 'This build: '), total),
+        fr ? el('p', {}, el('strong', {}, 'Health and more: '), frameStatsLine(fr.stats) + (fr.regen.health ? ' · heals ' + fr.regen.health + ' health a second' : '') + (fr.regen.energy ? ' · ' + fr.regen.energy + ' energy a second' : '')) : '',
+        res.unread.length ? el('p', { class: 'dim', title: res.unread.map(u => u.name + ': ' + u.text.replace(/\s+/g, ' ')).join('\n') }, 'Not counted yet: ' + res.unread.map(u => u.name).join(', ') + '.') : '',
+        unknown ? el('p', { class: 'dim' }, unknown + (unknown === 1 ? ' mod or arcane in this build is' : ' mods or arcanes in this build are') + ' too new for Pantheon\'s game data. Update it at the top of Mímir.') : '',
+        plainDetails('mimir.build', 'How we worked it out',
+          el('p', { class: 'dim' }, 'Mods and arcanes are read from Digital Extremes\' own text. Archon shards: Crimson +10% (Tauforged +15%) Strength or Duration. An invigoration adds +200% Strength, +100% Duration or Range (offense), or +75% Efficiency (utility) (WARFRAME Wiki). Frame passives and other abilities\' buffs are not counted.'),
+          fr ? el('p', { class: 'dim' }, 'Health, shields, armour, energy and sprint speed: the rank-30 number × (1 + every percentage from mods and invigorations, added together), then flat bonuses. Azure Archon shards add +150 health, shields or armour, or +50 energy (Tauforged ×1.5), after everything else. The +1000 health and +1000 armour invigorations work the same way. A Warframe with no shields or no energy gets nothing from bonuses to them. Source: the WARFRAME Wiki\'s Vitality, Shield, Armor, Energy Capacity, Archon Shard and Helminth pages.') : null,          res.unread.length ? el('p', { class: 'dim' }, 'Not counted (not a plain bonus): ' + res.unread.map(u => u.name + ' (' + u.text.replace(/\s+/g, ' ') + ')').join('; ') + '.') : null),
+        kitSynergySection(frame, res, mods, c.b.helminth, abilityInputs[rankKey]));
+    };
+    const pickSel = (opts, cur, set) => {
+      const s = el('select', {});
+      for (const [v, label] of opts) { const o = el('option', { value: v }, label); if (v === cur) o.selected = true; s.append(o); }
+      s.addEventListener('change', () => { set(s.value); show(); });
+      return s;
+    };
+    const offense = pickSel([['', 'none or another buff'], ['strength', '+200% Strength'], ['duration', '+100% Duration'], ['range', '+100% Range']], pickB.offense, v => { pickB.offense = v; });
+    const utility = pickSel([['', 'none or another buff'], ['efficiency', '+75% Efficiency'], ['health', '+1000 Health'], ['armor', '+1000 Armour'], ['energy', '+200% Energy Max'],
+      ['sprint', '+75% Sprint Speed'], ['healthRegen', '+25 health a second'], ['energyRegen', '+2 energy a second']], pickB.utility, v => { pickB.utility = v; });
+    const sel = el('select', {});
+    choices.forEach((x, i) => { const o = el('option', { value: String(i) }, x.label); if (i === pickB.i) o.selected = true; sel.append(o); });
+    sel.addEventListener('change', () => {
+      pickB.i = Number(sel.value); pickB.use = {};
+      if (pickB.invFor !== (itemOf().id || itemOf().name)) { fromAccount(); offense.value = pickB.offense; utility.value = pickB.utility; }
+      noteInv(); show();
+    });
+    noteInv();
+    const useIt = el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => {
+      const { res } = compute();
+      for (const k of ['strength', 'duration', 'range', 'efficiency']) {
+        abilityInputs[k] = Math.round(res.stats[k] * 1000) / 10;
+        if (statBoxes[k]) statBoxes[k].value = String(abilityInputs[k]);
+      }
+      keyExtra = res.byKey; abilityInputs.keyExtra = res.byKey; abilityInputs.keyExtraFor = frame.name;
+      draw();
+    } }, 'Use this build');
+    show();
+    buildLine = el('div', {}, el('p', {}, 'From your build: ', sel, ' ', useIt),
+      el('p', {}, 'Helminth invigoration: offense ', offense, ' · utility ', utility, invNote), detail);
+  }
+  draw();
+  return el('div', {}, el('h3', {}, 'Abilities'),
+    frame.passive ? el('p', {}, el('strong', {}, 'Passive: '), frame.passive) : '',
+    frame.subsumed ? el('p', { class: 'dim' }, 'Helminth takes ' + frame.subsumed + ' when this frame is subsumed.') : '',
+    frame.partOf && wiki.abilities.frames[frame.partOf] && wiki.abilities.frames[frame.partOf].bodies
+      ? el('p', { class: 'dim' }, 'One of the bodies of ' + frame.partOf + ', played together with ' + wiki.abilities.frames[frame.partOf].bodies.filter(b => b !== frame.name).join(' and ') + '.') : '',
+    frame.bodies ? el('p', { class: 'dim' }, 'Played as ' + frame.bodies.join(' and ') + ' at once.') : '',
+    frameTagLine(frame.name), inputs, reactorLine, buildLine, box,
+    plainDetails('mimir.abilities', 'How we worked out the abilities', el('p', { class: 'dim' }, 'Numbers from each ability\'s WARFRAME Wiki page (CC BY-NC-SA), Pantheon\'s copy. Strength, Duration and Range multiply the numbers that grow with them; energy cost = base × (2 − Efficiency), between 25% and 175% of the base. Rows marked "page text" grow with the stat the page tags them with.')));
+}
+
+function renderFactions(container) {
+  loadWiki().then(w => {
+    const table = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Faction'), el('th', {}, 'Weak to'), el('th', {}, 'Resists'), el('th', {}, 'Enemies listed')));
+    const counts = {};
+    for (const rec of Object.values(w.enemies)) { const f = PantheonDrops.enemyFaction(rec).damageClass; if (f) counts[f] = (counts[f] || 0) + 1; }
+    const rows = [...PantheonDrops.factionTable(w.damage).entries()].filter(([f]) => !/Shield|Overguard/.test(f)).sort((a, b) => a[0].localeCompare(b[0]));
+    const chips = list => list.length ? el('span', { class: 'chip-row' }, ...list.map(t => (PantheonPictures.damageUrl(t) ? damageChip(t) : el('span', {}, t)))) : '—';
+    for (const [f, v] of rows) table.append(el('tr', {}, el('td', {}, factionBadge(f, 's')), el('td', {}, chips(v.vulnerable)), el('td', {}, chips(v.resistant)), el('td', {}, String(counts[f] || 0))));
+    container.replaceChildren(el('div', { class: 'table-wrap' }, table),
+      el('p', { class: 'dim' }, 'Weak to: takes 1.5× damage. Resists: takes 0.5× damage.'),
+      plainDetails('mimir.factions', 'How we worked it out', el('p', { class: 'dim' }, 'Source: WARFRAME Wiki damage and enemy tables (CC BY-NC-SA), Pantheon\'s copy from ' + formatLocal(w.sources.readAt) + '. Shields and Overguard are left out of this table.')));
+  });
+}
+
+async function renderReview(container) {
+  container.replaceChildren(el('p', { class: 'dim' }, 'Checking…'));
+  const cat = await loadCatalogue();
+  const w = await loadWiki();
+  const items = [];
+  const d = dataStatus;
+  for (const f of (d && d.files) || []) if (!f.ok) items.push(['Download failed', f.key]);
+  for (const warn of (w.sources.warnings || [])) items.push(['Wiki table warning', warn]);
+  if (w.failed) items.push(['Wiki tables missing', 'The enemy and damage tables could not be loaded from Pantheon\'s app folder.']);
+  const unmatched = cat && dropIndex ? PantheonDrops.unmatchedNames(dropIndex, cat) : [];
+  const drops = d && d.files.find(f => f.key === 'Drops');
+  const out = [];
+  out.push(el('p', {}, 'Community drop tables (WFCD) from ' + (drops && drops.sourceModifiedAt ? formatLocal(drops.sourceModifiedAt) : 'an unknown date') +
+    ' · game version ' + (d && d.current ? d.current.buildLabel : 'none') + ' · wiki copy from ' + formatLocal(w.sources.readAt) + '.'));
+  if (items.length) {
+    const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Check'), el('th', {}, 'Detail')));
+    for (const [a, b] of items) t.append(el('tr', {}, el('td', { class: 'bad' }, a), el('td', {}, b)));
+    out.push(el('div', { class: 'table-wrap' }, t));
+  } else out.push(el('p', { class: 'ok' }, 'No failed downloads or table warnings.'));
+  out.push(el('details', { class: 'diff' }, el('summary', {}, unmatched.length + ' drops couldn\'t be matched to an item'),
+    el('p', { class: 'dim' }, 'Usually bundles and amounts ("2,000 Credits Cache", "3X Forma Blueprint") or naming differences. Pantheon still shows their sources; they just can\'t be linked to an item yet.'),
+    el('ul', {}, ...unmatched.slice(0, 200).map(n => el('li', {}, n)))));
+  // Wiki entries against DE's game data (PantheonRelease, owner 2026-11-23): DE's data decides what is in the game;
+  // the wiki's own marks are only hints.
+  if (cat && w.abilities) {
+    // DE's own update and hotfix notes confirm what the game data on this PC may not have yet (Huginn's kept posts).
+    const ev = typeof huginnEvidence === 'function' ? await huginnEvidence() : new Map();
+    const rs = PantheonRelease.summary(w.abilities, PantheonRelease.knownIds(cat), ev);
+    const li = x => el('li', {}, x.name + ' — ' + x.why);
+    out.push(el('h3', {}, 'Which wiki entries are in the game'),
+      el('p', {}, 'Frames in the ability table: ' + rs.frames.released.length + ' in the game, ' + rs.frames.part.length + ' part of one (' + rs.frames.part.map(x => x.name).join(', ') + '), ' +
+        rs.frames.unconfirmed.length + ' not confirmed in the game, ' + rs.frames.notJudged.length + ' of a kind DE\'s data does not list (' + rs.frames.notJudged.map(x => x.name).join(', ') + '). Abilities: ' +
+        rs.abilities.released + ' in DE\'s lists, ' + rs.abilities.part + ' of a frame that is in the game, ' + rs.abilities.unconfirmed.length + ' not confirmed, ' + rs.abilities.notJudged + ' not checked (Railjack, Drifter and the like).'),
+      el('p', { class: 'dim' }, 'DE\'s game data decides what is in the game, and DE\'s own update and hotfix notes (kept by Huginn) confirm what the game data on this PC does not have yet ("New Warframe: …", "… Prime Access"). The wiki\'s own marks ("left out of its lists", "TBA", placeholder text) are only hints. Things not confirmed are never shown as real: their abilities are not looked for in the news, and Mímir has no entry for them. ' +
+        (() => {
+          const named = Object.keys(w.abilities.frames).filter(n => ev.has(n.toLowerCase()));
+          return ev.size ? 'Patch notes read: ' + named.length + ' Warframe' + (named.length === 1 ? '' : 's') + ' named as released (' + named.join(', ') + ').' : 'No patch notes kept yet, so only the game data decides.';
+        })()),
+      rs.byNotes.length ? el('p', {}, 'Confirmed by the patch notes only (not yet in the game data on this PC): ' + rs.byNotes.map(x => x.name + ' — ' + x.why).join('; ') + '. Update the game data in Mímir to bring them in.') : '',
+      el('details', { class: 'diff' }, el('summary', {}, 'Not confirmed in the game (' + (rs.frames.unconfirmed.length + rs.abilities.unconfirmed.length) + ')'),
+        el('ul', {}, ...rs.frames.unconfirmed.map(li), ...rs.abilities.unconfirmed.slice(0, 100).map(li))));
+  }
+  // (Plan 29 step 7, s53) What every mod and arcane waits for, by Pantheon's own reading of its words. A rise in
+  // "not understood" after a game update shows that DE worded a condition in a new way.
+  try {
+    const upsAll = ((gameFiles && gameFiles.ExportUpgrades && gameFiles.ExportUpgrades.ExportUpgrades) || []).filter(m => m && m.name && Array.isArray(m.levelStats) && m.levelStats.length && !/\/Randomized\/|\/PvPMods\//.test(m.uniqueName || ''));
+    const arcs = [].concat(...Object.values((gameFiles && gameFiles.ExportRelicArcane) || {}).filter(Array.isArray)).filter(a => a && a.name && Array.isArray(a.levelStats) && a.levelStats.length);
+    if (upsAll.length && typeof PantheonNeeds !== 'undefined' && PantheonNeeds.reviewAll) {
+      const rv = PantheonNeeds.reviewAll(upsAll.concat(arcs));
+      out.push(el('h3', {}, 'What mods and arcanes wait for'),
+        el('p', { 'data-conditions-review': String(rv.notUnderstood.length) }, rv.total + ' mods and arcanes by name. No condition: ' + rv.plain + '. Checked against your loadout: ' + rv.checked + '. Something anyone can do in any loadout: ' + rv.always + '. About squadmates only: ' + rv.squad + '. Not understood: ' + rv.notUnderstood.length + '.'),
+        el('p', { class: 'dim' }, 'Each is sorted by its own words. "Not understood" means the words hold a condition that fits none of Pantheon\'s rules: it is counted as before and never warned about.'),
+        rv.notUnderstood.length ? el('details', { class: 'diff' }, el('summary', {}, 'Not understood (' + rv.notUnderstood.length + ')'), el('ul', {}, ...rv.notUnderstood.slice(0, 400).map(x => el('li', {}, x)))) : null);
+    }
+  } catch (e) { /* the review goes on without it */ }
+  // Mod audit: every weapon mod run through Pantheon's own reader (engine auditMods), so this is always what the
+  // current build of Pantheon does with the current game data. Conclave mods are left out (they do not work in missions).
+  try {
+    const ups = (gameFiles && gameFiles.ExportUpgrades && gameFiles.ExportUpgrades.ExportUpgrades) || [];
+    const kinds = ['PRIMARY', 'SECONDARY', 'MELEE', 'ARCH-GUN', 'ARCH-MELEE'];
+    const mods = ups.filter(m => m.name && Array.isArray(m.levelStats) && m.levelStats.length && kinds.includes(m.type) && !/\/Randomized\/|\/PvPMods\//.test(m.uniqueName || ''));
+    if (mods.length && typeof PantheonWeapon !== 'undefined' && PantheonWeapon.auditMods) {
+      const au = PantheonWeapon.auditMods(mods, 'mod');
+      const v = k => au.verdicts[k] || 0;
+      const names = k => au.mods.filter(m => m.verdict === k).map(m => m.name);
+      const list = (title, items) => el('details', { class: 'diff' }, el('summary', {}, title + ' (' + items.length + ')'), el('ul', {}, ...items.slice(0, 400).map(x => el('li', {}, x))));
+      const groups = (title, gs, note) => el('details', { class: 'diff' }, el('summary', {}, title + ' (' + gs.length + ')'), el('p', { class: 'dim' }, note),
+        el('ul', {}, ...gs.slice(0, 300).map(g => el('li', {}, g.count + ' × ' + g.key + ' — ' + g.mods.slice(0, 6).join(', ') + (g.mods.length > 6 ? '…' : '')))));
+      out.push(el('h3', {}, 'Which mods Pantheon can count'),
+        el('p', {}, au.total + ' weapon mods (Conclave mods left out). Fully counted: ' + v('counted') + '. Counted when you set their condition: ' + v('set') + '. Only change handling: ' + v('handling')
+          + '. Partly counted: ' + v('partly') + '. Not counted: ' + v('not counted') + '.'),
+        el('p', { class: 'dim' }, 'Worked out now by running every mod\'s text at its top rank through the reader Hephaestus uses. "Counted" means every line of the mod reaches the numbers; it does not mean the number has been checked against the game (Kata does that).'),
+        list('Partly counted', names('partly')), list('Not counted', names('not counted')),
+        groups('Mods Pantheon can\'t read yet', au.unknown, 'Numbers are written N; one line per kind of text, with the mods that carry it.'),
+        groups('Read, but needs a setting Pantheon doesn\'t have yet', au.triggers, 'The effect is read correctly and never counted.'),
+        groups('Read, affects damage, not worked out yet', au.notWorkedOut, 'Range, weak points, finishers, slide attacks, combo gain.'),
+        groups('Read, handling only', au.handling, 'Recoil, zoom, projectile speed, ammo: no bearing on damage.'));
+    }
+  } catch (e) { out.push(el('p', { class: 'dim', title: 'Details: ' + e.message }, 'Couldn\'t check the mods.')); }
+  container.replaceChildren(...out);
+}
+
+function renderMimir() {
+  const d = dataStatus;
+  const parts = [el('h1', {}, 'Mímir'), el('p', { class: 'lead' }, 'Look up anything in Warframe: where it drops, what it does, what it\'s weak to.')];
+
+  // Plan 22 step 3: the page is five sub-tabs (Search, Warframes by tag, Abilities, Factions, Game data); the last
+  // one opened is remembered. Each section below is made here and shown by its tab.
+  // Plain pages (s38): the game data is one line and a button; its files are under "Details".
+  const status = el('section', { class: 'section' }, el('h2', {}, 'Game data'));
+  const summary = dataSummary();
+  status.append(el('p', {}, summary.value + (summary.note ? ' · ' + summary.note : '')));
+  if (d && d.running && d.progress && d.progress.total) {
+    const pct = Math.round(100 * d.progress.done / d.progress.total);
+    const fill = el('i', {});
+    fill.style.width = pct + '%'; // set through the style object: the content policy blocks style attributes
+    const bar = el('div', { class: 'progress' }, fill);
+    status.append(bar);
+  }
+  if (d && d.progress && d.progress.state === 'failed') status.append(el('p', { class: 'bad' }, d.progress.step));
+  const updateButton = el('button', { class: 'btn btn-main', type: 'button', onclick: async () => {
+    updateButton.disabled = true;
+    try { await api('/api/gamedata/update', { method: 'POST' }); } catch (e) { /* shown by the next refresh */ }
+    refreshData();
+  } }, 'Update game data now');
+  if (d && d.running) updateButton.disabled = true;
+  status.append(el('div', { class: 'row-actions' }, updateButton));
+  if (d && d.files.length) {
+    const table = el('table', { class: 'data' },
+      el('tr', {}, el('th', {}, 'File'), el('th', {}, 'Entries'), el('th', {}, 'Size'), el('th', {}, 'Check')));
+    for (const f of d.files) {
+      table.append(el('tr', {}, el('td', {}, f.key), el('td', {}, String(f.entries)),
+        el('td', {}, Math.round(f.bytes / 1024).toLocaleString() + ' KB'), el('td', { class: f.ok ? 'ok' : 'bad' }, f.ok ? 'ok' : 'failed')));
+    }
+    status.append(plainDetails('mimir.files', 'Details', el('p', { class: 'dim' }, 'Straight from Digital Extremes\' Public Export' + (d.current ? ', game version ' + d.current.buildLabel : '') + '.'), el('div', { class: 'table-wrap' }, table)));
+  }
+  const dataTab = [status];
+
+  // Abilities that belong to no Warframe item (session s31): the Operator (powers and Focus ways), the Drifter and the
+  // Railjack's battle avionics. They come from the wiki snapshot, so they need no game data.
+  const others = el('div', {});
+  const otherButton = (label, name) => el('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => {
+    const w = await loadWiki();
+    const f = w && w.abilities && w.abilities.frames && w.abilities.frames[name];
+    others.replaceChildren(f ? renderAbilities(Object.assign({ name }, f)) : el('p', { class: 'dim' }, 'No ' + label + ' abilities in Pantheon\'s ability table yet.'));
+  } }, label);
+  const otherSection = el('section', { class: 'section' }, el('h2', {}, 'Operator, Drifter and Railjack abilities'),
+    el('p', { class: 'dim' }, 'Their numbers at each rank. Search also finds a single Railjack avionic or Focus way.'),
+    el('div', { class: 'row-actions' }, otherButton('Operator', 'Operator'), otherButton('Drifter', 'Drifter'), otherButton('Railjack', 'Railjack')), others);
+  const tagSection = el('section', { class: 'section' }, el('h2', {}, 'Warframes by tag'),
+    el('p', { class: 'dim' }, 'What each frame and ability does: Damage, Crowd Control, Survival, Support, Debuff, Stealth, Mobility, Perception.'),
+    renderFramesByTag());
+
+  const haveData = !!(d && d.current);
+  if (haveData) {
+
+    // Pass 2 (plain pages, s38): the tools that check Pantheon's own data, together and folded away.
+    const checks = [];
+    const review = el('div', {});
+    const reviewButton = el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => renderReview(review) }, 'Check the data');
+    checks.push(el('section', { class: 'section' }, el('h3', {}, 'Data review'),
+      el('p', { class: 'dim' }, 'Downloads that failed, wiki tables with warnings, and drops that couldn\'t be matched to an item.'), reviewButton, review));
+
+    // Huginn N-D: what changed in DE's drop tables, and reading the page again.
+    const drops = el('div', {});
+    const dd = d.deDrops;
+    const reread = el('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => {
+      reread.disabled = true;
+      try { await api('/api/gamedata/dedrops', { method: 'POST' }); } catch (e) { /* shown by the next refresh */ }
+      refreshData();
+    } }, 'Read DE\'s drop tables again');
+    if (d.running) reread.disabled = true;
+    const showDrops = el('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => {
+      showDrops.disabled = true;
+      drops.replaceChildren(el('p', { class: 'dim' }, 'Comparing…'));
+      await loadCatalogue();
+      const diff = await loadDropDiff();
+      if (!diff) { drops.replaceChildren(el('p', { class: 'dim' }, 'Nothing to compare with yet. Pantheon keeps an older copy after the next game update, or when the daily check finds DE changed the drop tables.')); showDrops.disabled = false; return; }
+      drops.replaceChildren(...renderDropDiff(diff, dropInterest()));
+      showDrops.disabled = false;
+    } }, 'Show what changed');
+    checks.push(el('section', { class: 'section' }, el('h3', {}, 'Drop tables'),
+      el('p', { class: 'dim', title: dd && dd.ok ? 'DE\'s "Last Update" ' + (dd.lastUpdate || 'unknown') + (dd.replacedAt ? '; changed ' + formatLocal(dd.replacedAt) + ' (was ' + (dd.previousLastUpdate || 'unknown') + ')' : '') + '. DE edits the page between game updates, so Pantheon reads it again once a day while it runs.' : '' },
+        dd && dd.ok ? 'Drop tables from ' + (dd.lastUpdate || 'an unknown date') + ' · checked ' + (dd.checkedAt ? formatLocal(dd.checkedAt) : 'with the game data') + ' · checked again daily.'
+        : 'Drop tables aren\'t downloaded yet.'),
+      el('div', { class: 'row-actions' }, showDrops, reread), drops));
+
+    const almanac = el('section', { class: 'section' }, el('h3', {}, 'What changed in the game files'));
+    if (d.current.previousBuild) {
+      const out = el('div', {});
+      const compare = el('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => {
+        compare.disabled = true;
+        out.replaceChildren(el('p', { class: 'dim' }, 'Comparing…'));
+        const alm = await loadAlmanac();
+        const rows = alm ? alm.files : [];
+        // What DE's newest patch notes say about the same things (Huginn N-C), when news reading has kept any.
+        const notes = typeof huginnNewestChanges === 'function' ? await huginnNewestChanges(alm) : null;
+        const said = new Map();
+        if (notes) for (const c of notes.checked.changes) if (c.id) { if (!said.has(c.id)) said.set(c.id, []); said.get(c.id).push(c); }
+        const STATE = { confirmed: 'matches', differs: 'other numbers here', 'notes only': 'not in the game files', 'not checked': '' };
+        const fieldText = f => f.path + ' ' + PantheonNews.numberText(f.from) + ' → ' + PantheonNews.numberText(f.to);
+        const line = i => {
+          const li = el('li', {}, i.name);
+          if (i.fields && i.fields.length) li.append(el('span', { class: 'dim' }, ' · ' + i.fields.slice(0, 4).map(fieldText).join(', ') + (i.fields.length > 4 ? ', …' : '')));
+          for (const c of said.get(i.id) || []) li.append(el('div', { class: 'dim' }, 'DE\'s notes (' + (c.version || notes.release.key) + '): ' + PantheonNews.changeText(c) + (STATE[c.check.state] ? ' — ' + STATE[c.check.state] : '')));
+          return li;
+        };
+        const list = items => el('ul', {}, ...items.slice(0, 50).map(line), ...(items.length > 50 ? [el('li', { class: 'dim' }, '…and ' + (items.length - 50) + ' more')] : []));
+        const head = notes ? [el('p', { class: 'dim' }, 'Beside each changed number: what DE\'s notes for Update ' + notes.release.key + ' (' + notes.release.name + ') say about it. ' +
+          notes.checked.summary.confirmed + ' of the notes\' ' + notes.checked.changes.length + ' number changes match the game files; ' + notes.checked.summary.unannounced +
+          (notes.checked.summary.unannounced === 1 ? ' changed thing is' : ' changed things are') + ' not named in those notes. Huginn has the full list.')] : [];
+        out.replaceChildren(...head, ...rows.map(([key, diff]) => el('details', { class: 'diff' },
+          el('summary', {}, key + ': ' + diff.added.length + ' added, ' + diff.removed.length + ' removed, ' + diff.changed.length + ' changed'),
+          el('h3', {}, 'Added'), list(diff.added), el('h3', {}, 'Removed'), list(diff.removed), el('h3', {}, 'Changed'), list(diff.changed))));
+      } }, 'Compare with the previous game version');
+      almanac.append(el('p', { class: 'dim' }, 'Previous game version kept: ' + d.current.previousBuild), compare, out);
+    } else {
+      almanac.append(el('p', { class: 'dim' }, 'After the next game update, this shows what changed.'));
+    }
+    checks.push(almanac);
+    dataTab.push(plainDetails('mimir.checks', 'Checks on Pantheon\'s data', ...checks));
+  }
+  const noData = () => [el('p', { class: 'dim' }, 'The game data isn\'t downloaded yet. Open the Game data tab to download it.')];
+  parts.push(subTabs('mimir', [
+    { id: 'search', label: 'Search', draw: () => (haveData ? mimirSearchTab() : noData()) },
+    { id: 'tags', label: 'Warframes by tag', draw: () => tagSection },
+    { id: 'abilities', label: 'Abilities', draw: () => otherSection },
+    { id: 'factions', label: 'Factions', draw: () => {
+      const factions = el('div', {}, el('p', { class: 'dim' }, 'Loading…'));
+      renderFactions(factions);
+      return el('section', { class: 'section' }, el('h2', {}, 'Enemy factions'), factions);
+    } },
+    { id: 'data', label: 'Game data', draw: () => dataTab }
+  ]));
+  return parts;
+}
+// What Mímir shows of the game data's state: the page is drawn again only when this changes, so a search, its
+// results and the item opened stay as they are while it is open.
+function mimirSignature() {
+  const d = dataStatus;
+  return JSON.stringify(d ? [d.current && d.current.build, !!d.running, d.progress || null, (d.files || []).map(f => f.key + ':' + f.ok + ':' + f.bytes), d.deDrops || null] : null);
+}
+
+function show(id) {
+  current = id;
+  renderNav();
+  // The browser tab names the open module (session 15.5): "Kairos · Timing — Pantheon"; home is just "Pantheon".
+  const titled = DAILY.concat(MORE).find(m => m.id === id);
+  document.title = !titled || id === 'home' ? 'Pantheon' : titled.name + (titled.job ? ' · ' + titled.job : '') + ' — Pantheon';
+  const main = document.getElementById('main');
+  if (id === 'home') { swapMain(main, renderHome(), id); return; }
+  if (id === 'settings') { swapMain(main, renderSettings(), id); return; }
+  if (id === 'hephaestus') {
+    // Built once per visit; its own controls update the results, so background refreshes don't redraw it.
+    if (main.dataset.view === 'hephaestus' && main.dataset.build === String(catalogueBuild) && gameFiles) return;
+    main.dataset.view = id; main.dataset.build = String(gameFiles ? catalogueBuild : '');
+    main.replaceChildren(...renderHephaestus());
+    return;
+  }
+  if (id === 'muninn' || id === 'norns' || id === 'lachesis') {
+    // Keep a filter box being typed in: don't redraw under the user's cursor.
+    if (main.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && main.dataset.view === id) return;
+    swapMain(main, id === 'muninn' ? renderMuninn() : id === 'norns' ? renderNorns() : renderLachesis(), id);
+    return;
+  }
+  if (id === 'huginn') {
+    // DE's news and patch notes (app/js/huginn.js); it redraws itself when its data arrives.
+    swapMain(main, renderHuginn(), id);
+    return;
+  }
+  if (id === 'lugh' || id === 'hermes') {
+    // Account progress (app/js/lugh.js) and where the data comes from (app/js/hermes.js).
+    swapMain(main, id === 'lugh' ? renderLugh() : renderHermes(), id);
+    return;
+  }
+  if (id === 'kairos') {
+    // Timing (app/js/kairos.js). Not redrawn under a box being typed in.
+    if (main.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && document.activeElement.type !== 'checkbox' && main.dataset.view === id) return;
+    swapMain(main, renderKairos(), id);
+    return;
+  }
+  if (id === 'omoikane') {
+    // Counsel (app/js/omoikane.js); it redraws itself when its data arrives. Not redrawn under an open choice list.
+    if (main.contains(document.activeElement) && document.activeElement.tagName === 'SELECT' && main.dataset.view === id) return;
+    swapMain(main, renderOmoikane(), id);
+    return;
+  }
+  if (id === 'athena' && typeof renderAthena === 'function') {
+    // Your builds against each kind of enemy (app/js/athena.js, s48); it redraws itself when its measures are done.
+    if (main.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && document.activeElement.type === 'search' && main.dataset.view === id) return;
+    swapMain(main, renderAthena(), id);
+    return;
+  }
+  if (id === 'ebisu' && typeof renderEbisu === 'function') {
+    // Standing, trade-ins and shops (app/js/ebisu.js, plan 24); it redraws itself when its table arrives.
+    if (main.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && document.activeElement.type !== 'checkbox' && main.dataset.view === id) return;
+    swapMain(main, renderEbisu(), id);
+    return;
+  }
+  if (id === 'thoth' && typeof renderThoth === 'function') {
+    // Every build checked at once (app/js/thoth.js, s48); it redraws itself when its audits are done. Not redrawn under
+    // the filter box being typed in.
+    if (main.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && main.dataset.view === id) return;
+    swapMain(main, renderThoth(), id);
+    return;
+  }
+  if (id === 'seshat') {
+    // The ledger (app/js/seshat.js); it redraws itself when its data arrives.
+    swapMain(main, renderSeshat(), id);
+    return;
+  }
+  if (id === 'ganesha') {
+    // Goals and what they cost (app/js/ganesha.js). Not redrawn under a box being typed in.
+    if (main.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && main.dataset.view === id) return;
+    swapMain(main, renderGanesha(), id);
+    return;
+  }
+  if (id === 'mimir') {
+    // Asked to draw again every minute while open (the game data is checked): it is drawn again only when what it
+    // shows of the game data changed, so the search, its results and the item opened stay (owner, 2026-11-26). When
+    // it is drawn again, the search comes back from mimirState and the sub-tab from its memory.
+    const sig = mimirSignature();
+    if (main.dataset.view === 'mimir' && main.childNodes.length && main.dataset.mimir === sig) return;
+    main.dataset.mimir = sig;
+    swapMain(main, renderMimir(), id);
+    return;
+  }
+  main.dataset.view = id;
+  const mod = DAILY.concat(MORE).find(m => m.id === id);
+  main.replaceChildren(
+    el('h1', {}, mod.name),
+    el('p', { class: 'lead' }, mod.job),
+    // (Plain pages, s38: the milestone stays in the code; Thoth's grades already live in Hephaestus.)
+    el('div', { class: 'coming' }, id === 'thoth' ? 'Thoth\'s own page isn\'t built yet. Its build grades are in Hephaestus: open a weapon there to see them.' : 'Not built yet.')
+  );
+}
+
+async function refreshStatus() {
+  const strip = document.getElementById('helperStatus');
+  try {
+    const answer = await fetch('/api/status', { headers: { 'X-Pantheon-Token': TOKEN } });
+    if (!answer.ok) throw new Error('HTTP ' + answer.status);
+    const data = await answer.json();
+    const changed = JSON.stringify(data.gameBuild) !== JSON.stringify(lastStatus && lastStatus.gameBuild) || !lastStatus;
+    lastStatus = data;
+    strip.className = 'status ' + (data.worldOk ? 'status-ok' : 'status-wait');
+    strip.textContent = data.worldOk ? 'Helper connected' : 'Helper connected, world state not reached';
+    document.getElementById('versionInfo').textContent = 'Pantheon ' + data.version + (data.gameBuild ? ' · game ' + data.gameBuild : '');
+    if (current === 'home' && changed) show('home');
+  } catch (problem) {
+    lastStatus = null;
+    strip.className = 'status status-fail';
+    strip.textContent = 'Helper not connected';
+    if (current === 'home') show('home');
+  }
+}
+
+document.getElementById('menuButton').addEventListener('click', () => toggleMenu());
+applyTheme();
+if (typeof watchMythTitles === 'function') watchMythTitles();   // the (i) beside a page's mythological name (app/js/myth.js)
+show('home');
+// The card frames of the core set, before any page asks for game pictures (see warmCoreCards in blocks.js).
+if (typeof warmCoreCards === 'function') warmCoreCards();
+loadSettings();
+if (typeof startNames === 'function') startNames();         // a picture beside every game name, on every page (app/js/names.js)
+if (typeof startBoosters === 'function') startBoosters();   // the boosters icon in the header (app/js/boosters.js)
+if (typeof startWorldTabs === 'function') startWorldTabs(); // the world state tabs right of it (app/js/world-tabs.js)
+refreshStatus();
+refreshData();
+setInterval(refreshStatus, 60000);
+setInterval(refreshData, 60000);
+refreshAccounts();
+setInterval(refreshAccounts, 10000);

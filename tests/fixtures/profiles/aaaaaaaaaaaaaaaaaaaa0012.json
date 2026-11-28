@@ -1,0 +1,14 @@
+{
+  "Results": [
+    {
+      "AccountId": { "$oid": "aaaaaaaaaaaaaaaaaaaa0012" },
+      "PlayerLevel": 12,
+      "Created": { "$date": { "$numberLong": "1500000000000" } },
+      "LoadOutInventory": {
+        "Suits": [ { "ItemType": "/Test/Powersuits/Alpha" } ],
+        "XPInfo": [ { "ItemType": "/Test/Powersuits/Alpha", "XP": 900000 } ]
+      }
+    }
+  ],
+  "Stats": { "MissionsCompleted": 100, "TimePlayedSec": 123456 }
+}

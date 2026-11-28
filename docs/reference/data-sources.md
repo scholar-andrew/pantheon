@@ -1,0 +1,149 @@
+# Pantheon: index of data sources
+
+Every place Pantheon gets Warframe information from, which part reads it, what it gives and how the sources are joined. The page **Hermes** shows the same list with each source's live state. Written 2026-11-23; keep it current when a source is added.
+
+## Ground rules
+
+- **Never touch the game.** No clicks, keys, hooks or memory reading. Screenshots are allowed.
+- **The page never goes online.** Only the helper fetches: from Digital Extremes' public servers, and for Huginn's back-fill from the Internet Archive's Wayback Machine (archived copies of DE's own forum posts). Wiki content is shipped as snapshots that a developer refreshes; Pantheon never contacts the wiki while it runs.
+- **Nothing of the player's leaves the PC.**
+- **Everything joins on game ids** (DE's `uniqueName`, such as `/Lotus/Weapons/Tenno/Rifle/Rifle`). A source without ids is joined by name once, at build time or in one named place, and that place is listed below.
+- **DE's game data decides what is in the game** (owner, 2026-11-23). Other sources add detail to things it lists. A wiki entry is *in the game* when its game id is in DE's data (or it is played as bodies that are), *part of something in the game* when it is not but belongs to a released thing (Sevagoth's Shadow; an ability of a released frame), and *not confirmed in the game* when it is tied to nothing there and DE's own update or hotfix notes (kept by Huginn) do not name it as released ("New Warframe: Narin", "Citrine Prime Access"; announcements, Workshops and plain mentions do not count; the notes confirm what the game data on this PC does not have yet); those are never shown as real things. Kinds DE's data does not list (Operator and Drifter, Railjack, K-Drives) are not judged. The wiki's own marks are hints only (`_wiki`: `hidden` from `_IgnoreEntry`, `tba`, `placeholder`): `_IgnoreEntry` marks unreleased entries such as Brysko but also the parts of released frames, and "TBA" on an enemy usually means only that its date is unknown. Written by the shared reader in `tools/data/update_wiki_tables.py` (`release_hints`, `link_frame_parts`), decided by `app/js/engine/release.js` (`PantheonRelease`); Mímir's data review lists what is not confirmed and why.
+
+## At a glance
+
+| # | Source | Kind | Read by | Gives |
+|---|---|---|---|---|
+| 1 | DE public export | web, by the helper | `helper/Pantheon.Data.psm1` | items, mods, arcanes, recipes, quests, star chart nodes |
+| 2 | Drop tables, community list | web, by the helper | `Pantheon.Data.psm1`, `app/js/engine/drops.js` | where things drop and how often |
+| 3 | Drop tables, DE's own page | web, by the helper | `Pantheon.Data.psm1`, `app/js/engine/audit.js` | the same, from DE; checks source 2 |
+| 4 | DE world state | web, by the helper | `helper/Pantheon.Helper.psm1`, `helper/Pantheon.Kairos.psm1` | game build, Baro's visit and stock, and what Kairos shows (see section 4) |
+| 5 | WARFRAME Wiki data modules | snapshot in the repo | `tools/data/update_wiki_tables.py` | enemies, damage types, weapon attacks and slots, Market prices, dojo research, abilities (numbers per rank from each ability's page) |
+| 6 | Wiki shop pages, via Syndicates & Vendors | snapshot in the repo | `tools/data/update_vendor_table.py` | what shops sell, price, currency, rank |
+| 7 | The player's account | local | `helper/Pantheon.Account.psm1`, `Pantheon.Profile.psm1`, `Pantheon.Merge.psm1` | inventory, ranks, standing, mastery, quests, nodes |
+| 8 | The game's log (EE.log) | local, optional | `helper/Pantheon.EeLog.psm1` | missions played, rewards, gear used |
+| 9 | Labelled pictures | local | `trainer/`, `helper/Pantheon.Arsenal.psm1` | numbers read from screenshots |
+| 10 | DE's news: forum feeds, in-game news, Wayback Machine copies | web, by the helper | `helper/Pantheon.News.psm1` | patch notes, Developer Workshops, announcements, in-game news (Huginn) |
+| 11 | browse.wf (a community site, open source, MIT) | web, by the helper; one list in the repo | `helper/Pantheon.Schedules.psm1`, `Pantheon.Invigorations.psm1`, `Pantheon.Oracle.psm1`, `app/js/engine/world-tabs.js` | arbitration and Steel Path incursion schedules; opt-in: next invigorations, invasion mission types, bounties; the arbitration tier list |
+| 12 | warframe.market (a community trading site) | web, by the helper | `helper/Pantheon.Market.psm1` | what players paid for a tradeable item over the last week (Seshat's Selling tab) |
+
+## 1. DE public export
+
+- Downloaded by the helper from DE's content servers into the data folder, one folder per game build, with checks. Mimir shows each file and runs the update.
+- Files used: `ExportWarframes`, `ExportWeapons`, `ExportSentinels`, `ExportUpgrades` (mods), `ExportRelicArcane`, `ExportRecipes`, `ExportResources`, `ExportGear`, `ExportKeys` (quests), `ExportRegions` (star chart), `ExportSortieRewards`.
+- The page builds one catalogue from them (`app/js/engine/gamedata.js`); `catalogueById` maps a game id to its row.
+- What it does not carry, and where Pantheon gets it instead: Market prices and dojo research (source 5), shop wares (source 6), a weapon's slot polarities and punch through (source 5), which attack a damage type belongs to (source 5), drop locations (sources 2 and 3).
+
+## 2 and 3. Drop tables
+
+- The community list (`Drops`) becomes `dropIndex`: item name to its sources (`PantheonDrops.buildDropIndex`). **Joined by name** (`PantheonDrops.norm`), because drop tables have no ids. Names that match nothing are listed in Mimir's data review.
+- DE's own page (`DeDrops`) is kept apart and used to audit rewards (Lachesis).
+- Known oddity: the community list files syndicate offerings as "drops", so a thing a syndicate sells can show under both "Sold by" and "Drops" in Ganesha.
+
+## 4. DE world state
+
+- Fetched by the helper, cached in `cache/worldstate.json` for up to 20 minutes.
+- Used: `BuildLabel` (is the game data older than the game), `VoidTraders` (route `/api/traders`: Baro's arrival, leaving and the ids he brought).
+- Used by Kairos through `/api/world` (`Get-PantheonWorldView`, a checked view): `Sorties`, `LiteSorties` (Archon Hunt), `EndlessXpSchedule` (The Circuit's choices), `VoidTraders`, `PrimeVaultTraders` (Varzia's offers by game id; her relics are matched by the game data's `relicRewards`), `DailyDeals` (Darvo), `GlobalUpgrades` (boosters), `SeasonInfo` (Nightwave), `KnownCalendarSeasons`, `Invasions` and `Alerts` (rewards by game id), `ActiveMissions` (fissures counted by tier), and the `CetusSyndicate` and `ZarimanSyndicate` entries of `SyndicateMissions` (their expiries are the end of a night, for the Plains and Cambion Drift clocks, and the Zariman changing hands). Joined to goals by game id (`/Lotus/StoreItems/` and `/Lotus/` forms treated as one); The Circuit's choices are short names, joined by name.
+- Kairos's other two sources are not data files but things read once and written into the code (`app/js/engine/kairos.js`, 2026-11-23): the list of what resets daily and weekly (the wiki's Reset page, CC BY-NC-SA) and the clocks' starting points and lengths (the WFCD open-source world-state parser). Re-read both when the game adds weekly content or a clock looks wrong.
+- Not used yet: what Varzia's packs contain beyond their own ids, events (`Goals`), news, Arbitrations, Conquests (`Conquests`), Descents.
+
+## 5. WARFRAME Wiki data modules (`app/data/wiki/`)
+
+Converted from the wiki's Lua data modules by `tools/data/update_wiki_tables.py`; `sources.json` records each module's URL, read date and checksum. Licence CC BY-NC-SA 3.0.
+
+| File | Module | Joined by | Used by |
+|---|---|---|---|
+| `damage-types.json` | `Module:DamageTypes/data` | health class name | Hephaestus, Mimir |
+| `enemies.json` | `Module:Enemies/data/<faction>` | enemy name | Hephaestus targets, Mimir |
+| `weapon-attacks.json` | `Module:Weapons/data/*` | game id (`InternalName`) | Hephaestus |
+| `weapon-melee.json` (`--melee`, s53) | `Module:Weapons/data/melee, archwing, companion` | game id | the weapon maths: heavy, slide and slam damage, reach, combo time, wind-up, class |
+| `weapon-rates.json` (`--rates`, s53) | `Module:Weapons/data/primary, secondary, archwing` | game id | the weapon maths: a charged shot's charge time, rounds used a shot; a burst's count and delay (kept, not used) |
+| `finishers.json` (by hand, s53) | the page `Finisher`, its three tables (page revision 2026-09-23) | the wiki's weapon class; three weapons by name | the weapon maths: finisher damage |
+| `weapon-slots.json` (`--slots`) | `Module:Weapons/data/*` | game id | Hephaestus |
+| `weapon-extras.json` (`--extras`) | `Module:Weapons/data/primary, secondary, melee` | game id | Omoikane build planner (Incarnon charges, melee form length, spread, class) |
+| `stances.json` (`--stances`) | `Module:Stances/data` | stance name | Omoikane build planner (stance combos) |
+| `market.json` (`--market`) | `Module:Blueprints/data` | **name** of what the blueprint builds | Ganesha |
+| `research.json` (`--research`) | `Module:Research/data` | **name** of the thing researched | Ganesha |
+| `abilities.json` (`--abilities`) | `Module:Ability/data`, `Module:Warframes/data`, each ability's page (`AbilityU10.3`) | game id (`InternalName`), then name | Mimir (a frame's abilities), the ability engine |
+
+`corrections.json` holds sourced fixes applied on top.
+
+## 6. Shop wares (`app/data/wiki/vendors.json`)
+
+- Converted by `tools/data/update_vendor_table.py` from the shop data of the owner's Syndicates & Vendors tool, which reads the wiki's syndicate and vendor pages and links each ware to its game id. Pantheon keeps only linked wares and only shop, vendor, price, currency, rank, rotation kind and note.
+- Joined by game id, with store-item ids folded to the plain form (`vendorKey` in `app/js/engine/goals.js`). A blueprint ware is also found by what it builds.
+- That tool's own index of sources is its `SOURCES.md`. Pantheon does not read its folder while it runs.
+
+## 7. The player's account
+
+- Several sources feed one account, each value with where it came from: AlecaFrame's saved file (the full inventory, optional), DE's public profile (public fields), a file the player imports. See `docs/planning/17-account-sources.md` for the sources and how one is chosen per value.
+- The helper stores a trimmed copy (an allow-list of fields; mail, clan and settings are dropped) and a history of changes. Since 2026-11-25 the list includes `CrewShips` and `CrewShipWeaponSkins`: the Railjack's fitted parts and the repaired parts' rolls, for the reactor's battle stats (`PantheonAccount.railjack`).
+- The page turns it into `account` (`app/js/engine/account.js`): `summary` (mastery rank, credits, standing, focus, intrinsics, Helminth), `arsenal` (owned gear with ranks and builds), `resources`, `blueprints`, `mods`, `rivens`, and `progress` (mastery XP per item, quests, star chart nodes, what the Foundry is building).
+- Rules learned in the Syndicates & Vendors tool that apply here too: a mission save is wrapped and has to be unwrapped; an empty save is never trusted; a thing mastered and sold stays mastered.
+
+## 8. The game's log
+
+- Read only when the player turns it on. Gives missions, what they rewarded and which gear was used; no inventory. See `docs/planning/18-play-analytics.md`.
+
+## 9. Labelled pictures
+
+- The trainer saves screenshots the player takes and the labels on them. The helper reads only the labels: Arsenal and upgrade-screen numbers (`/api/arsenal`, Kata) and Simulacrum damage numbers (`/api/hits`, the hit check).
+
+## 10. DE's news: forum feeds, in-game news, the Wayback Machine (Huginn)
+
+- Read by `helper/Pantheon.News.psm1`, shown by `app/js/huginn.js` (plan `docs/planning/19-official-news.md`).
+- **Forum feeds (RSS, Digital Extremes):** PC Update Notes `forum/3-pc-update-notes.xml/`, Developer Workshops `forum/123-developer-workshop-update-notes.xml/`, Announcements `forum/170-announcements-events.xml/` on `forums.warframe.com`. Each lists the 25 posts with the most recent activity, each with the whole post as HTML. Joined by the forum topic id (post id `forum-<topic>`). Announcements are filtered by a word rule (awards, merchandise, contests left out) that the player can override per post.
+- **In-game news:** the world state's `Events` (source 4), already cached by the helper: English message, link, date (post id `world-<oid>`). A link to a forum topic is kept as `topic`.
+- **The Wayback Machine (Internet Archive, a third party):** the forum's own pages answer automated readers with a Cloudflare bot check, so older posts come from archived copies: the CDX index lists copies of each board's list page within the back-fill window, those pages give topic addresses, `archive.org/wayback/available` gives each topic's newest copy, read with `id_`. Such posts are marked `via: wayback` with the snapshot date; a feed copy always wins over an archived one.
+- The forums' `robots.txt` content signal (2026-11-23): search=yes, ai-train=no, use=reference. Posts are kept on the player's PC for reference, link to the original, and are never committed or shipped.
+
+## 11. browse.wf (a community site)
+
+The game's public world state lacks several things the game shows. browse.wf (open source, MIT, Calamity, Inc.; its about page asks only for credit) works them out. Pantheon uses four of them, each read by its own helper module and said in Hermes and `docs/security.md`:
+
+- **Schedules** (`helper/Pantheon.Schedules.psm1`, `/api/schedules`): `https://browse.wf/arbys.txt` (one arbitration an hour) and `sp-incursions.txt` (six Steel Path incursions a day), plain files kept for a week. Shown in the header's Alerts and Steel Path incursions tabs. Nothing about the player is sent.
+- **Arbitration tiers** (`ARBITRATION_TIERS` in `app/js/engine/world-tabs.js`): 41 nodes rated S to D by the Arbitration Goons (arbi.guide), as browse.wf's repository publishes them (`supplemental-data/arbyTiers.js`, read 2026-11-27); anything else is F. A list shipped with Pantheon: no request.
+- **Next invigorations, opt-in** (`helper/Pantheon.Invigorations.psm1`, `/api/invigorations`): browse.wf's server predicts next week's Helminth offers from the player's in-game name and the three Warframes offered before. Off until the player switches it on in Muninn; every prediction is kept beside what the game then offered.
+- **Live extras, opt-in** (`helper/Pantheon.Oracle.psm1`, `/api/oracle`): `https://oracle.browse.wf/invasions` (the two missions each side of an invasion asks for) and `/bounty-cycle` (the Zariman, Cavia and Hex bounties). The service states no terms, so nothing is asked until the player switches "live extras" on under the header's Invasions or Syndicate list; then at most every ten minutes, with nothing about the player sent.
+
+## What each module leans on
+
+| Module | Sources |
+|---|---|
+| Mimir | 1, 2, 3, 5 |
+| Hephaestus | 1, 5, 7, 9 |
+| Muninn, Norns | 7 |
+| Lachesis | 8, 2, 3 |
+| Ganesha | 1 (recipes, mastery rank needed), 2, 4, 5 (Market, research), 6, 7 |
+| Kairos | 4 (the world view), 1 (item and node names), the goals (Ganesha) |
+| Lugh | 1, 7 |
+| Huginn | 10, 4 (the in-game news and the game build) |
+| Hermes | shows all of them |
+
+## 5b. The gear table (`app/data/wiki/gear.json`, session s52)
+
+`py -3 -I tools/data/update_wiki_tables.py --gear` reads Module:Companions/data and three pages (MOA (Companion), Netracells, Deep Archimedea) and writes one file:
+
+- `companions` by DE's internal name: name, type, `polarities` (which polarities its slots carry, not which slots), a beast's `attacks`. MOA and Hound models are in the list with no figures.
+- `moa`: the base health, shields and armour (350 each) and the percent each core and gyro adds, read from the page's part galleries. The page's Hound figures are commented out there, so none are taken.
+- `netracell.keyglyphs`, `archimedea.deviations`, `archimedea.risks`: name and effect from the pages' tables.
+
+Run once on 2026-11-27 (one module, one page query). Archwing and Necramech polarities were already in `frame-slots.json`.
+
+## 12. warframe.market (a community trading site)
+
+What players pay each other is in no data from DE. warframe.market publishes the finished trades of every tradeable item; Pantheon reads one address, `https://api.warframe.market/v1/items/<item>/statistics` (`payload.statistics_closed["90days"]`: one row a day with `volume`, `median`, `min_price`, `max_price`; checked live 2026-11-27 with `braton_prime_set`).
+
+- **Where**: `helper/Pantheon.Market.psm1`, `POST /api/market/price { name }`, used by Seshat's Selling tab (`seshatGetPrices` in `app/js/seshat.js`).
+- **The item's address** is its name in lower case with `_` for spaces ("Rhino Prime Neuroptics Blueprint" becomes `rhino_prime_neuroptics_blueprint`). When that is not listed, the same name with or without `_blueprint` at the end is tried once.
+- **The price kept**: over the last seven days with trades, the day's middle price weighted by how many sold, with the lowest and highest price and the number sold. A mod's or arcane's figures come once a rank: only rank 0 rows are read.
+- **Limits**: asked only when the player presses "Get prices", with the setting on (`marketPrices`); one item a request, 0.4 seconds apart; an answer kept six hours in `<data>\market\`, "no such item" a day; ten minutes of silence after a failure; an answer over 1 MB or of another shape is refused; every request is in `logs\requests.jsonl`.
+- **Tests** never reach the site: `PANTHEON_MARKET` points at a folder of made-up answers, or is `off`.
+- Its terms were not read in full by a person; the site's API is public and widely used by community tools. To check before Pantheon is ever shared.
+
+## Considered and not used
+
+- Game files and game memory: never.
+- warframe.market: used for one thing since session s52 (section 12).
+- Community APIs for world state: not used; it comes straight from DE.

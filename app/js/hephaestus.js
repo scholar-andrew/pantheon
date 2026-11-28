@@ -1,0 +1,2109 @@
+// Hephaestus (Forge), first version (M3): a weapon build editor in arsenal mode.
+// Pick a weapon, up to 8 mods (one may be a riven), an Exilus mod and an arcane, set conditions and a target, and see damage by type, rates, DPS and
+// time to kill. Uses the shared page helpers in main.js (el, loadCatalogue, gameFiles, account, loadWiki)
+// and the engine in js/engine/weapon.js. Builds are saved by the helper (/api/builds, builds.json in the
+// config folder): item ids, ranks, settings and riven stat values only.
+'use strict';
+
+const FORGE_SLOTS = 8;
+const VALENCE_ELEMENTS = ['Heat', 'Cold', 'Electricity', 'Toxin', 'Impact', 'Magnetic', 'Radiation'];
+// (Plan 28 step 4, s52: companion weapons and Arch-melee are weapons in DE's export like the rest, so the bench
+// takes them too. An Arch-melee's name comes with "<ARCHWING> " in front in the export: buildForgeIndex takes it off.)
+// (s52, the large gaps: a Necramech's own two weapons, the Arquebex and the Ironbride, are SpecialItems in the export;
+// forgeIsBenchWeapon lets those two in and keeps the Warframes' exalted weapons on the Warframe tab.)
+const WEAPON_PRODUCTS = { LongGuns: 'Primary', Pistols: 'Secondary', Melee: 'Melee', SpaceGuns: 'Arch-gun', SpaceMelee: 'Arch-melee', SentinelWeapons: 'Companion weapon', SpecialItems: 'Necramech weapon' };
+function forgeIsBenchWeapon(w) { return !!w && !!WEAPON_PRODUCTS[w.productCategory] && (w.productCategory !== 'SpecialItems' || /\/NechroTech\//.test(String(w.uniqueName || ''))); }
+const forge = {
+  buildId: null, name: '', notes: '',
+  weaponId: null, mods: new Array(FORGE_SLOTS).fill(null), valence: { element: '', percent: 0 },
+  exilus: null, arcane: null, // { id, rank }
+  stance: null, // melee: { id, rank }; it adds capacity (its combos are not worked out)
+  aura: null, // the Warframe's aura when it buffs this weapon: { id, rank }
+  aura2: null, twoAuras: false, // Jade carries two auras: the second one, and whether its slot is shown
+  // The three sections under the mods (Incarnon evolutions, From your Warframe, Archon shards) each have a switch:
+  // true / false is the owner's own choice, null follows the build (on when the section holds something).
+  use: { evo: null, frame: null, shards: null },
+  polarities: { mods: new Array(FORGE_SLOTS).fill(''), exilus: '', stance: '' }, // each slot's polarity ('' none, else AP_ATTACK...)
+  configTab: null, // which of your equipped configs is open (its number), or null
+  // Where the Warframe parts under the mods came from when Pantheon took them by itself from a saved loadout of
+  // yours that holds this weapon: { presetId, preset, frame, config (letter), got, choices: [{ id, name }] }; null
+  // when you filled them yourself (or nothing was taken). Not saved with a build.
+  frameFrom: null,
+  frameKit: null, // the Warframe config the parts came from: { type, name, id, helminth, items: [game ids] } (forgeFromFrame)
+  framePassive: '', // the Warframe holding the weapon, when its passive changes the weapon's numbers (a key of PantheonWeapon.FRAME_PASSIVES)
+  framePassiveActive: 0, // for a passive that needs something to be true in a mission: 0 = not counted, else how much of it
+  frameArcanes: [null, null], // Warframe arcanes that buff this weapon: { id, rank, active }
+  shards: [null, null, null, null, null], // the Warframe's Archon shards that act on this weapon: { colour, stat, tauforged } or null
+  perks: [], // the Incarnon evolutions chosen, one per tier that has a choice: a perk id ('evo2:Name') or null
+  riven: null, // { rank, stats: [{ tag, value, curse, roll }] }; a mod slot holding the riven has { id: <riven type>, rank: 0 }
+  // aiming / weakPoint / triggered: whether mod effects that need you to be aiming, to have hit a weak point, or to
+  // have met any other trigger (reload, ability cast, wall latch...) are counted.
+  conditions: { galvanizedStacks: 0, statusTypes: 0, arcaneStacks: 0, comboMultiplier: 1, setPieces: {}, aiming: false, weakPoint: false, triggered: false, weakPointShare: 0, weakPointMultiplier: 3, weakPointHead: true },
+  target: { name: 'Heavy Gunner', level: 50, steelPath: false, strip: 0 }
+};
+let forgeBuilds = null; // saved builds from the helper, newest first
+let forgeSaveOpen = false; // whether the "save / name build" box under the bench's title line is open
+let forgeOpenTab = null; // a sub-tab to open the next time the page is drawn (a saved build opens on its own tab)
+let forgeChecks = null; // Kata calibration checks from the helper, newest first
+const KATA_LABELS = { punchThrough: 'punch through', damage: 'total damage', damage2: 'second attack total', damage3: 'third attack total', damage4: 'fourth attack total', critChance: 'critical chance', critMultiplier: 'critical multiplier', statusChance: 'status chance', fireRate: 'fire rate / attack speed', multishot: 'multishot', magazine: 'magazine', reload: 'reload', heavyDamage: 'heavy attack' };
+let forgeMode = 0; // which fire mode of a weapon with several (0 = the one DE's numbers describe)
+let forgeModeWeapon = null;
+const kataTyped = {}; // numbers typed from the game, per weapon and stat (kept while the page is open)
+const kataSource = {}; // per weapon: the picture the numbers were filled from ({ snapshot, screen }), if any
+let kataFrame = null; // the Warframe equipped while checking (asked once; starts as the last saved check's)
+let kataFrameConfig = 0; // which of that Warframe's configs was on (its number)
+let kataRerunResult = null; // lines of the last 'work out every saved check again'
+let forgeSlotOpen = null; // the slot of the build grid whose configuration overlay is open (a build grid slot key), or null
+let forgeIndex = null; // { weapons: [...], byId: Map, mods: [...], modById: Map, build }
+// A collapsed box whose open state is kept across redraws under key (the shared plainDetails in main.js, s38).
+function forgeDetails(key, summary, ...kids) { return plainDetails('forge.' + key, summary, ...kids); }
+
+// The headline for a build (plain pages, s37): what it does, in game words. Words only: every number comes from the
+// results already worked out (r: the weapon, v: against the target, sim: the fight with status effects).
+function forgeHeadline(r, v, sim, targetName, targetLevel, steelPath) {
+  const bits = ['About ' + fmt(r.burstDps, 0) + ' damage a second'];
+  if (v) {
+    const who = 'a level ' + targetLevel + ' ' + targetName + (steelPath ? ' (Steel Path)' : '');
+    const ttk = sim && sim.ttk != null ? sim.ttk : sim ? null : v.ttk;
+    bits.push(ttk == null ? 'Takes over ' + fmt(sim.seconds, 0) + ' s to kill ' + who : 'Kills ' + who + ' in ' + fmt(ttk, ttk < 10 ? 1 : 0) + ' s');
+  }
+  const types = r.attacks ? r.attacks.reduce((acc, p) => { for (const [k, n] of Object.entries(p.result.perType || {})) acc[k] = (acc[k] || 0) + n; return acc; }, {}) : (r.perType || {});
+  const top = Object.entries(types).sort((a, b) => b[1] - a[1])[0];
+  const all = Object.values(types).reduce((a, b) => a + b, 0);
+  if (top && all > 0) bits.push(top[1] / all >= 0.5 ? 'Mostly ' + top[0] + ' damage' : 'Mixed damage, most of it ' + top[0]);
+  if (sim && sim.statusShare >= 0.1) bits.push(fmt(sim.statusShare * 100, 0) + '% from status effects');
+  return bits;
+}
+
+function forgeList(file) {
+  const json = gameFiles && gameFiles[file];
+  if (!json) return [];
+  const key = Object.keys(json).find(k => Array.isArray(json[k]));
+  return key ? json[key] : [];
+}
+
+// The wiki files a few weapons under another internal name than DE's export does (Kuva Ghoulsaw, Quassus Prime), or
+// under their name alone (Enkaus), so their rows in the wiki tables (attacks, slots, class) were never found. Once
+// the game data and the tables are both here, a weapon with no row of its own gets the row the wiki keeps under its
+// name. Returns how many rows were found that way.
+function forgeWikiAlias() {
+  if (typeof wiki === 'undefined' || !wiki || wiki.failed || !gameFiles || wiki.aliasedFor === catalogueBuild) return 0;
+  wiki.aliasedFor = catalogueBuild;
+  const tables = [wiki.weaponAttacks, wiki.weaponSlots, wiki.weaponExtras].filter(t => t && typeof t === 'object'), byName = new Map();
+  for (const t of tables) for (const [k, v] of Object.entries(t)) { const n = (v && v.name) || (k[0] !== '/' ? k : ''); if (n && !byName.has(n)) byName.set(n, k); }
+  // A base record that holds a placeholder in DE's export takes its sourced correction (corrections.json "bases").
+  try { if (typeof PantheonAttacks !== 'undefined' && PantheonAttacks.applyBaseCorrections && wiki.corrections) PantheonAttacks.applyBaseCorrections(forgeList('ExportWeapons'), wiki.corrections, PantheonWeapon.TYPES); } catch (e) { /* the export's own numbers stay */ }
+  let added = 0;
+  for (const w of forgeList('ExportWeapons')) {
+    if (!w || !w.name || !w.uniqueName || !forgeIsBenchWeapon(w)) continue;
+    // A weapon with two forms is filed a form a row ("Dark Split-Sword (Dual Swords)"): the first form stands for it.
+    const k = byName.get(w.name) || (byName.has(w.name + ' (Dual Swords)') ? byName.get(w.name + ' (Dual Swords)') : undefined);
+    if (!k || k === w.uniqueName) continue;
+    for (const t of tables) if (!t[w.uniqueName]) { const row = t[k] || t[w.name]; if (row) { t[w.uniqueName] = row; added++; } }
+  }
+  if (added && typeof PantheonWeapon !== 'undefined' && PantheonWeapon.useWeaponClasses) PantheonWeapon.useWeaponClasses(wiki.weaponSlots, wiki.weaponExtras);
+  if (typeof PantheonWeapon !== 'undefined' && PantheonWeapon.useAreaWeapons) PantheonWeapon.useAreaWeapons(wiki.weaponAttacks);
+  return added;
+}
+function buildForgeIndex() {
+  forgeWikiAlias();
+  if (forgeIndex && forgeIndex.build === catalogueBuild + '|' + (account ? account.mods.length : 0)) return forgeIndex;
+  // DE's export lists a second Grimoire (its path says Doppelganger: a copy an enemy double carries, with other numbers);
+  // it is left out unless the account holds one, so the list has one Grimoire.
+  const held = new Set(account ? (account.arsenal || []).map(a => a.type) : []);
+  for (const w of forgeList('ExportWeapons')) if (w && typeof w.name === 'string' && /^<ARCHWING> /.test(w.name)) w.name = w.name.replace(/^<ARCHWING> /, '');
+  const weapons = forgeList('ExportWeapons').filter(w => forgeIsBenchWeapon(w) && Array.isArray(w.damagePerShot) && w.totalDamage > 0 && (!/Doppelganger/.test(w.uniqueName || '') || held.has(w.uniqueName)))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  let mods = forgeList('ExportUpgrades').filter(m => m.compatName && Array.isArray(m.levelStats) && !/\/Randomized\//.test(m.uniqueName || ''));
+  // DE's export also lists "Intermediate"/"Expert" copies that share a normal mod's name (most hidden from
+  // the Codex; Primed mods have their own names). Hide those copies unless the account owns one.
+  const normalNames = new Set(mods.filter(m => !/\/(Beginner|Intermediate|Expert)\//.test(m.uniqueName)).map(m => m.name));
+  const owned = new Set(account ? account.mods.map(m => m.type) : []);
+  mods = mods.filter(m => !/\/(Intermediate|Expert)\//.test(m.uniqueName) || !normalNames.has(m.name) || owned.has(m.uniqueName));
+  // Riven types (the export's "...RandomModRare" entries carry the stat list and base values).
+  const rivenTypes = forgeList('ExportUpgrades').filter(m => /\/Randomized\/.+RandomModRare$/.test(m.uniqueName || '') && Array.isArray(m.upgradeEntries));
+  const arcanes = forgeList('ExportRelicArcane').filter(a => Array.isArray(a.levelStats) && a.name).sort((a, b) => a.name.localeCompare(b.name));
+  const stances = forgeList('ExportUpgrades').filter(m => m.type === 'STANCE' && m.name).sort((a, b) => a.name.localeCompare(b.name));
+  const auras = forgeList('ExportUpgrades').filter(m => m.type === 'AURA' && m.name && Array.isArray(m.levelStats) && m.levelStats.length).sort((a, b) => a.name.localeCompare(b.name));
+  forgeIndex = { build: catalogueBuild + '|' + (account ? account.mods.length : 0), weapons, byId: new Map(weapons.map(w => [w.uniqueName, w])), mods, modById: new Map(mods.map(m => [m.uniqueName, m])),
+    rivenById: new Map(rivenTypes.map(r => [r.uniqueName, r])), stances, stanceById: new Map(stances.map(s => [s.uniqueName, s])), auras, auraById: new Map(auras.map(s => [s.uniqueName, s])), arcanes, arcaneById: new Map(arcanes.map(a => [a.uniqueName, a])),
+    modSets: ((gameFiles && gameFiles.ExportUpgrades && gameFiles.ExportUpgrades.ExportModSet) || []) };
+  return forgeIndex;
+}
+
+// The riven type (ExportUpgrades entry) a weapon takes, or null.
+function forgeRivenType(idx, w) {
+  const tail = w && PantheonRiven.typeFor(PantheonWeapon.weaponClass(w));
+  if (!tail) return null;
+  for (const [id, r] of idx.rivenById) if (id.endsWith('/' + tail)) return r;
+  return null;
+}
+
+// The account's rivens for this weapon's family (a riven for "Chakkhurr" fits "Kuva Chakkhurr").
+function forgeOwnedRivens(w) {
+  if (!account || !account.rivens || !w) return [];
+  return account.rivens.filter(r => !r.veiled && r.weapon && (r.compat === w.uniqueName || w.name === r.weapon || w.name.endsWith(' ' + r.weapon) || w.name.startsWith(r.weapon + ' ')));
+}
+
+const CONFIG_LETTERS = 'ABCDEFGH';
+
+// A weapon's Incarnon evolutions: the tiers that have a choice, each a list of perks (PantheonIncarnon.tiersFor); []
+// for a weapon with none. And the perks chosen for it (ids: one per tier, as a build keeps them).
+function forgePerkTiers(w) { return w && typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.tiersFor(w.name) : []; }
+// Whether a section under the mods holds something, and whether it is counted (its switch; see forge.use). f: the
+// forge, or a saved build.
+function forgeHas(key, f) {
+  f = f || forge;
+  return key === 'evo' ? (f.perks || []).some(Boolean) : key === 'frame' ? !!(f.aura || (f.twoAuras && f.aura2) || (f.frameArcanes || []).some(Boolean)) : (f.shards || []).some(Boolean);
+}
+function forgeUses(key, f) { f = f || forge; const u = f.use ? f.use[key] : null; return u === true || u === false ? u : forgeHas(key, f); }
+// The evolutions chosen on your own weapon, read from your account (its SkillTree), as perk ids; null when the
+// account does not say.
+function forgeOwnPerks(w, owned) {
+  if (!w || !owned || !owned.skillTree || typeof PantheonIncarnon === 'undefined' || !PantheonIncarnon.fromSkillTree) return null;
+  const got = PantheonIncarnon.fromSkillTree(w.name, owned.skillTree);
+  return got.some(Boolean) ? got.map(x => (x ? x.id : null)) : null;
+}
+function forgeChosenPerks(w, ids) { return forgePerkTiers(w).map((choices, i) => choices.find(c => c.id === (ids || [])[i]) || null); }
+// A build and its fire modes with the chosen evolutions counted (the parts that are always on; a part that needs a
+// condition, or is worked out in a fight, is the planner's to count).
+function forgeWithPerks(w, build, split, ids) {
+  return PantheonAttacks.withPerks(typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon : null, build, split, forgeChosenPerks(w, ids), {});
+}
+
+// The address of an Incarnon evolution's own icon for this weapon, or null. The icons are hosted on the WARFRAME
+// Wiki; the helper fetches one the first time it is wanted (/wikiicon) and keeps it. name: the evolution's name
+// ("Incarnon Form" for the first). Asked for only on a weapon whose Incarnon is installed (forgeIncarnonOn).
+function forgeEvoIcon(w, name) {
+  const t = typeof wiki !== 'undefined' && wiki && wiki.incarnonIcons, I = typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon : null;
+  if (!t || !t.pages || !I || !w) return null;
+  const gun = I.familyOf(w.name), form = gun ? null : I.MELEE_FORMS.find(f => f.weapons.includes(w.name));
+  const page = gun ? gun.family.source : form ? form.source : null, file = page && t.pages[page] ? t.pages[page][name] : null;
+  return file && t.files && t.files[file] ? '/wikiicon?file=' + encodeURIComponent(file) : null;
+}
+// What the wiki's page says an evolution does, every line (PantheonInfo.evolutionLines), for this weapon.
+function forgeEvoLines(w, name) {
+  const t = typeof wiki !== 'undefined' && wiki && wiki.incarnonIcons, I = typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon : null;
+  if (!t || !I || !w || typeof PantheonInfo === 'undefined') return [];
+  const gun = I.familyOf(w.name), form = gun ? null : I.MELEE_FORMS.find(f => f.weapons.includes(w.name));
+  const page = gun ? gun.family.source : form ? form.source : null;
+  return page ? PantheonInfo.evolutionLines(t, page, w.name, name) : [];
+}
+// Whether your copy of the weapon has its Incarnon (the adapter installed, or an Incarnon weapon's evolutions begun).
+function forgeIncarnonOn(owned) { return !!owned && typeof PantheonAccount !== 'undefined' && PantheonAccount.fittings(owned).incarnon; }
+// An evolution's mark: its own icon when there is one to show, with the tier's numeral under it until it has loaded
+// (and for good when it cannot be had).
+function forgeEvoMark(numeral, src) {
+  const mark = el('span', { class: 'evo-mark' }, el('b', {}, numeral));
+  if (src) {
+    const img = el('img', { class: 'evo-icon', src, alt: '', loading: 'lazy', draggable: 'false' });
+    img.addEventListener('load', () => mark.classList.add('evo-has-icon'), { once: true });
+    img.addEventListener('error', () => img.remove(), { once: true });
+    mark.append(img);
+  }
+  return mark;
+}
+
+// The Incarnon Genesis adapter a weapon takes: { name, id (its game id, for its picture; null when the game data has
+// no such item) }, or null for a weapon that takes none (an Incarnon weapon needs no adapter).
+function forgeIncarnonAdapter(w) {
+  if (!w || typeof PantheonIncarnon === 'undefined') return null;
+  const gun = PantheonIncarnon.familyOf(w.name), form = gun ? null : PantheonIncarnon.MELEE_FORMS.find(f => f.weapons.includes(w.name));
+  const name = gun ? gun.family.source : form ? form.source : '';
+  if (!/Incarnon Genesis$/.test(name)) return null;
+  const item = forgeList('ExportResources').find(r => r.name === name);
+  return { name, id: item ? item.uniqueName : null };
+}
+
+// What the account knows of the Warframe named in Kata: its config's aura and arcanes and its Archon shards, as
+// short lines for a check's record. Several Warframes of one name: the most used one. Nothing when it is not yours.
+function forgeFrameRecord(idx, name, configNo) {
+  const out = { frameConfig: '', frameAura: '', frameArcanes: [], frameShards: [], configs: [] };
+  const key = String(name || '').trim().toLowerCase();
+  if (!key || !account) return out;
+  const mine = account.arsenal.filter(a => a.source === 'Suits' && a.name.toLowerCase() === key).sort((a, b) => (b.xp || 0) - (a.xp || 0))[0];
+  if (!mine) return out;
+  const tidy = (s, n) => String(s || '').replace(/[^\w .,'()&+/:%-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+  const nameOf = type => { const m = idx.modById.get(type) || idx.arcaneById.get(type) || (account.mods || []).find(x => x.type === type); return m ? m.name : String(type).split('/').pop(); };
+  out.configs = (mine.builds || []).map(c => ({ config: c.config, label: CONFIG_LETTERS[c.config] + (c.name ? ' (' + c.name + ')' : '') }));
+  const cfg = (mine.builds || []).find(c => c.config === configNo) || (mine.builds || [])[0];
+  if (cfg) {
+    out.frameConfig = tidy(CONFIG_LETTERS[cfg.config] + (cfg.name ? ' (' + cfg.name + ')' : ''), 60).replace(/[:%]/g, ' ');
+    out.frameAura = cfg.aura ? tidy(nameOf(cfg.aura.type), 60).replace(/[:%]/g, ' ') : '';
+    out.frameArcanes = (cfg.arcanes || []).slice(0, 2).map(a => tidy(nameOf(a.type), 60)).filter(Boolean);
+  }
+  out.frameShards = (mine.shards || []).slice(0, 5).map(s => tidy(s.colour + (s.tauforged ? ' (tauforged)' : '') + ': ' + s.stat, 80)).filter(Boolean);
+  // Its health, shields, armour, energy and sprint speed with that config (plan 20 step 2a), as the arsenal shows them:
+  // nothing triggered, so conditional bonuses are left out. Shown on the page only, not saved with the check.
+  const base = typeof frameBaseFor === 'function' ? frameBaseFor({ id: mine.type, name: mine.name }) : null;
+  if (base) {
+    const v = mine.invigoration, on = v && PantheonAccount.invigorationActive(v, Date.now());
+    const mods = cfg ? [].concat(cfg.mods || [], [cfg.aura, cfg.exilus]).filter(Boolean).map(s => ({ mod: idx.modById.get(s.type) || idx.auraById.get(s.type), rank: s.rank })).filter(x => x.mod) : [];
+    const arcanes = cfg ? (cfg.arcanes || []).map(s => ({ arcane: idx.arcaneById.get(s.type), rank: s.rank })).filter(x => x.arcane) : [];
+    out.frameStats = PantheonFrameStats.build(base, { mods, arcanes, shards: mine.shards || [], invigorations: on && v.utility ? [v.utility.name] : [] });
+  }
+  return out;
+}
+
+// A weapon's own punch through in metres from the wiki table: a number (0 when the table lists the weapon without
+// one), or null when the table is not loaded or does not know the weapon (then Kata has no Punch Through row).
+function forgeOwnPunchThrough(w) {
+  if (!w || typeof wiki === 'undefined' || !wiki || !wiki.weaponSlots || !Object.keys(wiki.weaponSlots).length) return null;
+  const row = wiki.weaponSlots[w.uniqueName];
+  return row ? (Number(row.punchThrough) || 0) : null;
+}
+
+// The rows Kata compares for a build: one total per attack when the weapon has several (the arsenal lists each
+// attack's total separately, the explosion as "Radial attack"), then the other numbers of the first attack.
+function forgeKataRows(build, mode) {
+  let rows = PantheonWeapon.kataExpected(build);
+  if (mode && mode.attacks.length > 1) {
+    const dmg = mode.attacks.map((a, i) => ({ key: i ? 'damage' + (i + 1) : 'damage', label: 'Total damage, ' + a.name + (a.shotType === 'AoE' ? ' (radial attack)' : ''), unit: '',
+      value: PantheonWeapon.kataExpected(Object.assign({}, build, mode.extraSum ? { extraSum: mode.extraSum } : null, { weapon: a.weapon })).find(r => r.key === 'damage').value }));
+    const first = PantheonWeapon.kataExpected(Object.assign({}, build, mode.extraSum ? { extraSum: mode.extraSum } : null, { weapon: mode.attacks[0].weapon })).filter(r => r.key !== 'damage');
+    rows = dmg.slice(0, 4).concat(first);
+  }
+  return rows;
+}
+
+// The weapon maths' outside sums: the Warframe's Archon shards that act on the weapon, and (plan 28 step 3) the
+// Warframe's ability buffs the player has switched on (forge.abilityBuffs, put there by the loadout screen).
+function forgeExtraSum(shardSum, buffs, w) {
+  const out = Object.assign({}, shardSum || {});
+  if (buffs && buffs.length && typeof PantheonLoadout !== 'undefined') for (const [k, v] of Object.entries(PantheonLoadout.buffSum(buffs, { melee: !!w && PantheonWeapon.isMelee(w) }))) out[k] = (out[k] || 0) + v;
+  return out;
+}
+// (s52) What a weapon's Incarnon costs to install, against what the account holds, with a button that makes goals
+// of what is short. Folded under the mods; nothing for a weapon with no Incarnon or no cost list.
+let forgeIncarnonNote = '';
+function forgeIncarnonCostBox(w, redraw) {
+  if (typeof PantheonIncarnon === 'undefined' || !PantheonIncarnon.costsHeld || !wiki || !wiki.incarnonIcons || typeof plainDetails !== 'function') return null;
+  const c = PantheonIncarnon.costsOf(wiki.incarnonIcons, w.name);
+  if (!c || !c.install.length) return null;
+  const stock = account && typeof PantheonGoals !== 'undefined' ? PantheonGoals.stockOf(account, null).counts : null;
+  const find = name => {
+    const rows = (catalogue || []).filter(r => r && r.name === name && r.id);
+    if (!rows.length) return null;
+    const pid = r => PantheonGoals.plainId(r.id), held = rows.find(r => stock && stock.get(pid(r)) > 0) || rows.find(r => r.category === 'Resource') || rows[0];
+    return { id: pid(held), have: stock ? stock.get(pid(held)) || 0 : null };
+  };
+  const h = PantheonIncarnon.costsHeld(c, find), n = x => Number(x).toLocaleString('en-US');
+  const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'To install it'), el('th', {}, 'Needed'), el('th', {}, 'You have'), el('th', {}, 'Still short')));
+  for (const r of h.rows) t.append(el('tr', {}, el('td', {}, r.id && typeof itemPicture === 'function' ? itemPicture(r.id, 's', '') : null, ' ' + r.name), el('td', {}, n(r.count)),
+    el('td', {}, r.have == null || !account ? '\u2014' : n(r.have)), el('td', {}, r.short == null || !account ? '\u2014' : r.short ? n(r.short) : 'none')));
+  const toGoals = async () => {
+    let made = 0;
+    for (const r of h.short) { if (!r.id) continue; try { await postJson('/api/goals/save', { id: ganeshaNewId(), item: r.id, count: r.count }); made++; } catch (e) { forgeIncarnonNote = 'Not saved: ' + e.message; } }
+    if (made) { forgeIncarnonNote = made + (made === 1 ? ' goal' : ' goals') + ' added in Ganesha.'; if (typeof ganeshaGoals !== 'undefined') ganeshaGoals = null; }
+    if (redraw) redraw();
+  };
+  const canGoal = account && h.short.some(r => r.id) && typeof ganeshaNewId === 'function';
+  return plainDetails('forge.incarnon', 'What its Incarnon costs',
+    el('div', { class: 'table-wrap' }, t),
+    el('p', {}, !account ? 'Load your account in Muninn to see what you have.' : h.ready ? 'You have everything to install it.' : h.short.length ? 'You are short of ' + h.short.length + (h.short.length === 1 ? ' thing.' : ' things.') : '',
+      h.unknown ? ' ' + h.unknown + (h.unknown === 1 ? ' name is' : ' names are') + ' not in the game data Pantheon has, so not counted.' : ''),
+    canGoal ? el('div', { class: 'row-actions' }, el('button', { class: 'btn btn-secondary', type: 'button', 'data-incarnon-goals': '1', onclick: toGoals }, 'Add what is short to your goals'), el('span', { class: 'dim', role: 'status' }, forgeIncarnonNote)) : forgeIncarnonNote ? el('p', { class: 'dim', role: 'status' }, forgeIncarnonNote) : null,
+    c.platinum ? el('p', { class: 'dim' }, 'Or ' + c.platinum + ' platinum once from Cavalero, with those resources included.') : null,
+    c.challenges.length ? el('p', { class: 'dim' }, (c.challenges.length === 1 ? 'Its challenge: ' : 'Its challenges, one for each step of evolutions: ') + c.challenges.map((x, i) => (c.challenges.length > 1 ? (i + 1) + '. ' : '') + x).join(' ')) : null,
+    el('p', { class: 'dim' }, 'The list is the WARFRAME Wiki\'s page for this Incarnon. Pantheon cannot see whether yours is already installed. A goal is for the whole amount, so Ganesha counts what you already hold.'));
+}
+// (s52) The weapon as its stance makes it: the Dark Split-Sword with a Heavy Blade stance takes that form's numbers.
+function forgeStanceForm(idx, w, stanceRef) {
+  if (typeof PantheonAttacks === 'undefined' || !PantheonAttacks.stanceForm || !wiki || !wiki.weaponAttacks || !stanceRef) return w;
+  return PantheonAttacks.stanceForm(w, idx.stanceById.get(stanceRef.id), wiki.weaponAttacks, PantheonWeapon.TYPES);
+}
+// A saved build (as stored with a Kata check) -> what the engine takes, and how many of its mods are not in this
+// game data any more (then the check cannot be worked out again honestly).
+function forgeEngineBuild(idx, w, b) {
+  const rivenType = forgeRivenType(idx, w);
+  const rivenMod = rivenType && b.riven ? PantheonRiven.toMod(b.riven.stats, rivenType.upgradeEntries) : null;
+  let missing = 0;
+  const slot = (s, byId) => { if (!s) return null; const m = byId.get(s.id); if (!m) { missing++; return null; } return { mod: m, rank: s.rank }; };
+  const frameOn = forgeUses('frame', b);
+  const build = {
+    weapon: forgeStanceForm(idx, w, b.stance),
+    mods: (b.mods || []).map(s => !s ? null : /\/Randomized\//.test(s.id) ? (rivenMod ? { mod: rivenMod, rank: 0 } : (missing++, null)) : slot(s, idx.modById)),
+    exilus: slot(b.exilus, idx.modById), arcane: slot(b.arcane, idx.arcaneById), aura: frameOn ? slot(b.aura, idx.auraById) : null, aura2: frameOn && b.twoAuras ? slot(b.aura2, idx.auraById) : null,
+    frameArcanes: frameOn ? (b.frameArcanes || []).map(a => { const s = slot(a, idx.arcaneById); return s ? Object.assign(s, { active: a.active !== false, residual: a.residual }) : null; }) : [],
+    modSets: idx.modSets, framePassive: b.framePassive || '', framePassiveActive: Number(b.framePassiveActive) || 0, weaponClassName: forgeOwnSlots(w).class || '', weaponPunchThrough: forgeOwnPunchThrough(w),
+    valence: b.valence && b.valence.element ? b.valence : null,
+    unmet: Array.isArray(b.unmet) ? b.unmet : [], frameStats: frameOn && b.frameStats ? b.frameStats : null,   // plan 29: fitted items whose condition the loadout cannot meet (forgeNeedsAudit)
+    extraSum: forgeExtraSum(PantheonWeapon.shardSum(forgeUses('shards', b) ? b.shards : [], w).sum, frameOn ? b.abilityBuffs : null, w),
+    conditions: Object.assign({ galvanizedStacks: 0, statusTypes: 0, arcaneStacks: 0, comboMultiplier: 1, setPieces: {}, aiming: false, weakPoint: false, triggered: false, weakPointShare: 0, weakPointMultiplier: 3, weakPointHead: true }, b.conditions)
+  };
+  return { build, missing };
+}
+
+// Every saved check that carries its build, worked out again with today's calculation. Returns one entry per check:
+// { check, weapon, result (PantheonWeapon.kataRerun) } or { check, why } when it cannot be worked out.
+function forgeRerunChecks(idx) {
+  return (forgeChecks || []).map(c => {
+    if (!c.build) return { check: c, why: 'saved before checks kept their build' };
+    const w = idx.byId.get(c.weapon);
+    if (!w) return { check: c, why: 'the weapon is not in this game data' };
+    const made = forgeEngineBuild(idx, w, c.build);
+    if (made.missing) return { check: c, weapon: w, why: made.missing + ' of its mods are not in this game data' };
+    const rawSplit = (typeof PantheonAttacks !== 'undefined' && wiki && wiki.weaponAttacks) ? PantheonAttacks.splitAttacks(w, wiki.weaponAttacks[w.uniqueName]) : null;
+    const evolved = forgeWithPerks(w, made.build, rawSplit, c.build.perks), split = evolved.split;
+    const mode = split && split.modes.length ? split.modes[Math.min((c.context && c.context.mode) || 0, split.modes.length - 1)] : null;
+    const now = {}; for (const r of forgeKataRows(evolved.build, mode)) now[r.key] = r.value;
+    return { check: c, weapon: w, result: PantheonWeapon.kataRerun(c.rows, now) };
+  });
+}
+
+// A weapon's own slot polarities from the wiki table ({ exilus, stance, mods[] }; the wiki says which polarities the
+// mod slots carry, not which slots). Empty when the table is not loaded or does not list the weapon.
+function forgeOwnSlots(w) {
+  return (w && typeof wiki !== 'undefined' && wiki && wiki.weaponSlots && wiki.weaponSlots[w.uniqueName]) || {};
+}
+
+// Slot polarities a player corrected by hand, per weapon (DE id), kept in this browser:
+// { mods: [8 polarities, '' none], exilus, stance, at }. Hephaestus and the build planner use them before any guess.
+const SLOT_POLARITY_KEY = 'pantheon.slotPolarities';
+function savedSlotPolaritiesAll() {
+  try { const v = JSON.parse(localStorage.getItem(SLOT_POLARITY_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; }
+}
+function savedSlotPolarities(id) { const v = savedSlotPolaritiesAll()[id]; return v && Array.isArray(v.mods) ? v : null; }
+function saveSlotPolarities(id, v) {
+  const all = savedSlotPolaritiesAll();
+  // (aura: a Warframe's aura slot; the Warframe build page saves a Warframe's correction here under its game id.)
+  if (v) all[id] = { mods: v.mods.slice(0, FORGE_SLOTS).map(p => p || ''), exilus: v.exilus || '', stance: v.stance || '', aura: v.aura || '', at: Date.now() }; else delete all[id];
+  try { localStorage.setItem(SLOT_POLARITY_KEY, JSON.stringify(all)); return true; } catch (e) { return false; }
+}
+
+// What a weapon's slots carry. from: 'saved' (your correction), 'account' (your Forma from the account file, the
+// slots it does not list given the weapon's own polarities from the wiki) or 'wiki' (the weapon's own only). The
+// wiki does not say which slots its own polarities are on: they go under the mods they fit (modPols: each slot's mod
+// polarity, null = empty; PantheonCapacity.placeOwn).
+function weaponSlotPolarities(w, modPols) {
+  const C = PantheonCapacity, shown = p => (p && p !== 'AP_UNIVERSAL') ? p : '';
+  const saved = savedSlotPolarities(w.uniqueName);
+  if (saved) return { mods: Array.from({ length: FORGE_SLOTS }, (_, i) => saved.mods[i] || ''), exilus: saved.exilus || '', stance: saved.stance || '', from: 'saved' };
+  const own = forgeOwnSlots(w);
+  const owned = typeof account !== 'undefined' && account && account.arsenal ? account.arsenal.find(a => a.type === w.uniqueName) : null;
+  const sp = owned ? C.slotPolarities(owned.polarity, owned.source) : null;
+  const r = C.placeOwn(sp ? sp.mods : new Array(FORGE_SLOTS).fill(null), own.mods || [], modPols);
+  return { mods: r.mods.map(shown), exilus: sp && sp.exilus !== null ? shown(sp.exilus) : (own.exilus || ''), stance: sp && sp.stance !== null ? shown(sp.stance) : (own.stance || ''),
+    from: owned && (owned.polarity || []).length ? 'account' : 'wiki' };
+}
+
+// The forge's slot polarities for weapon w and its current mods (weaponSlotPolarities); remembers where they came from.
+function forgePlaceOwn(idx, w, rivenType) {
+  const modPols = forge.mods.slice(0, FORGE_SLOTS).map(s => {
+    if (!s) return null;
+    if (s.riven) return (forge.riven && forge.riven.polarity) || (rivenType && rivenType.polarity) || '';
+    const m = idx.modById.get(s.id);
+    return (m && m.polarity) || '';
+  });
+  const r = weaponSlotPolarities(w, modPols);
+  forge.polaritiesFrom = r.from;
+  return { mods: r.mods, exilus: r.exilus, stance: r.stance };
+}
+
+// One of your equipped configs (account.js "builds") -> the forge. Returns a list of what could not be placed.
+function forgeFromEquipped(idx, w, owned, cfg) {
+  const notes = [];
+  const rivenType = forgeRivenType(idx, w);
+  forge.buildId = null;
+  forge.name = w.name + ' (your config ' + CONFIG_LETTERS[cfg.config] + ')';
+  // Its entry in the learning set (same id as 'Add my equipped weapon builds').
+  forge.sampleId = owned && owned.id ? (owned.id.toLowerCase().replace(/[^a-z0-9]/g, '') + 'c' + cfg.config).slice(0, 32) : null;
+  forge.sampleSource = 'equipped';
+  forge.notes = '';
+  forge.riven = null;
+  forge.mods = cfg.mods.map(slot => {
+    if (!slot) return null;
+    if (slot.riven) {
+      const r = account.rivens.find(x => x.id === slot.riven);
+      if (!rivenType || !r) { notes.push('a riven Pantheon could not read'); return null; }
+      const entries = rivenType.upgradeEntries.filter(e => e.upgradeValues && e.upgradeValues[0] && e.upgradeValues[0].locTag);
+      const rank = r.rank == null ? 0 : r.rank;
+      forge.riven = { rank, stats: PantheonRiven.decode(r, entries, rank) };
+      return { id: rivenType.uniqueName, rank: 0, riven: true };
+    }
+    const m = idx.modById.get(slot.type);
+    if (!m) { notes.push('a mod not in this game data (' + slot.type.split('/').pop() + ')'); return null; }
+    return { id: m.uniqueName, rank: Math.min(slot.rank, m.levelStats.length - 1) };
+  });
+  const ex = cfg.exilus && idx.modById.get(cfg.exilus.type);
+  forge.exilus = ex ? { id: ex.uniqueName, rank: Math.min(cfg.exilus.rank, ex.levelStats.length - 1) } : null;
+  const st = cfg.stance && idx.stanceById.get(cfg.stance.type);
+  forge.stance = st ? { id: st.uniqueName, rank: Math.min(cfg.stance.rank, Number(st.fusionLimit) || 0) } : null;
+  // Slot polarities: your correction, else your Forma plus the weapon's own (weaponSlotPolarities).
+  forge.polarities = forgePlaceOwn(idx, w, rivenType);
+  forge.configTab = cfg.config;
+  const arc = cfg.arcanes.map(a => idx.arcaneById.get(a.type) && { a, def: idx.arcaneById.get(a.type) }).find(x => x && PantheonWeapon.arcaneFits(x.def, w));
+  forge.arcane = arc ? { id: arc.def.uniqueName, rank: Math.min(arc.a.rank, arc.def.levelStats.length - 1) } : null;
+  if (arc) {
+    const most = Math.max(0, ...PantheonWeapon.modEffects(arc.def, forge.arcane.rank).conditional.map(c => c.stacks));
+    forge.conditions = Object.assign({}, forge.conditions, { arcaneStacks: most });
+  }
+  forge.valence = owned.valence ? { element: owned.valence.element, percent: owned.valence.percent } : { element: '', percent: 0 };
+  // Its Incarnon evolutions as you chose them in the game; the section's switch follows (on when there are some).
+  const ownPerks = forgeOwnPerks(w, owned);
+  if (ownPerks) { forge.perks = ownPerks; forge.use = Object.assign({ evo: null, frame: null, shards: null }, forge.use, { evo: null }); }
+  if (cfg.missing) notes.push(cfg.missing + ' mod' + (cfg.missing > 1 ? 's' : '') + ' no longer in your inventory');
+  // The Warframe sections under the mods, from the Warframe of the loadout this weapon is in.
+  forgeFromLoadout(idx, w, owned, cfg.config, null);
+  return notes;
+}
+
+// The upgrade screen's numbers of a weapon build as a column (the weapon bench's own table, without its "what adds to
+// it" lines): for a Warframe's exalted weapon on the Warframe tab. build: the engine's build; state: { mode } (which
+// fire or attack mode is shown; kept by the caller); redraw: called when another mode is picked.
+function weaponStatsBox(w, build, state, redraw, notes) {
+  const box = el('div', { class: 'bench-stats' }), melee = PantheonWeapon.isMelee(w);
+  let modes = null;
+  try { modes = PantheonAttacks.arsenalModes(PantheonWeapon, build, { split: null, formBuild: build }); } catch (e) { modes = null; }
+  if (!modes || !modes.length) { box.append(el('p', { class: 'dim bench-note' }, 'Pantheon couldn\'t work this weapon out.')); return box; }
+  const shown = modes.find(m => m.index === (state.mode || 0)) || modes[0];
+  const unitText = u => (u === '%' ? '%' : u === 'x' ? '\u00d7' : u === 's' ? 's' : '');
+  const table = el('table', { class: 'bench-table' });
+  const two = (v, f, text) => [el('td', {}, text(v)), el('td', { class: 'bench-full' + (f == null || Math.abs(f - v) < 5e-4 * Math.max(1, Math.abs(v)) ? ' bench-same' : '') }, f == null ? '\u2014' : text(f))];
+  table.append(el('tr', { class: 'bench-cols' }, el('th', {}, ''), el('th', { title: 'What the game\'s arsenal shows: nothing triggered.' }, 'Arsenal'), el('th', { title: 'With every conditional of this build turned on.' }, 'All on')));
+  const line = (label, value, cls, info, full, text) => { const tr = el('tr', cls ? { class: cls } : {}, el('td', {}, label), ...two(value, full, text)); if (info) infoTip(tr, info); table.append(tr); };
+  const cardOf = a => (a && a.card) || {};
+  const stat = (row, a) => line(row.label, row.value, '', () => weaponStatInfo(row.key, row, { attack: cardOf(a || shown.attacks[0]), melee }), row.full, v => fmt(v, row.unit === 'x' || row.key === 'fireRate' ? 2 : 1) + unitText(row.unit));
+  shown.stats.forEach(r => stat(r));
+  const several = shown.attacks.length > 1;
+  for (const a of shown.attacks) {
+    if (several) table.append(el('tr', { class: 'bench-attack' }, el('th', { colspan: '3', scope: 'colgroup' }, a.name)));
+    a.own.forEach(r => stat(r, a));
+    a.types.forEach((d, i) => line(damageChip(d.type), d.value, i || several ? 'bench-dmg' : 'bench-dmg bench-dmg-first', () => damageTypeInfo(d.type, { value: d.value, full: d.full }), d.full, v => fmt(v, 1)));
+    line('Total damage', a.total, 'bench-total', () => weaponStatInfo('damage', { label: 'Total damage', value: a.total, full: a.totalFull }, { attack: cardOf(a), melee }), a.totalFull, v => fmt(v, 1));
+  }
+  const picks = modes.length > 1 ? el('div', { class: 'bench-modes', role: 'group', 'aria-label': melee ? 'Attack mode' : 'Fire mode' },
+    ...modes.map(m => el('button', { class: 'bench-mode', type: 'button', 'aria-pressed': String(m === shown), onclick: () => { state.mode = m.index; redraw(); } }, m.name || 'Normal'))) : null;
+  box.append(...[el('div', { class: 'bench-heading' }, melee ? 'MELEE' : 'WEAPON'), picks, table, ...(notes || []).map(n => el('p', { class: 'dim bench-note' }, n))].filter(Boolean));
+  return box;
+}
+
+// ---- What an equipped item needs, against what the config can do (PantheonNeeds; the warning marks on the slots) ----
+// What Pantheon knows of a Warframe config: frame { id (game id), name }, its Helminth ability { ability, slot } and
+// the mods and arcanes on it (game-data entries). No Warframe, or no ability table: the Warframe is "not known" and
+// nothing that depends on it is warned about.
+function needsFrameContext(frame, helminth, items) {
+  const none = { frame: null, abilities: [], frameItems: items || [] };
+  if (!frame || typeof PantheonNeeds === 'undefined' || typeof PantheonKitSynergy === 'undefined' || typeof wiki === 'undefined' || !wiki || !wiki.abilities) return none;
+  const table = wiki.abilities, row = PantheonAbilities.frameOf(table, { id: frame.id, name: frame.name });
+  if (!row) return none;
+  const kit = PantheonKitSynergy.kitOf(PantheonAbilities, table, row.name, helminth && helminth.ability ? helminth : null).map(k => k.ability).filter(a => a && !a.missing);
+  const base = typeof frameBaseFor === 'function' ? frameBaseFor({ id: frame.id, name: frame.name }) : null;
+  return { frame: { name: frame.name, shield: base && base.rank0 ? Number(base.rank0.shield) : null, passive: row.passive || '' }, abilities: kit, frameItems: (items || []).filter(Boolean) };
+}
+// What the account says of the other gear that goes with a Warframe: the Residual arcanes on the weapons of the saved
+// loadouts given (or of every loadout holding the Warframe `frameId`), and whether one has an Archgun.
+function needsLoadoutContext(idx, frameId, presetId) {
+  const all = (account && account.presets) || [], want = String(frameId || '').toLowerCase();
+  const one = presetId ? all.filter(p => p.id === presetId) : [];
+  const list = one.length ? one : all.filter(p => want && p.items && p.items.frame === want);
+  if (!list.length) return { known: false };
+  const residual = []; let archgun = false;
+  for (const p of list) {
+    if (p.items.archgun) archgun = true;
+    for (const slot of ['primary', 'secondary', 'melee']) {
+      const it = p.items[slot] && account.arsenal.find(a => a.id && String(a.id).toLowerCase() === p.items[slot]);
+      const want2 = (p.configs || {})[slot], cfgs = it ? (it.builds || []).filter(c => want2 == null || c.config === want2) : [];
+      for (const c of cfgs) for (const a of c.arcanes || []) { const d = idx.arcaneById.get(a.type); if (d && /^Residual /.test(d.name) && !residual.includes(d.name)) residual.push(d.name); }
+    }
+  }
+  const where = list.length === 1 ? 'the loadout \u201c' + list[0].name + '\u201d' : 'your ' + list.length + ' loadouts with this Warframe';
+  return { known: true, residual, archgun, what: 'no weapon in ' + where, whatArchgun: where + (list.length === 1 ? ' has' : ' have') + ' none in the heavy weapon slot' };
+}
+// What each item fitted on the weapon bench needs, against this weapon's own build, the Warframe it was opened with
+// and (plan 29, s53) the rest of the loadout when the weapon was opened from the Loadout tab. Returns { warnings:
+// { slot key: words }, unmet: [the game ids of the items so marked] }. The ids go to the weapon maths, which leaves
+// their triggered parts out of the numbers (the owner: "an unmet bonus is left out and still warned").
+function forgeNeedsAudit(idx, w, frameOn) {
+  if (typeof PantheonNeeds === 'undefined' || !w) return { warnings: {}, unmet: [] };
+  let res = null;
+  try { res = PantheonWeapon.computeWeapon(forgeEngineBuild(idx, w, Object.assign({}, forge, { unmet: [] })).build); } catch (e) { res = null; }
+  const kit = forge.frameKit, defOf = id => idx.modById.get(id) || idx.auraById.get(id) || idx.arcaneById.get(id) || null;
+  const frameArcs = frameOn ? forge.frameArcanes.map(a => a && idx.arcaneById.get(a.id)).filter(Boolean) : [];
+  const ctx = needsFrameContext(kit ? { id: kit.type, name: kit.name } : null, kit && kit.helminth, kit ? kit.items.map(defOf).filter(Boolean).concat(frameArcs) : frameArcs);
+  ctx.weapon = res ? { name: w.name, types: res.perType || {}, statusChance: res.statusChance } : null;
+  ctx.loadout = kit ? needsLoadoutContext(idx, kit.id, forge.frameFrom ? forge.frameFrom.presetId : null) : { known: false };
+  const arcaneItem = forge.arcane && idx.arcaneById.get(forge.arcane.id);
+  const own = [{ key: 'arcane0', item: arcaneItem }, { key: 'exilus', item: forge.exilus && idx.modById.get(forge.exilus.id) }]
+    .concat(forge.mods.map((s, i) => ({ key: 'mod' + i, item: s && !s.riven ? idx.modById.get(s.id) : null })));
+  // The loadout the weapon came from, with this bench's build in the weapon's own place; a bench opened by itself
+  // knows only its own weapon ("cannot tell" for the rest).
+  const fitted = own.map(s => s.item).filter(Boolean);
+  const mine = { name: w.name, weapon: w, result: res, fitted };
+  const fromLoadout = typeof forgeLoadoutGearWith === 'function' ? forgeLoadoutGearWith(idx, w, mine) : null;
+  ctx.gear = fromLoadout ? fromLoadout.gear : PantheonNeeds.describe({ whole: false, items: [Object.assign({ slot: 'bench' }, mine)] });
+  const self = fromLoadout ? fromLoadout.self : 'bench';
+  const slots = own.map(s => Object.assign({ self }, s));
+  // (A Warframe arcane sits on the Warframe: its words mean any weapon carried.)
+  if (frameOn) forge.frameArcanes.forEach((a, i) => slots.push({ key: 'framearcane' + i, item: a && idx.arcaneById.get(a.id), self: '' }));
+  const warnings = PantheonNeeds.audit(slots, ctx);
+  const unmet = slots.filter(s => s.item && warnings[s.key]).map(s => s.item.uniqueName).filter(Boolean);
+  forge.unmet = unmet;   // read by forgeEngineBuild and the bench's own numbers
+  return { warnings, unmet };
+}
+// (Plan 29 step 4, s53) For the places that work a build out with no loadout around it (the weapon planner, Thoth,
+// Athena, the saved builds): the game ids of the mods and arcanes this weapon can never set off by itself, whatever
+// else is carried. Only what the words say of the weapon itself is judged ("On Critical Hit" on a weapon with no
+// critical chance, "On Reload" on one that never reloads, a headshot on a melee weapon); anything that another piece
+// of gear could do is left counted, since no loadout is known here. defs: game-data entries, or { mod } slots.
+const needsNeverMetKept = new Map();
+function needsNeverMet(w, defs) {
+  if (typeof PantheonNeeds === 'undefined' || !PantheonNeeds.describe || !w) return [];
+  const gear = PantheonNeeds.describe({ whole: false, items: [{ slot: 'bench', name: w.name, weapon: w }] }), out = [];
+  for (const x of defs || []) {
+    const d = x && x.mod ? x.mod : x;
+    if (!d || !d.uniqueName) continue;
+    const k = w.uniqueName + '|' + d.uniqueName;
+    if (!needsNeverMetKept.has(k)) {
+      let bad = false;
+      try { bad = PantheonNeeds.verdicts(d, { gear, self: 'bench' }).some(v => v.verdict === 'notMet'); } catch (e) { bad = false; }
+      if (needsNeverMetKept.size > 20000) needsNeverMetKept.clear();
+      needsNeverMetKept.set(k, bad);
+    }
+    if (needsNeverMetKept.get(k)) out.push(d.uniqueName);
+  }
+  return out;
+}
+// The warnings under a bench: one line per marked slot, so they can be read without pointing at each slot.
+function needsList(warnings, labelOf) {
+  const keys = Object.keys(warnings || {});
+  if (!keys.length) return null;
+  return el('div', { class: 'needs-box', role: 'note', 'data-needs': String(keys.length) }, el('b', {}, keys.length === 1 ? 'One thing here has nothing to set it off, so its triggered bonus is left out of the numbers:' : keys.length + ' things here have nothing to set them off, so their triggered bonuses are left out of the numbers:'),
+    el('ul', { class: 'needs-list' }, ...keys.map(k => el('li', {}, el('b', {}, labelOf(k) + ': '), warnings[k]))));
+}
+
+// Fill the Warframe sections (aura, arcanes, Archon shards, set pieces, the Warframe's passive) from the Warframe of
+// a saved loadout of yours that holds this weapon: the loadout that uses this config of it, else the one you have on,
+// else the first; presetId picks another of them. Returns forge.frameFrom, or null when no loadout holds the weapon
+// (then nothing is changed).
+function forgeFromLoadout(idx, w, owned, configNo, presetId) {
+  forge.frameFrom = null;
+  if (!account || !owned || !owned.id || typeof PantheonAccount === 'undefined' || !PantheonAccount.loadoutsWith) return null;
+  // (Two copies of one weapon: the loadouts of the copy that is open first, then the other copies'.)
+  const copies = [owned].concat(account.arsenal.filter(a => a.type === owned.type && a !== owned && a.id));
+  const all = [].concat(...copies.map(c => PantheonAccount.loadoutsWith(account.presets || [], c.id, c === owned ? configNo : null)));
+  const frameOf = x => account.arsenal.find(a => a.source === 'Suits' && a.id && String(a.id).toLowerCase() === x.frameId);
+  const list = all.filter(frameOf);
+  const hit = list.find(x => x.preset.id === presetId) || list[0];
+  if (!hit) return null;
+  const frame = frameOf(hit), builds = frame.builds || [];
+  // The loadout says which config of the Warframe it uses; an empty config (no mods) is not in the list.
+  const fcfg = hit.frameConfig == null ? builds[0] : builds.find(c => c.config === hit.frameConfig);
+  const got = forgeFromFrame(idx, w, fcfg || { mods: [], exilus: null, aura: null, arcanes: [] }, frame);
+  forge.framePassive = PantheonWeapon.passiveForFrame(frame.name);
+  forge.frameFrom = { presetId: hit.preset.id, preset: hit.preset.name, frame: frame.name, config: fcfg ? CONFIG_LETTERS[fcfg.config] : hit.frameConfig == null ? '' : CONFIG_LETTERS[hit.frameConfig], emptyConfig: !fcfg,
+    got, choices: list.map(x => ({ id: x.preset.id, name: x.preset.name })) };
+  return forge.frameFrom;
+}
+// What was taken from a Warframe, in words: "2 set pieces, 1 arcane that buffs this weapon, aura Steel Charge, ...".
+function forgeFrameGotText(got) {
+  const parts = [];
+  if (got.pieces) parts.push(got.pieces + ' set piece' + (got.pieces === 1 ? '' : 's'));
+  if (got.arcanes) parts.push(got.arcanes + (got.arcanes === 1 ? ' arcane that buffs' : ' arcanes that buff') + ' this weapon');
+  if (got.aura) parts.push('aura ' + got.aura);
+  if (got.shards) parts.push(got.shards + ' Archon shard' + (got.shards === 1 ? '' : 's') + ' that act' + (got.shards === 1 ? 's' : '') + ' on it');
+  return parts.length ? parts.join(', ') : 'nothing on it changes this weapon';
+}
+
+// A Warframe config of yours -> set pieces on other gear and the Warframe arcanes that buff this weapon.
+function forgeFromFrame(idx, w, frameCfg, frame) {
+  const pieces = {};
+  for (const slot of frameCfg.mods.concat([frameCfg.exilus, frameCfg.aura])) {
+    const m = slot && idx.modById.get(slot.type);
+    if (m && m.modSet) pieces[m.modSet] = (pieces[m.modSet] || 0) + 1;
+  }
+  forge.conditions = Object.assign({}, forge.conditions, { setPieces: pieces });
+  const fits = frameCfg.arcanes.map(a => ({ a, def: idx.arcaneById.get(a.type) })).filter(x => x.def && PantheonWeapon.frameArcaneFits(x.def, w));
+  forge.frameArcanes = [0, 1].map(i => fits[i] ? { id: fits[i].def.uniqueName, rank: Math.min(fits[i].a.rank, fits[i].def.levelStats.length - 1), active: true } : null);
+  // Its aura, when it gives this weapon something, and the Warframe's Archon shards that act on this weapon.
+  const auraDef = frameCfg.aura && idx.auraById.get(frameCfg.aura.type);
+  const aura = auraDef && PantheonWeapon.auraFits(auraDef, w) ? { id: auraDef.uniqueName, rank: Math.min(Number(frameCfg.aura.rank) || 0, Number(auraDef.fusionLimit) || 0) } : null;
+  forge.aura = aura; forge.aura2 = null;
+  const shardFits = PantheonWeapon.shardsFor(w);
+  const shards = ((frame && frame.shards) || []).filter(x => x && shardFits.some(f => f.colour === x.colour && f.stat === x.stat)).slice(0, 5);
+  forge.shards = Array.from({ length: 5 }, (_, i) => (shards[i] ? { colour: shards[i].colour, stat: shards[i].stat, tauforged: !!shards[i].tauforged } : null));
+  // Which Warframe and config these came from, for the check of what each item needs (not saved with a build).
+  forge.frameKit = frame ? { type: frame.type, name: frame.name, id: frame.id || null, helminth: frameCfg.helminth || null,
+    items: frameCfg.mods.concat([frameCfg.exilus, frameCfg.aura], frameCfg.arcanes || []).filter(Boolean).map(s => s.type) } : null;
+  // Both sections follow what was found: on when the Warframe gives this weapon something, else off.
+  forge.use = Object.assign({ evo: null, frame: null, shards: null }, forge.use, { frame: null, shards: null });
+  return { pieces: Object.values(pieces).reduce((a, b) => a + b, 0), arcanes: fits.length, aura: aura ? auraDef.name : '', shards: shards.length };
+}
+
+function newBuildId() {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, b => chars[b % chars.length]).join('');
+}
+
+// The Forma planner (plan 27 item 3, s50; roadmap D1; Warframes too since s52): one weapon or Warframe that carries several of your saved builds. Which
+// slot polarities let every picked build fit, with the fewest Forma (PantheonCapacity.sharedLayout). The mods stay in
+// the slots each build has them in.
+const forgeFormaPlan = { weapon: '', off: {}, from: '' };
+function forgeFormaRedraw() { if (forgeFormaPlan.redraw) forgeFormaPlan.redraw(); }
+function forgeFormaSection(idx) {
+  const box = el('section', { class: 'section' });
+  if (typeof PantheonCapacity === 'undefined' || !PantheonCapacity.sharedLayout) return box;
+  const C = PantheonCapacity, P = forgeFormaPlan;
+  const slotWords = id => (id === 'exilus' ? 'the Exilus slot' : id === 'stance' ? 'the stance slot' : id === 'aura' ? 'the aura slot' : 'slot ' + (Number(String(id).slice(1)) + 1));
+  const polWords = p => (p ? C.polarityName(p) + (C.polarityMark(p) ? ' (' + C.polarityMark(p) + ')' : '') : 'no polarity');
+  const draw = () => {
+    const groups = new Map();
+    for (const b of forgeBuilds || []) { const w = idx.byId.get(b.weapon); if (w) { if (!groups.has(w.uniqueName)) groups.set(w.uniqueName, { w, builds: [] }); groups.get(w.uniqueName).builds.push(b); } }
+    // (s52) Warframe builds: the same question, with the aura slot in place of the stance slot.
+    const frames = typeof framePlannerFrames === 'function' ? framePlannerFrames() : [];
+    for (const b of (typeof frameBuilds !== 'undefined' && Array.isArray(frameBuilds) ? frameBuilds : [])) { const f = frames.find(x => x.id === b.frame); if (f) { if (!groups.has(f.id)) groups.set(f.id, { w: { uniqueName: f.id, name: f.name }, frame: true, builds: [] }); groups.get(f.id).builds.push(b); } }
+    const many = [...groups.values()].filter(g => g.builds.length >= 2).sort((a, b) => a.w.name.localeCompare(b.w.name));
+    const kids = [el('h2', {}, 'Forma for several builds on one weapon or Warframe'),
+      el('p', { class: 'dim' }, 'A weapon or Warframe that carries more than one of your builds: which slot polarities let all of them fit, with the fewest Forma. Each build keeps its mods in the slots it has them in.')];
+    if (!many.length) { kids.push(el('p', { class: 'dim' }, 'Save two or more builds for the same weapon or Warframe to use this.')); box.replaceChildren(...kids); return; }
+    if (!many.some(g => g.w.uniqueName === P.weapon)) { P.weapon = ''; P.off = {}; P.from = ''; }
+    const sel = el('select', { class: 'field', 'aria-label': 'Weapon or Warframe to plan Forma for' }, el('option', { value: '' }, 'Pick a weapon or Warframe\u2026'), ...many.map(g => el('option', { value: g.w.uniqueName }, g.w.name + ' (' + g.builds.length + ' builds)')));
+    sel.value = P.weapon;
+    sel.addEventListener('change', () => { P.weapon = sel.value; P.off = {}; P.from = ''; draw(); });
+    kids.push(el('p', {}, sel, ' ', typeof clearSelection === 'function' ? clearSelection('forma-plan') : null));
+    const g = many.find(x => x.w.uniqueName === P.weapon);
+    if (!g) { box.replaceChildren(...kids); return; }
+    const picked = g.builds.filter(b => !P.off[b.id]);
+    kids.push(el('p', {}, 'Builds to fit: ', ...g.builds.map(b => { const cb = el('input', { type: 'checkbox' }); cb.checked = !P.off[b.id]; cb.addEventListener('change', () => { if (cb.checked) delete P.off[b.id]; else P.off[b.id] = true; draw(); }); return el('label', {}, cb, ' ' + b.name + ' '); })));
+    if (!picked.length) { kids.push(el('p', { role: 'status' }, 'Tick at least one build.')); box.replaceChildren(...kids); return; }
+    // The weapon's slots as they are now: the polarities one of the builds was saved with.
+    if (!picked.some(b => b.id === P.from)) P.from = picked[0].id;
+    const fromSel = el('select', { class: 'field', 'aria-label': 'The build whose slot polarities are the item as it is now' }, ...picked.map(b => el('option', { value: b.id }, b.name)));
+    fromSel.value = P.from;
+    fromSel.addEventListener('change', () => { P.from = fromSel.value; draw(); });
+    kids.push(el('p', {}, (g.frame ? 'The Warframe\'s' : 'The weapon\'s') + ' slots as they are now: as saved in ', fromSel));
+    const fromBuild = picked.find(b => b.id === P.from), bp = (fromBuild && fromBuild.polarities) || {};
+    const start = { exilus: bp.exilus || '', stance: bp.stance || '', aura: bp.aura || '' };
+    for (let i = 0; i < FORGE_SLOTS; i++) start['m' + i] = (bp.mods && bp.mods[i]) || '';
+    const left = [];
+    const builds = picked.map(b => {
+      const slots = [];
+      (b.mods || []).forEach((s, i) => { if (!s) return; const m = idx.modById.get(s.id); if (m) slots.push({ slot: 'm' + i, mod: m, rank: s.rank }); else left.push(b.name + ': the mod in slot ' + (i + 1) + ' (a riven, or not in this game data)'); });
+      if (b.exilus) { const m = idx.modById.get(b.exilus.id); if (m) slots.push({ slot: 'exilus', mod: m, rank: b.exilus.rank }); }
+      if (b.stance) { const m = idx.stanceById.get(b.stance.id); if (m) slots.push({ slot: 'stance', mod: m, rank: b.stance.rank }); }
+      if (g.frame && b.aura) { const m = idx.auraById.get(b.aura.id); if (m) slots.push({ slot: 'aura', mod: m, rank: b.aura.rank }); }
+      return { name: b.name, slots };
+    });
+    const top = !g.frame && typeof PantheonPlanner !== 'undefined' && PantheonPlanner.takesValence(g.w) ? 40 : 30, base = C.baseCapacity(top, 0, true);
+    const r = C.sharedLayout({ base, start, builds });
+    if (r.ok) {
+      kids.push(el('p', { role: 'status' }, el('b', {}, r.forma === 0 ? 'No Forma needed: ' : r.forma + (r.forma === 1 ? ' Forma: ' : ' Forma: ')),
+        r.forma === 0 ? (picked.length > 1 ? 'all ' + picked.length + ' builds fit the slots as they are.' : 'the build fits the slots as they are.')
+          : r.changes.map(c => slotWords(c.slot) + ' to ' + polWords(c.to) + (c.from ? ' (it is ' + polWords(c.from) + ' now)' : '')).join('; ') + '.' + (r.umbra ? ' ' + r.umbra + ' of them ' + (r.umbra === 1 ? 'is an Umbra Forma.' : 'are Umbra Forma.') : '')));
+      kids.push(el('ul', { class: 'dim' }, ...r.builds.map(b => el('li', {}, b.name + ': ' + b.used + ' of ' + b.total + ' capacity used, ' + b.remaining + ' to spare.'))));
+    } else {
+      const never = r.alone.filter(x => !x.fits).map(x => x.name);
+      kids.push(el('p', { role: 'status' }, el('b', {}, 'No layout fits ' + (picked.length > 1 ? 'all of them' : 'it') + '. '),
+        never.length ? never.join(' and ') + (never.length === 1 ? ' does' : ' do') + ' not fit even with every slot matching its own mods: lower a mod\'s rank or take one out.'
+          : 'Each build fits by itself, but they want different polarities on the same slots. Untick a build, or move a mod to another slot in one of them.'));
+    }
+    kids.push(el('p', { class: 'dim' }, 'Worked out at rank ' + top + ' with an Orokin ' + (g.frame ? 'Reactor' : 'Catalyst') + ' (' + base + ' capacity)' + (top === 40 ? ', the top for a Kuva, Tenet or Coda weapon' : '') + '. Changing a slot\'s polarity resets the ' + (g.frame ? 'Warframe' : 'weapon') + ' to rank 0 each time, as any Forma does.'
+      + (g.frame ? ' The second aura slot of a Warframe with two, and its exalted weapons, are left out.' : '')
+      + (left.length ? ' Left out: ' + left.join('; ') + '.' : '') + (r.partial ? ' The search was cut short: there may be a layout with fewer Forma.' : '')));
+    box.replaceChildren(...kids);
+  };
+  P.redraw = draw;
+  if (typeof loadFrameBuilds === 'function' && typeof frameBuilds !== 'undefined' && frameBuilds === null) loadFrameBuilds().then(draw);
+  draw();
+  return box;
+}
+if (typeof clearPlace === 'function') clearPlace({
+  id: 'forma-plan', page: 'hephaestus', label: 'Hephaestus: the weapon picked for the Forma plan',
+  picked: () => !!forgeFormaPlan.weapon,
+  clear: () => { forgeFormaPlan.weapon = ''; forgeFormaPlan.off = {}; forgeFormaPlan.from = ''; forgeFormaRedraw(); },
+  pick: async () => {
+    show('hephaestus'); await new Promise(r => setTimeout(r, 300)); if (typeof clearSweepTab === 'function') clearSweepTab(/^Saved builds/i);
+    await new Promise(r => setTimeout(r, 300));
+    const count = {}; let id = '';
+    for (const b of forgeBuilds || []) { count[b.weapon] = (count[b.weapon] || 0) + 1; if (count[b.weapon] >= 2) id = b.weapon; }
+    forgeFormaPlan.weapon = id; forgeFormaRedraw();
+  }
+});
+// Share codes (plan 27 item 1, s50): a saved build as a line of text for a friend, and a friend's code as a saved
+// build here (PantheonShare; the helper checks every field of what is pasted, as for any saved build).
+const forgeShare = { pick: '', code: '', paste: '', note: '', busy: false, text: '', read: null, textNote: '' };
+// A build read out of pasted text (s52; PantheonImportText): the first weapon or Warframe named is the item, every
+// mod named is put where it fits at its top rank. Build sites refuse to be read by a program, so the text is pasted.
+function forgeTextRead(idx) {
+  const frames = typeof framePlannerFrames === 'function' ? framePlannerFrames() : [];
+  const items = frames.map(f => ({ id: f.id, name: f.name, kind: 'F' })).concat((idx.weapons || []).map(w => ({ id: w.uniqueName, name: w.name, kind: 'W' })));
+  const mods = idx.mods.concat(idx.auras || [], idx.stances || []).map(m => ({ id: m.uniqueName, name: m.name }));
+  const got = PantheonImportText.parse(forgeShare.text, { items, mods });
+  if (!got.ok) return got;
+  const modOf = id => idx.modById.get(id) || (idx.auraById && idx.auraById.get(id)) || (idx.stanceById && idx.stanceById.get(id));
+  const slotOf = (id, item) => {
+    const m = modOf(id); if (!m) return null;
+    if (item.kind === 'F') {
+      if (idx.auraById && idx.auraById.get(id)) return 'aura';
+      const base = item.name.replace(/ (Prime|Umbra)$/, '');
+      return m.type === 'WARFRAME' && (m.compatName === 'WARFRAME' || m.compatName === base) ? (m.isUtility ? 'exilus' : 'mod') : null;
+    }
+    const w = idx.byId.get(item.id);
+    if (!w || !PantheonWeapon.modFits(m, w)) return null;
+    return m.type === 'STANCE' ? 'stance' : m.type === 'AURA' ? null : m.isUtility ? 'exilus' : 'mod';
+  };
+  const rankOf = id => { const m = modOf(id); return m ? Math.max(0, (m.levelStats || []).length - 1) : 0; };
+  return Object.assign({ ok: true, item: got.item }, PantheonImportText.toBuild(got, slotOf, rankOf, PantheonShare.newId()));
+}
+function forgeShareSection(idx, onAdded) {
+  const box = el('section', { class: 'section' });
+  if (typeof PantheonShare === 'undefined') return box;
+  const draw = () => {
+    const frames = typeof framePlannerFrames === 'function' ? framePlannerFrames() : [];
+    const all = (forgeBuilds || []).map(b => ({ key: 'W' + b.id, kind: 'W', build: b, label: b.name + ' \u00b7 ' + ((idx.byId.get(b.weapon) || {}).name || 'weapon') }))
+      .concat((typeof frameBuilds !== 'undefined' && Array.isArray(frameBuilds) ? frameBuilds : []).map(b => ({ key: 'F' + b.id, kind: 'F', build: b, label: (b.name || 'Build') + ' \u00b7 ' + ((frames.find(f => f.id === b.frame) || {}).name || 'Warframe') })))
+      // (s52: companion, Archwing and Necramech builds too.)
+      .concat((typeof gearBuilds !== 'undefined' && Array.isArray(gearBuilds) ? gearBuilds : []).map(b => ({ key: 'G' + b.id, kind: 'G', build: b, label: (b.name || 'Build') + ' \u00b7 ' + (b.kind === 'vehicle' ? 'Archwing or Necramech' : 'companion') })));
+    const sel = el('select', { class: 'field', 'aria-label': 'Build to share' }, el('option', { value: '' }, all.length ? 'Pick a saved build\u2026' : 'No saved builds yet'), ...all.map(x => el('option', { value: x.key }, x.label)));
+    sel.value = all.some(x => x.key === forgeShare.pick) ? forgeShare.pick : '';
+    sel.addEventListener('change', () => { forgeShare.pick = sel.value; const x = all.find(y => y.key === sel.value); forgeShare.code = x ? PantheonShare.encode(x.kind, x.build) : ''; forgeShare.note = x && !forgeShare.code ? 'That build could not be made into a code.' : ''; draw(); });
+    const out = el('textarea', { class: 'field forge-notes', rows: '3', readonly: 'readonly', 'aria-label': 'Share code' });
+    out.value = forgeShare.code;
+    const copy = el('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => {
+      out.focus(); out.select();
+      try { await navigator.clipboard.writeText(forgeShare.code); forgeShare.note = 'Copied. Send it to your friend in any chat.'; }
+      catch (e) { forgeShare.note = 'The code is selected: press Ctrl+C to copy it.'; }
+      note.textContent = forgeShare.note;
+    } }, 'Copy the code');
+    const paste = el('textarea', { class: 'field forge-notes', rows: '3', placeholder: 'Paste a share code here (it starts with PAN1.)', 'aria-label': 'A share code from a friend' });
+    paste.value = forgeShare.paste;
+    paste.addEventListener('input', () => { forgeShare.paste = paste.value; });
+    const add = el('button', { class: 'btn btn-main', type: 'button', onclick: async () => {
+      if (forgeShare.busy) return;
+      const got = PantheonShare.decode(forgeShare.paste);
+      if (!got.ok) { forgeShare.note = got.error; draw(); return; }
+      forgeShare.busy = true;
+      try {
+        const kept = (await postJson(got.kind === 'W' ? '/api/builds/save' : got.kind === 'G' ? '/api/gearbuilds/save' : '/api/framebuilds/save', got.build)).build;
+        if (got.kind === 'W') await loadForgeBuilds(); else if (got.kind === 'G') { if (typeof loadGearBuilds === 'function') await loadGearBuilds(); } else if (typeof loadFrameBuilds === 'function') await loadFrameBuilds();
+        const known = got.kind === 'W' ? idx.byId.get(kept.weapon) : got.kind === 'G' ? true : frames.find(f => f.id === kept.frame);
+        forgeShare.note = 'Added "' + kept.name + '" to your saved builds.' + (known ? '' : ' Your game data does not know its ' + (got.kind === 'W' ? 'weapon' : 'Warframe') + ' yet: update the game data in M\u00edmir.');
+        forgeShare.paste = '';
+        forgeShare.busy = false;
+        if (onAdded) { onAdded(); return; }
+      } catch (e) { forgeShare.note = 'That build was not added: Pantheon\'s helper refused it (' + e.message + ').'; }
+      forgeShare.busy = false;
+      draw();
+    } }, 'Add this build');
+    const note = el('p', { class: 'dim', role: 'status' }, forgeShare.note);
+    box.replaceChildren(...[el('h2', {}, 'Share a build'),
+      el('p', { class: 'dim' }, 'A saved build as a line of text. Send it to a friend in any chat; they paste it here in their own Pantheon. A code holds the build only (the item, its mods and ranks, its name and notes), nothing about your account.'),
+      el('div', { class: 'row-actions' }, sel, forgeShare.code ? copy : null),
+      forgeShare.code ? out : null,
+      el('h3', {}, 'Add a build from a code'),
+      paste, el('div', { class: 'row-actions' }, add), note,
+      ...(typeof PantheonImportText !== 'undefined' ? forgeTextSection(idx, draw, onAdded) : [])].filter(Boolean));   // replaceChildren writes the word "null" for a null
+  };
+  forgeShare.redraw = draw;
+  if (typeof loadFrameBuilds === 'function' && !forgeShare.asked) { forgeShare.asked = true; loadFrameBuilds().then(draw); if (typeof loadGearBuilds === 'function') loadGearBuilds().then(draw); }
+  draw();
+  return box;
+}
+function forgeTextSection(idx, draw, onAdded) {
+  const area = el('textarea', { class: 'field forge-notes', rows: '5', placeholder: 'Paste the text of a build here: the weapon or Warframe, and its mods', 'aria-label': 'The text of a build' });
+  area.value = forgeShare.text;
+  area.addEventListener('input', () => { forgeShare.text = area.value; });
+  const read = el('button', { class: 'btn btn-secondary', type: 'button', 'data-text-read': '1', onclick: () => {
+    const got = forgeTextRead(idx);
+    forgeShare.read = got.ok ? got : null;
+    forgeShare.textNote = got.ok ? '' : got.error;
+    draw();
+  } }, 'Read the build');
+  const r = forgeShare.read;
+  const save = r ? el('button', { class: 'btn btn-main', type: 'button', 'data-text-add': '1', onclick: async () => {
+    if (forgeShare.busy) return;
+    forgeShare.busy = true;
+    try {
+      const kept = (await postJson(r.kind === 'W' ? '/api/builds/save' : '/api/framebuilds/save', r.build)).build;
+      if (r.kind === 'W') await loadForgeBuilds(); else if (typeof loadFrameBuilds === 'function') await loadFrameBuilds();
+      forgeShare.textNote = 'Added "' + kept.name + '" to your saved builds.'; forgeShare.read = null; forgeShare.text = '';
+      forgeShare.busy = false;
+      if (onAdded) { onAdded(); return; }
+    } catch (e) { forgeShare.textNote = 'That build was not added: Pantheon\'s helper refused it (' + e.message + ').'; }
+    forgeShare.busy = false;
+    draw();
+  } }, 'Add this build') : null;
+  return [el('h3', {}, 'Add a build from text'),
+    el('p', { class: 'dim' }, 'For a build from a website or a friend\'s message. Select the build on the page, copy it, and paste it here; or type the names. Pantheon takes the first weapon or Warframe named and every mod named, each at its top rank. Build sites such as Overframe do not let a program read their pages, so Pantheon cannot fetch a link for you.'),
+    area, el('div', { class: 'row-actions' }, read, save),
+    r ? el('p', { role: 'status' }, 'Read: ' + r.item.name + ' with ' + r.placed.length + (r.placed.length === 1 ? ' mod' : ' mods') + ' (' + r.placed.join(', ') + ').'
+      + (r.left.length ? ' Left out, because they do not fit it or there was no slot left: ' + r.left.join(', ') + '.' : '')
+      + ' Polarities, arcanes and ranks below the top are not read: set those after opening the build.') : null,
+    el('p', { class: 'dim', role: 'status' }, forgeShare.textNote)];
+}
+function forgeToSaved() {
+  return {
+    id: forge.buildId, name: forge.name, notes: forge.notes, weapon: forge.weaponId,
+    mods: forge.mods.map(m => m ? { id: m.id, rank: m.rank } : null),
+    valence: { element: forge.valence.element || '', percent: forge.valence.element ? forge.valence.percent : 0 },
+    exilus: forge.exilus, arcane: forge.arcane, stance: forge.stance, aura: forge.aura, aura2: forge.aura2 || null, twoAuras: !!forge.twoAuras,
+    use: { evo: forge.use.evo, frame: forge.use.frame, shards: forge.use.shards }, framePassive: forge.framePassive || '', framePassiveActive: forge.framePassiveActive || 0,
+    polarities: { mods: forge.polarities.mods.slice(0, FORGE_SLOTS), exilus: forge.polarities.exilus, stance: forge.polarities.stance },
+    frameArcanes: forge.frameArcanes.map(a => a ? Object.assign({ id: a.id, rank: a.rank, active: a.active !== false }, a.residual ? { residual: a.residual } : {}) : null),
+    perks: (forge.perks || []).slice(0, 6).map(x => x || null),
+    shards: Array.from({ length: 5 }, (_, i) => { const x = (forge.shards || [])[i]; return x ? { colour: x.colour, stat: x.stat, tauforged: !!x.tauforged } : null; }),
+    riven: forge.riven && forge.mods.some(m => m && m.riven) ? { rank: forge.riven.rank, stats: forge.riven.stats.map(s => ({ tag: s.tag, value: s.value, curse: !!s.curse, roll: s.roll == null ? null : s.roll })) } : null,
+    conditions: forge.conditions, target: forge.target
+  };
+}
+
+function forgeFromSaved(b) {
+  forge.buildId = b.id; forge.name = b.name; forge.notes = b.notes || ''; forge.weaponId = b.weapon;
+  forge.abilityBuffs = []; forge.loadoutGave = null;
+  forge.mods = Array.from({ length: FORGE_SLOTS }, (_, i) => (b.mods && b.mods[i]) ? { id: b.mods[i].id, rank: b.mods[i].rank, riven: /\/Randomized\//.test(b.mods[i].id) } : null);
+  forge.valence = { element: (b.valence && b.valence.element) || '', percent: (b.valence && b.valence.percent) || 0 };
+  forge.exilus = b.exilus ? { id: b.exilus.id, rank: b.exilus.rank } : null;
+  forge.arcane = b.arcane ? { id: b.arcane.id, rank: b.arcane.rank } : null;
+  forge.stance = b.stance ? { id: b.stance.id, rank: b.stance.rank } : null;
+  forge.aura = b.aura ? { id: b.aura.id, rank: b.aura.rank } : null;
+  forge.aura2 = b.aura2 ? { id: b.aura2.id, rank: b.aura2.rank } : null; forge.twoAuras = !!b.twoAuras;
+  const sw = v => (v === true || v === false ? v : null), bu = b.use || {};
+  forge.use = { evo: sw(bu.evo), frame: sw(bu.frame), shards: sw(bu.shards) };
+  const bp = b.polarities || {};
+  forge.polarities = { mods: Array.from({ length: FORGE_SLOTS }, (_, i) => (bp.mods && bp.mods[i]) || ''), exilus: bp.exilus || '', stance: bp.stance || '' };
+  forge.configTab = null; forge.frameFrom = null; forge.frameKit = null; forge.frameStats = null; forge.unmet = [];
+  forge.framePassive = b.framePassive || '';
+  forge.framePassiveActive = Number(b.framePassiveActive) || 0;
+  forge.frameArcanes = [0, 1].map(i => { const a = b.frameArcanes && b.frameArcanes[i]; return a ? Object.assign({ id: a.id, rank: a.rank, active: a.active !== false }, a.residual ? { residual: a.residual } : {}) : null; });
+  forge.shards = Array.from({ length: 5 }, (_, i) => { const x = Array.isArray(b.shards) ? b.shards[i] : null; return x && x.colour ? { colour: x.colour, stat: x.stat, tauforged: !!x.tauforged } : null; });
+  forge.perks = Array.isArray(b.perks) ? b.perks.map(x => (typeof x === 'string' ? x : null)) : [];
+  forge.riven = b.riven ? { rank: b.riven.rank, stats: (b.riven.stats || []).map(s => Object.assign({}, s)) } : null;
+  forge.conditions = Object.assign({ galvanizedStacks: 0, statusTypes: 0, arcaneStacks: 0, comboMultiplier: 1, setPieces: {}, aiming: false, weakPoint: false, triggered: false, weakPointShare: 0, weakPointMultiplier: 3, weakPointHead: true }, b.conditions);
+  forge.conditions.setPieces = Object.assign({}, forge.conditions.setPieces);
+  forge.target = Object.assign({ name: '', level: 1, steelPath: false, strip: 0 }, b.target);
+}
+
+async function loadForgeChecks() {
+  try { forgeChecks = (await api('/api/checks')).checks || []; } catch (e) { forgeChecks = null; }
+  return forgeChecks;
+}
+
+// Numbers read from the trainer's labelled Arsenal pictures (null until asked for, [] when there are none).
+let forgeArsenal = null;
+// Hit check: damage numbers from the trainer's labelled Simulacrum pictures (/api/hits), what was typed per weapon,
+// and which picture's numbers are in use per weapon.
+let forgeHits = null;
+async function loadForgeHits() {
+  try { forgeHits = (await api('/api/hits')).readings || []; } catch (e) { forgeHits = []; }
+  return forgeHits;
+}
+const hitTyped = {};
+const hitPicture = {};
+async function loadForgeArsenal() {
+  try { forgeArsenal = (await api('/api/arsenal')).readings || []; } catch (e) { forgeArsenal = []; }
+  return forgeArsenal;
+}
+
+async function loadForgeBuilds() {
+  try { forgeBuilds = (await api('/api/builds')).builds || []; } catch (e) { forgeBuilds = null; }
+  return forgeBuilds;
+}
+
+function postJson(path, data) {
+  return api(path, { method: 'POST', headers: { 'X-Pantheon-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+}
+
+function redrawForge() {
+  document.getElementById('main').dataset.view = '';
+  show('hephaestus');
+}
+
+function fmt(n, digits) {
+  if (n == null || !isFinite(n)) return '—';
+  return Number(n).toLocaleString(undefined, { maximumFractionDigits: digits == null ? 1 : digits, minimumFractionDigits: 0 });
+}
+const pct = n => fmt(n * 100, 1) + '%';
+
+function renderHephaestus() {
+  const parts = [el('h1', {}, 'Hephaestus'), el('p', { class: 'lead' }, 'Try a weapon or Warframe build and see what it does: damage and time to kill for a weapon, survival and ability uptime for a Warframe.')];
+  // (s53, audit N8) Said once at the top: without an account nothing here is marked as yours.
+  if (typeof account !== 'undefined' && !account) parts.push(el('p', { role: 'status', 'data-no-account': '1' }, 'No account loaded, so nothing here is marked as yours and your own loadouts are missing. You can still build with anything in the game. Load your account in Muninn.'));
+  if (!dataStatus || !dataStatus.current) { parts.push(gameDataWaiting()); return parts; }
+  if (!gameFiles || catalogueBuild !== dataStatus.current.build) {
+    const wait = el('p', { class: 'dim' }, 'Loading game data…');
+    loadCatalogue().then(() => { if (current === 'hephaestus') show('hephaestus'); }).catch(e => { wait.textContent = 'Could not load game data: ' + e.message; });
+    parts.push(wait);
+    return parts;
+  }
+  const idx = buildForgeIndex();
+
+  // Saved builds: load, save, save as new, delete. The list is on the "Saved builds" tab (`library`); naming and
+  // saving a build is a box that a button on the bench's title line opens (`saveForm`, placed by drawSlots).
+  const library = el('section', { class: 'section' });
+  const saveForm = el('div', { class: 'bench-save', role: 'group', 'aria-label': 'Save this build' });
+  const nameBox = el('input', { class: 'field', type: 'text', maxlength: '60', placeholder: 'Build name', 'aria-label': 'Build name', value: forge.name });
+  const notesBox = el('textarea', { class: 'field forge-notes', maxlength: '2000', rows: '2', placeholder: 'Notes (optional)', 'aria-label': 'Build notes' });
+  notesBox.value = forge.notes;
+  nameBox.addEventListener('input', () => { forge.name = nameBox.value; });
+  notesBox.addEventListener('input', () => { forge.notes = notesBox.value; });
+  const saveMsg = el('span', { class: 'dim', role: 'status' });
+  const save = async asNew => {
+    if (!forge.weaponId) { saveMsg.textContent = 'Pick a weapon first.'; return; }
+    if (!forge.name.trim()) { saveMsg.textContent = 'Give the build a name.'; nameBox.focus(); return; }
+    const previousId = forge.buildId;
+    if (asNew || !forge.buildId) forge.buildId = newBuildId();
+    try {
+      const data = await postJson('/api/builds/save', forgeToSaved());
+      await loadForgeBuilds();
+      drawLibrary();
+      saveMsg.textContent = 'Saved ' + formatLocal(data.build.savedAt) + '.';
+    } catch (e) { forge.buildId = previousId; saveMsg.textContent = 'Not saved (' + e.message + '). Check the name and try again.'; }
+  };
+  function drawLibrary() {
+    const rows = [];
+    for (const b of forgeBuilds || []) {
+      const w = idx.byId.get(b.weapon);
+      const mods = (b.mods || []).filter(Boolean).length;
+      const del = async () => {
+        if (!confirm('Delete the build "' + b.name + '"? This cannot be undone.')) return;
+        try { await postJson('/api/builds/delete', { id: b.id }); } catch (e) { saveMsg.textContent = 'Not deleted: ' + e.message; return; }
+        if (forge.buildId === b.id) forge.buildId = null;
+        await loadForgeBuilds(); drawLibrary();
+      };
+      rows.push(el('tr', {},
+        el('td', {}, el('button', { class: 'btn btn-quiet', type: 'button', title: 'Open this build on the Weapon tab', onclick: () => { forgeFromSaved(b); forgeOpenTab = 'build'; redrawForge(); } }, b.name)),
+        el('td', { class: 'dim' }, b.notes ? String(b.notes).slice(0, 120) + (String(b.notes).length > 120 ? '…' : '') : ''),
+        el('td', {}, w ? w.name : 'Unknown weapon (not in this game data)'),
+        el('td', {}, mods + ' mods'),
+        el('td', {}, formatLocal(b.savedAt)),
+        el('td', {}, el('button', { class: 'btn btn-destructive', type: 'button', 'aria-label': 'Delete ' + b.name, onclick: del }, 'Delete'))));
+    }
+    let listPart;
+    if (forgeBuilds == null) listPart = el('p', { class: 'dim' }, 'Saved builds could not be read from the helper.');
+    else if (!rows.length) listPart = el('p', { class: 'dim' }, 'No saved weapon builds yet. Save one with the "Save build" button on the Weapon tab, on the line with the weapon\'s name.');
+    else listPart = el('div', { class: 'table-wrap' }, el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Build'), el('th', {}, 'Notes'), el('th', {}, 'Weapon'), el('th', {}, 'Mods'), el('th', {}, 'Saved'), el('th', {}, '')), ...rows));
+    const buttons = [el('button', { class: 'btn btn-main', type: 'button', onclick: () => save(false) }, forge.buildId ? 'Save' : 'Save build')];
+    if (forge.buildId) buttons.push(el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => save(true) }, 'Save as new'));
+    buttons.push(el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => forgeClear() }, 'New build'));
+    saveForm.replaceChildren(el('div', { class: 'row-actions' }, nameBox, ...buttons, saveMsg), notesBox);
+    library.replaceChildren(el('h2', {}, 'Weapon builds (' + (forgeBuilds || []).length + ')'), listPart);
+    // (The button on the title line says whether the build on the bench is a saved one.)
+    const btn = document.getElementById('forgeSaveBtn');
+    if (btn) btn.textContent = forge.buildId ? 'Saved build: rename, describe' : 'Save build: name, describe';
+    if (forgeShare.redraw) forgeShare.redraw();   // the share box lists the saved builds too
+    forgeFormaRedraw();
+  }
+  if (forgeBuilds === null) loadForgeBuilds().then(drawLibrary);
+  drawLibrary();
+
+  const results = el('div', { class: 'section forge-results' });
+  const slotsWrap = el('div', { class: 'forge-slots' });
+  const accountNote = el('p', { class: 'dim' });
+
+  // Weapon picker: a search box with the full list of weapon names.
+  // Exalted weapons are in the list too (plan 23 step 3): choosing one opens its Warframe on the Warframe tab, where
+  // the weapon has its bench (its numbers follow that Warframe build's Ability Strength).
+  const exaltedPick = (() => {
+    try {
+      if (typeof wiki === 'undefined' || !wiki || !wiki.abilities || typeof PantheonAbilities === 'undefined' || !PantheonAbilities.exaltedList || typeof framePlannerFrames !== 'function') return [];
+      const ids = new Set(forgeList('ExportWeapons').map(w => w.uniqueName)), frames = framePlannerFrames();
+      return PantheonAbilities.exaltedList(wiki.abilities).filter(x => ids.has(x.id) && x.frame && frames.some(f => f.name === x.frame)).map(x => ({ label: x.name + ' · Exalted (' + x.frame + ')', frame: frames.find(f => f.name === x.frame) }));
+    } catch (e) { return []; }
+  })();
+  const list = el('datalist', { id: 'forgeWeapons' }, ...idx.weapons.map(w => el('option', { value: w.name + ' · ' + WEAPON_PRODUCTS[w.productCategory] })), ...exaltedPick.map(x => el('option', { value: x.label })));
+  const current0 = forge.weaponId && idx.byId.get(forge.weaponId);
+  const weaponBox = el('input', { class: 'field', type: 'search', list: 'forgeWeapons', placeholder: 'Type a weapon name', 'aria-label': 'Weapon', value: current0 ? current0.name + ' · ' + WEAPON_PRODUCTS[current0.productCategory] : '' });
+  weaponBox.addEventListener('change', () => {
+    const [name, slot] = weaponBox.value.split(' · ');
+    const ex = exaltedPick.find(x => x.label === weaponBox.value) || (!slot ? exaltedPick.find(x => x.label.split(' · ')[0] === name) : null);
+    if (ex && typeof frameForgePick === 'function') {
+      if (frameForge.frameId !== ex.frame.id) frameForgePick(ex.frame.id);
+      weaponBox.value = current0 ? current0.name + ' · ' + WEAPON_PRODUCTS[current0.productCategory] : '';
+      if (forgeTabs) forgeTabs.showTab('frame');
+      return;
+    }
+    const w = idx.weapons.find(x => x.name === name && (!slot || WEAPON_PRODUCTS[x.productCategory] === slot));
+    if (!w) return;
+    forge.weaponId = w.uniqueName;
+    forge.sampleId = null; forge.sampleSource = null; // a different weapon is a different build for the learning set
+    const rivenType = forgeRivenType(idx, w);
+    const fitsMod = s => s && (s.riven ? !!rivenType && rivenType.uniqueName === s.id : idx.modById.has(s.id) && PantheonWeapon.modFits(idx.modById.get(s.id), w));
+    forge.mods = forge.mods.map(s => fitsMod(s) ? s : null);
+    if (!forge.mods.some(s => s && s.riven)) forge.riven = null;
+    if (forge.exilus && !fitsMod(forge.exilus)) forge.exilus = null;
+    if (forge.arcane && !PantheonWeapon.arcaneFits(idx.arcaneById.get(forge.arcane.id), w)) forge.arcane = null;
+    forge.frameArcanes = forge.frameArcanes.map(a => a && PantheonWeapon.frameArcaneFits(idx.arcaneById.get(a.id), w) ? a : null);
+    if (w.productCategory !== 'Melee') forge.stance = null;
+    forge.perks = forgePerkTiers(w).map((choices, i) => (choices.some(c => c.id === (forge.perks || [])[i]) ? forge.perks[i] : null));
+    if (forge.aura && !(idx.auraById.get(forge.aura.id) && PantheonWeapon.auraFits(idx.auraById.get(forge.aura.id), w))) forge.aura = null;
+    if (forge.aura2 && !(idx.auraById.get(forge.aura2.id) && PantheonWeapon.auraFits(idx.auraById.get(forge.aura2.id), w))) forge.aura2 = null;
+    // Another weapon has other slots: your correction, else your Forma and its own polarities (wiki), placed under
+    // the mods they fit.
+    forge.polarities = forgePlaceOwn(idx, w, rivenType); forge.configTab = null; forge.frameFrom = null;
+    forge.abilityBuffs = []; forge.loadoutGave = null;   // another weapon is no longer the loadout's slot
+    // An owned Kuva/Tenet/Coda weapon brings its own element and bonus.
+    const owned = account && account.arsenal.find(a => a.type === w.uniqueName);
+    if (owned && owned.valence) forge.valence = { element: owned.valence.element, percent: owned.valence.percent };
+    else if (!owned || !owned.valence) forge.valence = { element: '', percent: 0 };
+    // A weapon of yours that is in a saved loadout: the Warframe sections are filled from that loadout's Warframe.
+    if (owned && forgeFromLoadout(idx, w, owned, null, null)) { framePick.value = forge.framePassive; drawFrameActive(); }
+    drawSlots(); drawValence(); recompute();
+  });
+
+  const valenceWrap = el('div', { class: 'row-actions' });
+  function drawValence() {
+    const w = forge.weaponId && idx.byId.get(forge.weaponId);
+    const owned = w && account && account.arsenal.find(a => a.type === w.uniqueName);
+    accountNote.textContent = owned ? 'In your arsenal: rank ' + owned.rank + ', ' + owned.forma + ' Forma' + (owned.valence ? ', ' + owned.valence.element + ' ' + owned.valence.percent + '% (filled in below)' : '') + '.' : (w && account ? 'Not in your arsenal.' : '');
+    const el1 = el('select', { class: 'field field-small', 'aria-label': 'Bonus element' }, el('option', { value: '' }, 'No bonus element'), ...VALENCE_ELEMENTS.map(e => el('option', { value: e }, e)));
+    el1.value = forge.valence.element;
+    const pc = el('input', { class: 'field field-small', type: 'number', min: '25', max: '60', step: '0.1', 'aria-label': 'Bonus percent', value: String(forge.valence.percent || 60) });
+    const update = () => { forge.valence = { element: el1.value, percent: Number(pc.value) || 0 }; recompute(); };
+    el1.addEventListener('change', update); pc.addEventListener('change', update);
+    valenceWrap.replaceChildren(el('span', { class: 'dim' }, 'Kuva / Tenet / Coda bonus'), el1, pc, el('span', { class: 'dim' }, '%'));
+    const loadMsg = el('span', { class: 'dim', role: 'status' });
+    equippedWrap.replaceChildren(loadMsg);
+    loadMsg.id = 'forgeLoadMsg';
+  }
+  const equippedWrap = el('div', { class: 'row-actions' });
+
+  // The upgrade bench: the mods laid out as the game's upgrade screen lays them out. Left: capacity and the stats the
+  // arsenal would show. Middle: stance and Exilus above the grid (melee), the eight slots in two rows of four.
+  // Right: the Exilus slot (guns), the weapon's arcane and the two Warframe arcanes. Each mod slot shows its
+  // polarity (a box you can change) and what the mod drains there.
+  const benchStats = el('div', { class: 'bench-stats' });
+  const benchCap = el('div', { class: 'bench-cap' });
+  // The build's headline again on the Build tab (the full results are on the Damage tab), so a change shows at once.
+  const benchHead = el('p', { class: 'forge-headline', role: 'status' });
+  let forgeTabs = null;
+  function drawBench(w, build, split, formBuild, alt) {
+    const C = PantheonCapacity;
+    const owned = account && account.arsenal.find(a => a.type === w.uniqueName);
+    const rivenType = forgeRivenType(idx, w);
+    const slots = forge.mods.map((s, i) => !s ? null : s.riven
+      ? { mod: { baseDrain: rivenType && typeof rivenType.baseDrain === 'number' ? rivenType.baseDrain : 10, polarity: (forge.riven && forge.riven.polarity) || '' }, rank: forge.riven ? forge.riven.rank : 0, polarity: forge.polarities.mods[i] }
+      : { mod: idx.modById.get(s.id), rank: s.rank, polarity: forge.polarities.mods[i] });
+    if (forge.exilus) slots.push({ mod: idx.modById.get(forge.exilus.id), rank: forge.exilus.rank, polarity: forge.polarities.exilus });
+    if (forge.stance) slots.push({ mod: idx.stanceById.get(forge.stance.id), rank: forge.stance.rank, polarity: forge.polarities.stance });
+    const doubled = owned ? owned.features.includes('Catalyst/Reactor') : true;
+    const cap = C.capacity({ rank: owned ? owned.rank : 30, masteryRank: account && account.summary ? account.summary.mr : 0, doubled, slots });
+    // The capacity bar sits on top of the build grid (plan 22); it is drawn here so it follows every change.
+    benchCap.replaceChildren(capacityBar(cap));
+    const unitText = u => u === '%' ? '%' : u === 'x' ? '×' : u === 's' ? 's' : '';
+    // As the game's upgrade screen lists them: the stats, then every damage type, then the total; for each way the
+    // weapon attacks. Fire modes (alt fire, charged, Incarnon form) are picked with the buttons on top, the same
+    // choice as "Fire mode" on the Damage tab; a mode's hit and its explosion, or a melee weapon's heavy attack and
+    // slams, are listed one under the other.
+    const melee = PantheonWeapon.isMelee(w);
+    const form = melee && typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.meleeFormOf(w.name) : null;
+    const modes = PantheonAttacks.arsenalModes(PantheonWeapon, build, { split, formBuild, meleeForm: form, formRecord: typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.formRecord : null });
+    const shown = modes.find(m => m.index === forgeMode) || modes.slice().reverse().find(m => m.index <= forgeMode) || modes[0];
+    const table = el('table', { class: 'bench-table' });
+    // Every row has its info card, shown while it is pointed at (infocards.js).
+    // Two numbers a row: what the arsenal shows (nothing triggered) and the same with every conditional of the build
+    // on (stacks at their most, triggers met, Warframe arcanes up). The second is dimmed when nothing changes it.
+    const two = (v, f, text) => [el('td', {}, text(v)), el('td', { class: 'bench-full' + (f == null || Math.abs(f - v) < 5e-4 * Math.max(1, Math.abs(v)) ? ' bench-same' : '') }, f == null ? '\u2014' : text(f))];
+    table.append(el('tr', { class: 'bench-cols' }, el('th', {}, ''), el('th', { title: 'What the game\'s arsenal shows: nothing triggered.' }, 'Arsenal'), el('th', { title: 'With every conditional of this build turned on.' }, 'All on')));
+    const line = (label, value, cls, info, full, text) => { const tr = el('tr', cls ? { class: cls } : {}, el('td', {}, label), ...two(value, full, text)); if (info) infoTip(tr, info); table.append(tr); };
+    const magRow = shown.stats.find(r => r.key === 'magazine') || {};
+    const cardOf = a => { const c = (a && a.card) || {}; return Object.assign({}, c, { magazine: magRow.value || c.magazine, full: c.full ? Object.assign({}, c.full, { magazine: magRow.full || c.full.magazine }) : null }); };
+    // What adds to a number of an attack: every fitted thing taken out in turn (PantheonAttacks.contributions), and the
+    // Archon shards and the Incarnon evolutions as two more lines (the same number worked out without them).
+    const sameIn = (other, a, key) => {
+      const m = other.find(x => x.index === shown.index) || other[0], b = m && m.attacks[shown.attacks.indexOf(a)];
+      if (!b) return null;
+      if (key === 'damage' || a.kind !== 'normal') return { value: b.total, full: b.totalFull };
+      if (/^type:/.test(key)) { const t = b.types.find(x => x.type === key.slice(5)); return t ? { value: t.value, full: t.full } : { value: 0, full: 0 }; }
+      const r = (shown.attacks.indexOf(a) ? b.own : m.stats).find(x => x.key === key) || m.stats.find(x => x.key === key);
+      return r ? { value: r.value, full: r.full } : null;
+    };
+    const sourcesOf = (a, key) => () => {
+      const now = sameIn(modes, a, key), list = a.build ? PantheonAttacks.contributions(PantheonWeapon, a.build, a.kind, key) : [];
+      for (const [name, getModes] of [['Archon shards', alt && alt.noShards], ['Incarnon evolutions', alt && alt.noPerks]]) {
+        const other = getModes ? getModes() : null, was = other && now ? sameIn(other, a, key) : null;
+        if (was && (Math.abs(now.value - was.value) > 5e-4 * Math.max(1, Math.abs(now.value)) || Math.abs((now.full || 0) - (was.full || 0)) > 5e-4 * Math.max(1, Math.abs(now.full || 0)))) list.push({ name, arsenal: now.value - was.value, full: (now.full || 0) - (was.full || 0) });
+      }
+      return list;
+    };
+    const stat = (row, a) => line(row.label, row.value, '', () => weaponStatInfo(row.key, row, { attack: cardOf(a || shown.attacks[0]), melee, sources: sourcesOf(a || shown.attacks[0], row.key) }), row.full, v => fmt(v, row.unit === 'x' || row.key === 'fireRate' ? 2 : 1) + unitText(row.unit));
+    // A gun's Incarnon form has no magazine or reload of its own: it runs on its charges (the game's screen lists
+    // Punch Through and Max Charges there instead).
+    const formGun = shown.incarnon && !melee;
+    shown.stats.filter(r => !(formGun && (r.key === 'magazine' || r.key === 'reload'))).forEach(r => stat(r));
+    if (formGun) {
+      const rule = typeof PantheonPlanner !== 'undefined' && typeof PantheonPlanner.reachRule === 'function' ? PantheonPlanner.reachRule(w.name, shown.attacks[0].name || shown.name, 0) : null;
+      const extra = wiki && wiki.weaponExtras ? wiki.weaponExtras[w.uniqueName] : null;
+      if (rule && Number.isFinite(rule.punchThrough) && rule.punchThrough > 0 && !shown.stats.some(r => r.key === 'punchThrough')) line('Punch through', rule.punchThrough, '', null, rule.punchThrough, v => fmt(v, 1));
+      if (extra && extra.incarnon && Number(extra.incarnon.charges) > 0) line('Max charges', Number(extra.incarnon.charges), '', null, Number(extra.incarnon.charges), v => fmt(v, 0));
+    }
+    const several = shown.attacks.length > 1;
+    for (const a of shown.attacks) {
+      if (several) {
+        const where = a.area ? ' · area' + (a.radius ? ', ' + fmt(a.radius, 1) + ' m' : '') + (a.edge != null && a.edge < 1 ? ', ' + fmt(a.edge * 100, 0) + '% at the edge' : '') : '';
+        table.append(el('tr', { class: 'bench-attack' }, el('th', { colspan: '3', scope: 'colgroup' }, a.name, where ? el('span', {}, where) : null)));
+      }
+      a.own.forEach(r => stat(r, a));
+      a.types.forEach((d, i) => line(damageChip(d.type), d.value, i || several ? 'bench-dmg' : 'bench-dmg bench-dmg-first', () => damageTypeInfo(d.type, { value: d.value, full: d.full, sources: sourcesOf(a, 'type:' + d.type) }), d.full, v => fmt(v, 1)));
+      line('Total damage', a.total, 'bench-total', () => weaponStatInfo('damage', { label: 'Total damage', value: a.total, full: a.totalFull }, { attack: cardOf(a), melee, sources: sourcesOf(a, 'damage'), evolutionBase: a.build && a.build.weapon ? Number(a.build.weapon.evolutionBaseDamage) || 0 : 0 }), a.totalFull, v => fmt(v, 1));
+    }
+    const picks = modes.length > 1 ? el('div', { class: 'bench-modes', role: 'group', 'aria-label': melee ? 'Attack mode' : 'Fire mode' },
+      ...modes.map(m => el('button', { class: 'bench-mode', type: 'button', 'aria-pressed': String(m === shown), title: m.fromDe ? '' : (m.incarnon ? 'Incarnon form. ' : '') + 'These numbers come from the wiki only; they may be out of date.',
+        onclick: () => { forgeMode = m.index; recompute(); } }, m.name || 'Normal'))) : null;
+    const notes = [(owned ? 'Rank ' + owned.rank + (doubled ? ' with a Catalyst' : ', no Catalyst') + ' (from your arsenal).' : 'Rank 30 with a Catalyst.') + ' "Arsenal" is what the game\'s arsenal shows, with nothing triggered. "All on" has every conditional of this build on: kill and arcane stacks at their most, every trigger met, Warframe arcanes up' + (melee ? ', combo x12' : '') + ', and as many status types on the target as the hit carries.'];
+    if (!melee && shown.attacks.some(a => a.types.length)) notes.push('Each damage type is for one projectile; a total counts multishot.');
+    if (typeof PantheonAttacks !== 'undefined' && PantheonAttacks.STANCE_FORMS && PantheonAttacks.STANCE_FORMS[w.uniqueName]) { const fm = forgeStanceForm(idx, w, forge.stance)._form;
+      notes.push(fm ? 'In its ' + fm + ' form, from the stance in its stance slot: the normal attack is that form\'s (the wiki\'s numbers); the slam rows are still the Dual Swords form\'s.' : 'In its Dual Swords form. Put a Heavy Blade stance in the stance slot to see its Heavy Blade form.'); }
+    const shardNote = PantheonWeapon.shardSum(forgeUses('shards') ? forge.shards : [], w);
+    if (shardNote.counted.length) notes.push('Archon shards counted: ' + shardNote.counted.map(x => x.shard.colour + ' (' + x.words + ')').join('; ') + '.');
+    if (shardNote.notCounted.length) notes.push('Archon shards fitted but not in these numbers: ' + shardNote.notCounted.map(x => x.shard.colour + ' ' + x.shard.stat + ' (' + x.why + ')').join('; ') + '.');
+    const chosen = forgeUses('evo') ? forgeChosenPerks(w, forge.perks).filter(Boolean) : [];
+    if (shown.incarnon) notes.push('Incarnon form' + (melee ? '' : ' (the wiki\u2019s numbers)') + '.' + (shown.note ? ' ' + shown.note + '.' : ''));
+    if (chosen.length) notes.push('Counted: ' + chosen.map(x => x.name).join(', ') + ' (what is always on; a part that needs a condition is not).');
+    else if (forgePerkTiers(w).length) notes.push('No Incarnon evolutions chosen: pick them under the mods.');
+    else if (!shown.fromDe) notes.push('This mode\u2019s numbers come from the wiki only; they may be out of date.');
+    // (picks is null for a weapon with one fire mode: replaceChildren would write the word "null".)
+    benchStats.replaceChildren(...[el('div', { class: 'bench-heading' }, melee ? 'MELEE' : 'WEAPON'), picks, table, ...notes.map(n => el('p', { class: 'dim bench-note' }, n))].filter(Boolean));
+  }
+
+  function drawSlots() {
+    const w = forge.weaponId && idx.byId.get(forge.weaponId);
+    if (!w) { slotsWrap.replaceChildren(el('p', { class: 'dim' }, 'Pick a weapon to see the mods that fit it.')); return; }
+    const C = PantheonCapacity;
+    const melee = w.productCategory === 'Melee';
+    const owned = account && account.arsenal.find(a => a.type === w.uniqueName);
+    const fits = idx.mods.filter(m => PantheonWeapon.modFits(m, w)).sort((a, b) => a.name.localeCompare(b.name) || a.uniqueName.localeCompare(b.uniqueName));
+    const rivenType = forgeRivenType(idx, w);
+    const rivenAt = forge.mods.findIndex(s => s && s.riven);
+    const topRank = m => Array.isArray(m.levelStats) && m.levelStats.length ? m.levelStats.length - 1 : (Number(m.fusionLimit) || 0);
+    // What a slot's overlay holds: every mod (or arcane) that fits it, as cards to click, with the rank pips under
+    // the one in the slot. get/set read and write the slot ({ id, rank } or null); o: { arcane (arcane cards),
+    // riven (offer the Riven tile), extra (nodes under the cards) }.
+    const slotPick = (items, get, set, byId, aria, o) => {
+      const slot = get(), opt = o || {};
+      // (A starter mod has its full version's name in the game data: it is told apart here.)
+      // What is already on this build is not offered for another slot (the game fits a mod once).
+      const taken = new Set(forge.mods.concat([forge.exilus, forge.stance, forge.arcane]).filter(x => x && x !== slot && !x.riven).map(x => x.id));
+      const list = items.filter(m => !taken.has(m.uniqueName)).map(m => ({ id: m.uniqueName, item: m, name: /Beginner/.test(m.uniqueName) && !/^Flawed /.test(m.name) ? 'Flawed ' + m.name : undefined }));
+      if (opt.riven) list.unshift({ id: 'riven', name: 'Riven mod (your stats)', rankless: true,
+        card: modCard(Object.assign({}, rivenType, { riven: true, polarity: (forge.riven && forge.riven.polarity) || '' }), forge.riven ? forge.riven.rank : 8, { compact: true, width: 128, name: w.name + ' Riven' }) });
+      const extra = (opt.extra || []).slice();
+      if (slot && slot.riven) extra.unshift(el('p', { class: 'dim' }, 'The stats and rank of a Riven are set in its own panel, under the upgrade screen.'));
+      return slotPicker({ kind: opt.arcane ? 'arcane' : 'mod', label: aria, items: list, extra,
+        current: slot ? { id: slot.riven ? 'riven' : slot.id, rank: slot.rank } : null,
+        onPick: id => {
+          if (id === 'riven') {
+            set({ id: rivenType.uniqueName, rank: 0, riven: true });
+            if (!forge.riven) forge.riven = { rank: 8, stats: [] };
+          } else {
+            const m = id && byId.get(id);
+            set(m ? { id: m.uniqueName, rank: topRank(m) } : null);
+          }
+          if (!forge.mods.some(s => s && s.riven)) forge.riven = null;
+          drawSlots(); recompute();
+        },
+        onRank: r => { const s = get(); if (s) { s.rank = r; drawSlots(); recompute(); } } });
+    };
+    // The build as the game's upgrade screen shows it (plan 22): stance and Exilus on top, mods 1-8 in two rows of
+    // four (workshop R127), the weapon's arcane under them, each as its real card. Clicking a slot opens it below the
+    // grid, where the mod, its rank and the slot's polarity are picked (the boxes every slot used to show).
+    const exilusFits = fits.filter(m => m.isUtility);
+    const arcanes = idx.arcanes.filter(a => PantheonWeapon.arcaneFits(a, w));
+    const editors = { exilus: () => slotPick(exilusFits, () => forge.exilus, v => { forge.exilus = v; }, idx.modById, 'the Exilus slot') };
+    for (let i = 0; i < FORGE_SLOTS; i++) {
+      editors['mod' + i] = () => slotPick(fits, () => forge.mods[i], v => { forge.mods[i] = v; }, idx.modById, 'mod slot ' + (i + 1), { riven: !!rivenType && (rivenAt === -1 || rivenAt === i) });
+    }
+    if (melee) editors.stance = () => slotPick(idx.stances.slice().sort((a, b) => a.name.localeCompare(b.name)), () => forge.stance, v => { forge.stance = v; }, idx.stanceById, 'the stance slot');
+    editors.arcane0 = () => slotPick(arcanes, () => forge.arcane, v => {
+      forge.arcane = v;
+      // A newly picked arcane starts with its effect fully up (all stacks); change "Arcane stacks up" to test less.
+      const a = v && idx.arcaneById.get(v.id);
+      const most = a ? Math.max(0, ...PantheonWeapon.modEffects(a, v.rank).conditional.map(c => c.stacks)) : 0;
+      forge.conditions = Object.assign({}, forge.conditions, { arcaneStacks: most });
+      arcaneStacks.value = String(most);
+    }, idx.arcaneById, 'the arcane slot', { arcane: true });
+    // From your Warframe: its aura, when one gives this weapon something (Rifle Amp, Steel Charge, Dead Eye...), and
+    // two arcane slots with only the arcanes whose text names this weapon type (or Arcane Avenger); no duplicates
+    // (codex 11.1). They are slots like the others: click one to fill it.
+    const auraFits = idx.auras.filter(a => PantheonWeapon.auraFits(a, w)).sort((a, b) => a.name.localeCompare(b.name));
+    const frameFits = idx.arcanes.filter(a => PantheonWeapon.frameArcaneFits(a, w)).sort((a, b) => a.name.localeCompare(b.name));
+    // A section's heading: its name with a switch. Off (the start, unless the build holds something for it): its
+    // slots are put away and nothing of it is counted. extra: more controls beside the name, shown while it is on.
+    const sectionHead = (key, title, ...extra) => {
+      const on = el('input', { type: 'checkbox', role: 'switch', 'aria-label': title + ': shown and counted' });
+      on.checked = forgeUses(key);
+      on.addEventListener('change', () => { forge.use = Object.assign({ evo: null, frame: null, shards: null }, forge.use, { [key]: on.checked }); if (!on.checked) forgeSlotOpen = null; drawSlots(); recompute(); });
+      return el('span', { class: 'sec-head', 'data-section': key }, ...[el('label', { class: 'sec-toggle' }, on, el('span', {}, title)), ...(on.checked ? extra : []), on.checked ? null : el('span', { class: 'sec-off' }, 'Off: not counted')].filter(Boolean));
+    };
+    const frameOn = forgeUses('frame');
+    const more = [];
+    // Jade carries two auras: a switch beside the heading opens the second aura's slot.
+    let jade = null;
+    if (auraFits.length && frameOn) {
+      const m = forge.aura && idx.auraById.get(forge.aura.id);
+      more.push({ key: 'frameaura', label: forge.twoAuras ? 'Warframe aura 1' : 'Warframe aura', mod: m || null, rank: forge.aura ? forge.aura.rank : 0 });
+      editors.frameaura = () => slotPick(auraFits.filter(x => !(forge.twoAuras && forge.aura2 && forge.aura2.id === x.uniqueName)), () => forge.aura, v => { forge.aura = v; }, idx.auraById, 'the Warframe aura slot');
+      if (forge.twoAuras) {
+        const m2 = forge.aura2 && idx.auraById.get(forge.aura2.id);
+        more.push({ key: 'frameaura2', label: 'Warframe aura 2', mod: m2 || null, rank: forge.aura2 ? forge.aura2.rank : 0 });
+        editors.frameaura2 = () => slotPick(auraFits.filter(x => !(forge.aura && forge.aura.id === x.uniqueName)), () => forge.aura2, v => { forge.aura2 = v; }, idx.auraById, 'the second Warframe aura slot');
+      }
+      const two = el('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Jade: two auras' });
+      two.checked = !!forge.twoAuras;
+      two.addEventListener('change', () => { forge.twoAuras = two.checked; if (!two.checked && forgeSlotOpen === 'frameaura2') forgeSlotOpen = null; drawSlots(); recompute(); });
+      jade = el('label', { class: 'sec-toggle sec-sub', title: 'Jade carries two auras. On: a second aura slot.' }, two, el('span', {}, 'Jade: two auras'));
+    }
+    for (let i = 0; i < 2 && frameOn; i++) {
+      const fa = forge.frameArcanes[i], a = fa && idx.arcaneById.get(fa.id);
+      more.push({ key: 'framearcane' + i, label: 'Warframe arcane ' + (i + 1), arcane: a || null, rank: fa ? fa.rank : 0 });
+      editors['framearcane' + i] = () => {
+        const other = forge.frameArcanes[1 - i], extra = [];
+        if (forge.frameArcanes[i]) {
+          const on = el('input', { type: 'checkbox', 'aria-label': 'Warframe arcane ' + (i + 1) + ' assumed active' });
+          on.checked = forge.frameArcanes[i].active !== false;
+          on.addEventListener('change', () => { forge.frameArcanes[i].active = on.checked; recompute(); });
+          extra.push(el('label', { class: 'dim' }, on, ' Count its effect as up'));
+          // Theorem Demulcent adds damage of the element of the Residual arcane (on your Kitgun) whose zone you stand in.
+          if ((a || {}).name === 'Theorem Demulcent') {
+            const res = el('select', { class: 'field', 'aria-label': 'Which Residual arcane makes the zone' }, ...Object.entries(PantheonWeapon.RESIDUAL_ELEMENTS).map(([name, type]) => el('option', { value: type }, name + ' (' + type + ')')));
+            res.value = forge.frameArcanes[i].residual || 'Heat';
+            res.addEventListener('change', () => { forge.frameArcanes[i].residual = res.value; drawSlots(); recompute(); });
+            extra.push(el('label', { class: 'dim' }, 'The zone comes from ', res), el('p', { class: 'dim' }, 'Its damage is of that zone\u2019s element and combines with your elemental mods, after them. Counted at all 15 stacks.'));
+          }
+        }
+        return slotPick(frameFits.filter(x => !other || other.id !== x.uniqueName), () => forge.frameArcanes[i], v => { forge.frameArcanes[i] = v ? Object.assign(v, { active: true }) : null; }, idx.arcaneById,
+          'Warframe arcane slot ' + (i + 1), { arcane: true, extra });
+      };
+    }
+    // The Warframe's Archon shards that act on this weapon: five slots, as on the Warframe, with the shards that do
+    // something for this kind of weapon to pick from.
+    const shardFits = PantheonWeapon.shardsFor(w);
+    if (!Array.isArray(forge.shards) || forge.shards.length !== 5) forge.shards = Array.from({ length: 5 }, (_, i) => (forge.shards || [])[i] || null);
+    for (let i = 0; i < 5; i++) editors['shard' + i] = () => {
+      const cur = forge.shards[i], at = cur ? shardFits.findIndex(x => x.colour === cur.colour && x.stat === cur.stat) : -1;
+      const sel = el('select', { class: 'field', 'aria-label': 'Archon shard ' + (i + 1) }, el('option', { value: '' }, '\u2014 empty \u2014'),
+        ...shardFits.map((x, k) => el('option', { value: String(k) }, x.colour + ': ' + PantheonBlocks.shardGives({ colour: x.colour, stat: x.stat, tauforged: !!(cur && cur.tauforged) }).words + (x.sum ? '' : ' (' + (x.note || 'not counted yet') + ')'))),
+        cur && at < 0 ? el('option', { value: 'kept' }, cur.colour + ': ' + cur.stat + ' (does nothing for this weapon)') : null);
+      sel.value = cur ? (at < 0 ? 'kept' : String(at)) : '';
+      sel.addEventListener('change', () => { if (sel.value === 'kept') return; const x = shardFits[Number(sel.value)]; forge.shards[i] = sel.value !== '' && x ? { colour: x.colour, stat: x.stat, tauforged: !!(cur && cur.tauforged) } : null; drawSlots(); recompute(); });
+      const tau = el('input', { type: 'checkbox', 'aria-label': 'Archon shard ' + (i + 1) + ' is tauforged' });
+      tau.checked = !!(cur && cur.tauforged); tau.disabled = !cur;
+      tau.addEventListener('change', () => { if (forge.shards[i]) { forge.shards[i].tauforged = tau.checked; drawSlots(); recompute(); } });
+      return el('div', { class: 'bench-card' + (cur ? '' : ' bench-empty') }, el('div', { class: 'bench-top' }, el('span', { class: 'dim bench-label' }, 'Archon shard ' + (i + 1) + ' (on your Warframe)')), sel,
+        el('label', { class: 'dim' }, tau, ' Tauforged (half as much again)'),
+        el('p', { class: 'dim' }, 'Only the shards that act on this kind of weapon are listed. A Warframe has five shard slots in all, so every one used here is one less for the Warframe itself.'));
+    };
+    // Incarnon evolutions: one slot per tier with a choice, under the mods (where a Warframe has its Archon shards).
+    const tiers = forgePerkTiers(w), picked = forgeChosenPerks(w, forge.perks);
+    // Each evolution's own icon, fetched from the wiki where it is hosted: only on a weapon of yours whose Incarnon is installed.
+    const evoIcons = forgeIncarnonOn(owned), iconOf = name => (evoIcons ? forgeEvoIcon(w, name) : null);
+    const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+    tiers.forEach((choices, i) => {
+      const tierNo = choices[0] ? choices[0].tier : i + 2;
+      editors['evo' + i] = () => {
+        const choose = id => { forge.perks = tiers.map((_, k) => (k === i ? id : (forge.perks || [])[k] || null)); drawSlots(); recompute(); };
+        const cur = picked[i];
+        return el('div', { class: 'evo-choices', role: 'group', 'aria-label': 'Evolution ' + ROMAN[tierNo - 1] },
+          ...choices.map(c => el('button', { class: 'evo-choice', type: 'button', 'aria-pressed': String(!!cur && cur.id === c.id), 'aria-label': c.name, onclick: () => choose(c.id) },
+            iconOf(c.name) ? forgeEvoMark(ROMAN[tierNo - 1], iconOf(c.name)) : null, el('span', { class: 'evo-choice-text' }, el('b', {}, c.name), ...forgeEvoLines(w, c.name).map(l => el('span', { class: 'evo-says' }, l)),
+              el('span', {}, PantheonIncarnon.perkText(c) ? 'Pantheon counts: ' + PantheonIncarnon.perkText(c) + '.' : 'Pantheon counts nothing of this in its numbers.')))),
+          el('button', { class: 'evo-choice', type: 'button', 'aria-pressed': String(!cur), 'aria-label': 'No evolution', onclick: () => choose(null) }, el('b', {}, 'None'), el('span', {}, 'Leave this evolution out.')),
+          el('p', { class: 'dim' }, 'Counted in the stats and the damage: what is always on, for the normal attack and the Incarnon form each by its own side. A part that needs a condition, or is worked out during a fight, is counted by Omoikane\u2019s build planner, not here.'));
+      };
+    });
+    const evoOn = forgeUses('evo');
+    const evoRow = !tiers.length ? null : !evoOn ? el('div', { class: 'evo-row', role: 'group', 'aria-label': 'Incarnon evolutions' }, el('div', { class: 'evo-title' }, sectionHead('evo', 'Incarnon evolutions')))
+      : el('div', { class: 'evo-row', role: 'group', 'aria-label': 'Incarnon evolutions' },
+      el('div', { class: 'evo-title' }, sectionHead('evo', 'Incarnon evolutions')),
+      el('div', { class: 'evo-slots' },
+        // Evolution I is the Incarnon form itself: there is nothing to choose, its card says what it is.
+        infoTip(el('div', { class: 'evo-slot evo-fixed', 'data-evo': 'form', role: 'img', 'aria-label': 'Evolution I: Incarnon form' },
+          forgeEvoMark('I', iconOf('Incarnon Form')), el('span', { class: 'evo-name' }, 'Incarnon Form'), el('span', { class: 'evo-tier' }, 'Evolution I')),
+          () => evolutionInfo({ tier: 1, lines: forgeEvoLines(w, 'Incarnon Form'), weapon: w.name, melee, form: melee ? PantheonIncarnon.meleeFormOf(w.name) : null, hasFormStats: !!(typeof plannerIncarnonMode === 'function' && plannerIncarnonMode(w)) })),
+        ...tiers.map((choices, i) => {
+          const tierNo = choices[0] ? choices[0].tier : i + 2, cur = picked[i];
+          return infoTip(el('button', { class: 'evo-slot' + (cur ? '' : ' evo-none') + (forgeSlotOpen === 'evo' + i ? ' evo-open' : ''), type: 'button', 'data-evo': String(i), 'aria-label': 'Evolution ' + ROMAN[tierNo - 1] + ': ' + (cur ? cur.name : 'not chosen'),
+            onclick: () => { infoCard.hide(); forgeSlotOpen = 'evo' + i; drawSlots(); } },
+            forgeEvoMark(ROMAN[tierNo - 1], cur ? iconOf(cur.name) : null), el('span', { class: 'evo-name' }, cur ? cur.name : 'Not chosen'), el('span', { class: 'evo-tier' }, 'Evolution ' + ROMAN[tierNo - 1])),
+            () => evolutionInfo({ tier: tierNo, perk: cur, lines: cur ? forgeEvoLines(w, cur.name) : [] }));
+        })));
+    const slotName = key => { const x = more.find(s => s.key === key), e = /^evo(\d+)$/.exec(key); return x ? x.label : /^shard/.test(key) ? 'Archon shard ' + (Number(key.slice(5)) + 1) : e ? 'Evolution ' + ROMAN[(tiers[Number(e[1])][0] || { tier: Number(e[1]) + 2 }).tier - 1] : PantheonBlocks.slotLabel(key); };
+    if (!evoOn) for (const k of Object.keys(editors)) if (/^evo\d+$/.test(k)) delete editors[k];
+    if (!forgeUses('shards')) for (let i = 0; i < 5; i++) delete editors['shard' + i];
+    if (!editors[forgeSlotOpen]) forgeSlotOpen = null;
+    // A slot as the build grid takes it: the mod with its rank and the slot's polarity. A Riven wears its own polarity
+    // and the name of the weapon; its stats are set in its own panel below.
+    const gridSlot = (s, pol, byId) => {
+      if (!s) return pol ? { polarity: pol } : null;
+      if (s.riven) return { mod: Object.assign({}, rivenType, { polarity: (forge.riven && forge.riven.polarity) || '', baseDrain: rivenType && typeof rivenType.baseDrain === 'number' ? rivenType.baseDrain : 10 }),
+        rank: forge.riven ? forge.riven.rank : 0, polarity: pol, name: w.name + ' Riven', text: ['Its stats are set below.'] };
+      const m = byId.get(s.id);
+      return m ? { mod: m, rank: s.rank, polarity: pol } : (pol ? { polarity: pol } : null);
+    };
+    const arcaneItem = forge.arcane && idx.arcaneById.get(forge.arcane.id);
+    // What each fitted item needs, against this weapon's own damage and (when it is known) the loadout's Warframe.
+    const warnings = forgeNeedsAudit(idx, w, frameOn).warnings;
+    const grid = buildGrid({ kind: melee ? 'melee' : 'gun', selected: forgeSlotOpen, width: 140, sets: idx.modSets, setPieces: forge.conditions.setPieces, warnings,   // 140: the mods and the column beside them fit the bench
+      stance: melee ? gridSlot(forge.stance, forge.polarities.stance, idx.stanceById) : null,
+      exilus: gridSlot(forge.exilus, forge.polarities.exilus, idx.modById),
+      mods: Array.from({ length: FORGE_SLOTS }, (_, i) => gridSlot(forge.mods[i], forge.polarities.mods[i], idx.modById)),
+      arcanes: [arcaneItem ? { arcane: arcaneItem, rank: forge.arcane.rank } : null],
+      more: { label: 'From your Warframe', head: sectionHead('frame', 'From your Warframe', jade), slots: more }, under: evoRow,
+      shards: shardFits.length && forgeUses('shards') ? forge.shards : [], shardsHead: shardFits.length ? sectionHead('shards', 'Archon shards from your Warframe') : null,
+      onSlot: key => { forgeSlotOpen = key; drawSlots(); },
+      // The polarity and name under a slot change that slot's polarity.
+      onPolarity: (key, p) => {
+        const n = /^mod(\d+)$/.exec(key);
+        if (n) forge.polarities.mods[Number(n[1])] = p; else if (key === 'exilus' || key === 'stance') forge.polarities[key] = p;
+        drawSlots(); recompute();
+      } });
+    // Your equipped configs of this weapon, as tabs (read from your account file; nothing is sent anywhere).
+    const builds = (owned && owned.builds) || [];
+    const tabs = el('div', { class: 'bench-tabs', role: 'group', 'aria-label': 'Your equipped configs of this weapon' },
+      ...(builds.length ? builds.map(cfg => el('button', { class: 'bench-tab', type: 'button', 'aria-pressed': String(forge.configTab === cfg.config),
+        title: 'Open the build you have on config ' + CONFIG_LETTERS[cfg.config] + ' in the game (' + cfg.mods.filter(Boolean).length + ' mods).', onclick: () => {
+          const notes = forgeFromEquipped(idx, w, owned, cfg);
+          redrawForge();
+          if (notes.length) setTimeout(() => { const m = document.getElementById('forgeLoadMsg'); if (m) m.textContent = 'Left out: ' + notes.join('; ') + '.'; }, 0);
+        } }, (cfg.name || 'Config ' + CONFIG_LETTERS[cfg.config]).toUpperCase()))
+        : [el('span', { class: 'dim' }, owned ? 'No configs of yours to open for this weapon.' : account ? 'Not in your arsenal: no configs of yours to open.' : 'Import your account (Muninn) to open your own configs here.')]));
+    // The title says what is fitted to your copy of the weapon: Forma by kind, the Exilus and arcane adapters, the lens.
+    const kindOf = melee ? 'melee' : w.productCategory === 'Pistols' ? 'secondary' : 'primary';
+    const title = el('div', { class: 'bench-title' }, el('span', { class: 'bench-name' }, 'UPGRADES / ' + w.name.toUpperCase(), el('span', { class: 'bench-rank-tag', title: owned ? 'Its rank, from your arsenal.' : 'Not yours: taken at rank 30.' }, '[' + (owned ? owned.rank : 30) + ']')), clearSelection('heph-weapon'), owned ? fittingsStrip(owned, kindOf, { incarnon: forgeIncarnonAdapter(w) }) : null,
+      // Far right: name, describe and save this build (the box opens under this line).
+      el('button', { class: 'btn btn-secondary bench-save-btn', id: 'forgeSaveBtn', type: 'button', 'aria-expanded': String(forgeSaveOpen), title: 'Name this build, describe it and save it. Saved builds are on the "Saved builds" tab.',
+        onclick: () => { forgeSaveOpen = !forgeSaveOpen; drawSlots(); if (forgeSaveOpen) nameBox.focus(); } }, forge.buildId ? 'Saved build: rename, describe' : 'Save build: name, describe'));
+    // Your configs are centred over the mod grid, and stay there however many there are.
+    const center = el('div', { class: 'bench-center' }, tabs, benchCap, grid);
+    // The slot that is open is configured in an overlay: its card at full size and its pickers. It closes on Done, on
+    // a click beside it or on Escape. (Only while this page is the one shown.)
+    if (forgeSlotOpen && typeof current !== 'undefined' && current === 'hephaestus') slotOverlay.show(slotOverlayContent(slotName(forgeSlotOpen) + ' · ' + w.name, /^evo/.test(forgeSlotOpen) ? null : grid.openCard(forgeSlotOpen, 190), editors[forgeSlotOpen]()), () => { forgeSlotOpen = null; drawSlots(); });
+    else { forgeSlotOpen = null; slotOverlay.close(); }
+    const bench = el('div', { class: 'bench' }, ...[title, forgeSaveOpen ? saveForm : null, el('div', { class: 'bench-body' }, benchStats, center)].filter(Boolean));
+    const ownMods = (forgeOwnSlots(w).mods || []).map(p => C.polarityName(p)).filter(Boolean);
+    // Plain pages (s37): one line a player needs, the rest under "How the upgrade screen works".
+    const plain = 'Elements combine in slot order: slot 1 first, then the Exilus. '
+      + (ownMods.length ? 'This weapon comes with ' + ownMods.join(', ') + ' polarity, placed under the mods it fits: click the name under a slot to change its polarity if your slots differ. ' : '')
+      + (builds.length ? 'Open one of your configs above to fill in your Forma polarities.' : '');
+    const how = forgeDetails('upgrades', 'How the upgrade screen works',
+      el('p', { class: 'dim' }, 'Elements combine in slot order (1 first, then Exilus), then the weapon\'s own element. Exilus lists the mods the game marks as Exilus mods; any of them also fits a normal slot.'),
+      el('p', { class: 'dim' }, 'Slot polarities: the slots your Forma changed are filled in from your account when you open one of your configs; the Exilus and stance slots start with the weapon\'s own polarity. '
+        + (ownMods.length ? 'This weapon\'s mod slots come with ' + ownMods.join(', ') + ' (from the wiki). Which slots is not recorded anywhere, so Pantheon puts each on a slot your Forma did not change, under a mod of that polarity where there is one (where you would put it in the game), else on an empty slot. Your account lists only the slots Forma changed, so a Forma put on one of the weapon\'s own polarised slots can leave one polarity too many here: change it by clicking the name under that slot.' : 'This weapon\'s mod slots come without a polarity of their own (wiki).')),
+      el('p', { class: 'dim' }, 'Capacity is worked out as the game does: a mod of the slot\'s polarity drains half, another polarity a quarter more. ' + (owned ? 'Rank and Catalyst come from your arsenal.' : 'A weapon you don\'t have is taken at rank 30 with a Catalyst.')));
+    // Slot polarities: where they came from, and remembering a correction (the build planner uses it too).
+    const saved = savedSlotPolarities(w.uniqueName);
+    const same = saved && saved.mods.join() === forge.polarities.mods.slice(0, FORGE_SLOTS).map(p => p || '').join() && (saved.exilus || '') === (forge.polarities.exilus || '') && (saved.stance || '') === (forge.polarities.stance || '');
+    const polMsg = el('span', { class: 'dim', role: 'status' });
+    const remember = el('button', { class: 'btn btn-secondary', type: 'button', title: 'Keep these slot polarities for ' + w.name + ' in this browser. Hephaestus starts from them, and the build planner counts capacity and Forma with them.', onclick: () => {
+      if (!saveSlotPolarities(w.uniqueName, forge.polarities)) { polMsg.textContent = 'Could not save (this browser keeps no site data).'; return; }
+      forge.polaritiesFrom = 'saved'; drawSlots();
+    } }, saved ? 'Remember these instead' : 'Remember these slot polarities');
+    const forget = el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => {
+      saveSlotPolarities(w.uniqueName, null); forge.polarities = forgePlaceOwn(idx, w, rivenType); drawSlots(); recompute();
+    } }, 'Forget my correction');
+    const fromText = saved ? (same ? 'Slot polarities: your correction for ' + w.name + ' (saved in this browser).' : 'Slot polarities: changed from your saved correction for ' + w.name + '.')
+      : forge.polaritiesFrom === 'account' ? 'Slot polarities: your Forma from your account' + (ownMods.length ? ', and the weapon\'s own placed by guess' : '') + '.'
+      : ownMods.length ? 'Slot polarities: the weapon\'s own, placed by guess.' : 'Slot polarities: this weapon has none of its own.';
+    const polRow = el('div', { class: 'row-actions' }, el('span', {}, fromText + ' If they differ from the game, click the name under a slot to set its polarity, then remember them; the build planner uses them too. '),
+      ...(saved && same ? [] : [remember]), ...(saved ? [forget] : []), polMsg);
+    slotsWrap.replaceChildren(...[bench, needsList(warnings, slotName), el('p', { class: 'dim' }, plain), polRow, how, drawSets(w), drawRiven(w, rivenType), forgeIncarnonCostBox(w, drawSlots)].filter(Boolean));
+  }
+
+  // Mod sets: the sets with pieces on this weapon, plus the weapon-relevant ones whose pieces sit on other gear
+  // (Vigilante for primaries; Gladiator and Nira's for melee). You say how many pieces your other gear carries.
+  function drawSets(w) {
+    const here = {};
+    [...forge.mods, forge.exilus].forEach(s => { const m = s && !s.riven && idx.modById.get(s.id); if (m && m.modSet) here[m.modSet] = (here[m.modSet] || 0) + 1; });
+    const relevant = idx.modSets.filter(st => here[st.uniqueName] ||
+      (w.productCategory === 'LongGuns' && /Primary Weapons/.test(st.stats[0] || '')) ||
+      (w.productCategory === 'Melee' && /Melee Critical Chance per Combo|Slam Attacks/.test(st.stats[0] || '')));
+    const frameRow = drawFramePicker(w);
+    if (!relevant.length) return frameRow;
+    const setName = st => { const mates = idx.mods.filter(m => m.modSet === st.uniqueName).map(m => m.name); return (mates.length ? mates[0].split(' ')[0].replace(/'s$/, '\'s') : st.uniqueName.split('/').pop()) + ' set'; };
+    const rowsOut = relevant.map(st => {
+      const n = here[st.uniqueName] || 0, of = Number(st.numUpgradesInSet) || 6;
+      const other = el('input', { class: 'field field-small', type: 'number', min: '0', max: String(Math.max(0, of - n)), 'aria-label': setName(st) + ' pieces on other gear', value: String((forge.conditions.setPieces || {})[st.uniqueName] || 0) });
+      other.addEventListener('change', () => {
+        const v = Math.max(0, Math.min(of - n, Number(other.value) || 0));
+        forge.conditions.setPieces = Object.assign({}, forge.conditions.setPieces, { [st.uniqueName]: v });
+        if (!v) delete forge.conditions.setPieces[st.uniqueName];
+        drawSlots(); recompute();
+      });
+      const total = Math.min(of, n + (Number((forge.conditions.setPieces || {})[st.uniqueName]) || 0));
+      const text = total ? String(st.stats[total - 1] || '') : 'no pieces';
+      return el('div', { class: 'forge-slot' }, el('span', { class: 'dim' }, ''), el('span', {}, setName(st) + ': ' + n + ' here'),
+        el('span', { class: 'row-actions' }, el('span', { class: 'dim' }, '+ on other gear'), other), el('span', { class: 'dim forge-modtext' }, total + ' of ' + of + ': ' + text.replace(/<[^>]+>/g, '')));
+    });
+    return el('div', { class: 'section' }, el('h3', {}, 'Set bonuses'), frameRow, ...rowsOut,
+      el('p', { class: 'dim' }, 'Set bonuses count every equipped piece. Pick one of your Warframe configs above to count its pieces, or type how many you wear on other gear.'));
+  }
+
+  // Your Warframe configs: fill the set pieces on other gear and the Warframe arcane slots from one of them.
+  function drawFramePicker(w) {
+    const frames = account ? account.arsenal.filter(a => a.source === 'Suits' && a.builds && a.builds.length) : [];
+    // Taken by itself from the loadout this weapon is in: say so, and offer the other loadouts that hold it.
+    const from = forge.frameFrom, fromRow = !from ? null : el('p', { class: 'dim', id: 'forgeLoadoutMsg', role: 'status' },
+      'From your loadout \u201c' + from.preset + '\u201d: ' + from.frame + (from.config ? ', config ' + from.config + (from.emptyConfig ? ' (no mods on it)' : '') : '') + ' \u2014 ' + forgeFrameGotText(from.got) + '. ',
+      from.choices.length > 1 ? (() => {
+        const sel = el('select', { class: 'field', 'aria-label': 'Which loadout\u2019s Warframe to take' }, ...from.choices.map(c => el('option', { value: c.id }, c.name)));
+        sel.value = from.presetId;
+        sel.addEventListener('change', () => { forgeFromLoadout(idx, w, account && account.arsenal.find(a => a.type === w.uniqueName), forge.configTab, sel.value); redrawForge(); });
+        return el('label', {}, 'This weapon is in ' + from.choices.length + ' loadouts: ', sel);
+      })() : null);
+    if (!frames.length) return fromRow || el('span');
+    // Only configs that change this weapon: a set piece of a weapon-relevant set, or an arcane that buffs it.
+    const shardFits0 = PantheonWeapon.shardsFor(w);
+    const useful = (cfg, f) => cfg.arcanes.some(a => PantheonWeapon.frameArcaneFits(idx.arcaneById.get(a.type), w)) || !!(cfg.aura && idx.auraById.get(cfg.aura.type) && PantheonWeapon.auraFits(idx.auraById.get(cfg.aura.type), w)) ||
+      (f.shards || []).some(x => x && shardFits0.some(y => y.colour === x.colour && y.stat === x.stat)) ||
+      cfg.mods.concat([cfg.exilus, cfg.aura]).some(m => { const d = m && idx.modById.get(m.type); return d && d.modSet && idx.modSets.some(st => st.uniqueName === d.modSet && /Primary Weapons|Melee Critical Chance per Combo|Slam Attacks/.test(st.stats[0] || '')); });
+    const options = [];
+    frames.forEach((f, fi) => f.builds.forEach((cfg, ci) => { if (useful(cfg, f)) options.push(el('option', { value: fi + ':' + ci }, f.name + ' · config ' + CONFIG_LETTERS[cfg.config])); }));
+    if (!options.length) return el('div', {}, fromRow, el('p', { class: 'dim' }, 'None of your Warframes has set pieces, an aura, arcanes or Archon shards that change this weapon.'));
+    const pick = el('select', { class: 'field', 'aria-label': 'Take set pieces, aura, arcanes and Archon shards from' }, el('option', { value: '' }, from ? 'Take them from another Warframe of yours…' : 'Take set pieces, aura, arcanes and shards from your Warframe…'), ...options);
+    const msg = el('span', { class: 'dim', role: 'status' });
+    pick.addEventListener('change', () => {
+      if (!pick.value) return;
+      const [fi, ci] = pick.value.split(':').map(Number);
+      const got = forgeFromFrame(idx, w, frames[fi].builds[ci], frames[fi]);
+      forge.frameFrom = null;   // your own pick now, not the loadout's
+      drawSlots(); recompute();
+      const note = document.getElementById('forgeFrameMsg');
+      if (note) note.textContent = frames[fi].name + ': ' + forgeFrameGotText(got) + '.';
+    });
+    msg.id = 'forgeFrameMsg';
+    return el('div', {}, fromRow, el('div', { class: 'row-actions' }, pick, msg));
+  }
+
+  // Riven: pick one of yours (values from its rolls) or type the numbers from its card.
+  function drawRiven(w, rivenType) {
+    if (!rivenType || !forge.riven || !forge.mods.some(s => s && s.riven)) return el('span');
+    const entries = rivenType.upgradeEntries.filter(e => e.upgradeValues && e.upgradeValues[0] && e.upgradeValues[0].locTag);
+    const byTag = new Map(entries.map(e => [e.tag, e]));
+    const box = el('div', { class: 'section forge-riven' });
+    const owned = forgeOwnedRivens(w);
+    const rank = el('select', { class: 'field field-small', 'aria-label': 'Riven rank' }, ...Array.from({ length: 9 }, (_, r) => el('option', { value: String(r) }, 'Rank ' + r)));
+    rank.value = String(forge.riven.rank);
+    rank.addEventListener('change', () => {
+      // Every stat scales with (rank + 1), so typed values scale too; values from your riven are worked out again from its rolls.
+      const from = forge.riven.rank, to = Number(rank.value);
+      const buffs = forge.riven.stats.filter(s => !s.curse).length, curses = forge.riven.stats.filter(s => s.curse).length;
+      forge.riven.stats.forEach(s => {
+        const e = byTag.get(s.tag);
+        const v = s.roll != null && e ? PantheonRiven.statValue(e.upgradeValues[0].value, to, buffs, curses, s.curse, s.roll) : null;
+        s.value = v != null ? v : s.value * (to + 1) / (from + 1);
+      });
+      forge.riven.rank = to; drawSlots(); recompute();
+    });
+    const parts = [el('h3', {}, 'Riven'), el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Rank'), rank)];
+    // (s52) A companion weapon's riven: the game data has no stat list of its own for it, so it is read with the list of
+    // the kind of weapon it is (a rifle's, a pistol's, a shotgun's, a melee weapon's).
+    if (w.productCategory === 'SentinelWeapons') parts.push(el('p', { class: 'dim' }, 'A companion weapon\'s riven is read with the stat list of the kind of weapon it is (' + String(rivenType.name || 'riven').replace(/ Riven Mod$/, '').toLowerCase() + '). The game data has no list of its own for companion weapons, so check the numbers against the riven in the game.'));
+    if (owned.length) {
+      const pick = el('select', { class: 'field', 'aria-label': 'Your rivens' }, el('option', { value: '' }, 'Fill from one of your rivens (' + owned.length + ')…'),
+        ...owned.map((r, i) => el('option', { value: String(i) }, r.weapon + ' riven: ' + r.buffs.concat(r.curses).map(b => { const e = byTag.get(b.tag); return e ? PantheonRiven.label(e.upgradeValues[0].locTag) : b.tag; }).join(' / ') + (r.rank != null ? ' (rank ' + r.rank + ')' : ' (unranked)'))));
+      pick.addEventListener('change', () => {
+        const r = owned[Number(pick.value)];
+        if (!r) return;
+        forge.riven.stats = PantheonRiven.decode(r, entries, forge.riven.rank);
+        drawSlots(); recompute();
+      });
+      parts[1].append(pick);
+    } else {
+      parts[1].append(el('span', { class: 'dim' }, account ? 'None of your rivens fits this weapon: type its stats.' : 'Type the stats from the riven card.'));
+    }
+    const stats = forge.riven.stats;
+    const buffs = stats.filter(s => s.tag && !s.curse).length, curses = stats.filter(s => s.tag && s.curse).length;
+    for (let i = 0; i < 4; i++) {
+      const s = stats[i] || null;
+      const statPick = el('select', { class: 'field', 'aria-label': 'Riven stat ' + (i + 1) }, el('option', { value: '' }, '— no stat —'),
+        ...entries.map(e => el('option', { value: e.tag }, PantheonRiven.label(e.upgradeValues[0].locTag))));
+      statPick.value = s ? s.tag : '';
+      const e = s && byTag.get(s.tag);
+      const loc = e ? e.upgradeValues[0].locTag : '';
+      const kind = e ? PantheonRiven.kindOf(loc) : 'percent';
+      const value = el('input', { class: 'field field-small', type: 'number', step: '0.1', 'aria-label': 'Riven stat ' + (i + 1) + ' value', value: s ? String(PantheonRiven.toShown(loc, s.value)) : '' });
+      value.disabled = !s;
+      const curse = el('input', { type: 'checkbox', 'aria-label': 'Riven stat ' + (i + 1) + ' is negative' }); curse.checked = !!(s && s.curse); curse.disabled = !s;
+      let hint = '';
+      if (e) {
+        const range = PantheonRiven.statRange(e.upgradeValues[0].value, forge.riven.rank, buffs, curses, !!s.curse);
+        hint = range ? 'can roll ' + PantheonRiven.display(loc, range[0]) + ' to ' + PantheonRiven.display(loc, range[1]) : 'a riven has 2 or 3 positive stats and at most 1 negative';
+        const slack = range ? Math.abs(range[1] - range[0]) * 0.02 : 0;
+        if (range && (s.value < range[0] - slack || s.value > range[1] + slack)) hint += ' · this number is outside that range: check the rank, the negative tick or the number';
+        if (s.roll != null) hint += ' · from your riven, roll ' + Math.round(s.roll * 100) + '%';
+      }
+      const write = () => {
+        const tag = statPick.value;
+        if (!tag) { forge.riven.stats.splice(i, 1); drawSlots(); recompute(); return; }
+        const ent = byTag.get(tag), l = ent.upgradeValues[0].locTag;
+        const next = { tag, curse: curse.checked, roll: null, value: 0 };
+        const list = forge.riven.stats;
+        if (s) list[i] = next; else list.push(next);
+        const typed = s && s.tag === tag && s.curse === curse.checked && value.value !== '';
+        if (typed) next.value = PantheonRiven.fromShown(l, value.value) || 0;
+        else {
+          // A newly chosen stat (or one switched to negative) starts at the middle of its range (roll 50%) until you type the real number.
+          const b = list.filter(x => !x.curse).length, c = list.filter(x => x.curse).length;
+          next.value = PantheonRiven.statValue(ent.upgradeValues[0].value, forge.riven.rank, Math.max(2, Math.min(3, b)), Math.min(1, c), curse.checked, 0.5) || 0;
+        }
+        drawSlots(); recompute();
+      };
+      statPick.addEventListener('change', write);
+      value.addEventListener('change', write);
+      curse.addEventListener('change', write);
+      parts.push(el('div', { class: 'forge-slot' }, el('span', { class: 'dim' }, String(i + 1)), statPick,
+        el('span', { class: 'row-actions' }, value, el('span', { class: 'dim' }, kind === 'faction' ? '×' : kind === 'percent' ? '%' : ''), el('label', { class: 'dim' }, curse, ' negative')),
+        el('span', { class: 'dim forge-modtext' }, hint)));
+    }
+    parts.push(forgeDetails('riven', 'How riven numbers are worked out',
+      el('p', { class: 'dim' }, 'Riven values: base × 10 × (rank + 1) × 1.2 × buff/curse factor × 90–110% roll. Disposition was retired on 22 October 2026, so every weapon uses 1.2. Several elements on one riven apply bottom-up.'),
+      el('p', { class: 'dim' }, 'A newly picked stat starts at the middle of its range (a 50% roll) until you type the real number. Changing the rank scales the numbers with it.')));
+    box.replaceChildren(...parts);
+    return box;
+  }
+
+  // Conditions the player sets: what Pantheon can't know from the build alone.
+  const stacks = el('input', { class: 'field field-small', type: 'number', min: '0', max: '5', value: String(forge.conditions.galvanizedStacks), 'aria-label': 'On-kill stacks' });
+  const statusTypes = el('input', { class: 'field field-small', type: 'number', min: '0', max: '16', value: String(forge.conditions.statusTypes), 'aria-label': 'Status types on the target' });
+  const arcaneStacks = el('input', { class: 'field field-small', type: 'number', min: '0', max: '40', value: String(forge.conditions.arcaneStacks || 0), 'aria-label': 'Arcane stacks active' });
+  const comboBox = el('select', { class: 'field field-small', 'aria-label': 'Melee combo multiplier' }, ...Array.from({ length: 13 }, (_, k) => el('option', { value: String(k + 1) }, 'x' + (k + 1) + (k === 0 ? ' (no combo)' : k === 12 ? ' (Venka Prime only)' : ''))));
+  comboBox.value = String(forge.conditions.comboMultiplier || 1);
+  const tick = (label, key, title) => { const box = el('input', { type: 'checkbox', 'aria-label': label }); box.checked = !!forge.conditions[key]; box.addEventListener('change', () => condUpdate()); return { box, node: el('label', { class: 'dim', title }, box, ' ' + label) }; };
+  const aimingTick = tick('Aiming', 'aiming', 'Counts mod effects that need you to be aiming ("when Aiming").');
+  const weakTick = tick('Count effects from weak point hits', 'weakPoint', 'Counts mod effects triggered by a weak point hit or headshot (Argon Scope, Galvanized Scope). With on-kill stacks, also the ones a weak point kill builds.');
+  const otherTick = tick('Count other triggered effects', 'triggered', 'Counts every other triggered mod effect as up: after a reload, an ability cast, on equip, during a wall latch, while invisible, the first shot of a magazine spread over the magazine.');
+  const weakShare = el('input', { class: 'field field-small', type: 'number', min: '0', max: '100', value: String(forge.conditions.weakPointShare || 0), 'aria-label': 'Weak point hits, percent', title: 'How many of your hits land on a weak point, in percent. 0 leaves weak points out. Guns only.' });
+  const weakMult = el('input', { class: 'field field-small', type: 'number', min: '1', max: '10', step: '0.5', value: String(forge.conditions.weakPointMultiplier || 3), 'aria-label': 'Weak point multiplier', title: 'The weak point\'s own multiplier: 3 on a usual humanoid head; some weak points are 1.5 or 1.' });
+  const weakHead = el('input', { type: 'checkbox', 'aria-label': 'The weak point is a head' }); weakHead.checked = forge.conditions.weakPointHead !== false;
+  const condUpdate = () => { forge.conditions = { galvanizedStacks: Number(stacks.value) || 0, statusTypes: Number(statusTypes.value) || 0, arcaneStacks: Number(arcaneStacks.value) || 0, comboMultiplier: Number(comboBox.value) || 1, setPieces: forge.conditions.setPieces || {},
+    aiming: aimingTick.box.checked, weakPoint: weakTick.box.checked, triggered: otherTick.box.checked,
+    weakPointShare: Math.max(0, Math.min(100, Number(weakShare.value) || 0)), weakPointMultiplier: Math.max(1, Math.min(10, Number(weakMult.value) || 3)), weakPointHead: weakHead.checked }; recompute(); };
+  weakShare.addEventListener('change', condUpdate); weakMult.addEventListener('change', condUpdate); weakHead.addEventListener('change', condUpdate);
+  stacks.addEventListener('change', condUpdate); statusTypes.addEventListener('change', condUpdate); arcaneStacks.addEventListener('change', condUpdate); comboBox.addEventListener('change', condUpdate);
+
+  // The Warframe holding the weapon, when its passive is part of the arsenal's numbers.
+  const framePick = el('select', { class: 'field field-small', 'aria-label': 'Warframe passive' }, el('option', { value: '' }, 'No Warframe passive'),
+    ...Object.entries(PantheonWeapon.FRAME_PASSIVES).map(([k, p]) => el('option', { value: k }, p.label)));
+  framePick.value = forge.framePassive || '';
+  // A passive that needs something to be true in a mission is counted only when you say how much of it is.
+  const frameActive = el('select', { class: 'field field-small', 'aria-label': 'Warframe passive active' });
+  const frameAmount = el('input', { class: 'field field-small', type: 'number', min: '0', step: '1', 'aria-label': 'Warframe passive amount' });
+  const frameAmountNote = el('span', { class: 'dim' });
+  const drawFrameActive = () => {
+    const p = PantheonWeapon.FRAME_PASSIVES[forge.framePassive];
+    const typedIn = !!p && !p.always && (p.most || 1) > 20; // a large amount is typed, a small one picked
+    frameActive.hidden = !p || p.always || typedIn; frameAmount.hidden = !typedIn; frameAmountNote.hidden = !typedIn;
+    if (!p || p.always) { forge.framePassiveActive = 0; return; }
+    forge.framePassiveActive = Math.max(0, Math.min(p.most || 1, forge.framePassiveActive || 0));
+    if (typedIn) { frameAmount.max = String(p.most); frameAmount.value = String(forge.framePassiveActive); frameAmount.title = '0 = not counted'; frameAmountNote.textContent = p.what + ' (0 to ' + p.most + ')'; return; }
+    frameActive.replaceChildren(...Array.from({ length: (p.most || 1) + 1 }, (_, n) => el('option', { value: String(n) }, n === 0 ? 'not counted (' + p.what + ')' : (p.most > 1 ? n + ' ' + p.what : 'counted: ' + p.what))));
+    frameActive.value = String(forge.framePassiveActive);
+  };
+  drawFrameActive();
+  frameActive.addEventListener('change', () => { forge.framePassiveActive = Number(frameActive.value) || 0; recompute(); });
+  frameAmount.addEventListener('change', () => { const p = PantheonWeapon.FRAME_PASSIVES[forge.framePassive]; forge.framePassiveActive = Math.max(0, Math.min((p && p.most) || 0, Math.floor(Number(frameAmount.value) || 0))); frameAmount.value = String(forge.framePassiveActive); recompute(); });
+  framePick.addEventListener('change', () => { forge.framePassive = framePick.value; drawFrameActive(); recompute(); });
+
+  // Target.
+  const targetBox = el('input', { class: 'field', type: 'search', list: 'forgeEnemies', placeholder: 'Enemy name', 'aria-label': 'Target enemy', value: forge.target.name });
+  const enemyList = el('datalist', { id: 'forgeEnemies' });
+  const level = el('input', { class: 'field field-small', type: 'number', min: '1', max: '9999', value: String(forge.target.level), 'aria-label': 'Enemy level' });
+  const sp = el('input', { type: 'checkbox', 'aria-label': 'Steel Path' }); sp.checked = forge.target.steelPath;
+  const strip = el('select', { class: 'field field-small', 'aria-label': 'Armour removed' }, ...[0, 25, 50, 75, 100].map(n => el('option', { value: String(n) }, n + '% armour removed')));
+  strip.value = String(forge.target.strip);
+  const targetUpdate = () => { forge.target = { name: targetBox.value, level: Number(level.value) || 1, steelPath: sp.checked, strip: Number(strip.value) || 0 }; recompute(); };
+  [targetBox, level, sp, strip].forEach(n => n.addEventListener('change', targetUpdate));
+  loadWiki().then(w => { enemyList.replaceChildren(...Object.keys(w.enemies).sort().map(n => el('option', { value: n }))); recompute(); });
+
+  // Kata calibration (D3): the numbers the arsenal screen should show; type what the game shows to check Pantheon.
+  const kataWrap = el('section', { class: 'section' });
+  function drawKata(w, build, mode) {
+    const rows = forgeKataRows(build, mode);
+    const typed = kataTyped[w.uniqueName] = kataTyped[w.uniqueName] || {};
+    const unitText = u => u === '%' ? '%' : u === 'x' ? '×' : u === 's' ? 's' : '';
+    const table = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Arsenal screen'), el('th', {}, 'Pantheon expects'), el('th', {}, 'The game shows'), el('th', {}, 'Result')));
+    for (const row of rows) {
+      const box = el('input', { class: 'field field-small', type: 'number', step: 'any', 'aria-label': row.label + ' shown in game', value: typed[row.key] == null ? '' : String(typed[row.key]) });
+      box.addEventListener('change', () => { if (box.value === '') delete typed[row.key]; else typed[row.key] = Number(box.value); drawKata(w, build, mode); });
+      const cmp = PantheonWeapon.kataCompare(row.value, typed[row.key]);
+      const result = cmp == null ? el('span', { class: 'dim' }, '—')
+        : cmp.match ? el('span', {}, '✓ matches') : el('span', {}, '✗ off by ' + (cmp.offPercent > 0 ? '+' : '') + fmt(cmp.offPercent, 1) + '%');
+      table.append(el('tr', {}, el('td', {}, row.label), el('td', {}, fmt(row.value, row.unit === 'x' ? 2 : 1) + unitText(row.unit)), el('td', {}, box), el('td', {}, result)));
+    }
+    const msg = el('span', { class: 'dim', role: 'status', 'data-kata-msg': '' });
+    // Total damage and attack speed both a tenth higher in the game, on a melee weapon: Excalibur's passive.
+    const tenth = key => { const r = rows.find(x => x.key === key), c = r && PantheonWeapon.kataCompare(r.value, typed[key]); return !!c && !c.match && Math.abs(c.offPercent - 10) < 0.6; };
+    const passiveHint = (!forge.framePassive && w.productCategory === 'Melee' && tenth('damage') && tenth('fireRate'))
+      ? el('p', { role: 'status' }, 'The game shows 10% more damage and 10% faster attacks: that is what Excalibur\'s passive gives a sword. ',
+        el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => { forge.framePassive = 'excalibur'; framePick.value = 'excalibur'; drawFrameActive(); recompute(); } }, 'Count Excalibur\'s passive'))
+      : el('span', {});
+    const saveBtn = el('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => {
+      const filled = rows.filter(r => typed[r.key] != null);
+      if (!filled.length) { msg.textContent = 'Type at least one number from the game first.'; return; }
+      try {
+        const checkId = newBuildId();
+        const src = kataSource[w.uniqueName] || null;
+        const ownedNow = account && account.arsenal.find(a => a.type === w.uniqueName);
+        const cfgNow = ownedNow && forge.configTab != null ? (ownedNow.builds || []).find(c => c.config === forge.configTab) : null;
+        const configText = forge.configTab == null ? '' : (CONFIG_LETTERS[forge.configTab] + (cfgNow && cfgNow.name ? ' (' + cfgNow.name + ')' : '')).replace(/[^\w .,'()&+/-]/g, ' ').slice(0, 60);
+        const frameText = (kataFrame || '').replace(/[^\w .,'()&+/-]/g, ' ').trim().slice(0, 60);
+        const savedBuild = Object.assign(forgeToSaved(), { id: checkId, name: (forge.name || w.name).trim().slice(0, 60) || 'check' });
+        const fr = forgeFrameRecord(idx, frameText, kataFrameConfig);
+        const info = { screen: src ? src.screen : '', item: w.name, category: w.productCategory, className: forgeOwnSlots(w).class || '', attacks: mode ? mode.attacks.length : 1, frame: frameText, config: configText, build: savedBuild,
+          frameConfig: fr.frameConfig, frameAura: fr.frameAura, frameArcanes: fr.frameArcanes, frameShards: fr.frameShards };
+        await postJson('/api/checks/save', { id: checkId, weapon: w.uniqueName, label: (forge.name || w.name).slice(0, 80), gameBuild: String(catalogueBuild || '').slice(0, 80),
+          rows: filled.map(r => ({ key: r.key, expected: Number(r.value.toFixed(4)), typed: typed[r.key] })),
+          build: savedBuild, context: { frame: frameText, config: configText, screen: info.screen, snapshot: src ? String(src.snapshot) : '', source: src ? 'picture' : 'typed', mode: forgeMode || 0, reader: String((src && src.reader) || '').replace(/[^\w.+ -]/g, '').slice(0, 40),
+            frameConfig: fr.frameConfig, frameAura: fr.frameAura, frameArcanes: fr.frameArcanes, frameShards: fr.frameShards },
+          tags: PantheonWeapon.kataTags(info), recipe: PantheonWeapon.kataRecipe(info) });
+        await loadForgeChecks(); drawKata(w, build, mode);
+      } catch (e) { msg.textContent = 'Not saved: ' + e.message; }
+    } }, 'Save this check');
+    // Fill the boxes from a labelled Arsenal picture of this weapon (trainer, Snapshots tab).
+    const pictures = (forgeArsenal || []).filter(a => PantheonWeapon.kataName(a.item) === PantheonWeapon.kataName(w.name));
+    const attackNames = mode && mode.attacks.length > 1 ? mode.attacks.slice(0, 4).map(a => a.name) : null;
+    const fromPicture = forgeArsenal === null ? el('p', { class: 'dim' }, 'Looking for Arsenal pictures…')
+      : pictures.length ? el('ul', {}, ...pictures.slice(0, 6).map(a => {
+        const found = PantheonWeapon.kataFromArsenal(a, rows.map(r => r.key), attackNames), n = Object.keys(found).length;
+        const diff = PantheonWeapon.kataModsDiffer(a, (build.mods || []).concat([build.exilus]).filter(m => m && m.mod).map(m => m.mod.name));
+        const modsNote = !diff ? '' : diff.same ? (diff.complete ? ' · same mods as this build' : ' · the mods it shows are in this build (a hovered mod covers some)')
+          : ' · mods differ' + (diff.onlyPicture.length ? ' (only in the picture: ' + diff.onlyPicture.join(', ') + ')' : '') + (diff.onlyBuild.length ? ' (only in this build: ' + diff.onlyBuild.join(', ') + ')' : '');
+        return el('li', {}, formatLocal(a.at) + ' · ' + (a.screen === 'upgrade' ? 'upgrade screen' + (a.config ? ', config ' + a.config : '') : 'Arsenal') + ' · ' + n + ' of ' + rows.length + ' numbers · ' + (a.confirmed ? 'labels marked done' : 'labels not marked done yet') + modsNote + ' ',
+          el('button', Object.assign({ class: 'btn btn-quiet', type: 'button', 'aria-label': 'Fill the boxes from the picture taken ' + formatLocal(a.at), onclick: () => {
+            Object.assign(typed, found); kataSource[w.uniqueName] = { snapshot: a.id, screen: a.screen || 'arsenal', reader: a.reader || '' }; drawKata(w, build, mode);
+            kataWrap.querySelector('[data-kata-msg]').textContent = 'Filled ' + n + ' number' + (n === 1 ? '' : 's') + ' from the picture. Check them against the game before saving.';
+          } }, n ? {} : { disabled: '' }), 'Fill from this picture'));
+      }))
+      : el('p', { class: 'dim' }, 'No labelled picture of ' + w.name + ' yet. Take one in the trainer\'s Snapshots tab, of this weapon\'s upgrade screen or of the Arsenal with its stats open, then label it.');
+    // The Warframe equipped while checking: the arsenal counts its passive, and the picture cannot show it.
+    if (kataFrame === null) { const last = (forgeChecks || []).find(c => c.context && c.context.frame); kataFrame = last ? last.context.frame : ''; }
+    const frameNames = account ? account.arsenal.filter(a => a.source === 'Suits').map(a => a.name).filter((n, i, all) => all.indexOf(n) === i).sort() : [];
+    const frameList = el('datalist', { id: 'kataFrames' }, ...frameNames.map(n => el('option', { value: n })));
+    const frameBox = el('input', { class: 'field', type: 'search', list: 'kataFrames', maxlength: '60', placeholder: 'Warframe equipped in the game', 'aria-label': 'Warframe equipped while checking', value: kataFrame || '' });
+    frameBox.addEventListener('change', () => {
+      kataFrame = frameBox.value.trim(); kataFrameConfig = 0;
+      // The passive goes with the Warframe: naming one picks its passive (or none, when it has none Pantheon counts).
+      if (kataFrame) { const want = PantheonWeapon.passiveForFrame(kataFrame); if (forge.framePassive !== want) { forge.framePassive = want; framePick.value = want; drawFrameActive(); recompute(); return; } }
+      drawKata(w, build, mode);
+    });
+    const frameRec = forgeFrameRecord(idx, kataFrame, kataFrameConfig);
+    const frameCfg = el('select', { class: 'field field-small', 'aria-label': 'Config of the equipped Warframe' }, ...frameRec.configs.map(c => el('option', { value: String(c.config) }, 'Config ' + c.label)));
+    frameCfg.hidden = frameRec.configs.length < 1;
+    if (frameRec.configs.length) frameCfg.value = String((frameRec.configs.find(c => c.config === kataFrameConfig) || frameRec.configs[0]).config);
+    frameCfg.addEventListener('change', () => { kataFrameConfig = Number(frameCfg.value) || 0; drawKata(w, build, mode); });
+    const frameNote = el('span', { class: 'dim' }, !kataFrame ? '' : !frameRec.configs.length && !frameRec.frameShards.length ? 'Not in your account: only its name is recorded.'
+      : 'Recorded with the check: ' + [frameRec.frameAura ? 'aura ' + frameRec.frameAura : 'no aura', frameRec.frameArcanes.length ? 'arcanes ' + frameRec.frameArcanes.join(' and ') : 'no arcanes', frameRec.frameShards.length ? frameRec.frameShards.length + ' Archon shards' : 'no shards'].join('; ') + '.');
+    const frameRow = el('div', { class: 'row-actions' }, el('span', { class: 'dim', title: 'Saved with the check, so the same conditions can be set up again. The arsenal counts the equipped Warframe\'s passive. Its config\'s aura and arcanes and its Archon shards are recorded from your account; they are not counted in the numbers.' }, 'Warframe equipped'), frameList, frameBox, frameCfg, frameNote);
+    // What the arsenal should show for the Warframe itself with this config (plan 20 step 2a), to check by eye.
+    const frameStatsRow = kataFrame && frameRec.frameStats ? el('p', { class: 'dim', title: 'Rank 30. Mods and arcanes from Digital Extremes\' own text, Azure Archon shards and a running utility invigoration added. Bonuses that need something to happen (on kill, when hit) are left out, as in the arsenal.' },
+      kataFrame + ' in the arsenal with this config: ' + frameStatsLine(frameRec.frameStats.stats) + '.') : '';
+    const rerunBtn = el('button', { class: 'btn btn-secondary', type: 'button', title: 'Works out every saved check that kept its build with today\'s calculation and says which numbers changed. Nothing is saved.', onclick: () => {
+      const all = forgeRerunChecks(idx);
+      const able = all.filter(x => x.result), count = v => able.filter(x => x.result.verdict === v).length;
+      const lines = [able.length + ' of ' + all.length + ' saved checks worked out again: ' + count('ok') + ' match as before, ' + count('broken') + ' broken, ' + count('fixed') + ' fixed, ' + count('off') + ' still off.'];
+      for (const x of able.filter(y => y.result.verdict !== 'ok')) lines.push(x.check.label + ' (' + formatLocal(x.check.at) + '): ' + x.result.verdict + ' — '
+        + x.result.rows.filter(r => r.was !== (r.is === true) || (!r.was && r.is !== true)).map(r => (KATA_LABELS[r.key] || r.key) + ' game ' + fmt(r.typed, 2) + ', then ' + fmt(r.then, 2) + ', now ' + (r.now == null ? 'none' : fmt(r.now, 2))).join('; '));
+      const skipped = all.filter(x => !x.result);
+      if (skipped.length) lines.push(skipped.length + ' not worked out: ' + skipped.slice(0, 5).map(x => x.check.label + ' (' + x.why + ')').join('; ') + (skipped.length > 5 ? '…' : ''));
+      kataRerunResult = lines; drawKata(w, build, mode);
+    } }, 'Work out every saved check again');
+    const rerunOut = kataRerunResult ? el('ul', { role: 'status' }, ...kataRerunResult.map(l => el('li', {}, l))) : el('span', {});
+    // Past checks of this weapon, and a count over all weapons.
+    const all = forgeChecks || [];
+    const mine = all.filter(c => c.weapon === w.uniqueName);
+    const verdict = c => { const off = c.rows.filter(x => !(PantheonWeapon.kataCompare(x.expected, x.typed) || {}).match); return off.length ? off.length + ' off (' + off.map(x => (KATA_LABELS[x.key] || x.key) + ' ' + fmt((x.typed - x.expected) / (x.expected || 1) * 100, 1) + '%').join(', ') + ')' : 'all ' + c.rows.length + ' match'; };
+    const offTotal = all.filter(c => c.rows.some(x => !(PantheonWeapon.kataCompare(x.expected, x.typed) || {}).match)).length;
+    const past = mine.length ? el('ul', {}, ...mine.slice(0, 10).map(c => el('li', { title: c.recipe ? 'To take it again: ' + c.recipe : '' }, formatLocal(c.at) + ' · ' + c.label + ' · ' + verdict(c) + ' ',
+      el('span', { class: 'dim' }, (c.tags && c.tags.length ? c.tags.join(', ') : 'no build kept') + ' '),
+      el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Delete check from ' + formatLocal(c.at), onclick: async () => { try { await postJson('/api/checks/delete', { id: c.id }); } catch (e) { return; } await loadForgeChecks(); drawKata(w, build, mode); } }, 'Delete'))))
+      : el('p', { class: 'dim' }, 'No saved checks for this weapon yet.');
+    kataWrap.replaceChildren(el('h2', {}, 'Check against the game (Kata)'),
+      el('p', {}, 'Open this weapon in the game\'s arsenal with the same mods and ranks. Type the numbers it shows, and Pantheon says which ones match.'),
+      forgeDetails('kata', 'How this check works',
+        el('p', { class: 'dim' }, 'The arsenal shows the build with nothing triggered, so Pantheon\'s numbers here leave out on-kill stacks, arcane stacks, Warframe arcanes, combo and set pieces on other gear. A number within the arsenal\'s rounding counts as a match.'),
+        el('p', { class: 'dim' }, 'The Warframe you have equipped is saved with the check, so the same conditions can be set up again. The arsenal counts its passive. Its config\'s aura and arcanes and its Archon shards are recorded from your account; they are not counted in the numbers.')),
+      el('div', { class: 'table-wrap' }, table), passiveHint, frameRow, frameStatsRow, el('div', { class: 'row-actions' }, saveBtn, msg),
+      el('h3', {}, 'From an Arsenal picture'),
+      el('p', { class: 'dim' }, 'A screenshot of the Arsenal or the upgrade screen can fill the boxes above. Its mods must be the ones in this build.'),
+      forgeDetails('kataPicture', 'How pictures are read',
+        el('p', { class: 'dim' }, 'The trainer reads the stat list from a screenshot of the Arsenal or of the weapon\'s upgrade screen, and a picture fills the boxes above with what it read. An upgrade-screen picture shows its mods, so Pantheon says whether they are the same as this build; for an Arsenal picture you have to know.')),
+      fromPicture,
+      el('h3', {}, 'Saved checks for ' + w.name),
+      el('p', { class: 'dim' }, 'Hover a check to see how to take its picture again.'), past,
+      el('div', { class: 'row-actions' }, rerunBtn), rerunOut,
+      el('p', { class: 'dim' }, all.length ? all.length + ' saved check' + (all.length === 1 ? '' : 's') + ' in all; ' + offTotal + ' with a number off.' : ''));
+    if (forgeChecks === null) loadForgeChecks().then(() => { if (forgeChecks) drawKata(w, build, mode); });
+    if (forgeArsenal === null) loadForgeArsenal().then(() => drawKata(w, build, mode));
+  }
+
+  // Hit check (the Simulacrum): every number one hit of this build can show over the chosen enemy, against the
+  // numbers the game showed (typed, or from a labelled picture). Unlike Kata it uses the Conditions as they are set.
+  const hitWrap = el('section', { class: 'section' });
+  // What the kept patch notes changed on this weapon (Huginn N-D), redrawn only when the weapon changes.
+  const historyWrap = el('section', { class: 'section' });
+  let historyFor = null;
+  const drawHistory = w => {
+    const id = w ? w.uniqueName : null;
+    if (id === historyFor) return;
+    historyFor = id;
+    if (!w) return;   // (the caller writes the "pick a weapon" line)
+    historyWrap.replaceChildren(...(typeof huginnItemHistory === 'function' ? [huginnItemHistory({ id, name: w.name, category: '' })] : []));
+  };
+  function drawHits(w, r) {
+    const enemy = wiki && wiki.enemies && wiki.enemies[forge.target.name];
+    const head = el('h2', {}, 'Hit check (Simulacrum)');
+    if (!enemy) { hitWrap.replaceChildren(head, el('p', { class: 'dim' }, 'Pick an enemy and its level under "Target and conditions" to compare the damage numbers you see on it.')); return; }
+    const target = PantheonWeapon.scaleEnemy(enemy, forge.target.level, forge.target.steelPath);
+    // One set of rows per attack of the mode (a weapon with several attacks shows a number for each).
+    const parts = r.attacks ? r.attacks.map(a => ({ name: a.name, result: a.result })) : [{ name: '', result: r }];
+    const rows = [];
+    for (const part of parts) {
+      for (const row of PantheonWeapon.hitNumbers(part.result, target, wiki.damage, forge.target.strip).rows) {
+        rows.push(Object.assign({}, row, { key: (part.name ? part.name + ':' : '') + row.key, label: (part.name ? part.name + ': ' : '') + row.label }));
+      }
+    }
+    const picture = hitPicture[w.uniqueName] || null;
+    const typedText = hitTyped[w.uniqueName] || '';
+    const numbers = (picture ? picture.numbers.map(n => ({ text: n.text, colour: n.colour })) : []).concat(typedText.split(/[\s;]+/).filter(Boolean).map(s => ({ text: s })));
+    const m = PantheonWeapon.matchHits(rows, numbers);
+    const total = m.matched.length + m.unmatched.length;
+
+    const table = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Kind of hit'), el('th', {}, 'Pantheon expects'), el('th', {}, 'How often'), el('th', {}, 'Seen')));
+    for (const row of rows) {
+      const seen = m.seen[row.key] || 0;
+      if (!(row.chance > 0) && !seen) continue; // a tier this build cannot reach is listed only when a number matched it
+      table.append(el('tr', {}, el('td', {}, row.label), el('td', {}, fmt(row.value, 1)), el('td', {}, row.chance > 0 ? pct(row.chance) : 'not expected'),
+        el('td', {}, seen ? '✓ ' + seen + (seen === 1 ? ' number' : ' numbers') : total ? '—' : '')));
+    }
+    const box = el('textarea', { class: 'field', rows: '2', 'aria-label': 'Damage numbers the game showed', placeholder: 'Type the numbers you saw, with spaces between: 1,437 2,875 4.3K' });
+    box.value = typedText;
+    box.addEventListener('change', () => { hitTyped[w.uniqueName] = box.value; drawHits(w, r); });
+
+    // Nearest predicted hit for a number that matched none, so the size of the gap shows.
+    const nearest = n => { let best = null; for (const row of rows) { if (!(row.value > 0)) continue; const off = (n.value - row.value) / row.value; if (!best || Math.abs(off) < Math.abs(best.off)) best = { row, off }; } return best; };
+    const verdict = !total ? el('p', { class: 'dim' }, 'No numbers yet.')
+      : el('p', { role: 'status' }, m.matched.length + ' of ' + total + ' number' + (total === 1 ? '' : 's') + ' match a hit Pantheon predicts.'
+        + (m.unmatched.length ? '' : ' Every number seen is explained.'));
+    const misses = m.unmatched.length ? el('ul', {}, ...m.unmatched.slice(0, 20).map(n => { const b = nearest(n);
+      return el('li', {}, n.text + (n.colour ? ' (' + n.colour + ')' : '') + ': no predicted hit fits' + (b ? '; the nearest is ' + b.row.label + ' at ' + fmt(b.row.value, 1) + ' (' + (b.off >= 0 ? '+' : '') + fmt(b.off * 100, 1) + '%)' : '') + '.'); })) : null;
+
+    // Numbers from a labelled picture (trainer, Snapshots tab, menu "Simulacrum: hits").
+    const pics = forgeHits === null ? el('p', { class: 'dim' }, 'Looking for hit pictures…')
+      : forgeHits.length ? el('ul', {}, ...forgeHits.slice(0, 6).map(h => { const mine = h.numbers.filter(n => n.by === 'owner').length;
+        return el('li', {}, formatLocal(h.at) + ' · ' + (h.layout || 'hits') + ' · ' + h.numbers.length + ' number' + (h.numbers.length === 1 ? '' : 's') + (mine ? ' (' + mine + ' typed or corrected by you)' : '')
+          + ' · ' + (h.confirmed ? 'labels marked done' : 'labels not marked done yet') + (picture && picture.id === h.id ? ' · in use ' : ' '),
+          el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Use the numbers of the picture taken ' + formatLocal(h.at), onclick: () => { hitPicture[w.uniqueName] = h; drawHits(w, r); } }, 'Use these numbers')); }))
+      : el('p', { class: 'dim' }, 'No hit picture yet. In the trainer\'s Snapshots tab pick the menu "Simulacrum: hits", take a picture while the damage numbers are on screen, and correct the numbers it read.');
+    const clear = picture ? el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { delete hitPicture[w.uniqueName]; drawHits(w, r); } }, 'Stop using the picture') : null;
+
+    hitWrap.replaceChildren(head,
+      el('p', {}, 'Test the build in the Simulacrum and type the damage numbers you see. Pantheon says which hits it expected.'),
+      el('ol', {},
+        el('li', {}, 'Spawn ' + forge.target.name + ' at level ' + forge.target.level + (forge.target.steelPath ? ' (Steel Path)' : '') + '.'),
+        el('li', {}, 'Set the game\'s damage numbers to full numbers.'),
+        el('li', {}, 'Set the conditions above to what you will do (aiming, stacks, weak point hits).'),
+        el('li', {}, 'Hit one enemy and type the numbers below.')),
+      forgeDetails('hits', 'How this check works',
+        el('p', { class: 'dim' }, 'It checks what the arsenal cannot show: critical hits, weak points, armour, triggered effects. Unlike the arsenal check it uses the conditions as they are set.'),
+        el('p', { class: 'dim' }, 'Each projectile shows its own number, so multishot is not in them. Statuses over time show numbers too; those are not predicted here.')),
+      el('div', { class: 'table-wrap' }, table),
+      el('h3', {}, 'Numbers the game showed'), box, ...(clear ? [el('div', { class: 'row-actions' }, clear)] : []), verdict, ...(misses ? [misses] : []),
+      el('h3', {}, 'From a picture'), pics);
+    if (forgeHits === null) loadForgeHits().then(() => drawHits(w, r));
+  }
+
+  // Thoth's scales (F3): what each slot adds, damage types against the target, reliance on triggered effects.
+  const thothWrap = el('section', { class: 'section' });
+  const ledgerWrap = el('section', { class: 'section' });
+  function drawThoth(w, build, mode) {
+    if (typeof PantheonThoth === 'undefined') return;
+    const enemy = wiki && wiki.enemies && wiki.enemies[forge.target.name];
+    const target = enemy ? PantheonWeapon.scaleEnemy(enemy, forge.target.level, forge.target.steelPath) : null;
+    const evaluate = b => {
+      const r = mode ? PantheonAttacks.computeMode(PantheonWeapon.computeWeapon, b, mode) : PantheonWeapon.computeWeapon(b);
+      if (!target) return { dps: r.burstDps, result: r };
+      const v = r.attacks ? PantheonAttacks.versusMode(PantheonWeapon.versusTarget, r, target, wiki.damage, forge.target.strip) : PantheonWeapon.versusTarget(r, target, wiki.damage, forge.target.strip);
+      // Effective damage per second against the whole target (shields and health), from the time to kill.
+      return { dps: (target.health + target.shield) / Math.max(v.ttk, 1e-9), result: r, versus: v };
+    };
+    const a = PantheonThoth.audit(build, evaluate, {
+      target: target ? { name: forge.target.name, faction: target.faction } : null, damageTypes: wiki && wiki.damage, typeMultiplier: PantheonWeapon.typeMultiplier,
+      isUtility: m => !!(m && m.isUtility),
+      hasTrigger: s => PantheonWeapon.modEffects(s.mod, s.rank).conditional.some(c => c.effects.length),
+      statsOf: s => { const fx = PantheonWeapon.modEffects(s.mod, s.rank); return fx.always.concat(...fx.conditional.map(c => c.effects)).map(e => e.stat); },
+      calm: b => Object.assign({}, b, { frameArcanes: [], conditions: Object.assign({}, b.conditions, { galvanizedStacks: 0, arcaneStacks: 0, comboMultiplier: 1, statusTypes: 0 }) })
+    });
+    const mark = { bad: '✗', warn: '!', good: '✓', info: 'i' };
+    const list = a.findings.length ? el('ul', {}, ...a.findings.map(f => el('li', {}, el('b', {}, mark[f.level] + ' '), f.text))) : el('p', { class: 'dim' }, 'No findings.');
+    const share = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Slot'), el('th', {}, 'Adds to damage' + (target ? ' against ' + forge.target.name : ''))));
+    for (const s of a.slots) share.append(el('tr', {}, el('td', {}, s.label), el('td', {}, s.utility ? 'utility (not for damage)' : s.uncounted && s.share < 0.005 ? 'not counted yet (status / weak points)' : s.trigger && s.share < 0.005 ? 'only when triggered (see Conditions)' : (s.share >= 0 ? '+' : '') + fmt(s.share * 100, 1) + '%')));
+    thothWrap.replaceChildren(el('h2', {}, 'Build check (Thoth\'s scales)'), el('p', {}, el('b', {}, a.verdict)), list,
+      forgeDetails('thothSlots', 'What each slot adds', el('div', { class: 'table-wrap' }, share)),
+      forgeDetails('thothHow', 'How we worked it out',
+        el('p', { class: 'dim' }, 'Each slot is measured by working the build out without it, with the conditions and target above. Not checked yet: mod capacity and polarities, and slot order for elements.')));
+  }
+
+  function recompute() {
+    const w = forge.weaponId && idx.byId.get(forge.weaponId);
+    drawHistory(w || null);
+    if (!w) {
+      // (s53, audit N8) Every tab that needs a weapon says so, not only Damage.
+      const none = what => el('p', { class: 'dim', 'data-no-weapon': '1' }, 'Pick a weapon on the Weapon tab to see ' + what + '.');
+      results.replaceChildren(el('p', { class: 'dim' }, 'Pick a weapon to start.')); kataWrap.replaceChildren(none('what the game\'s Arsenal should show for it'));
+      hitWrap.replaceChildren(none('the hit numbers to look for in the game')); thothWrap.replaceChildren(none('how its build is graded and what it costs')); ledgerWrap.replaceChildren();
+      historyWrap.replaceChildren(none('what the game\'s updates changed on it'));
+      return;
+    }
+    const rivenType = forgeRivenType(idx, w);
+    const rivenMod = rivenType && forge.riven ? PantheonRiven.toMod(forge.riven.stats, rivenType.upgradeEntries) : null;
+    // The sections under the mods count only when their switch is on.
+    const frameOn = forgeUses('frame'), liveShards = forgeUses('shards') ? forge.shards : [], livePerks = forgeUses('evo') ? forge.perks : [];
+    // (Plan 29 step 4) What nothing in the loadout can set off is left out of every number below.
+    let unmetNow = [];
+    try { unmetNow = forgeNeedsAudit(idx, w, frameOn).unmet; } catch (e) { unmetNow = []; }
+    const bare = {
+      unmet: unmetNow, frameStats: frameOn && forge.frameStats ? forge.frameStats : null,
+      weapon: forgeStanceForm(idx, w, forge.stance),
+      mods: forge.mods.map(s => !s ? null : s.riven ? (rivenMod ? { mod: rivenMod, rank: 0 } : null) : { mod: idx.modById.get(s.id), rank: s.rank }),
+      exilus: forge.exilus ? { mod: idx.modById.get(forge.exilus.id), rank: forge.exilus.rank } : null,
+      aura: frameOn && forge.aura && idx.auraById.get(forge.aura.id) ? { mod: idx.auraById.get(forge.aura.id), rank: forge.aura.rank } : null,
+      aura2: frameOn && forge.twoAuras && forge.aura2 && idx.auraById.get(forge.aura2.id) ? { mod: idx.auraById.get(forge.aura2.id), rank: forge.aura2.rank } : null,
+      arcane: forge.arcane ? { mod: idx.arcaneById.get(forge.arcane.id), rank: forge.arcane.rank } : null,
+      frameArcanes: frameOn ? forge.frameArcanes.map(a => a ? { mod: idx.arcaneById.get(a.id), rank: a.rank, active: a.active !== false, residual: a.residual } : null) : [],
+      modSets: idx.modSets,
+      framePassive: forge.framePassive || '', framePassiveActive: forge.framePassiveActive || 0, weaponClassName: forgeOwnSlots(w).class || '', weaponPunchThrough: forgeOwnPunchThrough(w),
+      valence: forge.valence.element ? forge.valence : null,
+      // The Warframe's Archon shards that act on this weapon, counted like mods.
+      extraSum: forgeExtraSum(PantheonWeapon.shardSum(liveShards, w).sum, frameOn ? forge.abilityBuffs : null, w),
+      conditions: forge.conditions
+    };
+    // Weapons with several attacks (a rocket's hit and explosion, alt fire...): each attack separately, then added up.
+    if (forgeModeWeapon !== w.uniqueName) { forgeMode = 0; forgeModeWeapon = w.uniqueName; }
+    const rawSplit = (typeof PantheonAttacks !== 'undefined' && wiki && wiki.weaponAttacks) ? PantheonAttacks.splitAttacks(w, wiki.weaponAttacks[w.uniqueName]) : null;
+    // The chosen Incarnon evolutions go on the weapon and on each fire mode (the form's side on the Incarnon form).
+    const evolved = forgeWithPerks(w, bare, rawSplit, livePerks);
+    const build = evolved.build, split = evolved.split;
+    const mode = split && split.modes.length ? split.modes[Math.min(forgeMode, split.modes.length - 1)] : null;
+    const r = mode ? PantheonAttacks.computeMode(PantheonWeapon.computeWeapon, build, mode) : PantheonWeapon.computeWeapon(build);
+    drawKata(w, build, mode);
+    drawHits(w, r);
+    // For the cards' "what adds to it": the same modes worked out without the Archon shards, and without the Incarnon
+    // evolutions (each only when the build has some; worked out the first time a card asks).
+    const meleeForm0 = w.productCategory === 'Melee' && typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.meleeFormOf(w.name) : null;
+    const modesOf = e => PantheonAttacks.arsenalModes(PantheonWeapon, e.build, { split: e.split, formBuild: e.formBuild, meleeForm: meleeForm0, formRecord: typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.formRecord : null });
+    const once = f => { let v; return () => (v === undefined ? (v = f()) : v); };
+    const alt = {
+      noShards: (liveShards || []).some(Boolean) ? once(() => modesOf(forgeWithPerks(w, Object.assign({}, bare, { extraSum: {} }), rawSplit, livePerks))) : null,
+      noPerks: (livePerks || []).some(Boolean) ? once(() => modesOf(forgeWithPerks(w, bare, rawSplit, []))) : null
+    };
+    drawBench(w, build, split, evolved.formBuild, alt);
+    const card = (t, v, n) => el('section', { class: 'card' }, el('h2', {}, t), el('div', { class: 'value' }, v), el('div', { class: 'note' }, n || ''));
+    // Plain pages (s37): a headline first, cards with one fact each, and every formula, source and caveat in
+    // "How we worked it out" (maths) at the end of the results.
+    const maths = [];
+    const headline = el('p', { class: 'forge-headline' });
+    const out = [headline, el('div', { class: 'cards' },
+      card('Damage per shot', fmt(r.perShot), 'before critical hits · ' + fmt(r.multishot, 2) + ' projectiles a shot'),
+      card('Damage per second', fmt(r.burstDps, 0), 'while firing, critical hits averaged in'),
+      card('With reloads', r.sustainedDps == null ? '—' : fmt(r.sustainedDps, 0), r.magazine ? 'damage a second · magazine ' + r.magazine + (r.ammoEfficiency ? ' (lasts ' + fmt(r.magazineShots, 0) + ' shots)' : '') + ', reload ' + fmt(r.reload, 2) + ' s' : 'no magazine'),
+      card('Critical hits', pct(r.critChance) + ' × ' + fmt(r.critMultiplier, 2), 'a hit does ×' + fmt(r.avgCrit, 3) + ' on average'),
+      ...(r.weak && !r.attacks && (r.weak.share > 0 || r.weak.bodyFactor !== 1) ? [card('Weak point hit', fmt(r.weak.avgHit, 0), '×' + fmt(r.weak.multiplier, 2) + (r.weak.head ? ' head' : '') + ' · critical ' + pct(r.weak.critChance) + ' · ' + fmt(r.weak.share * 100, 0) + '% of hits' + (r.weak.bodyFactor !== 1 ? ' · other hits ×' + fmt(r.weak.bodyFactor, 2) : '') + (r.multishotLocked ? ' · multishot fixed by Acuity' : ''))] : []),
+      card('Status chance', pct(r.statusChance), (PantheonWeapon.isMelee(w) ? 'attack speed ' : 'fire rate ') + fmt(r.arsenalFireRate != null ? r.arsenalFireRate : r.fireRate, 2) + ' a second' + (r.chargeTime ? ' in the Arsenal; ' + fmt(r.fireRate, 2) + ' shots a second with the ' + fmt(r.chargeTime, 2) + ' s charge' : '')),
+      ...(r.punchThroughKnown && r.punchThrough ? [card('Punch through', fmt(r.punchThrough, 1) + ' m', r.punchThroughAdded ? fmt(r.punchThrough - r.punchThroughAdded, 1) + ' m its own + ' + fmt(r.punchThroughAdded, 1) + ' m from mods and the Warframe' : 'the weapon\'s own')]
+        : r.punchThroughAdded ? [card('Punch through added', '+' + fmt(r.punchThroughAdded, 1) + ' m', 'from mods and the Warframe')] : []),
+      ...(r.nextHitElectricity ? [card('Next attack only', '+' + fmt(r.nextHitElectricity, 0) + ' Electricity', 'Volt\'s stored charge; not in the damage per second')] : []),
+      ...(r.nextShotMultiplier ? [card('Next shot only', '×' + fmt(r.nextShotMultiplier, 2), 'from the arcane; not in the damage per second')] : []))];
+    maths.push(el('p', { class: 'dim' }, 'Damage per second averages critical hits into every hit and leaves out reloads; "With reloads" counts the magazine and the reload time.'));
+    if (r.punchThroughKnown && r.punchThrough) maths.push(el('p', { class: 'dim' }, 'Punch through: the weapon\'s own comes from the wiki\'s weapon table.'));
+    else if (r.punchThroughAdded) maths.push(el('p', { class: 'dim' }, 'Punch through: this weapon\'s own is not in the wiki\'s weapon table, so only what mods and the Warframe add is shown.'));
+    if (r.heavy) {
+      const h = r.heavy;
+      out.push(el('h2', {}, 'Heavy attack (combo x' + h.combo + ')'), el('div', { class: 'cards' },
+        card('Heavy hit', fmt(h.avgHit, 0), fmt(h.perHit, 0) + ' before critical hits · heavy multiplier x' + fmt(h.multiplier, 2)),
+        card('Heavy critical', pct(h.critChance) + ' × ' + fmt(r.critMultiplier, 2), 'critical chance on heavy attacks'),
+        card('Wind-up', h.windUp == null ? '—' : fmt(h.windUp, 2) + ' s', 'an estimate'),
+        card('Combo after the heavy', 'x' + h.comboAfter, 'Heavy Attack Efficiency ' + pct(h.efficiency) + (h.initialCombo ? ' · initial combo ' + fmt(h.initialCombo, 0) : '')),
+        ...(h.tennokai ? [card('Tennokai heavy', fmt(h.tennokai.avgHit, 0), fmt(h.tennokai.perHit, 0) + ' before critical hits · critical ×' + fmt(h.tennokai.critMultiplier, 2) + ' · ' + (h.tennokai.every ? 'an opening every ' + h.tennokai.every + ' hits' : 'an opening on ' + pct(h.tennokai.chance) + ' of hits') + ' · costs no combo')] : [])));
+      maths.push(el('p', { class: 'dim' }, 'Heavy attacks: True Steel variants and riven critical chance count twice on heavies. Wind-up (estimate): wind-up speed is applied as time ÷ (1 + bonus); no game file or wiki page gives the rule.'));
+    }
+    if (r.slide || r.meleeExtra) {
+      const x = r.meleeExtra || {};
+      if (x.finisher) maths.push(el('p', { class: 'dim' }, 'Finishers (WARFRAME Wiki, Finisher): the hit, with elemental and physical mods counted for half, times the multiple for this kind of weapon; a stealth, back or front finisher is multiplied again by one plus the stealth bonus (+7 on a fully ranked weapon). All of it is Finisher damage, which ignores armour.' + (x.finisher.bonus > 1 ? ' Finishing Touch and Covert Lethality are taken as one more multiplier (×' + fmt(x.finisher.bonus, 2) + '): the wiki says they raise the damage, not how.' : '') + ' Not checked in the game.'));
+      out.push(el('h2', {}, 'Slide, combo and reach'), el('div', { class: 'cards' },
+        ...(r.slide ? [card('Slide attack', fmt(r.slide.avgHit, 0), fmt(r.slide.hit, 0) + ' before critical hits · x' + fmt(r.slide.multiplier, 2) + ' a normal hit · critical ' + pct(r.slide.critChance))] : []),
+        card('Combo', fmt(x.hitsPerTier, 1) + ' hits a tier', 'each hit counts ' + fmt(x.comboPerHit, 2) + (x.comboOnBleed ? ' · every bleed tick adds one more' : '')),
+        ...(x.finisher ? [
+          ...(x.finisher.stealth ? [card('Stealth finisher', fmt(x.finisher.stealth, 0), '×' + fmt(x.finisher.multipliers.stealth, 1) + ' for ' + (/s$/.test(x.finisher.of) ? x.finisher.of : 'a ' + x.finisher.of) + ', then ×' + fmt(x.finisher.stealthFactor, 0) + ' for stealth on a fully ranked weapon · ' + fmt(x.finisher.stealthCritical, 0) + ' on a critical hit · ignores armour')] : []),
+          ...(x.finisher.ground ? [card('Ground finisher', fmt(x.finisher.ground, 0), '×' + fmt(x.finisher.multipliers.ground, 1) + ' the hit, every blow of it added up · ignores armour')] : []),
+          ...(x.finisher.back ? [card('Back and front finisher', fmt(x.finisher.back, 0) + (x.finisher.front && x.finisher.front !== x.finisher.back ? ' and ' + fmt(x.finisher.front, 0) : ''), 'on a stunned enemy, from behind' + (x.finisher.front && x.finisher.front !== x.finisher.back ? ' and from the front' : ' or the front') + ' · ignores armour')] : [])]
+          : (x.finisherBonus > 1 ? [card('Finishers', '×' + fmt(x.finisherBonus, 2), 'on top of the weapon\'s own finisher multiplier, which the wiki does not list for this kind of weapon')] : [])),
+        ...(x.range != null ? [card('Range', fmt(x.range, 2) + ' m', x.rangeAdded ? fmt(x.range - x.rangeAdded, 2) + ' m its own + ' + fmt(x.rangeAdded, 2) + ' m from mods' : 'the weapon\'s own')] : []),
+        ...(x.armorPerHit ? [card('Armour taken off', fmt(x.armorPerHit, 0) + ' a hit', 'for good; counted in the fight below')] : [])));
+      if (x.armorPerHit) maths.push(el('p', { class: 'dim' }, 'Armour taken off a hit is taken off for good, before percentage armour strips, and is used in the fight with status effects.'));
+    }
+    if (r.slam) {
+      out.push(el('h2', {}, 'Slam attacks'), el('div', { class: 'cards' },
+        card('Slam', fmt(r.slam.avgHit, 0), 'at the centre · ' + pct(r.slam.edge) + ' at the edge of ' + (r.slam.radius || '?') + ' m'),
+        card('Heavy slam', r.slam.heavyAvgHit == null ? '—' : fmt(r.slam.heavyAvgHit, 0), 'at the centre, combo x' + r.combo + ' · ' + pct(r.slam.heavyEdge) + ' at the edge')));
+      maths.push(el('p', { class: 'dim' }, 'Slams: x' + fmt(r.slam.multiplier, 1) + ' weapon damage at the centre of a ' + (r.slam.radius || '?') + ' m area' + (r.slam.slamDamage ? ', slam damage +' + pct(r.slam.slamDamage) : '') + '. The heavy slam is before weaknesses and armour.'));
+    }
+
+    if (split && (split.modes.length > 1 || split.notes.length)) {
+      const bits = [];
+      if (split.modes.length > 1) {
+        const pickMode = el('select', { class: 'field field-small', 'aria-label': 'Fire mode' }, ...split.modes.map((m, i) => el('option', { value: String(i) }, m.name + (m.fromDe ? '' : ' (wiki numbers)'))));
+        pickMode.value = String(Math.min(forgeMode, split.modes.length - 1));
+        pickMode.addEventListener('change', () => { forgeMode = Number(pickMode.value) || 0; recompute(); });
+        bits.push(el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Fire mode'), pickMode));
+      }
+      if (mode && !mode.fromDe) maths.push(el('p', { class: 'dim' }, 'This fire mode\'s numbers come from the wiki only (DE\'s data describes the first mode); they may be out of date.'));
+      for (const n of split.notes) maths.push(el('p', { class: 'dim' }, n));
+      out.unshift(...bits);
+    }
+    const typeRows = r.attacks ? r.attacks.flatMap(p => Object.entries(p.result.perType).sort((a, b) => b[1] - a[1]).map(([k, v]) => [p.name, k, v, p.result.statusWeights[k]]))
+      : Object.entries(r.perType).sort((a, b) => b[1] - a[1]).map(([k, v]) => [null, k, v, r.statusWeights[k]]);
+    const t = el('table', { class: 'data' }, el('tr', {}, ...(r.attacks ? [el('th', {}, 'Attack')] : []), el('th', {}, 'Damage type'), el('th', {}, 'Per shot'), el('th', {}, 'Chance a status is this type')));
+    for (const [a, k, v, sw] of typeRows) t.append(el('tr', {}, ...(r.attacks ? [el('td', {}, a)] : []), el('td', {}, PantheonPictures.damageUrl(k) ? damageChip(k) : k), el('td', {}, fmt(v, 2)), el('td', {}, pct(sw))));
+    if (r.attacks) {
+      const at = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Attack'), el('th', {}, 'Per shot'), el('th', {}, 'Critical'), el('th', {}, 'Status'), el('th', {}, 'Kind')));
+      for (const p of r.attacks) at.append(el('tr', {}, el('td', {}, p.name), el('td', {}, fmt(p.result.perShot, 1)), el('td', {}, pct(p.result.critChance) + ' × ' + fmt(p.result.critMultiplier, 2)),
+        el('td', {}, pct(p.result.statusChance)), el('td', {}, p.shotType === 'AoE' ? 'area' + (p.falloff ? ', down to ' + pct(1 - (Number(p.falloff.Reduction) || 0)) + ' at ' + (p.falloff.EndRange || '?') + ' m' : '') : (p.shotType || ''))));
+      out.push(el('h2', {}, 'Attacks'), el('p', { class: 'dim' }, 'The cards above add these attacks up.'), el('div', { class: 'table-wrap' }, at));
+      maths.push(el('p', { class: 'dim' }, 'Each attack is modded from its own base damage; the cards above add them up. Area attacks are counted at full damage (centre).'));
+    }
+    maths.push(el('p', { class: 'dim' }, '"Chance a status is this type" is each damage type\'s status weight: a status effect picks its type in proportion to it.'));
+    // Damage by type as bars in each type's own colour (plan 22 step 4); the table under them keeps the status shares.
+    const byType = {};
+    for (const [, k, v] of typeRows) byType[k] = (byType[k] || 0) + v;
+    const typeBars = PantheonCharts.bars(Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: k, value: Math.round(v * 100) / 100,
+      colour: PantheonCharts.damageColour(k) || undefined, icon: typeof damageIcon === 'function' ? damageIcon(k) : null })), { label: 'Damage by type, per shot' });
+    out.push(el('h2', {}, 'Damage by type'), typeBars, forgeDetails('types', 'Per attack, and the chance a status is each type', el('div', { class: 'table-wrap' }, t)));
+
+    const enemy = wiki && wiki.enemies && wiki.enemies[forge.target.name];
+    let versus = null, fight = null, shownLevel = forge.target.level; // for the headline (the level the game shows)
+    if (enemy) {
+      const target = PantheonWeapon.scaleEnemy(enemy, forge.target.level, forge.target.steelPath);
+      const v = r.attacks ? PantheonAttacks.versusMode(PantheonWeapon.versusTarget, r, target, wiki.damage, forge.target.strip) : PantheonWeapon.versusTarget(r, target, wiki.damage, forge.target.strip);
+      versus = v; shownLevel = target.level;
+      out.push(el('h2', {}, 'Against ' + forge.target.name + ' (' + target.faction + ', level ' + target.level + ')'),
+        el('div', { class: 'cards' },
+          card('Time to kill', fmt(v.ttk, 2) + ' s', 'hits only, no reloads or status effects'),
+          card('Target', fmt(target.health, 0) + ' health', fmt(target.shield, 0) + ' shield · ' + fmt(target.armor, 0) + ' armour'),
+          card('Damage a second to health', fmt(v.healthDps, 0), v.bane > 1 ? 'with your faction mod (×' + fmt(v.bane, 2) + ')' : 'after weaknesses and armour'),
+          card('Damage a second to shields', target.shield ? fmt(v.shieldDps, 0) : '—', target.shield ? 'armour does not protect shields' : 'no shields')));
+      maths.push(el('p', { class: 'dim' }, 'Against ' + forge.target.name + ': direct hits, body shots, no reloads. Armour lets ×' + fmt(v.armorFactor, 3) + ' of the damage through to health; weaknesses and resistances come from the wiki\'s damage-type table'
+        + (v.bane > 1 ? '; the faction mod multiplies by ×' + fmt(v.bane, 2) : '') + '. Shields take no armour reduction.'));
+      if (v.heavyHits != null) out.push(el('div', { class: 'cards' },
+        card('Heavy hit to health', fmt(v.heavyToHealth, 0), 'after weaknesses and armour'),
+        card('Heavies to kill', String(v.heavyHits), 'at combo x' + r.heavy.combo)));
+      if (v.heavyHits != null) maths.push(el('p', { class: 'dim' }, 'Heavy attacks against the target: the average critical hit, direct hits only, no forced status effects.'));
+      // Status effects over the fight (R132): procs, stacks, damage over time and what they do to the next hits.
+      if (typeof PantheonStatus !== 'undefined') {
+        const parts = r.attacks ? r.attacks.map(p => p.result) : [r];
+        const sim = PantheonStatus.simulate(parts, target, wiki.damage, PantheonWeapon.typeMultiplier, { bane: v.bane, strip: forge.target.strip, seconds: 120 });
+        fight = sim;
+        const lastStacks = {};
+        for (const snap of sim.timeline) for (const [k, n] of Object.entries(snap)) if (!/^(t|health|shield)$/.test(k)) lastStacks[k] = Math.max(lastStacks[k] || 0, n);
+        const split = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Damage from'), el('th', {}, 'Share')));
+        for (const [k, n] of Object.entries(sim.dealt).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])) split.append(el('tr', {}, el('td', {}, k === 'direct' ? 'Hits' : k === 'Blast' ? 'Blast (detonations)' : k + ' (damage over time)'), el('td', {}, pct(sim.total ? n / sim.total : 0))));
+        const procs = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Status'), el('th', {}, 'Times a second'), el('th', {}, 'Most stacks')));
+        for (const [k, n] of Object.entries(sim.procsPerSecond).sort((a, b) => b[1] - a[1])) procs.append(el('tr', {}, el('td', {}, k), el('td', {}, fmt(n, 2)), el('td', {}, k === 'Heat' ? (lastStacks.Heat ? 'burning' : '—') : lastStacks[k] != null ? fmt(lastStacks[k], 1) : '—')));
+        out.push(el('h2', {}, 'With status effects'), el('div', { class: 'cards' },
+          card('Time to kill', sim.ttk == null ? 'over ' + sim.seconds.toFixed(0) + ' s' : fmt(sim.ttk, 2) + ' s', 'with reloads and status effects · hits only: ' + fmt(v.ttk, 2) + ' s'),
+          card('From status', pct(sim.statusShare), 'of the damage came from status effects over time')),
+          el('div', { class: 'table-wrap' }, split), el('div', { class: 'table-wrap' }, procs));
+        maths.push(el('p', { class: 'dim' }, 'With status effects: an expected-value fight in 0.05 s steps against this one target: each projectile procs its status chance, split by each damage type\'s share; Viral, Magnetic, Corrosive, Heat, Cold and Puncture stacks change the following hits; Slash, Heat, Toxin, Electricity and Gas tick, and Blast stacks go off after 1.5 s or all at once at 10 (wiki formulas, faction counted twice). Not counted: ' + sim.notModelled.join('; ') + '.'),
+          el('p', { class: 'dim' }, 'Estimates in the fight: status duration mods lengthen every status; Slash bleed hits shields like other damage; Blast detonations go through shields and armour like a hit; 10 Cold stacks count as frozen while procs keep them up (the game freezes for 3 s, then leaves 3 stacks).'));
+      }
+    } else {
+      out.push(el('p', { class: 'dim' }, forge.target.name ? 'No enemy called "' + forge.target.name + '" in the wiki table.' : 'Pick a target enemy to see time to kill.'));
+    }
+    if (r.conflicts && r.conflicts.length) out.push(el('p', { role: 'status' }, '⚠ The game won\'t let you fit these together: ' + r.conflicts.join('; ') + '. The numbers count both, so they are higher than you can reach.'));
+    if (r.unknown.length) out.push(el('p', { class: 'dim' }, r.unknown.length + ' mod effect' + (r.unknown.length === 1 ? ' is' : 's are') + ' not counted yet (listed under "How we worked it out").'));
+    if (build.arcane && build.arcane.mod) {
+      const means = PantheonWeapon.arcaneStacksMeaning(build.arcane.mod, build.arcane.rank);
+      if (means) maths.push(el('p', { class: 'dim' }, build.arcane.mod.name + ': "Arcane stacks up" stands for ' + means.trigger.replace(/^On /, 'on ').replace(/^[A-Z]/, c => c.toLowerCase()) + ' (' + (means.stacks > 1 ? '0 to ' + means.stacks : '0 or 1') + '). It is set to ' + (Number((build.conditions || {}).arcaneStacks) || 0) + ' (under "Advanced settings").'));
+    }
+    if (r.unknown.length) maths.push(el('p', { class: 'dim' }, 'Mod lines Pantheon can\'t calculate yet (left out):'), el('ul', {}, ...r.unknown.map(u => el('li', {}, u.replace(/<[^>]+>/g, '')))));
+    maths.push(el('p', { class: 'dim' }, 'Not counted: ' + r.notModelled.join('; ') + '. Formulas: docs/planning/02-codex.md.'));
+    const headText = forgeHeadline(r, versus, fight, forge.target.name, shownLevel, forge.target.steelPath).join(' · ');
+    headline.append(el('b', {}, headText));
+    benchHead.replaceChildren(el('b', {}, headText), ' ', el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { if (forgeTabs) forgeTabs.showTab('damage'); } }, 'See the damage'));
+    out.push(forgeDetails('maths', 'How we worked it out', ...maths));
+    results.replaceChildren(...out);
+    drawThoth(w, build, mode);
+    if (typeof drawLedger === 'function') drawLedger(ledgerWrap, idx, w);
+  }
+
+  // Plan 22 step 4: the page is sub-tabs. The sections are made once and kept (their own controls redraw them), so a
+  // tab only puts them on the page. The saved builds, weapon and Warframe, are on a tab of their own.
+  const buildTab = [];
+  buildTab.push(el('section', { class: 'section' }, el('h2', {}, 'Weapon'), list, el('div', { class: 'row-actions' }, weaponBox), accountNote, valenceWrap, equippedWrap));
+  buildTab.push(el('section', { class: 'section' }, el('h2', {}, 'Upgrades'), slotsWrap, benchHead));
+  // Target and conditions (plain pages, s37): what most players set is shown; the rest is under "Advanced settings",
+  // kept open across redraws. Every box keeps its default and its tooltip.
+  buildTab.push(el('section', { class: 'section' }, el('h2', {}, 'Target and conditions'),
+    enemyList, el('div', { class: 'row-actions' }, targetBox, el('span', { class: 'dim' }, 'Level'), level, el('label', { class: 'dim' }, sp, ' Steel Path'), strip),
+    el('div', { class: 'row-actions' }, aimingTick.node,
+      el('span', { class: 'dim', title: 'Weak points, for guns: the share of your hits that land on one. It changes the damage per second and the fight, not the damage per shot. A share above 0 also counts effects triggered by a weak point hit.' }, 'Headshots / weak point hits %'), weakShare,
+      el('span', { class: 'dim', title: 'Melee only: x2 after 20 hits, +1 per 20 more, x12 at 220 (x13 Venka Prime). It multiplies heavy attacks and drives Blood Rush and Weeping Wounds; it does not multiply normal hits.' }, 'Combo (melee)'), comboBox,
+      el('span', { class: 'dim', title: 'A Warframe passive that fits this weapon. One that is always on (Excalibur with swords, Mesa with sidearms, Kullervo with melee, Saryn) is part of the arsenal\'s numbers. One that needs something to be true in a mission (Zephyr in the air, Yareli moving, Nyx with confused enemies) is counted only when you say so, and never in the Kata numbers.' }, 'Warframe'), framePick, frameActive, frameAmount, frameAmountNote),
+    forgeDetails('advanced', 'Advanced settings',
+      el('p', { class: 'dim' }, 'Most builds never need these. Hover a label for what it does.'),
+      el('div', { class: 'row-actions' }, el('span', { class: 'dim', title: 'Stacks built by kills (Galvanized mods and the like) that you assume are up.' }, 'Kill stacks up'), stacks,
+        el('span', { class: 'dim', title: 'How many different status effects are on the enemy (Condition Overload, Galvanized Aptitude and the like).' }, 'Status effects on the enemy'), statusTypes,
+        el('span', { class: 'dim', title: 'How many stacks of the arcane\'s effect you assume are up (1 = active for arcanes that do not stack). 0 leaves the arcane\'s triggered effect out. Picking an arcane sets it to the most.' }, 'Arcane stacks up'), arcaneStacks),
+      el('div', { class: 'row-actions' }, weakTick.node, otherTick.node),
+      el('div', { class: 'row-actions' }, el('span', { class: 'dim', title: 'The weak point\'s own multiplier: 3 on a usual humanoid head; some weak points are 1.5 or 1.' }, 'Weak point multiplier ×'), weakMult,
+        el('label', { class: 'dim', title: 'A head: critical hits count double and Weak Point Damage counts 1.5 times. Untick for a weak point that is not a head.' }, weakHead, ' the weak point is a head')))));
+  const damageTab = [results];
+  // Plan 28 (s52): the loadout screen is the first tab (app/js/hephaestus-loadout.js). A slot's mod screen is the
+  // Weapon or the Warframe tab, which then carry a way back to it.
+  const hasLoadout = typeof renderForgeLoadout === 'function';
+  const backBar = () => (hasLoadout ? forgeLoadoutBackBar() : null);
+  // Which tab to open: the one asked for; else, when the page comes back on the loadout tab but another page has
+  // put a weapon or a Warframe on a bench since it was last shown (the planners, Thoth, Athena), that bench.
+  let openTab = forgeOpenTab || undefined;
+  const lastTab = PantheonBlocks.rememberedTab('hephaestus');
+  if (!openTab && hasLoadout && (lastTab === 'loadout' || !lastTab)) {
+    if (forge.weaponId && forge.weaponId !== forgeLoadout.seenWeapon) openTab = 'build';
+    else if (typeof frameForge !== 'undefined' && frameForge.frameId && frameForge.frameId !== forgeLoadout.seenFrame) openTab = 'frame';
+  }
+  forgeTabs = subTabs('hephaestus', [
+    ...(hasLoadout ? [{ id: 'loadout', label: 'Loadout', draw: () => renderForgeLoadout() }] : []),
+    { id: 'build', label: 'Weapon', draw: () => [backBar(), hasLoadout ? forgeLoadoutGaveBox(idx) : null].concat(buildTab) },
+    // The Warframe build page (app/js/hephaestus-frame.js); it keeps and redraws itself.
+    ...(typeof renderFrameForge === 'function' ? [{ id: 'frame', label: 'Warframe', draw: () => [backBar(), renderFrameForge()] }] : []),
+    // Plan 28 step 4: the companion's mods and numbers (app/js/hephaestus-companion.js).
+    ...(typeof renderCompanionForge === 'function' ? [{ id: 'companion', label: 'Companion', draw: () => [backBar(), renderCompanionForge()] }] : []),
+    ...(typeof renderVehicleForge === 'function' ? [{ id: 'vehicle', label: 'Archwing and Necramech', draw: () => [backBar(), renderVehicleForge()] }] : []),
+    ...(typeof renderOperatorForge === 'function' ? [{ id: 'operator', label: 'Operator and Amp', draw: () => [renderOperatorForge()] }] : []),
+    ...(typeof renderRailjackForge === 'function' ? [{ id: 'railjack', label: 'Railjack', draw: () => [renderRailjackForge()] }] : []),
+    { id: 'saved', label: 'Saved builds', draw: () => [library].concat(typeof frameSavedBuildsSection === 'function' ? [frameSavedBuildsSection(() => { if (forgeTabs) forgeTabs.showTab('frame'); })] : [], [typeof gearSavedSection === 'function' ? gearSavedSection(id => { if (forgeTabs) forgeTabs.showTab(id); }) : null, forgeFormaSection(idx), forgeShareSection(idx, () => { drawLibrary(); if (forgeTabs) forgeTabs.showTab('saved'); })]) },
+    { id: 'damage', label: 'Damage', draw: () => damageTab },
+    { id: 'grade', label: 'Grade and cost', draw: () => [thothWrap, ledgerWrap] },
+    { id: 'kata', label: 'Check against the game', draw: () => [kataWrap] },
+    { id: 'hits', label: 'Hit check', draw: () => [hitWrap] },
+    { id: 'notes', label: 'Patch notes', draw: () => [historyWrap] }
+  ], { open: openTab });
+  forgeOpenTab = null;
+  if (hasLoadout) forgeLoadout.tabs = forgeTabs;
+  parts.push(forgeTabs);
+  drawValence(); drawSlots(); recompute();
+  return parts;
+}
+
+// Plan 22 rule 2: empties the weapon bench (also "New build"): no weapon, no mods, nothing taken from a Warframe.
+function forgeClear() {
+  forgeReset();
+  redrawForge();
+}
+// The bench emptied without drawing the page (the loadout screen empties it before it puts a slot's item on it).
+function forgeReset() {
+  Object.assign(forge, { buildId: null, name: '', notes: '', weaponId: null, mods: new Array(FORGE_SLOTS).fill(null), valence: { element: '', percent: 0 },
+    exilus: null, arcane: null, stance: null, aura: null, aura2: null, twoAuras: false, configTab: null, frameFrom: null, frameKit: null, framePassive: '', framePassiveActive: 0,
+    polarities: { mods: new Array(FORGE_SLOTS).fill(''), exilus: '', stance: '' }, use: { evo: null, frame: null, shards: null },
+    frameArcanes: [null, null], perks: [], shards: [null, null, null, null, null], riven: null, sampleId: null, sampleSource: null, abilityBuffs: [], loadoutGave: null, frameStats: null, unmet: [],
+    conditions: { galvanizedStacks: 0, statusTypes: 0, arcaneStacks: 0, comboMultiplier: 1, setPieces: {}, aiming: false, weakPoint: false, triggered: false, weakPointShare: 0, weakPointMultiplier: 3, weakPointHead: true } });
+  forgeSaveOpen = false;
+}
+if (typeof clearPlace === 'function') clearPlace({
+  id: 'heph-weapon', page: 'hephaestus', label: 'Hephaestus: the weapon on the bench',
+  picked: () => !!forge.weaponId, clear: forgeClear,
+  pick: async () => {
+    const w = forgeList('ExportWeapons').find(x => x.productCategory === 'LongGuns' && x.name === 'Braton') || forgeList('ExportWeapons').find(x => x.productCategory === 'LongGuns');
+    forge.weaponId = w.uniqueName;
+    PantheonBlocks.rememberTab('hephaestus', 'build');
+    const main = document.getElementById('main'); main.dataset.view = ''; show('hephaestus');
+  }
+});

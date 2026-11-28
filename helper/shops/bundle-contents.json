@@ -1,0 +1,68 @@
+{
+ "_source": "Varzia's bundles and sets, matched by hand 2026-11-19: part names from AlecaFrame's item list, contents from the wiki (Varzia, Prime Resurgence, Update 32, Glyph, Orbiter pages). The two interior decorations are ship scenes that AlecaFrame doesn't name; their ids come from the owner's inventory. A ware listed here counts as owned only when every part is owned. tools/Update-SyndicateDetails.ps1 applies this file; keyed by the ware's name as the wiki gives it.",
+ "bundles": {
+  "Operator Vayas Prime Accessories": [
+   "/Lotus/Upgrades/Skins/Operator/Accessories/VayasPrimeDiadem",
+   "/Lotus/Upgrades/Skins/Operator/Accessories/VayasPrimeMask",
+   "/Lotus/Upgrades/Skins/Operator/Accessories/VayasPrimeEarpiece"
+  ],
+  "Avia Prime Armor Set": [
+   "/Lotus/Upgrades/Skins/Armor/PrimeAviaArmor/PrimeAviaCArmor",
+   "/Lotus/Upgrades/Skins/Armor/PrimeAviaArmor/PrimeAviaAArmor",
+   "/Lotus/Upgrades/Skins/Armor/PrimeAviaArmor/PrimeAviaLArmor"
+  ],
+  "Verv Armor Set": [
+   "/Lotus/Upgrades/Skins/Armor/Twitch2021Armor/TwitchArmor2021C",
+   "/Lotus/Upgrades/Skins/Armor/Twitch2021Armor/TwitchArmor2021A",
+   "/Lotus/Upgrades/Skins/Armor/Twitch2021Armor/TwitchArmor2021L"
+  ],
+  "Verv Sentrex Sentinel Accesories": [
+   "/Lotus/Upgrades/Skins/Sentinels/Wings/TwitchSentWings",
+   "/Lotus/Upgrades/Skins/Sentinels/Masks/TwitchSentHeadMask",
+   "/Lotus/Upgrades/Skins/Sentinels/Tails/TwitchSentTail"
+  ],
+  "Opula Armor Bundle": [
+   "/Lotus/Upgrades/Skins/Armor/Opula/OpulaArmorC",
+   "/Lotus/Upgrades/Skins/Armor/Opula/OpulaArmorA",
+   "/Lotus/Upgrades/Skins/Armor/Opula/OpulaArmorL"
+  ],
+  "Iridos Armor Set": [
+   "/Lotus/Upgrades/Skins/Armor/CrpModular/CrpModularCArmorTwitch",
+   "/Lotus/Upgrades/Skins/Armor/CrpModular/CrpModularAArmorTwitch",
+   "/Lotus/Upgrades/Skins/Armor/CrpModular/CrpModularLArmorTwitch"
+  ],
+  "Liset Spektaka Skin": [
+   "/Lotus/Upgrades/Skins/Liset/LisetSkinTwitchPrime"
+  ],
+  "Necraloid Bundle": [
+   "/Lotus/Types/StoreItems/AvatarImages/TwitchNecraloidGlyph",
+   "/Lotus/Upgrades/Skins/Sigils/TwitchNecraloidSigil"
+  ],
+  "Filigree Prime Decoration": [
+   "/Lotus/Types/Game/ShipScenes/PrimeLisetFiligreeScene"
+  ],
+  "Corpus Interior Decorations": [
+   "/Lotus/Types/Game/ShipScenes/CorpusShipScene"
+  ],
+  "Color Pack: Prime": [
+   "/Lotus/Types/StoreItems/SuitCustomizations/ColourPickerPrimeWarframesItemA",
+   "/Lotus/Types/StoreItems/SuitCustomizations/ColourPickerPrimeWarframesItemB"
+  ],
+  "Protea Prime Theme \"Double Time\"": [
+   "/Lotus/Types/Items/SongItems/ProteaPrimeSongItem"
+  ]
+ },
+ "_storeIdsNote": "DE's world-state lists Varzia's stock by store id; these are the ones AlecaFrame has no name for, mapped to the bundle names above (the window shows the wiki's name and picture).",
+ "storeIds": {
+  "/Lotus/Types/StoreItems/Packages/MegaPrimeVault/MPVVayasPrimeAccessories": "Operator Vayas Prime Accessories",
+  "/Lotus/Types/StoreItems/Packages/MegaPrimeVault/MPVAviaPrimeArmorSet": "Avia Prime Armor Set",
+  "/Lotus/Types/StoreItems/Packages/MegaPrimeVault/MPVVervArmorSet": "Verv Armor Set",
+  "/Lotus/Types/StoreItems/Packages/MegaPrimeVault/MPVVervSentrexSentAccessories": "Verv Sentrex Sentinel Accesories",
+  "/Lotus/Types/StoreItems/Packages/OpulaArmourBundle": "Opula Armor Bundle",
+  "/Lotus/Types/StoreItems/Packages/MegaPrimeVault/MPVIridosArmorSet": "Iridos Armor Set",
+  "/Lotus/Types/StoreItems/Packages/MegaPrimeVault/MPVNecraloidBundle": "Necraloid Bundle",
+  "/Lotus/StoreItems/Types/Game/ShipScenes/PrimeLisetFiligreeScene": "Filigree Prime Decoration",
+  "/Lotus/StoreItems/Types/Game/ShipScenes/CorpusShipScene": "Corpus Interior Decorations",
+  "/Lotus/Types/StoreItems/Packages/PrimeColorPackA": "Color Pack: Prime"
+ }
+}

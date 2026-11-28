@@ -1,0 +1,814 @@
+// Pantheon engine: account snapshot (pure functions, no file or network access).
+// Input: the trimmed inventory the helper stores, plus the game-data catalogue for names.
+// Field meanings come from the research log (round 3/4): Features bits, Kuva/Tenet encoding, shards.
+'use strict';
+
+(function (global) {
+  const ROLL_MAX = 0x3FFFFFFF;
+  // `x ?? null` written out: the helper runs this file in Windows' own JavaScript engine (R143), which predates `??`.
+  function orNull(x) { return x === undefined || x === null ? null : x; }
+
+  const GROUPS = [
+    { key: 'Suits', label: 'Warframes', xp: 1000 },
+    { key: 'LongGuns', label: 'Primary', xp: 500 },
+    { key: 'Pistols', label: 'Secondary', xp: 500 },
+    { key: 'Melee', label: 'Melee', xp: 500 },
+    { key: 'SpaceSuits', label: 'Archwing', xp: 1000 },
+    { key: 'SpaceGuns', label: 'Arch-gun', xp: 500 },
+    { key: 'SpaceMelee', label: 'Arch-melee', xp: 500 },
+    { key: 'MechSuits', label: 'Necramech', xp: 1000 },
+    { key: 'Sentinels', label: 'Companion', xp: 1000 },
+    { key: 'KubrowPets', label: 'Companion', xp: 1000 },
+    { key: 'MoaPets', label: 'Companion', xp: 1000 },
+    { key: 'SentinelWeapons', label: 'Companion weapon', xp: 500 },
+    { key: 'OperatorAmps', label: 'Amp', xp: 500 },
+    { key: 'Motorcycles', label: 'K-Drive', xp: 1000 },
+    { key: 'DrifterMelee', label: 'Drifter melee', xp: 500 },
+    // Exalted weapons and a Warframe's other body (Sevagoth's Shadow, Orion): each has mod configs of its own.
+    { key: 'SpecialItems', label: 'Exalted', xp: 500 }
+  ];
+
+  const FEATURES = [[1, 'Catalyst/Reactor'], [2, 'Exilus'], [4, 'Gravimag'], [8, 'Gilded'], [32, 'Arcane adapter'], [512, 'Incarnon'], [1024, 'Valence swap']];
+  const SHARD_COLOURS = { ACC_RED: 'Crimson', ACC_YELLOW: 'Amber', ACC_BLUE: 'Azure', ACC_GREEN: 'Emerald', ACC_ORANGE: 'Topaz', ACC_PURPLE: 'Violet' };
+  const ELEMENTS = { Rad: 'Radiation', Heat: 'Heat', Freeze: 'Cold', Cold: 'Cold', Electricity: 'Electricity', Elec: 'Electricity', Toxin: 'Toxin', Mag: 'Magnetic', Magnetic: 'Magnetic', Impact: 'Impact' };
+  const FOCUS = { AP_ATTACK: 'Madurai', AP_DEFENSE: 'Vazarin', AP_TACTIC: 'Naramon', AP_POWER: 'Zenurik', AP_WARD: 'Unairu' };
+  const FOCUS_PATH = { Attack: 'Madurai', Defense: 'Vazarin', Tactic: 'Naramon', Power: 'Zenurik', Ward: 'Unairu' };
+  const SYNDICATES = {
+    ArbitersSyndicate: 'Arbiters of Hexis', CephalonSudaSyndicate: 'Cephalon Suda', NewLokaSyndicate: 'New Loka', PerrinSyndicate: 'The Perrin Sequence',
+    RedVeilSyndicate: 'Red Veil', SteelMeridianSyndicate: 'Steel Meridian', CetusSyndicate: 'Ostron', QuillsSyndicate: 'The Quills',
+    SolarisSyndicate: 'Solaris United', VoxSyndicate: 'Vox Solaris', VentKidsSyndicate: 'Ventkids', EntratiSyndicate: 'Entrati',
+    NecraloidSyndicate: 'Necraloid', ZarimanSyndicate: 'The Holdfasts', KahlSyndicate: "Kahl's Garrison", EntratiLabSyndicate: 'Cavia',
+    HexSyndicate: 'The Hex', LibrarySyndicate: 'Cephalon Simaris', ConclaveSyndicate: 'Conclave'
+  };
+  const INTRINSICS = {
+    LPS_TACTICAL: 'Railjack Tactical', LPS_PILOTING: 'Railjack Piloting', LPS_GUNNERY: 'Railjack Gunnery', LPS_ENGINEERING: 'Railjack Engineering', LPS_COMMAND: 'Railjack Command',
+    LPS_DRIFT_COMBAT: 'Drifter Combat', LPS_DRIFT_RIDING: 'Drifter Riding', LPS_DRIFT_OPPORTUNITY: 'Drifter Opportunity', LPS_DRIFT_ENDURANCE: 'Drifter Endurance'
+  };
+
+  function oid(v) { return v && typeof v === 'object' ? (v.$oid || '') : String(v || ''); }
+  function parseJson(text) { try { return typeof text === 'string' ? JSON.parse(text) : (text || {}); } catch (e) { return {}; } }
+  function tail(path) { return String(path || '').split('/').pop(); }
+
+  // Name lookups from the catalogue rows (gamedata.js) plus frame abilities nested in ExportWarframes.
+  function buildNames(catalogue) {
+    const byId = new Map();
+    const byParent = new Map();
+    const abilities = new Map();
+    const acts = new Map();   // Nightwave acts by short name (the inventory's SeasonChallengeHistory uses those)
+    for (const row of catalogue || []) {
+      byId.set(row.id, row);
+      if (row.category === 'Nightwave act') acts.set(tail(row.id), row);
+      const e = row.entry || {};
+      if (row.category === 'Warframe' && e.parentName && (!byParent.has(e.parentName) || !/Prime$/.test(row.name))) byParent.set(e.parentName, row.name);
+      for (const a of e.abilities || []) abilities.set(a.abilityUniqueName, a.abilityName);
+      if (row.category === 'Helminth ability') abilities.set(row.id, row.name);
+    }
+    return {
+      name: id => (byId.get(id) || byId.get(String(id).replace('/Lotus/StoreItems/', '/Lotus/')) || {}).name || null,
+      category: id => (byId.get(id) || {}).category || null,
+      frameOfBase: base => byParent.get(base) || null,
+      act: short => (acts.get(short) || {}).name || null,
+      actRequired: short => Number(((acts.get(short) || {}).entry || {}).required) || null,
+      ability: id => abilities.get(id) || tail(id).replace(/Ability$/, '')
+    };
+  }
+
+  function features(bits) {
+    const n = Number(bits) || 0;
+    return FEATURES.filter(([bit]) => (n & bit) === bit).map(([, label]) => label);
+  }
+
+  function valence(item) {
+    if (!/InnateDamageRandomMod/.test(item.UpgradeType || '')) return null;
+    const fp = parseJson(item.UpgradeFingerprint);
+    const buff = (fp.buffs || [])[0];
+    if (!buff) return null;
+    const m = /^Innate(.+)Damage$/.exec(buff.Tag || '');
+    const element = m ? (ELEMENTS[m[1]] || m[1]) : buff.Tag;
+    // Bonus = 25% + 35% x roll (confirmed by the owner in game on two weapons, research log round 3).
+    return { element, percent: Math.round((25 + 35 * (Number(buff.Value) / ROLL_MAX)) * 10) / 10 };
+  }
+
+  // The Focus lens fitted to an item: { id, school, kind ('', 'Greater', 'Eidolon', 'Lua'), name } or null.
+  // The inventory names it by the lens's game id (FocusLens), whose tail says both: AttackLens, AttackLensGreater,
+  // AttackLensOstron (Eidolon), AttackLensLua.
+  const LENS_KIND = { Greater: 'Greater', Ostron: 'Eidolon', Lua: 'Lua' };
+  function lensOf(id) {
+    const m = /(Attack|Defense|Tactic|Power|Ward)Lens(Greater|Ostron|Lua)?$/.exec(typeof id === 'string' ? id : '');
+    if (!m) return null;
+    const school = FOCUS_PATH[m[1]], kind = m[2] ? LENS_KIND[m[2]] : '';
+    return { id, school, kind, name: (kind ? kind + ' ' : '') + school + ' Lens' };
+  }
+  // What is fitted to an arsenal item, for the upgrade screen's title (Hephaestus): { forma (how many Forma went in,
+  // all kinds), umbra and omni (slots that carry an Umbra or an any-polarity now: those took an Umbra or Omni Forma;
+  // the file counts Forma, not their kinds), plain (the rest, never below 0), exilus, arcaneAdapter, doubled (Reactor
+  // or Catalyst), lens, incarnon }.
+  function fittings(entry) {
+    const e = entry || {}, pol = e.polarity || [], f = e.features || [];
+    const forma = Number(e.forma) || 0;
+    const umbra = pol.filter(p => p.Value === 'AP_UMBRA').length, omni = pol.filter(p => p.Value === 'AP_ANY').length;
+    return { forma, umbra, omni, plain: Math.max(0, forma - umbra - omni), exilus: f.includes('Exilus'), arcaneAdapter: f.includes('Arcane adapter'), doubled: f.includes('Catalyst/Reactor'), lens: e.lens || null,
+      // (An Incarnon Genesis adapter: the item's Incarnon mark, or evolution progress recorded for it.)
+      incarnon: f.includes('Incarnon') || e.incarnonRank != null };
+  }
+
+  // The game's own name for each Archon shard buff (the tail of its id, "ArchonCrystalUpgrade[Warframe]" and "Mythic"
+  // taken off) -> the name Pantheon's engines and pages use for it. All 27 buffs, from the public list of the ids
+  // (WFCD warframe-worldstate-data, data/archonShards.json, read 2026-11-26; the numbers are the wiki's). Before this
+  // table a shard's stat was the game's name with spaces put in, which the engines knew for only some ("Health Max",
+  // "Ability Strength"): "Regen", "ArmourMax", "MeleeCritDamage", "SecondaryCritChance", "BlastProc", "ToxinHeal",
+  // "Equilibrium" and the rest were read from an account and then counted nowhere.
+  const SHARD_BUFFS = {
+    HealthMax: 'Health Max', ShieldMax: 'Shield Max', EnergyMax: 'Energy Max', ArmourMax: 'Armor Max', Regen: 'Health Regen',
+    MeleeCritDamage: 'Melee Critical Damage', PrimaryStatusChance: 'Primary Status Chance', SecondaryCritChance: 'Secondary Critical Chance', AbilityDuration: 'Ability Duration', AbilityStrength: 'Ability Strength',
+    StartingEnergy: 'Energy on Spawn', GlobeEffectHealth: 'Health Orb Effectiveness', GlobeEffectEnergy: 'Energy Orb Effectiveness', CastingSpeed: 'Casting Speed', ParkourVelocity: 'Parkour Velocity',
+    HPBoostFromImpact: 'Health on Blast kills', BlastProc: 'Shields on Blast kills', WeaponCritBoostFromHeat: 'Secondary Critical Chance on Heat kills', RadiationDamageBoost: 'Ability Damage on Radiation',
+    ElectricDamageBoost: 'Ability Damage on Electricity', ElectricDamage: 'Primary Electricity Damage', CritDamageBoost: 'Melee Critical Damage', Equilibrium: 'Energy from Health pickups',
+    ToxinDamage: 'Toxin Status Damage', ToxinHeal: 'Health on Toxin damage', CorrosiveDamageBoost: 'Ability Damage on Corrosive', CorrosiveStack: 'Corrosive Status Stacks'
+  };
+  // A shard buff's name from its id (or from a name as older saved builds hold it: the game's with spaces in).
+  function shardBuffName(upgradeType) {
+    const key = tail(upgradeType).replace(/\s+/g, '').replace(/^ArchonCrystalUpgrade(Warframe)?/, '').replace(/Mythic$/, '');
+    return SHARD_BUFFS[key] || key.replace(/([a-z])([A-Z])/g, '$1 $2');
+  }
+  function shards(item) {
+    return (item.ArchonCrystalUpgrades || []).filter(s => s && s.Color).map(s => {
+      const base = String(s.Color).replace(/_MYTHIC$/, '');
+      return { colour: SHARD_COLOURS[base] || base, tauforged: /_MYTHIC$/.test(s.Color), stat: shardBuffName(s.UpgradeType) };
+    });
+  }
+
+  // Helminth invigorations (session s32). A Warframe's entry in Suits carries OffensiveUpgrade, DefensiveUpgrade (the
+  // game's "Utility" buffs) and UpgradesExpiry (7 days after infusing) while one is applied; they appear after the
+  // next inventory sync (login), not at the moment of infusing (checked on the owner's account, read-only). The 20
+  // paths and their effects: browse.wf's invigorations page (MIT licence); the values match the WARFRAME Wiki's
+  // Helminth page. `stat` / `value` name the four ability stats (fractions) for PantheonAbilities.buildStats.
+  const INVIGORATION_PATH = '/Lotus/Upgrades/Invigorations/';
+  const INVIGORATIONS = {
+    'Offensive/OffensiveInvigorationPowerStrength': ['+200% Ability Strength', 'strength', 2.0],
+    'Offensive/OffensiveInvigorationPowerRange': ['+100% Ability Range', 'range', 1.0],
+    'Offensive/OffensiveInvigorationPowerDuration': ['+100% Ability Duration', 'duration', 1.0],
+    'Offensive/OffensiveInvigorationMeleeDamage': ['+250% Melee Damage'],
+    'Offensive/OffensiveInvigorationPrimaryDamage': ['+250% Primary Damage'],
+    'Offensive/OffensiveInvigorationSecondaryDamage': ['+250% Secondary Damage'],
+    'Offensive/OffensiveInvigorationPrimaryCritChance': ['+200% Primary Critical Chance'],
+    'Offensive/OffensiveInvigorationSecondaryCritChance': ['+200% Secondary Critical Chance'],
+    'Offensive/OffensiveInvigorationMeleeCritChance': ['+200% Melee Critical Chance'],
+    'Utility/UtilityInvigorationPowerEfficiency': ['+75% Ability Efficiency', 'efficiency', 0.75],
+    'Utility/UtilityInvigorationMovementSpeed': ['+75% Sprint Speed'],
+    'Utility/UtilityInvigorationParkourSpeed': ['+75% Parkour Velocity'],
+    'Utility/UtilityInvigorationHealth': ['+1000 Health'],
+    'Utility/UtilityInvigorationEnergy': ['+200% Energy Max'],
+    'Utility/UtilityInvigorationStatusResistance': ['Status Immunity'],
+    'Utility/UtilityInvigorationReloadSpeed': ['+75% Reload Speed'],
+    'Utility/UtilityInvigorationHealthRegen': ['+25 Health Regen/s'],
+    'Utility/UtilityInvigorationArmor': ['+1000 Armor'],
+    'Utility/UtilityInvigorationJumps': ['5 Jump Resets'],
+    'Utility/UtilityInvigorationEnergyRegen': ['+2 Energy Regen']
+  };
+  function invigorationOf(path) {
+    if (typeof path !== 'string' || !path) return null;
+    const hit = INVIGORATIONS[path.startsWith(INVIGORATION_PATH) ? path.slice(INVIGORATION_PATH.length) : path];
+    // An unknown path (a buff added after this list) is kept with its game name, without an effect.
+    if (!hit) return { type: path, name: tail(path).replace(/^(Offensive|Utility)Invigoration/, '').replace(/([a-z])([A-Z])/g, '$1 $2'), stat: null, value: null, known: false };
+    return { type: path, name: hit[0], stat: hit[1] || null, value: hit[2] != null ? hit[2] : null, known: true };
+  }
+  // A Warframe's invigoration: { offensive, utility, expiresAt (unix ms) } or null. Whether it still runs is
+  // invigorationActive(inv, now): the inventory keeps the fields until the next sync after it ends.
+  function invigoration(item) {
+    if (!item || (!item.OffensiveUpgrade && !item.DefensiveUpgrade)) return null;
+    return { offensive: invigorationOf(item.OffensiveUpgrade), utility: invigorationOf(item.DefensiveUpgrade), expiresAt: dateMs(item.UpgradesExpiry) || null };
+  }
+  function invigorationActive(inv, now) { return !!(inv && (inv.expiresAt == null || inv.expiresAt > now)); }
+
+  // Rank cap: 30, except rank-40 items (Kuva/Tenet/Coda weapons, Paracesis, Necramechs), which gain
+  // +2 ranks per Forma up to 40 (research log: Kuva Weapons). XP keeps growing past the cap, so cap it.
+  function maxRankOf(item, groupKey, name) {
+    const forty = groupKey === 'MechSuits' || /InnateDamageRandomMod/.test(item.UpgradeType || '') ||
+      /^(Kuva|Tenet|Coda|Dual Coda) /.test(name || '') || /Paracesis/.test(name || '');
+    if (!forty) return 30;
+    return groupKey === 'MechSuits' ? 40 : Math.min(40, 30 + 2 * (Number(item.Polarized) || 0));
+  }
+
+  function rankOf(xp, perRank, cap) {
+    return Math.min(cap || 30, Math.floor(Math.sqrt((Number(xp) || 0) / perRank)));
+  }
+
+  // Equipped builds: Configs[].Upgrades[] lists ItemIds that resolve through Upgrades (research log, round 4 notes).
+  // Layouts past the eight mods, seen on every such config of the owner's file (2026-11-26, read-only): a Warframe with
+  // two aura slots (Jade) has aura 8, Exilus 9, the second aura 10 and its arcanes at 11-12; an exalted gun has Exilus
+  // 8 and arcane 9; an exalted melee weapon the stance slot at 8 (empty in the file when the stance is built in; Garuda's
+  // Talons hold a real claws stance there), Exilus 9, arcane 10; Whipclaw, Shattered Lash, Landslide Fists and Shadow
+  // Clones have no stance slot (Exilus 8, arcane 9); another body (Sevagoth's Shadow, Orion) is laid out as a Warframe.
+  // Positions 0-7 are the mod slots in REVERSE of the game's order: position 0 is the game's slot 8 (bottom right of
+  // the 2 x 4 grid) and position 7 its slot 1 (top left). Shown by the owner's Acceltra config A screenshot
+  // (workshop R127, 2026-11-21): game row 1 Serration, Galvanized Chamber, Vital Sense, Malignant Force; row 2 High
+  // Voltage, Galvanized Aptitude, Critical Delay, Rime Rounds; the file lists Rime Rounds first and Serration last.
+  // The order matters: elements combine in slot order. Layout seen on the owner's account (every config): then guns have
+  // Exilus at 8 and the arcane at 9; melee the stance at 8, Exilus at 9, arcane at 10; Warframes the aura at 8,
+  // Exilus at 9, arcanes at 10-11. Arcanes are also recognised by their path wherever they sit.
+  // An exalted item (SpecialItems) is a gun, a melee weapon or a body, and its layout past the eight mods has not been
+  // seen: what sits there is kept in order as `extra`, and the page tells an aura, a stance or an Exilus mod by the
+  // mod itself. The same goes for anything past a known layout (a second aura on a Warframe with two aura slots).
+  // Plan 28 step 2 (s52): companions, their weapons, Archwings, Arch-melee, Necramechs, K-Drives and the Parazon
+  // are read too, so the loadout screen can show what is fitted. What sits past their eight mods has not been seen:
+  // it is kept in order as `extra`, like an exalted item's.
+  const EXTRA_LAYOUT = { LongGuns: ['exilus'], Pistols: ['exilus'], SpaceGuns: ['exilus'], Melee: ['stance', 'exilus'], Suits: ['aura', 'exilus'], SpecialItems: [],
+    Sentinels: [], KubrowPets: [], MoaPets: [], SentinelWeapons: [], SpaceSuits: [], SpaceMelee: [], MechSuits: [], Motorcycles: [], DataKnives: [] };
+  function upgradeIndex(inv) {
+    const map = new Map();
+    for (const u of inv.Upgrades || []) {
+      const id = u && u.ItemId && (u.ItemId.$oid || u.ItemId.$id);
+      if (!id || !u.ItemType) continue;
+      const fp = parseJson(u.UpgradeFingerprint);
+      map.set(id, { type: u.ItemType, rank: Number(fp.lvl) || 0, riven: /\/Randomized\//.test(u.ItemType) ? id : null });
+    }
+    return map;
+  }
+  function equipped(item, groupKey, index, names) {
+    const layout = EXTRA_LAYOUT[groupKey];
+    if (!layout) return [];
+    const out = [];
+    (item.Configs || []).forEach((c, ci) => {
+      const refs = (c && c.Upgrades) || [];
+      if (!refs.some(Boolean)) return;
+      // mods[k] is the game's slot k + 1 (left to right, top row first).
+      const cfg = { config: ci, name: (c && typeof c.Name === 'string' && c.Name.trim()) ? c.Name.trim().slice(0, 40) : null, mods: new Array(8).fill(null), exilus: null, stance: null, aura: null, arcanes: [], missing: 0 };
+      // The Helminth ability this config puts in a slot (AbilityOverride: Index 0-3 is the slot).
+      const ov = c && c.AbilityOverride;
+      if (ov && ov.Ability) cfg.helminth = { ability: names ? names.ability(ov.Ability) : ov.Ability, slot: (Number(ov.Index) || 0) + 1 };
+      refs.forEach((ref, i) => {
+        if (!ref) return;
+        // A place holds the id of one of your mods, or the mod's own game path: an unranked mod the game keeps only
+        // as a count (seen on the owner's Parazon, 2026-11-27, read only: five of six places are paths).
+        const u = index.get(ref) || (typeof ref === 'string' && /^\/Lotus\/[A-Za-z0-9_/]{1,200}$/.test(ref) ? { type: ref, rank: 0, riven: null } : null);
+        if (!u) { cfg.missing++; return; }
+        const slot = { type: u.type, rank: u.rank, riven: u.riven };
+        // (The two Peculiar mods live under /CosmeticEnhancers/Peculiars/ and are mods, not arcanes.)
+        if (/\/CosmeticEnhancers\/(?!Peculiars\/)/.test(u.type)) cfg.arcanes.push(slot);
+        else if (i < 8) cfg.mods[7 - i] = slot;
+        else { const role = layout[i - 8]; if (role) cfg[role] = slot; else (cfg.extra = cfg.extra || []).push(slot); }
+      });
+      out.push(cfg);
+    });
+    return out;
+  }
+
+  function arsenal(inv, names) {
+    const mastered = new Set((inv.XPInfo || []).map(x => x.ItemType));
+    const incarnon = new Map((inv.EvolutionProgress || []).map(e => [e.ItemType, e.Rank]));
+    const index = upgradeIndex(inv);
+    const out = [];
+    for (const g of GROUPS) {
+      for (const item of Array.isArray(inv[g.key]) ? inv[g.key] : []) {
+        // (One item the file holds in a shape nobody expects is left out; the rest of the arsenal is still read.)
+        try {
+        if (typeof item.ItemType !== 'string') continue;
+        const configs = Array.isArray(item.Configs) ? item.Configs : [];
+        const helminth = configs.map(c => c && c.AbilityOverride).filter(Boolean)
+          .map(o => ({ ability: names.ability(o.Ability), slot: (Number(o.Index) || 0) + 1 }));
+        // A modular weapon (Kitgun, Zaw, Amp, K-Drive, MOA...) is one generic item type plus its parts (ModularParts):
+        // unnamed, the game calls it by its main part (a Kitgun by its chamber, a Zaw by its strike, an Amp by its
+        // prism: the part under /Barrel/ or /Tip/; a MOA or Hound by its head, a K-Drive by its board; else the first part
+        // the game data names).
+        const parts = (Array.isArray(item.ModularParts) ? item.ModularParts : []).filter(p => typeof p === 'string').map(p => ({ type: p, name: names.name(p) })).filter(p => p.name);
+        const mainPart = parts.find(p => /\/(Barrel|Tip|Tips)\/|PetPartHead|PetHead|Deck$/.test(p.type)) || parts[0] || null;
+        // (DE's export names an Arch-melee with "<ARCHWING> " in front: taken off.)
+        const itemName = String((mainPart && mainPart.name) || names.name(item.ItemType) || (g.key === 'OperatorAmps' ? 'Amp' : tail(item.ItemType))).replace(/^<ARCHWING> /, '');
+        const cap = maxRankOf(item, g.key, itemName);
+        out.push({
+          group: g.label, source: g.key, type: item.ItemType,
+          name: itemName, maxRank: cap,
+          // (a modular weapon's parts by name, main part first; [] for any other item)
+          parts: mainPart ? [mainPart.name].concat(parts.filter(p => p !== mainPart).map(p => p.name)) : [],
+          // (the game id whose picture stands for the item: a modular weapon's main part, else the item itself)
+          picture: mainPart ? mainPart.type : item.ItemType,
+          // Lich/Sister weapons store "<game text key>|NAME"; only the name part is meant for people.
+          customName: item.ItemName ? String(item.ItemName).split('|').pop() : null,
+          rank: rankOf(item.XP, g.xp, cap), xp: Number(item.XP) || 0,
+          mastered: mastered.has(item.ItemType),
+          forma: Number(item.Polarized) || 0,
+          // Slot polarities Forma set, as the file lists them ({ Slot, Value }); engine/capacity.js turns them into the game's slots.
+          polarity: (Array.isArray(item.Polarity) ? item.Polarity : []).filter(p => p && Number.isInteger(p.Slot) && typeof p.Value === 'string').map(p => ({ Slot: p.Slot, Value: p.Value })),
+          features: features(item.Features),
+          shards: shards(item),
+          lens: lensOf(item.FocusLens),
+          invigoration: invigoration(item),
+          valence: valence(item),
+          helminth: helminth.length ? helminth[0] : null,
+          incarnonRank: incarnon.has(item.ItemType) ? incarnon.get(item.ItemType) : null,
+          // The Incarnon evolutions chosen on this weapon, as the game keeps them: one digit per evolution (the first
+          // is Evolution I), the chosen option counted from 0 (PantheonIncarnon.fromSkillTree reads it).
+          skillTree: typeof item.SkillTree === 'string' && /^\d{1,8}$/.test(item.SkillTree) ? item.SkillTree : null,
+          id: (item.ItemId && (item.ItemId.$oid || item.ItemId.$id)) || null,
+          builds: equipped(item, g.key, index, names)
+        });
+        } catch (e) { /* left out */ }
+      }
+    }
+    return out.sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
+  }
+
+  function countsFrom(list, names) {
+    return (list || []).filter(e => e && e.ItemType).map(e => ({ type: e.ItemType, name: names.name(e.ItemType) || tail(e.ItemType), count: Number(e.ItemCount) || 0 }));
+  }
+
+  function upgrades(inv, names) {
+    const mods = new Map();
+    const rivens = [];
+    const add = (type, rank, count) => {
+      const isArcane = /\/CosmeticEnhancers\/(?!Peculiars\/)/.test(type);
+      if (!mods.has(type)) mods.set(type, { type, name: names.name(type) || tail(type), kind: isArcane ? 'Arcane' : 'Mod', ranks: {} });
+      const m = mods.get(type);
+      m.ranks[rank] = (m.ranks[rank] || 0) + count;
+    };
+    for (const u of inv.Upgrades || []) {
+      if (!u || !u.ItemType) continue;
+      const fp = parseJson(u.UpgradeFingerprint);
+      if (/\/Randomized\//.test(u.ItemType)) {
+        rivens.push({
+          type: tail(u.ItemType).replace(/RandomModRare$/, '').replace(/^Lotus|^Player/, ''),
+          weapon: fp.compat ? (names.name(fp.compat) || tail(fp.compat)) : null,
+          compat: fp.compat || null, itemType: u.ItemType, id: (u.ItemId && (u.ItemId.$oid || u.ItemId.$id)) || null,
+          veiled: !!fp.challenge,
+          challenge: fp.challenge ? { progress: fp.challenge.Progress, required: fp.challenge.Required } : null,
+          rank: orNull(fp.lvl), rerolls: orNull(fp.rerolls), mr: orNull(fp.lvlReq), polarity: fp.pol || null,
+          buffs: (fp.buffs || []).map(b => ({ tag: b.Tag, roll: Math.round(100 * Number(b.Value) / ROLL_MAX), u: Number(b.Value) / ROLL_MAX })),
+          curses: (fp.curses || []).map(b => ({ tag: b.Tag, roll: Math.round(100 * Number(b.Value) / ROLL_MAX), u: Number(b.Value) / ROLL_MAX }))
+        });
+        continue;
+      }
+      add(u.ItemType, Number(fp.lvl) || 0, 1);
+    }
+    for (const r of inv.RawUpgrades || []) {
+      if (r && r.ItemType && !/\/Randomized\//.test(r.ItemType)) add(r.ItemType, 0, Number(r.ItemCount) || 0);
+    }
+    const list = [...mods.values()].map(m => {
+      const copies = Object.values(m.ranks).reduce((s, n) => s + n, 0);
+      const best = Math.max(...Object.keys(m.ranks).map(Number));
+      return Object.assign(m, { copies, bestRank: best });
+    }).sort((a, b) => a.name.localeCompare(b.name));
+    return { mods: list, rivens };
+  }
+
+  // The Railjack's reactors (session s31): repaired components are CrewShipWeaponSkins entries whose ItemType is
+  // /Lotus/Upgrades/Skins/RailJack/Reactor<House><Tier> (House spelled Zekti / Lavan / Vidar / Sigma; Tier A = Mk I,
+  // B = Mk II, C = Mk III) with an UpgradeFingerprint like a riven's: buffs [{ Tag: PowerStr | PowerRange |
+  // PowerDuration, Value: 0..0x3FFFFFFF }]. The fitted one is the reactor among CrewShips[0].Configs[0].Skins (ids).
+  // Each roll is returned as a fraction of the most it can be (Value / 0x3FFFFFFF, read like riven values: assumed,
+  // checked only at the maximum); PantheonAbilities.railjackStats places it in the wiki's range for that House and Mk.
+  const REACTOR_HOUSE = { Zekti: 'Zetki', Zetki: 'Zetki', Lavan: 'Lavan', Vidar: 'Vidar', Sigma: 'Sigma' };
+  const REACTOR_MARK = { A: 'Mk I', B: 'Mk II', C: 'Mk III' };
+  const REACTOR_TAG = { PowerStr: 'strength', PowerRange: 'range', PowerDuration: 'duration' };   // ROLL_MAX: top of this file
+  function railjack(inv) {
+    const reactors = [];
+    for (const e of inv.CrewShipWeaponSkins || []) {
+      const m = /\/Reactor([A-Za-z]+?)([ABC])?$/.exec(String(e.ItemType || ''));
+      if (!m) continue;
+      let fp = e.UpgradeFingerprint;
+      if (typeof fp === 'string') { try { fp = JSON.parse(fp); } catch (err) { fp = null; } }
+      const rolls = {};
+      for (const b of (fp && fp.buffs) || []) {
+        const k = REACTOR_TAG[b.Tag];
+        if (k && Number.isFinite(Number(b.Value))) rolls[k] = Math.max(0, Math.min(1, Number(b.Value) / ROLL_MAX));
+      }
+      reactors.push({ id: oid(e.ItemId) || null, itemType: e.ItemType, house: REACTOR_HOUSE[m[1]] || m[1], mark: m[2] ? REACTOR_MARK[m[2]] : 'starter', rolls,
+        trait: fp && Number.isFinite(Number(fp.SubroutineIndex)) ? Number(fp.SubroutineIndex) : null });
+    }
+    const ship = (inv.CrewShips || [])[0];
+    const fittedIds = new Set(((ship && ship.Configs && ship.Configs[0] && ship.Configs[0].Skins) || []).map(oid).filter(Boolean));
+    const fitted = reactors.find(r => r.id && fittedIds.has(r.id)) || null;
+    return { hasShip: !!ship, reactors: reactors.map(r => Object.assign({}, r, { fitted: r === fitted })), fitted };
+  }
+
+  function summary(inv, names) {
+    const foundry = inv.InfestedFoundry || {};
+    const focusXp = inv.FocusXP || {};
+    const activeSchool = Object.entries(FOCUS_PATH).find(([k]) => new RegExp('/' + k + '/').test(inv.FocusAbility || ''));
+    return {
+      mr: orNull(inv.PlayerLevel),
+      credits: Number(inv.RegularCredits) || 0,
+      endo: Number(inv.FusionPoints) || 0,
+      platinum: (Number(inv.PremiumCredits) || 0) + (Number(inv.PremiumCreditsFree) || 0),
+      mastered: (inv.XPInfo || []).length,
+      questsDone: (inv.QuestKeys || []).filter(q => q.Completed).length,
+      helminth: {
+        xp: Number(foundry.XP) || 0,
+        // Secretion counts are tenths of a percent of the tank (310 = 31%, 1000 = full; owner, 2026-11-25).
+        secretions: (foundry.Resources || []).map(r => ({ name: tail(r.ItemType).replace(/^Helminth/, ''), type: r.ItemType, count: Number(r.Count) || 0, percent: (Number(r.Count) || 0) / 10 })),
+        subsumed: (foundry.ConsumedSuits || []).map(s => names.name(s.s) || tail(s.s)),
+        invigorationOffers: (foundry.InvigorationSuitOfferings || []).map(base => names.frameOfBase(base) || tail(base).replace(/BaseSuit$/, '')),
+        // s47: the same offers as the game's own ids, for the prediction lookup and its checks (invigorations.js).
+        invigorationOfferTypes: (foundry.InvigorationSuitOfferings || []).filter(base => typeof base === 'string'),
+        invigorationWeek: Number.isFinite(Number(foundry.InvigorationIndex)) && foundry.InvigorationIndex != null ? Number(foundry.InvigorationIndex) : null,
+        invigorationsApplied: orNull(foundry.InvigorationsApplied)
+      },
+      focus: {
+        active: activeSchool ? activeSchool[1] : null,
+        points: Object.entries(focusXp).map(([k, v]) => ({ school: FOCUS[k] || k, points: Number(v) || 0 })),
+        waysUnlocked: (inv.FocusUpgrades || []).length
+      },
+      railjack: railjack(inv),
+      intrinsics: Object.entries(inv.PlayerSkills || {}).filter(([k]) => INTRINSICS[k]).map(([k, v]) => ({ name: INTRINSICS[k], rank: Number(v) || 0 })),
+      standing: (inv.Affiliations || []).map(a => ({
+        name: syndicateName(a.Tag),
+        rank: orNull(a.Title), standing: Number(a.Standing) || 0
+      })).sort((x, y) => x.name.localeCompare(y.name))
+    };
+  }
+
+  // A date as the game's files write it ({ $date: { $numberLong: "..." } }) -> unix ms, or 0.
+  function dateMs(v) { const n = v && v.$date ? Number(v.$date.$numberLong != null ? v.$date.$numberLong : v.$date) : Number(v); return Number.isFinite(n) && n > 0 ? n : 0; }
+
+  // A copy of the inventory with every list a list of what it should hold (s48 audit: one empty entry in a list, as a
+  // damaged or half-written file can have, stopped the whole account from being read): a list that holds records keeps
+  // only its records, any other list only its values; everything else is kept as it is.
+  // The same holds for the lists inside records (a Warframe's configs keep their places: an empty config stays).
+  function tidyList(v, key) {
+    // Lists read by place keep every place: a Warframe's configs, its shard slots, a config's mod ids, and lists of
+    // ids such as the loadouts in use (CurrentLoadOutIds: the first is the Warframe loadout).
+    if (key === 'Configs' || key === 'ArchonCrystalUpgrades' || /Ids$/.test(key || '') || (key === 'Upgrades' && v.every(x => x == null || typeof x !== 'object'))) return v.map(x => (x && typeof x === 'object' ? tidyValue(x) : x));
+    const records = v.some(x => x && typeof x === 'object');
+    return v.filter(x => (records ? x && typeof x === 'object' : x != null)).map(x => tidyValue(x));
+  }
+  function tidyValue(v, key) {
+    if (Array.isArray(v)) return tidyList(v, key);
+    if (!v || typeof v !== 'object') return v;
+    const out = {};
+    for (const [k, x] of Object.entries(v)) out[k] = tidyValue(x, k);
+    return out;
+  }
+  function tidy(inv) { return tidyValue(inv && typeof inv === 'object' && !Array.isArray(inv) ? inv : {}); }
+  function buildAccount(inventory, catalogue) {
+    const inv = tidy(inventory);
+    const names = buildNames(catalogue);
+    const ups = upgrades(inv, names);
+    return {
+      summary: summary(inv, names),
+      arsenal: arsenal(inv, names),
+      resources: countsFrom(inv.MiscItems, names).sort((a, b) => a.name.localeCompare(b.name)),
+      blueprints: countsFrom(inv.Recipes, names).sort((a, b) => a.name.localeCompare(b.name)),
+      presets: presets(inv),
+      vehicles: vehicles(inv),
+      parazon: parazon(inv, names),
+      nightwave: nightwave(inv),
+      kairos: kairosFacts(inv),
+      mods: ups.mods,
+      rivens: ups.rivens,
+      // For progress (Lugh) and goals (Ganesha): mastery XP per item ever levelled, quests, star chart nodes, and what
+      // the Foundry is building (a blueprint id and when it finishes, unix ms).
+      progress: {
+        xp: (inv.XPInfo || []).filter(x => x && x.ItemType).map(x => ({ type: x.ItemType, xp: Number(x.XP) || 0 })),
+        quests: (inv.QuestKeys || []).filter(q => q && q.ItemType).map(q => ({ type: q.ItemType, done: !!q.Completed })),
+        nodes: (inv.Missions || []).filter(m => m && m.Tag).map(m => ({ tag: String(m.Tag), completes: Number(m.Completes) || 0, tier: Number(m.Tier) || 0 })),
+        building: (inv.PendingRecipes || []).filter(r => r && r.ItemType).map(r => ({ type: r.ItemType, doneAt: dateMs(r.CompletionDate) }))
+      }
+    };
+  }
+
+  // The saved Warframe presets (LoadOutPresets.NORMAL): [{ id, name, items: { frame, primary, secondary, melee,
+  // archgun, exalted }, configs: { frame: 1, ... } (which config of the item the loadout uses, counted from 0, where
+  // the file says), active (the loadout you have on: CurrentLoadOutIds[0]) }], item ids as in the arsenal. Slots as
+  // the helper reads them (Pantheon.Account.psm1).
+  // (a, b, c: the Warframe's first, second and third exalted item: Titania's Dex Pixia and Diwata; Khora's Venari,
+  // Venari's claws and Whipclaw; Sevagoth's Shadow and its claws. Seen on the owner's file, 2026-11-26.)
+  const PRESET_SLOTS = { s: 'frame', l: 'primary', p: 'secondary', m: 'melee', h: 'archgun', a: 'exalted', b: 'exalted2', c: 'exalted3' };
+  function presets(inv) {
+    const all = (inv && inv.LoadOutPresets) || {};
+    const list = all.NORMAL || [];
+    const cur = inv && Array.isArray(inv.CurrentLoadOutIds) ? inv.CurrentLoadOutIds[0] : null, active = cur ? oid(cur.ItemId || cur).toLowerCase() : '';
+    const out = [];
+    for (const p of Array.isArray(list) ? list : []) {
+      if (!p || typeof p !== 'object') continue;
+      const items = {}, configs = {};
+      for (const [k, slot] of Object.entries(PRESET_SLOTS)) {
+        const id = p[k] ? oid(p[k].ItemId || p[k]).toLowerCase() : '';
+        if (id && !/^0+$/.test(id)) { items[slot] = id; if (Number.isInteger(p[k].mod) && p[k].mod >= 0) configs[slot] = p[k].mod; }
+      }
+      const id = oid(p.ItemId || p._id).toLowerCase();
+      // Plan 28 step 2: what else the loadout carries. Its companion, the companion's weapon and its Parazon are in
+      // lists of their own under the same loadout id (seen on a real account's file, 2026-11-27, read only: every loadout pairs
+      // that way), and so is its Archwing set where it has one; its Focus school is on the loadout itself.
+      const more = { items: {}, configs: {} };
+      for (const [cat, slots] of Object.entries(PRESET_MORE)) {
+        const q = id ? (Array.isArray(all[cat]) ? all[cat] : []).find(x => x && typeof x === 'object' && oid(x.ItemId || x._id).toLowerCase() === id) : null;
+        if (q) presetSlots(q, slots, more.items, more.configs);
+      }
+      out.push({ id, name: String(p.n || ''), items, configs, active: !!id && id === active, more, focus: FOCUS[p.FocusSchool] || '' });
+    }
+    return out.filter(p => p.name);
+  }
+  const PRESET_MORE = { SENTINEL: { s: 'companion', l: 'companionWeapon', b: 'companionClaws' }, DATAKNIFE: { s: 'parazon' }, ARCHWING: { s: 'archwing', l: 'archwingGun', m: 'archwingMelee' } };
+  function presetSlots(p, slots, items, configs) {
+    for (const [k, slot] of Object.entries(slots)) {
+      const id = p[k] ? oid(p[k].ItemId || p[k]).toLowerCase() : '';
+      if (id && !/^0+$/.test(id)) { items[slot] = id; if (Number.isInteger(p[k].mod) && p[k].mod >= 0) configs[slot] = p[k].mod; }
+    }
+  }
+  // The Necramech set and the K-Drive: one of each for the whole account (the owner's file holds one preset in each
+  // list), and the Archwing set that is on, for a loadout with none of its own.
+  // { items: { necramech, necramechGun, necramechExalted, kdrive, archwing, archwingGun, archwingMelee }, configs }.
+  function vehicles(inv) {
+    const all = (inv && inv.LoadOutPresets) || {}, out = { items: {}, configs: {} };
+    const first = cat => (Array.isArray(all[cat]) ? all[cat] : []).find(x => x && typeof x === 'object') || null;
+    const mech = first('MECH'), kd = first('KDRIVE');
+    if (mech) presetSlots(mech, { s: 'necramech', h: 'necramechGun', a: 'necramechExalted' }, out.items, out.configs);
+    if (kd) presetSlots(kd, { p: 'kdrive' }, out.items, out.configs);
+    const cur = inv && Array.isArray(inv.CurrentLoadOutIds) ? inv.CurrentLoadOutIds[2] : null, want = cur ? oid(cur.ItemId || cur).toLowerCase() : '';
+    const wings = Array.isArray(all.ARCHWING) ? all.ARCHWING.filter(x => x && typeof x === 'object') : [];
+    const wing = (want && wings.find(x => oid(x.ItemId || x._id).toLowerCase() === want)) || wings[0] || null;
+    if (wing) presetSlots(wing, PRESET_MORE.ARCHWING, out.items, out.configs);
+    return out;
+  }
+  // The Parazon: one item with configs of its own, shaped like an arsenal entry (null when the inventory has none,
+  // as one read before s52 has: the helper did not keep it).
+  function parazon(inv, names) {
+    const item = (Array.isArray(inv.DataKnives) ? inv.DataKnives : []).find(x => x && typeof x.ItemType === 'string');
+    if (!item) return null;
+    return { group: 'Parazon', source: 'DataKnives', type: item.ItemType, name: 'Parazon', picture: item.ItemType, parts: [], customName: null, rank: null, maxRank: null, forma: 0,
+      id: (item.ItemId && (item.ItemId.$oid || item.ItemId.$id)) || null, builds: equipped(item, 'DataKnives', upgradeIndex(inv), names) };
+  }
+  // The saved loadouts that hold an item of yours (by its arsenal id), best first: the one that uses this config of
+  // it (configNo, when given), then the loadout you have on, then in the game's order. Each: { preset, slot,
+  // frameId, frameConfig (null when the file does not say), itemConfig, active }. Loadouts with no Warframe are left out.
+  function loadoutsWith(presetList, itemId, configNo) {
+    const want = String(itemId || '').toLowerCase(), out = [];
+    if (!want) return out;
+    (presetList || []).forEach((p, order) => {
+      const slot = Object.keys((p && p.items) || {}).find(k => k !== 'frame' && p.items[k] === want);
+      if (!slot || !p.items.frame) return;
+      const cfg = p.configs || {};
+      out.push({ preset: p, slot, frameId: p.items.frame, frameConfig: cfg.frame == null ? null : cfg.frame, itemConfig: cfg[slot] == null ? null : cfg[slot], active: !!p.active, order });
+    });
+    const score = x => (configNo != null && x.itemConfig === configNo ? 2 : 0) + (x.active ? 1 : 0);
+    return out.sort((a, b) => score(b) - score(a) || a.order - b.order);
+  }
+
+  // Nightwave (R147). Standing tags: RadioLegionSyndicate is season 1, RadioLegion2Syndicate season 2 and so on;
+  // RadioLegionIntermissionSyndicate is Intermission 1, RadioLegionIntermission16Syndicate Intermission 16.
+  function nightwaveSeason(tag) {
+    const t = /^RadioLegion(Intermission)?(\d*)Syndicate$/.exec(String(tag || ''));
+    if (!t) return null;
+    return t[1] ? 'Intermission ' + (t[2] || '1') : 'Season ' + (t[2] || '1');
+  }
+  function syndicateName(tag) {
+    if (SYNDICATES[tag]) return SYNDICATES[tag];
+    const nw = nightwaveSeason(tag);
+    if (nw) return 'Nightwave (' + nw + ')';
+    // Unknown tags are cleaned up rather than shown raw: "SomeNewSyndicate" -> "Some New".
+    return String(tag || '').replace(/Syndicate$/, '').replace(/([a-z])([A-Z0-9])/g, '$1 $2') || String(tag || '');
+  }
+  // Acts done (SeasonChallengeHistory: { challenge: short name, id: the world state's id for that act) and
+  // progress on acts (ChallengeProgress, Nightwave ones only: their names start with "Season").
+  function nightwave(inv) {
+    const history = ((inv && inv.SeasonChallengeHistory) || []).filter(h => h && h.challenge).map(h => ({ challenge: String(h.challenge), id: oid(h.id).toLowerCase() }));
+    const progress = {};
+    for (const p of (inv && inv.ChallengeProgress) || []) if (p && /^Season/.test(String(p.Name || ''))) progress[p.Name] = Number(p.Progress) || 0;
+    const standing = ((inv && inv.Affiliations) || []).filter(a => a && nightwaveSeason(a.Tag)).map(a => ({ tag: a.Tag, season: nightwaveSeason(a.Tag), rank: orNull(a.Title), standing: Number(a.Standing) || 0 }));
+    return { history, progress, standing };
+  }
+  // What the inventory shows done for the Kairos checklist (plan 21, s39). Field names and shapes were read on the
+  // owner's real inventory on 2026-11-25. Only small facts are kept: ids of this week's Sortie and Archon Hunt
+  // missions, dated weekly and daily missions, progress and rewards of The Circuit and The Descendia, weekly shop
+  // purchases (shop and expiry), the 1999 calendar, the daily limits left, and what is unlocked. A field missing
+  // (an inventory imported before s39) comes back null or empty, and Kairos then shows nothing for it.
+  function kairosFacts(inv) {
+    const i = inv || {}, num = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+    const list = v => (Array.isArray(v) ? v.filter(x => x != null) : []);
+    const sorties = list(i.CompletedSorties).map(s => { const m = /^(.*)_([0-9a-fA-F]{24})$/.exec(String(s)); return m ? { node: m[1], id: m[2].toLowerCase() } : null; }).filter(Boolean);
+    const lastId = v => { const r = list(v)[0]; return r ? oid(r.SortieId).toLowerCase() : ''; };
+    const lastItem = v => { const r = list(v)[0]; return r && typeof r.StoreItem === 'string' && /^\/Lotus\/[A-Za-z0-9_/]{1,200}$/.test(r.StoreItem) ? r.StoreItem : ''; };
+    const circuit = list(i.EndlessXP).map(e => ({ category: String(e.Category || ''), earn: num(e.Earn) || 0, claim: num(e.Claim) || 0, expiry: dateMs(e.Expiry),
+      choices: list(e.Choices).map(String),
+      tiers: list(e.PendingRewards).map(p => ({ xp: num(p.RequiredTotalXp) || 0, items: list(p.Rewards).map(r => String(r.StoreItem || r.ItemType || '')).filter(Boolean) })) }));
+    const descent = list(i.DescentRewards).map(d => ({ category: String(d.Category || ''), expiry: dateMs(d.Expiry), floorClaimed: num(d.FloorClaimed) || 0,
+      floors: list(d.PendingRewards).map(p => num(p.FloorCheckpoint) || 0).filter(n => n > 0) }));
+    const periodic = list(i.PeriodicMissionCompletions).map(p => ({ tag: String(p.tag || p.Tag || ''), at: dateMs(p.date || p.Date) })).filter(p => p.tag && p.at);
+    const vendors = list(i.RecentVendorPurchases).map(v => ({ vendor: String(v.VendorType || ''),
+      bought: list(v.PurchaseHistory).map(h => ({ expiry: dateMs(h.Expiry), count: num(h.NumPurchased) || 1 })) })).filter(v => v.vendor);
+    const sp = i.CalendarProgress && i.CalendarProgress.SeasonProgress;
+    const lib = i.LibraryAvailableDailyTaskInfo;
+    const daily = {};
+    for (const k of Object.keys(i)) if (/^DailyAffiliation/.test(k) && num(i[k]) != null) daily[k.replace(/^DailyAffiliation/, '') || 'all'] = num(i[k]);
+    const missions = list(i.Missions);
+    return {
+      sorties, lastSortie: lastId(i.LastSortieReward), lastArchon: lastId(i.LastLiteSortieReward),
+      // s47: what that last Sortie and Archon Hunt paid from their reward pool (the game's store id of the item).
+      lastSortieItem: lastItem(i.LastSortieReward), lastArchonItem: lastItem(i.LastLiteSortieReward),
+      circuit, descent, periodic, vendors,
+      calendar: sp ? { season: String(sp.SeasonType || ''), lastDay: num(sp.LastCompletedDayIdx), year: num(i.CalendarProgress.Iteration) } : null,
+      nextRefill: dateMs(i.NextRefill),
+      dailyStanding: daily, dailyFocus: num(i.DailyFocus),
+      simaris: lib && typeof lib === 'object' ? { enemies: list(lib.EnemyTypes).map(String), scans: num(lib.ScansRequired), standing: num(lib.RewardStanding) } : null,
+      unlocked: { deepArchimedea: num(i.EntratiLabConquestUnlocked), temporalArchimedea: num(i.EchoesHexConquestUnlocked) },
+      syndicates: list(i.Affiliations).map(a => String(a.Tag || '')).filter(Boolean),
+      steelPath: missions.some(m => Number(m.Tier) > 0) || periodic.some(p => /^HardDaily\d+$/.test(p.tag)),
+      helminth: !!(i.InfestedFoundry && typeof i.InfestedFoundry === 'object'),
+      invigorated: list(i.Suits).map(s => dateMs(s.UpgradesExpiry)).filter(n => n > 0),
+      known: Object.prototype.hasOwnProperty.call(i, 'NextRefill')   // false: imported before s39, so no checklist facts yet
+    };
+  }
+
+  // An act's name from DE's Nightwave export (ExportNightwave.challenges, in the catalogue as 'Nightwave act'),
+  // else from its short name: "SeasonWeeklyPermanentKillEximus16" -> "Kill Eximus".
+  function actName(short, names) {
+    const n = names && names.act ? names.act(short) : null;
+    if (n) return n;
+    return String(short || '').replace(/^Season(Daily|WeeklyHard|WeeklyPermanent|Weekly)?/, '').replace(/\d+$/, '').replace(/([a-z])([A-Z0-9])/g, '$1 $2').trim() || String(short || '');
+  }
+
+  // History records hold "kind|uniqueName": [old, new]; this turns them into readable lines.
+  // opts.itemName(id): a gear item's name by its inventory id, for the per-item XP keys (s38).
+  function describeChanges(record, catalogue, limit, opts) {
+    const names = buildNames(catalogue);
+    const out = [];
+    for (const [key, pair] of Object.entries((record && record.changes) || {})) {
+      const [kind, id] = key.includes('|') ? key.split('|') : [key, null];
+      const before = pair[0] == null ? 0 : Number(pair[0]);
+      const after = Number(pair[1]) || 0;
+      // Bookkeeping keys a player should never see as numbers (plain pages, s38): the Nightwave format marker; an
+      // invigoration's end time (unix ms), said as "Invigorated" when a new one began; per-item XP by inventory id,
+      // named through opts.itemName.
+      if (key === 'nwact-v2') continue;
+      if (kind === 'invig') {
+        if (after > before) out.push({ key, kind, label: 'Invigorated: ' + (names.name(id) || tail(id)), before: 0, after: 1, change: 1 });
+        continue;
+      }
+      if (kind === 'xp') {
+        const item = opts && typeof opts.itemName === 'function' ? opts.itemName(id) : null;
+        out.push({ key, kind, label: 'XP on ' + (item || 'an item'), before, after, change: after - before });
+        continue;
+      }
+      // An item the game data does not name: its path's last part with spaces ("PolymerBundle" -> "Polymer Bundle").
+      let label = id ? (names.name(id) || tail(id).replace(/([a-z])([A-Z])/g, '$1 $2')) : key;
+      if (kind === 'standing') label = (nightwaveSeason(id) ? 'Nightwave standing (' + nightwaveSeason(id) + ')' : syndicateName(id) + ' standing');
+      // Nightwave acts (session 15.5): the value is the act's progress (the helper records acts the game handed out,
+      // with their progress). A line only when progress crosses the target (DE's export; 1 without it), as change 1.
+      if (kind === 'nwact') {
+        const short = String(id).split('#')[0], req = names.actRequired(short) || 1;
+        if (before < req && after >= req) out.push({ key, kind, label: 'Nightwave act done: ' + actName(short, names), before: 0, after: 1, change: 1 });
+        continue;
+      }
+      if (key === 'cur:RegularCredits') label = 'Credits';
+      if (key === 'cur:FusionPoints') label = 'Endo';
+      if (key === 'cur:PremiumCredits' || key === 'cur:PremiumCreditsFree') label = 'Platinum';
+      if (key === 'cur:PlayerLevel') label = 'Mastery Rank';
+      if (key === 'count:mastered') label = 'Mastered items';
+      // Helminth (session s32): secretions in percent of the tank (the count is tenths of a percent), and the
+      // invigorations-applied counter.
+      if (kind === 'helminth') {
+        if (id === 'InvigorationsApplied') { out.push({ key, kind, label: 'Helminth invigorations applied', before, after, change: after - before }); continue; }
+        out.push({ key, kind, label: 'Helminth ' + tail(id).replace(/^Helminth/, '') + ' (%)', before: before / 10, after: after / 10, change: (after - before) / 10, unit: '%' });
+        continue;
+      }
+      out.push({ key, kind, label, before, after, change: after - before });
+    }
+    out.sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+    return limit ? out.slice(0, limit) : out;
+  }
+
+  // Infusions found in the import history (session s32). The counter (InfestedFoundry.InvigorationsApplied) counts
+  // infusions towards the Override: at 10 the game offers "Override Warframe" (the equipped frame in place of one of
+  // the week's three), and using it sets the counter back to 0 (wiki, Helminth: Invigoration). So in one record:
+  //   counter up by n              -> n infusions;
+  //   counter down and secretions fell -> an Override infusion (plus any rise before it, which the counter no longer
+  //                                    shows); a fall with no secretion spent is a reset only;
+  //   and the number is at least the Warframes whose invigoration began between the previous record and this one
+  //   (it ends 7 days after infusing; the inventory shows it from the next sync, at login), which counts several
+  //   infusions between two imports, the 10th and the Override for one.
+  // The secretions that fell are the cost, in percent of the tank, for all the record's infusions together (one
+  // import cannot split them). Keys seen for the first time (no before value: the first import after Pantheon began
+  // recording them) count as nothing. A refill (feeding the Helminth) between the same two imports lowers the cost
+  // seen. Newest first; `override` is true when the counter fell.
+  const DAY_MS = 86400000, HOUR_MS = 3600000;
+  function infusions(history, arsenal) {
+    const frames = (arsenal || []).filter(a => a.invigoration && a.invigoration.expiresAt);
+    const byType = new Map((arsenal || []).filter(a => a.type).map(a => [a.type, a]));
+    const timeOf = r => Number(r && r.sourceTime) || Number(r && r.at) || 0;
+    const records = (history || []).filter(r => r && r.changes).slice().sort((a, b) => timeOf(a) - timeOf(b));
+    const out = [];
+    records.forEach((r, i) => {
+      const ch = r.changes;
+      const counter = ch['helminth|InvigorationsApplied'];
+      if (!counter || counter[0] == null) return;
+      const before = Number(counter[0]), after = Number(counter[1]) || 0;
+      const at = timeOf(r), prevAt = i > 0 ? timeOf(records[i - 1]) : 0;
+      const cost = [];
+      let refilled = false;
+      for (const [key, pair] of Object.entries(ch)) {
+        if (!key.startsWith('helminth|') || key === 'helminth|InvigorationsApplied' || pair[0] == null) continue;
+        const d = (Number(pair[1]) || 0) - Number(pair[0]);
+        if (d < 0) cost.push({ name: tail(key.slice(9)).replace(/^Helminth/, ''), percent: -d / 10, before: Number(pair[0]) / 10, after: (Number(pair[1]) || 0) / 10 });
+        if (d > 0) refilled = true;   // fed in the same window: the cost seen is netted, not to be learned from
+      }
+      cost.sort((a, b) => b.percent - a.percent || a.name.localeCompare(b.name));
+      const override = after < before && cost.length > 0;
+      if (after < before && !override) return;   // a reset with nothing spent
+      // The Warframes infused: from the record itself when the helper wrote them (`invigorated`: frame type -> the
+      // invigoration's end, for each frame whose end is new or later than at the previous import); for older records,
+      // the account's frames whose invigoration began in this record's window (their 7 days end after the previous
+      // record's time + 7 days and by this one's, an hour's slack; with no previous record, the day before).
+      const recorded = Object.entries(r.invigorated || {}).filter(([, ms]) => Number(ms) > 0);
+      let who;
+      if (r.invigorated && typeof r.invigorated === 'object') {
+        who = recorded.map(([type, ms]) => {
+          const row = byType.get(type);
+          const v = row && row.invigoration && row.invigoration.expiresAt === Number(ms) ? row.invigoration : null;
+          return { name: row ? row.name : tail(type), offensive: v ? v.offensive : null, utility: v ? v.utility : null, expiresAt: Number(ms) };
+        });
+      } else {
+        const from = (prevAt ? prevAt : at - DAY_MS) + 7 * DAY_MS, to = at + 7 * DAY_MS + HOUR_MS;
+        who = at ? frames.filter(a => a.invigoration.expiresAt > from && a.invigoration.expiresAt <= to)
+          .map(a => ({ name: a.name, offensive: a.invigoration.offensive, utility: a.invigoration.utility, expiresAt: a.invigoration.expiresAt })) : [];
+      }
+      who.sort((a, b) => b.expiresAt - a.expiresAt || a.name.localeCompare(b.name));
+      const n = Math.max((after > before ? after - before : 0) + (override ? 1 : 0), who.length);
+      if (!(n > 0)) return;
+      // The game week each frame was offered in: its invigoration ends 7 days after infusing.
+      out.push({ at, count: n, override, refilled, cost, frames: who.slice(0, n).map(f => Object.assign(f, { week: gameWeek(f.expiresAt - 7 * DAY_MS) })) });
+    });
+    return out.sort((a, b) => b.at - a.at);
+  }
+
+  // Infusion costs per Warframe (session s32): what Pantheon has learned from the infusions above. The wiki (Helminth:
+  // Invigoration Costs) says an infusion uses two secretion types, each 20% to 90%, "randomized each time a Warframe is
+  // made available", so a cost is kept per Warframe *and game week* (its offer); it is used in another week only once
+  // that frame has shown the same cost in two or more weeks (`stable`), which the data decides, not an assumption.
+  //   seen:     a record with exactly one infusion, its frame known, nothing refilled in the same window;
+  //   inferred: a record with several infusions, nothing refilled, every frame known but one: the total spent minus
+  //             the known frames' costs, per secretion (repeated until nothing more follows).
+  // A cost is taken only when it is exactly two secretion types each between 20% and 90% (0.1% slack); a record that
+  // does not add up is listed in `conflicts`. Returns { costs: [{ frame, week, cost: { <secretion>: percent }, how, at }],
+  // byFrame: { <frame>: { weeks: [...], stable: true | false | null } }, lookup(frame, week), conflicts: [...] }.
+  function infusionCosts(list) {
+    const recs = (list || []).filter(d => d && Array.isArray(d.frames)).slice().sort((a, b) => a.at - b.at);
+    const known = new Map(), conflicts = [];
+    const keyOf = (frame, week) => frame + '#' + week;
+    const asMap = cost => Object.fromEntries((cost || []).map(c => [c.name, Math.round(c.percent * 10) / 10]));
+    const valid = m => { const v = Object.values(m); return v.length === 2 && v.every(x => x >= 19.9 && x <= 90.1); };
+    const same = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => b[k] != null && Math.abs(a[k] - b[k]) < 0.15);
+    const byFrame = () => {
+      const out = {};
+      for (const c of known.values()) (out[c.frame] = out[c.frame] || { weeks: [], stable: null }).weeks.push(c);
+      for (const f of Object.values(out)) {
+        f.weeks.sort((a, b) => a.week - b.week);
+        f.stable = f.weeks.length < 2 ? null : f.weeks.every(w => same(w.cost, f.weeks[0].cost));
+      }
+      return out;
+    };
+    const lookup = (frame, week) => {
+      const exact = known.get(keyOf(frame, week));
+      if (exact) return exact;
+      const f = byFrame()[frame];
+      return f && f.stable ? Object.assign({}, f.weeks[f.weeks.length - 1], { week, how: 'same in ' + f.weeks.length + ' weeks' }) : null;
+    };
+    const usable = d => !d.refilled && d.frames.length === d.count && d.cost.length > 0;
+    for (const d of recs) {
+      if (!usable(d) || d.count !== 1) continue;
+      const cost = asMap(d.cost), f = d.frames[0];
+      if (!valid(cost)) { conflicts.push({ at: d.at, frames: [f.name], reason: 'not two secretions of 20-90%', cost }); continue; }
+      const k = keyOf(f.name, f.week), had = known.get(k);
+      if (had && !same(had.cost, cost)) conflicts.push({ at: d.at, frames: [f.name], reason: 'differs from the same week\'s earlier infusion', cost });
+      else known.set(k, { frame: f.name, week: f.week, cost, how: 'seen', at: d.at });
+    }
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const d of recs) {
+        if (!usable(d) || d.count < 2) continue;
+        const missing = d.frames.filter(f => !lookup(f.name, f.week));
+        if (missing.length !== 1) continue;
+        const left = asMap(d.cost);
+        for (const f of d.frames) {
+          if (f === missing[0]) continue;
+          for (const [s, v] of Object.entries(lookup(f.name, f.week).cost)) left[s] = Math.round(((left[s] || 0) - v) * 10) / 10;
+        }
+        for (const s of Object.keys(left)) if (Math.abs(left[s]) < 0.15) delete left[s];
+        const f = missing[0];
+        if (!valid(left)) { if (!conflicts.some(c => c.at === d.at)) conflicts.push({ at: d.at, frames: d.frames.map(x => x.name), reason: 'the known costs do not leave two secretions of 20-90% for ' + f.name, cost: left }); continue; }
+        known.set(keyOf(f.name, f.week), { frame: f.name, week: f.week, cost: left, how: 'inferred', at: d.at });
+        changed = true;
+      }
+    }
+    return { costs: [...known.values()].sort((a, b) => b.at - a.at || a.frame.localeCompare(b.frame)), byFrame: byFrame(), lookup, conflicts };
+  }
+
+  // The game numbers its weeks from Monday 10 February 2014 00:00 UTC, and stamps the Invigoration offers in the
+  // inventory with the week they were rolled for (InfestedFoundry.InvigorationIndex). It rolls a week's offers only
+  // when the player opens the Helminth's Invigorations, so after a weekly reset the inventory still holds last
+  // week's until then. (Week rule read from the open-source browse.wf Invigorations page, 2026-11-23.)
+  const WEEK_ZERO = 1391990400000, WEEK_MS = 604800000;
+  function gameWeek(now) { return Math.floor((now - WEEK_ZERO) / WEEK_MS); }
+  // { state: 'current' | 'old' | 'unknown' | 'none', weeksOld, offers } for the summary's Helminth part.
+  function invigorationState(helminth, now) {
+    const offers = (helminth && helminth.invigorationOffers) || [];
+    if (!offers.length) return { state: 'none', weeksOld: 0, offers };
+    const week = helminth.invigorationWeek;
+    if (week == null) return { state: 'unknown', weeksOld: 0, offers };
+    const behind = gameWeek(now) - week;
+    return { state: behind > 0 ? 'old' : 'current', weeksOld: Math.max(0, behind), offers };
+  }
+
+  const api = { buildAccount, loadoutsWith, SHARD_BUFFS, shardBuffName, railjack, describeChanges, features, valence, shards, lensOf, fittings, rankOf, gameWeek, invigorationState, invigoration, invigorationOf, invigorationActive, infusions, infusionCosts, INVIGORATIONS, presets, vehicles, parazon, nightwave, nightwaveSeason, syndicateName, actName, buildNames, kairosFacts };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.PantheonAccount = api;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -1,0 +1,1457 @@
+// Pantheon screen reading for the trainer and live mode (workshop R133), compiled at run time (Add-Type).
+// Owner's rules: capture the Warframe window only, while it is the window in front; no clicks, keys, hooks or
+// reading the game's memory. This file only finds the window, copies its pixels from the screen, and looks
+// for the enemy's health bar in those pixels. It never sends anything anywhere.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+
+namespace Pantheon
+{
+    public class BarRun
+    {
+        public string Colour;   // health (red), armour (gold), shield (cyan), overshield (purple: recharged shields, owner), damage (green)
+        public int X0, X1;      // pixel range in the frame
+    }
+
+    public class BarReading
+    {
+        public bool Found;
+        public int Y;            // row through the middle of the bar
+        public int Left, Right;  // the bar's end caps (full length), or the coloured run's ends if no caps were seen
+        public bool CapsSeen;
+        public double Fill;      // coloured length (without the green part) / full length: health left once the DoTs are done
+        public double Damage;    // the green part's length / full length: damage the damage-over-time statuses on the enemy
+                                 // are still going to deal (owner, 2026-11-21). Health now = Fill + Damage.
+        public int FillEnd;      // first pixel after the coloured part (without the green part)
+        public double TrackRough, TrackApart, TrackSat, LevelInk, SideInk; public int LevelStripes, TrackLen;
+        public double Overguard = -1;  // Eximus: share of the mint overguard stripe still bright (-1: no overguard stripe)  // how smooth the empty part is, and how far it stands apart (for learning)
+        public List<BarRun> Runs = new List<BarRun>();
+    }
+
+    // A white shape on the enemy's plate (a letter, digit or status icon), as a 16x16 picture for matching.
+    public class Glyph
+    {
+        public int X0, X1, Y0, Y1;
+        public string Bits;      // 256 characters of 0/1, the shape scaled into 16x16
+        public string Label;     // what it was matched to (a status, a digit), or null
+        public int Distance;     // how many of the 256 cells differ from that template
+    }
+
+    // The text lines of a plate found around a bar: the name, the status icons with their stacks, the level.
+    public class PlateText
+    {
+        public Rectangle Name, Icons, Level;   // empty when not seen
+        public List<Glyph> IconGlyphs = new List<Glyph>();
+    }
+
+    // The armour integrity icon to the right of an armoured enemy's bar: a shield outline filled with gold from the
+    // bottom; the gold drops as armour is stripped (owner's first recording, 2026-11-21).
+    public class ArmourIcon
+    {
+        public bool Found;
+        public int Top, Bottom, GoldTop, GoldRows, Left, Right;
+        public bool RedLine;      // a red line on top of the gold (armour just stripped, to confirm)
+        public double Integrity;  // gold height over a full icon's gold height, 0..1
+    }
+
+    // The large map overlay (owner's screenshots, 2026-11-21): a translucent blue-grey layout right of the middle with
+    // cyan location icons, and a white triangle for the player that points where the character faces (the map turns
+    // with the camera).
+    public class MapReading
+    {
+        public bool Found;
+        public Rectangle Area;          // the map, with a margin (kept as an area of interest)
+        public int IconPixels;          // cyan icon pixels counted (every 2nd pixel)
+        public bool ArrowFound;
+        public int ArrowX, ArrowY;      // the player triangle's centre
+        public double ArrowAngle;       // degrees, 0 = up (away from the camera), clockwise
+        public double ArrowFit;         // how well the turned reference arrow overlaps it (0-1)
+        public int EnemyMarks;          // red enemy markers on the map
+        public List<string> Blobs = new List<string>();   // white shapes looked at (for learning)
+    }
+
+    // A damage number floating over an enemy (owner, 2026-11-21): its colour tells the kind of hit - white a normal hit,
+    // yellow / orange / red crits of rising tier (exclamation marks after the number for higher tiers), cyan damage to
+    // shields; a status icon after the number means the hit carried a status.
+    public class DamageNumber
+    {
+        public int X0, Y0, X1, Y1;          // the number with its icon and marks
+        public string Colour;               // white, yellow, orange, red, cyan, purple
+        public int Glyphs;                  // digit-like shapes
+        public bool Icon;                   // a status icon after the digits
+        public Rectangle IconBox;
+        public int Bangs;                   // exclamation marks after it
+        public bool Clear;                  // not overlapping another number (worth reading)
+        public string Text;                 // what OCR read (set by the trainer)
+        public double Value = -1;           // the number, K and M expanded (set by the trainer)
+    }
+
+    // Smart recording (owner, 2026-11-21): frames are captured all the time into a short buffer; a key press the owner
+    // chose (E, Q, Esc, mouse buttons) starts a burst: the last BufferMs of frames and the next BurstMs at a higher rate
+    // are saved, skipping near-duplicates. Keys are read by asking Windows whether they are down (GetAsyncKeyState):
+    // nothing is installed or hooked and nothing touches the game; only these keys, only while Warframe is in front, and
+    // only "a burst started, by which key" is kept. Its own thread; the trainer takes the newest frame to read it.
+    public class SmartCapture : IDisposable
+    {
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
+        public static readonly int[] KeyCodes = { 0x45, 0x51, 0x1B, 0x01, 0x02 };
+        public static readonly string[] KeyNames = { "E", "Q", "Esc", "left click", "right click" };
+
+        public string FramesDir;
+        public int BufferMs = 2000, BurstMs = 5000, IdleEveryMs = 250, BurstEveryMs = 167, WholeEveryMs = 1000, BudgetMsPerMinute = 20000;
+        public double DupDiff = 4.0;
+        public volatile string Status = "waiting";
+        public int Bursts, BurstSaved, BurstDuplicates, BurstOverBudget, Captures;
+        public string LastTrigger = "";
+
+        class Shot { public long T; public Bitmap B; public byte[] Th; }
+        readonly object lk = new object();
+        readonly LinkedList<Shot> ring = new LinkedList<Shot>();
+        readonly List<long[]> spans = new List<long[]>();     // burst start/end, for the budget
+        readonly List<string> events = new List<string>();    // lines for the trainer's log
+        readonly bool[] down = new bool[5];
+        System.Threading.Thread thread; volatile bool stop;
+        long burstUntil, lastWhole; byte[] lastSaved;
+        Bitmap newest; long newestT;
+
+        static long Now() { return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }
+        public bool InBurst(long now) { return now < burstUntil; }
+
+        public void Start() { stop = false; thread = new System.Threading.Thread(Loop) { IsBackground = true, Name = "Pantheon smart capture" }; thread.Start(); }
+        public void Stop()
+        {
+            stop = true;
+            if (thread != null) thread.Join(5000);
+            lock (lk) { foreach (var s in ring) s.B.Dispose(); ring.Clear(); if (newest != null) { newest.Dispose(); newest = null; } }
+        }
+        public void Dispose() { Stop(); }
+
+        // The newest frame for the trainer to read (it owns it from then on), or null.
+        public Bitmap TakeNewest(out long t) { lock (lk) { t = newestT; var b = newest; newest = null; return b; } }
+        // Log lines since the last call: "burst|t|key|saved-before", "frame|t|whole/areas", "skip|t" ...
+        public string[] DrainEvents() { lock (lk) { var a = events.ToArray(); events.Clear(); return a; } }
+
+        void Loop()
+        {
+            while (!stop)
+            {
+                long now = Now();
+                IntPtr w = Vision.WarframeInFront();
+                if (w == IntPtr.Zero) { Status = "away"; for (int i = 0; i < down.Length; i++) down[i] = false; System.Threading.Thread.Sleep(150); continue; }
+                string trig = null;
+                for (int i = 0; i < KeyCodes.Length; i++)
+                {
+                    short st = GetAsyncKeyState(KeyCodes[i]);
+                    bool d = (st & 0x8000) != 0, since = (st & 1) != 0;   // down now, or pressed since the last look
+                    if ((d && !down[i]) || (since && !d)) { if (trig == null) trig = KeyNames[i]; }
+                    down[i] = d;
+                }
+                Bitmap b = null;
+                try { b = Vision.CaptureWindow(w); } catch { }
+                if (b == null) { System.Threading.Thread.Sleep(100); continue; }
+                Feed(now, b, trig);
+                int every = InBurst(now) ? BurstEveryMs : IdleEveryMs;
+                int took = (int)(Now() - now);
+                System.Threading.Thread.Sleep(Math.Max(10, every - took));
+            }
+        }
+
+        // One captured frame (the capture thread calls it; tests call it directly). Takes over the bitmap.
+        public void Feed(long now, Bitmap b, string trigger)
+        {
+            Captures++;
+            byte[] th = Vision.Thumb(b);
+            lock (lk) { if (newest != null) newest.Dispose(); newest = (Bitmap)b.Clone(); newestT = now; }
+            if (!string.IsNullOrEmpty(trigger)) StartBurst(now, trigger);
+            if (InBurst(now)) { SaveBurst(now, b, th); Status = "burst"; }
+            else
+            {
+                lock (lk)
+                {
+                    ring.AddLast(new Shot { T = now, B = b, Th = th });
+                    while (ring.Count > 0 && ring.First.Value.T < now - BufferMs) { ring.First.Value.B.Dispose(); ring.RemoveFirst(); }
+                }
+                Status = "recording";
+            }
+        }
+
+        void StartBurst(long now, string key)
+        {
+            spans.RemoveAll(x => x[1] < now - 60000);
+            long used = 0; foreach (var x in spans) used += Math.Min(x[1], now) - Math.Max(x[0], now - 60000);
+            if (used >= BudgetMsPerMinute) { BurstOverBudget++; lock (lk) events.Add("over|" + now + "|" + key); return; }
+            if (!InBurst(now))
+            {
+                Bursts++; LastTrigger = key;
+                List<Shot> before;
+                lock (lk) { before = ring.ToList(); ring.Clear(); }
+                lock (lk) events.Add("burst|" + now + "|" + key + "|" + before.Count);
+                foreach (var s in before) SaveBurst(s.T, s.B, s.Th);
+                spans.Add(new long[] { now, now + BurstMs });
+            }
+            else { lock (lk) events.Add("extend|" + now + "|" + key); if (spans.Count > 0) spans[spans.Count - 1][1] = now + BurstMs; }
+            burstUntil = now + BurstMs;
+        }
+
+        void SaveBurst(long t, Bitmap b, byte[] th)
+        {
+            if (lastSaved != null && Vision.ThumbDiff(th, lastSaved) < DupDiff) { BurstDuplicates++; lock (lk) events.Add("skip|" + t); b.Dispose(); return; }
+            lastSaved = th;
+            string kept = "whole";
+            try
+            {
+                // In combat (the HUD on screen), keep the areas of interest, with a whole frame every WholeEveryMs.
+                if (Vision.ScreenSignals(b)[0] >= 200 && t - lastWhole < WholeEveryMs)
+                {
+                    var bar = Vision.ReadHealthBar(b);
+                    Vision.MaskOutside(b, Vision.InterestAreas(b, bar, Vision.ReadLargeMap(b)));
+                    kept = "areas";
+                }
+                else lastWhole = t;
+            }
+            catch { }
+            if (string.IsNullOrEmpty(FramesDir)) { b.Dispose(); return; }
+            string path = System.IO.Path.Combine(FramesDir, t + ".png");
+            while (System.IO.File.Exists(path)) { t++; path = System.IO.Path.Combine(FramesDir, t + ".png"); }
+            BurstSaved++;
+            lock (lk) events.Add("frame|" + t + "|" + kept);
+            Vision.SavePngInBackground(b, path);
+        }
+    }
+
+    public static class Vision
+    {
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+        [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
+
+        // Whether a key is down right now (the snapshot key, plan 16). Windows is asked for the key's state: nothing is
+        // installed or hooked, the key still reaches whatever window is in front, and nothing is sent anywhere.
+        public static bool KeyDown(int virtualKey) { return (GetAsyncKeyState(virtualKey) & 0x8000) != 0; }
+        [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hWnd, ref POINT point);
+
+        // The Warframe window if it is the window in front, else IntPtr.Zero (so nothing else is ever captured).
+        public static IntPtr WarframeInFront()
+        {
+            IntPtr w = GetForegroundWindow();
+            if (w == IntPtr.Zero) return IntPtr.Zero;
+            uint pid;
+            GetWindowThreadProcessId(w, out pid);
+            try
+            {
+                string name = Process.GetProcessById((int)pid).ProcessName;
+                return name.StartsWith("Warframe", StringComparison.OrdinalIgnoreCase) ? w : IntPtr.Zero;
+            }
+            catch { return IntPtr.Zero; }
+        }
+
+        // A copy of the window's inside (no title bar), taken from the screen.
+        public static Bitmap CaptureWindow(IntPtr window)
+        {
+            RECT r;
+            if (window == IntPtr.Zero || !GetClientRect(window, out r) || r.Right <= 0 || r.Bottom <= 0) return null;
+            POINT p = new POINT();
+            ClientToScreen(window, ref p);
+            Bitmap bmp = new Bitmap(r.Right, r.Bottom, PixelFormat.Format24bppRgb);
+            using (Graphics g = Graphics.FromImage(bmp)) g.CopyFromScreen(p.X, p.Y, 0, 0, new Size(r.Right, r.Bottom));
+            return bmp;
+        }
+
+        // Saving a full-size PNG takes ~0.2 s, so the trainer window hands it to a background thread. The bitmap
+        // belongs to the save from then on (it is disposed when written).
+        static int pendingSaves;
+        public static int PendingSaves { get { return System.Threading.Volatile.Read(ref pendingSaves); } }
+        public static void SavePngInBackground(Bitmap bmp, string path)
+        {
+            System.Threading.Interlocked.Increment(ref pendingSaves);
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try { bmp.Save(path, ImageFormat.Png); }
+                catch { }
+                finally { bmp.Dispose(); System.Threading.Interlocked.Decrement(ref pendingSaves); }
+            });
+        }
+        public static bool WaitForSaves(int timeoutMs)
+        {
+            var sw = Stopwatch.StartNew();
+            while (PendingSaves > 0 && sw.ElapsedMilliseconds < timeoutMs) System.Threading.Thread.Sleep(20);
+            return PendingSaves == 0;
+        }
+
+        static string BarColour(byte r, byte g, byte b)
+        {
+            if (r > 180 && g > 120 && g < 200 && b < 100 && r > g + 25) return "armour";     // gold, e.g. D9A336
+            if (r > 160 && g < 90 && b < 90) return "health";                                 // red
+            if (r < 40 && g > 170 && b > 200) return "shield";                                // cyan, e.g. 00FFFF / 00D6FF (scenery cyan carries red)
+            if (r > 120 && b > 150 && g < 100) return "overshield";                           // purple: overshields / recharged shields (owner)
+            if (g > 170 && r < 170 && g > r + 50 && g > b + 20) return "damage";              // green, e.g. 8AE9A5: damage the DoTs will still deal
+            return null;
+        }
+        // The bar's ends as recorded at 2560x1080: often light grey round dots, sometimes a dimmer grey (e.g. 7B8081).
+        static bool IsLooseCap(byte r, byte g, byte b)
+        {
+            int mn = Math.Min(r, Math.Min(g, b)), mx = Math.Max(r, Math.Max(g, b));
+            return mn > 95 && mx - mn < 30;
+        }
+        // The mint of an Eximus plate's overguard stripes and of the emblem in the middle of its bar (e.g. A4E6D4, A9EEDC,
+        // 9DDBCC; owner's second recording, 2026-11-21).
+        static bool IsMint(byte r, byte g, byte b)
+        {
+            // Green clearly above blue: a pale cyan wall (e.g. ACE6E7, C6EEEE) has them equal.
+            return r > 110 && r < 210 && g > 170 && b > 150 && g > r + 35 && g >= b + 8 && g - b < 40;
+        }
+        static bool IsCap(byte r, byte g, byte b)
+        {
+            // The light grey round ends of the bar (e.g. BDB8BA).
+            return r > 150 && g > 150 && b > 150 && Math.Abs(r - g) < 20 && Math.Abs(g - b) < 20;
+        }
+
+        // Looks for the enemy health bar near the middle of the frame: a 3-8 px tall horizontal run of bar
+        // colour with grey end caps. Learned limits (lengths, colours) get refined from the trainer's frames.
+        // Developer trace: when set, ReadHealthBar notes why each long enough run was not taken as the bar.
+        public static List<string> Trace;
+        public static double TrackRoughMax = 9999, TrackApartMin = -1;  // measured only, for learning
+        public static int LevelStripesMin = 10;
+        static void Note(int y, int x0, int x1, string why) { if (Trace != null) Trace.Add(y + " " + x0 + "-" + x1 + " " + why); }
+
+        public static BarReading ReadHealthBar(Bitmap bmp) { return ReadHealthBar(bmp, 0, false); }
+
+        // frameHeight: the game frame's height when bmp is a crop of it (sizes scale with it); whole: search the
+        // whole picture instead of the middle of the screen (for crops).
+        public static BarReading ReadHealthBar(Bitmap bmp, int frameHeight, bool whole)
+        {
+            BarReading best = new BarReading();
+            if (bmp == null) return best;
+            int w = bmp.Width, h = frameHeight > 0 ? frameHeight : bmp.Height, ih = bmp.Height;
+            Rectangle area = new Rectangle(0, 0, w, ih);
+            BitmapData data = bmp.LockBits(area, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                int stride = data.Stride;
+                byte[] px = new byte[stride * ih];
+                Marshal.Copy(data.Scan0, px, 0, px.Length);
+                Func<int, int, string> colourAt = (x, y) => { int i = y * stride + x * 3; return BarColour(px[i + 2], px[i + 1], px[i]); };
+                Func<int, int, bool> capAt = (x, y) => { if (x < 0 || x >= w || y < 0 || y >= ih) return false; int i = y * stride + x * 3; return IsLooseCap(px[i + 2], px[i + 1], px[i]); };
+                // The bar's full length is fixed on screen: 129-131 px cap to cap at 2560x1080 in the owner's first
+                // recording (433 readings), so it scales with the frame's height. Knowing it, a nearly empty bar
+                // (a few coloured pixels) is still read: both caps are looked for where they must be.
+                int barLen = (int)Math.Round(h * 130.0 / 1080);
+                Func<double, int> S0 = v => (int)Math.Round(v * h / 1080.0);
+                int minRun = Math.Max(3, h / 360);
+                int x0 = whole ? 0 : w / 4, x1 = whole ? w : w * 3 / 4, y0 = whole ? 0 : ih / 6, y1 = whole ? ih : ih * 3 / 4;
+                int bestLen = 0;
+                for (int y = y0; y < y1; y++)
+                {
+                    int x = x0;
+                    while (x < x1)
+                    {
+                        string c = colourAt(x, y);
+                        if (c == null) { x++; continue; }
+                        int start = x; string colour = c;
+                        var runs = new List<BarRun>();
+                        // A bar may hold several colours side by side (shields, armour, health). Small marks drawn
+                        // over it (a few pixels) do not end it.
+                        int gap = Math.Max(4, w / 400);
+                        while (x < x1)
+                        {
+                            string cc = colourAt(x, y);
+                            if (cc == null)
+                            {
+                                int ahead = 1;
+                                while (ahead <= gap && x + ahead < x1 && colourAt(x + ahead, y) == null) ahead++;
+                                if (ahead > gap || x + ahead >= x1)
+                                {
+                                    // The emblem in the middle of an Eximus bar (mint, with blended edges) is wider than
+                                    // a mark: a gap of up to ~18 px with mint in it does not end the bar.
+                                    int far = Math.Min(x1 - 1, x + S0(18)), resume = -1; bool mint = false;
+                                    for (int xx = x; xx <= far; xx++)
+                                    {
+                                        int im = y * stride + xx * 3;
+                                        if (IsMint(px[im + 2], px[im + 1], px[im])) mint = true;
+                                        else if (mint && colourAt(xx, y) != null) { resume = xx; break; }
+                                    }
+                                    if (resume < 0) break;
+                                    x = resume; continue;
+                                }
+                                x += ahead; continue;
+                            }
+                            if (runs.Count == 0 || runs[runs.Count - 1].Colour != cc) runs.Add(new BarRun { Colour = cc, X0 = x, X1 = x });
+                            runs[runs.Count - 1].X1 = x;
+                            x++;
+                        }
+                        // The green part (damage the DoTs will still deal) sits after the fill; the fill ends at the last other colour.
+                        int fillEnd = -1;
+                        for (int k = runs.Count - 1; k >= 0 && fillEnd < 0; k--) if (runs[k].Colour != "damage") fillEnd = runs[k].X1 + 1;
+                        if (fillEnd < 0) continue;
+                        int runEnd = x; x = Math.Max(x, start + 1);
+                        int len = fillEnd - start;
+                        if (len < minRun || len <= bestLen) continue;
+                        x = fillEnd;
+                        // A bar is thin: bar colour 2 rows below and not 9 rows below. Checked at four points along it and
+                        // decided by majority, since marks stand on the bar (the gold armour marker is taller than it).
+                        int mid = (start + x) / 2;
+                        var probes = new List<int>();
+                        foreach (int q in new[] { 20, 40, 60, 80 }) { int px0 = start + (x - start) * q / 100; if (!probes.Contains(px0)) probes.Add(px0); }
+                        int thinOk = 0, tallBad = 0;
+                        var thicks = new List<int>();
+                        foreach (int pxx in probes)
+                        {
+                            if (y + 2 < ih && colourAt(pxx, y + 2) != null) thinOk++;
+                            if (y + 9 < ih && colourAt(pxx, y + 9) != null) tallBad++;
+                            int tk = 0; for (int dy = -2; dy <= 9; dy++) if (y + dy >= 0 && y + dy < ih && colourAt(pxx, y + dy) != null) tk++;
+                            thicks.Add(tk);
+                        }
+                        if (thinOk * 2 <= probes.Count) { Note(y, start, x, "thin"); continue; }
+                        if (tallBad * 2 > probes.Count) { Note(y, start, x, "tall"); continue; }
+                        thicks.Sort();
+                        BarReading r = new BarReading { Found = true, Y = y + 2, Runs = runs };
+                        // End caps: grey dots within a few pixels of the bar's ends, a few rows around it.
+                        // A bar is one flat colour per segment (e.g. D9A336 all along); textured scenery is not.
+                        {
+                            // Each colour part is compared with its own average (health and shields side by side are
+                            // both flat, but not one colour).
+                            int row = (y + 2) * stride, n = 0, flat = 0;
+                            foreach (var run in runs)
+                            {
+                                long sr = 0, sg = 0, sb = 0; int rn = 0;
+                                int ra = Math.Max(start, run.X0), rb = Math.Min(x - 1, run.X1);
+                                for (int xx = ra; xx <= rb; xx++) { int i = row + xx * 3; if (BarColour(px[i + 2], px[i + 1], px[i]) == null) continue; sr += px[i + 2]; sg += px[i + 1]; sb += px[i]; rn++; }
+                                if (rn == 0) continue;
+                                n += rn;
+                                int mr = (int)(sr / rn), mg = (int)(sg / rn), mb = (int)(sb / rn);
+                                for (int xx = ra; xx <= rb; xx++) { int i = row + xx * 3; if (Math.Abs(px[i + 2] - mr) < 22 && Math.Abs(px[i + 1] - mg) < 22 && Math.Abs(px[i] - mb) < 22) flat++; }
+                            }
+                            if (n == 0) { Note(y, start, x, "no colour"); continue; }
+                            if (flat < (x - start) * 0.6) { Note(y, start, x, "not flat"); continue; }
+                        }
+                        // The bar is level: both ends of the run line up on the next rows (a diagonal line does not).
+                        {
+                            // Numbers drawn over the bar may hide one row; two of the three must line up.
+                            int levelRows = 0;
+                            for (int dy = 1; dy <= 3; dy++)
+                                if (y + dy < ih && colourAt(Math.Min(w - 1, start + 2), y + dy) != null && colourAt(Math.Max(0, x - 3), y + dy) != null) levelRows++;
+                            bool level = levelRows >= 2;
+                            if (!level) { Note(y, start, x, "not level"); continue; }
+                        }
+                        // The bar is 3-7 px thick at its middle.
+                        int thick = thicks[thicks.Count / 2];
+                        if (thick < 3 || thick > 7) { Note(y, start, x, "thick " + thick); continue; }
+                        int left = -1, right = -1, leftDy = 0, rightDy = 0;
+                        for (int dx = 1; dx <= gap + 2 && left < 0; dx++) for (int dy = -3; dy <= 7 && left < 0; dy++) if (capAt(start - dx, y + dy)) { left = start - dx; leftDy = dy; }
+                        // The right cap must be one bar length from the left cap, at the same height.
+                        if (left >= 0)
+                            for (int d = 0; d <= 5 && right < 0; d++)
+                                foreach (int cx in new[] { left + barLen + d, left + barLen - d })
+                                {
+                                    if (right >= 0 || cx <= fillEnd || cx >= w) continue;
+                                    for (int dy = leftDy - 3; dy <= leftDy + 3 && right < 0; dy++) if (capAt(cx, y + dy)) { right = cx; rightDy = dy; }
+                                }
+                        r.CapsSeen = left >= 0 && right > left;
+                        // A full bar reaches the right cap itself.
+                        if (!r.CapsSeen && left >= 0 && Math.Abs(fillEnd - left - barLen) <= 6) { right = fillEnd; r.CapsSeen = true; }
+                        // Numbers drawn over the plate can hide a cap: the bar's known length places it. (The level number
+                        // checked below is what tells a plate from scenery.)
+                        bool leftSeen = left >= 0;
+                        if (left < 0) left = start - 1;
+                        if (right <= left) right = left + barLen;
+                        // A partly empty bar must show both grey ends one bar length apart (numbers piled on the
+                        // screen can fake a short coloured run and a level number, not both ends).
+                        if (!r.CapsSeen && (double)(fillEnd - left) / barLen < 0.9) { Note(y, start, x, "no bar ends"); x = Math.Max(runEnd, start + 1); continue; }
+                        if (fillEnd > right + 6) { Note(y, start, x, "longer than a bar"); x = Math.Max(runEnd, start + 1); continue; }
+                        // The empty part of the bar (the track) runs on from the fill to the right cap: a smooth band of
+                        // the bar's height that stands apart from what is above and below it. Scenery rarely has one.
+                        int trackFrom = Math.Max(fillEnd, runEnd) + 3, trackTo = right - 3;
+                        if (trackTo - trackFrom >= 6)
+                        {
+                            int tr = y + 1, above = y - 4, below = y + thick + 3;
+                            if (above < 0 || below >= ih) { Note(y, start, x, "track off frame"); x = Math.Max(runEnd, start + 1); continue; }
+                            long rough = 0, offAbove = 0, offBelow = 0; int n2 = 0;
+                            for (int xx = trackFrom; xx < trackTo; xx++)
+                            {
+                                int i = tr * stride + xx * 3, j = i + 3, ia = above * stride + xx * 3, ib = below * stride + xx * 3;
+                                rough += Math.Abs(px[i] - px[j]) + Math.Abs(px[i + 1] - px[j + 1]) + Math.Abs(px[i + 2] - px[j + 2]);
+                                offAbove += Math.Abs(px[i] - px[ia]) + Math.Abs(px[i + 1] - px[ia + 1]) + Math.Abs(px[i + 2] - px[ia + 2]);
+                                offBelow += Math.Abs(px[i] - px[ib]) + Math.Abs(px[i + 1] - px[ib + 1]) + Math.Abs(px[i + 2] - px[ib + 2]);
+                                n2++;
+                            }
+                            double rg = (double)rough / n2, oa = (double)offAbove / n2, ob = (double)offBelow / n2;
+                            long sat = 0; for (int xx = trackFrom; xx < trackTo; xx++) { int i = tr * stride + xx * 3; sat += Math.Max(px[i], Math.Max(px[i + 1], px[i + 2])) - Math.Min(px[i], Math.Min(px[i + 1], px[i + 2])); }
+                            r.TrackSat = (double)sat / n2; r.TrackLen = trackTo - trackFrom;
+                            r.TrackRough = rg; r.TrackApart = Math.Min(oa, ob);
+                            // A nearly empty bar is mostly track, so the track must be clear: smooth and standing apart
+                            // (in the first recording real ones measured 8-51 rough and 54-155 apart; three low fakes in piles of numbers or
+                            // on a Warframe measured 60/91, 27/50 and 28/29).
+                            bool lowFill = (double)(fillEnd - start) / barLen < 0.2;
+                            if (rg > TrackRoughMax || Math.Min(oa, ob) < TrackApartMin || (lowFill && (rg > 55 || Math.Min(oa, ob) < 52))) { Note(y, start, x, string.Format("track rough {0:F0} apart {1:F0}/{2:F0}", rg, oa, ob)); x = Math.Max(runEnd, start + 1); continue; }
+                        }
+                        r.Left = left; r.Right = right; r.FillEnd = fillEnd;
+                        // The level number is printed in white under the bar's middle (e.g. "100"): share of white pixels there.
+                        {
+                            int lx0 = left + (right - left) * 27 / 100, lx1 = left + (right - left) * 73 / 100, ly0 = y + 8, ly1 = Math.Min(ih - 1, y + 8 + (int)Math.Round(h * 18.0 / 1080));
+                            int ink = 0, all = 0;
+                            for (int yy = ly0; yy <= ly1; yy++) for (int xx = lx0; xx <= lx1; xx++) { int i = yy * stride + xx * 3; int mn = Math.Min(px[i], Math.Min(px[i + 1], px[i + 2])), mx = Math.Max(px[i], Math.Max(px[i + 1], px[i + 2])); all++; if (mn > 185 && mx - mn < 40) ink++; }
+                            r.LevelInk = all > 0 ? (double)ink / all : 0;
+                            // Printed digits cross each row several times (white, dark, white...); a bright patch does not.
+                            int rows = 0, striped = 0;
+                            for (int yy = ly0; yy <= ly1; yy++)
+                            {
+                                int flips = 0; bool prev = false; bool any = false;
+                                for (int xx = lx0; xx <= lx1; xx++) { int i = yy * stride + xx * 3; int mn = Math.Min(px[i], Math.Min(px[i + 1], px[i + 2])), mx = Math.Max(px[i], Math.Max(px[i + 1], px[i + 2])); bool on = mn > 185 && mx - mn < 40; if (on) any = true; if (xx > lx0 && on != prev) flips++; prev = on; }
+                                if (any) { rows++; if (flips >= 4) striped++; }
+                            }
+                            r.LevelStripes = striped;
+                            // The level stands alone under the middle: little white beside it (damage numbers are wider).
+                            // (Damage numbers often land on one side; the cleaner side counts.)
+                            int bl = right - left; double sideMin = 1;
+                            foreach (var span in new[] { new[] { left + bl * 5 / 100, left + bl * 22 / 100 }, new[] { left + bl * 78 / 100, left + bl * 95 / 100 } })
+                            {
+                                int side = 0, sideAll = 0;
+                                for (int yy = ly0; yy <= ly1; yy++) for (int xx = span[0]; xx <= span[1]; xx++) { int i = yy * stride + xx * 3; int mn = Math.Min(px[i], Math.Min(px[i + 1], px[i + 2])), mx = Math.Max(px[i], Math.Max(px[i + 1], px[i + 2])); sideAll++; if (mn > 185 && mx - mn < 40) side++; }
+                                sideMin = Math.Min(sideMin, sideAll > 0 ? (double)side / sideAll : 0);
+                            }
+                            r.SideInk = sideMin;
+                        }
+                        // A plate always prints the level under its bar; scenery has no such number. In the owner's first
+                        // recording real plates showed 12-13 striped rows (10+ in 199 of 207), scenery 0-8.
+                        if (r.LevelStripes < LevelStripesMin * h / 1080 || r.LevelInk > 0.35 || r.SideInk > 0.04) { Note(y, start, x, "no level number (" + r.LevelStripes + " rows, ink " + r.LevelInk.ToString("F2") + ")"); x = Math.Max(runEnd, start + 1); continue; }
+                        // Fill: from the left cap to the end of the coloured part, over the cap-to-cap length.
+                        r.Fill = Math.Max(0, Math.Min(1.0, (double)(fillEnd - left) / (right - left)));
+                        int green = 0;
+                        foreach (var run in runs) if (run.Colour == "damage") green += run.X1 - run.X0 + 1;
+                        r.Damage = Math.Min(1.0, (double)green / (right - left));
+                        // Overguard (Eximus): a mint stripe a few rows above the bar, bright from the left as far as the
+                        // overguard still goes (grey after). Columns count when any of those rows is mint; the stripe is
+                        // followed from the left cap with gaps of up to 3 px.
+                        {
+                            int lastMint = -1, mintCols = 0, gapM = 0;
+                            for (int xx = left + 2; xx <= right - 2; xx++)
+                            {
+                                bool m = false;
+                                for (int dy = S0(5) + 2; dy >= 2 && !m; dy--) { int yy = y - dy; if (yy < 0) continue; int i = yy * stride + xx * 3; if (IsMint(px[i + 2], px[i + 1], px[i])) m = true; }
+                                if (m) { lastMint = xx; mintCols++; gapM = 0; } else if (lastMint >= 0 && ++gapM > 3) break; else if (lastMint < 0 && xx > left + S0(10)) break;
+                            }
+                            if (lastMint >= 0 && mintCols >= S0(8)) r.Overguard = Math.Max(0, Math.Min(1.0, (double)(lastMint - left) / (right - left)));
+                        }
+                        best = r; bestLen = len;
+                        x = Math.Max(runEnd, start + 1);
+                    }
+                }
+            }
+            finally { bmp.UnlockBits(data); }
+            return best;
+        }
+
+        static bool IsWhite(byte r, byte g, byte b)
+        {
+            int mn = Math.Min(r, Math.Min(g, b)), mx = Math.Max(r, Math.Max(g, b));
+            return mn > 170 && mx - mn < 45;
+        }
+
+        // The plate's lines above and below a bar: rows with white text near the bar. Above it the line next to the
+        // bar holds the status icons when there are two lines, else the name; the level sits under the bar's middle.
+        public static PlateText ReadPlateText(Bitmap bmp, BarReading bar) { return ReadPlateText(bmp, bar, 0); }
+        public static PlateText ReadPlateText(Bitmap bmp, BarReading bar, int frameHeight)
+        {
+            var pt = new PlateText();
+            if (bmp == null || bar == null || !bar.Found) return pt;
+            int w = bmp.Width, ih = bmp.Height, h = frameHeight > 0 ? frameHeight : ih, len = bar.Right - bar.Left;
+            int x0 = Math.Max(0, bar.Left - len * 6 / 10), x1 = Math.Min(w - 1, bar.Right + len * 6 / 10);
+            int top = Math.Max(0, bar.Y - (int)Math.Round(h * 52.0 / 1080)), bottom = Math.Max(0, bar.Y - 3);
+            BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, ih), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                int stride = data.Stride;
+                byte[] px = new byte[stride * ih];
+                Marshal.Copy(data.Scan0, px, 0, px.Length);
+                Func<int, int, bool> white = (x, y) => { int i = y * stride + x * 3; return IsWhite(px[i + 2], px[i + 1], px[i]); };
+                // Rows with white text, grouped into lines (a gap of 2+ empty rows ends a line).
+                var lines = new List<int[]>();
+                int lineTop = -1, empty = 0, last = -1;
+                for (int y = bottom; y >= top; y--)
+                {
+                    int n = 0; for (int x = x0; x <= x1; x++) if (white(x, y)) n++;
+                    if (n >= 2) { if (lineTop < 0) last = y; lineTop = y; empty = 0; }
+                    else if (lineTop >= 0 && ++empty >= 2) { if (last - lineTop >= 4) lines.Add(new[] { lineTop, last }); lineTop = -1; }
+                }
+                if (lineTop >= 0 && last - lineTop >= 4) lines.Add(new[] { lineTop, last });
+                // The name and icon lines can touch: a block taller than one line is split at its emptiest row.
+                int oneLine = (int)Math.Round(h * 18.0 / 1080);
+                for (int k = 0; k < lines.Count; k++)
+                {
+                    int t0 = lines[k][0], t1 = lines[k][1];
+                    if (t1 - t0 + 1 <= oneLine) continue;
+                    int cut = -1, cutN = int.MaxValue;
+                    for (int y = t0 + 5; y <= t1 - 5; y++) { int n = 0; for (int x = x0; x <= x1; x++) if (white(x, y)) n++; if (n < cutN) { cutN = n; cut = y; } }
+                    if (cut < 0) continue;
+                    lines[k] = new[] { cut + 1, t1 };
+                    lines.Insert(k + 1, new[] { t0, cut });
+                    k++;
+                }
+                // lines[0] is nearest the bar.
+                Func<int[], Rectangle> span = ln =>
+                {
+                    int a0 = x1, a1 = x0;
+                    for (int y = ln[0]; y <= ln[1]; y++) for (int x = x0; x <= x1; x++) if (white(x, y)) { if (x < a0) a0 = x; if (x > a1) a1 = x; }
+                    return a1 >= a0 ? new Rectangle(a0, ln[0], a1 - a0 + 1, ln[1] - ln[0] + 1) : Rectangle.Empty;
+                };
+                if (lines.Count >= 2) { pt.Icons = span(lines[0]); pt.Name = span(lines[1]); }
+                else if (lines.Count == 1) pt.Name = span(lines[0]);
+                int ly0 = bar.Y + 6, ly1 = Math.Min(ih - 1, bar.Y + 6 + (int)Math.Round(h * 20.0 / 1080));
+                pt.Level = new Rectangle(bar.Left + len * 25 / 100, ly0, len / 2, ly1 - ly0 + 1);
+                if (!pt.Icons.IsEmpty) pt.IconGlyphs = GlyphsIn(px, stride, w, ih, pt.Icons);
+            }
+            finally { bmp.UnlockBits(data); }
+            return pt;
+        }
+
+        // Full icon: the gold's height over the outline's height, measured on unhurt enemies (see ReadArmourIcon).
+        public static double ArmourGoldFull = 0.61;   // 0.59-0.65 on unhurt Heavy Gunners, first recording
+
+        public static ArmourIcon ReadArmourIcon(Bitmap bmp, BarReading bar) { return ReadArmourIcon(bmp, bar, 0); }
+        public static ArmourIcon ReadArmourIcon(Bitmap bmp, BarReading bar, int frameHeight)
+        {
+            var ai = new ArmourIcon();
+            if (bmp == null || bar == null || !bar.Found) return ai;
+            int w = bmp.Width, ih = bmp.Height, h = frameHeight > 0 ? frameHeight : ih;
+            double sc = h / 1080.0;
+            int x0 = bar.Right + (int)Math.Round(4 * sc), x1 = Math.Min(w - 1, bar.Right + (int)Math.Round(30 * sc));
+            int y0 = Math.Max(0, bar.Y - (int)Math.Round(20 * sc)), y1 = Math.Min(ih - 1, bar.Y + (int)Math.Round(8 * sc));
+            if (x0 >= x1 || y0 >= y1) return ai;
+            BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, ih), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                int stride = data.Stride;
+                byte[] px = new byte[stride * ih];
+                Marshal.Copy(data.Scan0, px, 0, px.Length);
+                int top = -1, bottom = -1, goldTop = -1, goldRows = 0, left = x1, right = x0; bool red = false;
+                for (int y = y0; y <= y1; y++)
+                {
+                    int outline = 0, gold = 0, redN = 0;
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        int i = y * stride + x * 3; byte r = px[i + 2], g = px[i + 1], b = px[i];
+                        int mn = Math.Min(r, Math.Min(g, b)), mx = Math.Max(r, Math.Max(g, b));
+                        if (mn > 150 && mx - mn < 40) { outline++; if (x < left) left = x; if (x > right) right = x; }
+                        string c = BarColour(r, g, b);
+                        if (c == "armour") gold++;
+                        else if (c == "health") redN++;
+                    }
+                    if (outline >= 1) { if (top < 0) top = y; bottom = y; }
+                    if (gold >= Math.Max(2, (int)(3 * sc))) { if (goldTop < 0) goldTop = y; goldRows++; }
+                    if (redN >= Math.Max(3, (int)(4 * sc)) && goldTop < 0) red = true;
+                }
+                // A whole icon is ~20-25 px tall at 1080p; less means something covers it.
+                if (top < 0 || bottom - top < (int)(18 * sc)) return ai;
+                ai.Found = true; ai.Top = top; ai.Bottom = bottom; ai.GoldTop = goldTop; ai.GoldRows = goldRows; ai.Left = left; ai.Right = right; ai.RedLine = red;
+                double share = goldTop < 0 ? 0 : (double)(bottom - goldTop + 1) / (bottom - top + 1);
+                ai.Integrity = Math.Max(0, Math.Min(1, share / ArmourGoldFull));
+            }
+            finally { bmp.UnlockBits(data); }
+            return ai;
+        }
+
+        // Two whole-frame signals (owner's first recording, 2560x1080):
+        //  [0] the combat HUD: the player's slanted shield/health bar at the top right (cyan 00FFFF, red BE2C2C):
+        //      ~1,300 pixels in gameplay, 0 in menus, the Simulacrum spawner and the Arsenal;
+        //  [1] enemies outlined in red (r>190, g<60, b<60) around the middle, counted every 2nd pixel: 136-185 on
+        //      frames with outlined enemies, 0 without (only meaningful in gameplay, menus use red too);
+        //  [2] yellow damage numbers (r>200, g>180, b<110, r~g) around the middle, every 2nd pixel: 563-1,486 with
+        //      numbers on screen, 0 on frames of walking around, 36 on a plate frame with a few small numbers.
+        public static int[] ScreenSignals(Bitmap bmp)
+        {
+            int w = bmp.Width, h = bmp.Height; double sc = h / 1080.0;
+            BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                int stride = data.Stride;
+                byte[] px = new byte[stride * h];
+                Marshal.Copy(data.Scan0, px, 0, px.Length);
+                int hud = 0, red = 0, yellow = 0;
+                int hx0 = Math.Max(0, w - (int)Math.Round(260 * sc)), hx1 = Math.Max(0, w - (int)Math.Round(15 * sc));
+                int hy0 = (int)Math.Round(60 * sc), hy1 = Math.Min(h, (int)Math.Round(96 * sc));
+                for (int y = hy0; y < hy1; y++) for (int x = hx0; x < hx1; x++)
+                {
+                    int i = y * stride + x * 3; byte r = px[i + 2], g = px[i + 1], b = px[i];
+                    if ((r < 40 && g > 150 && b > 200) || (r > 160 && g < 70 && b < 70)) hud++;
+                }
+                for (int y = (int)(200 * sc); y < (int)(900 * sc) && y < h; y += 2) for (int x = w * 400 / 2560; x < w * 2160 / 2560; x += 2)
+                {
+                    int i = y * stride + x * 3; byte r = px[i + 2], g = px[i + 1], b = px[i];
+                    if (r > 190 && g < 60 && b < 60) red++;
+                    if (r > 200 && g > 180 && b < 110 && Math.Abs(r - g) < 50) yellow++;
+                }
+                return new[] { (int)(hud / (sc * sc)), (int)(red / (sc * sc)), (int)(yellow / (sc * sc)) };
+            }
+            finally { bmp.UnlockBits(data); }
+        }
+
+        // The top-right HUD's left edge: the player's health/shields sit at the right, and active effects (buff icons with
+        // stacks and timers) are added to their left, so the area grows with the number of effects. Columns with bright
+        // HUD pixels (white text, cyan icons) are followed leftwards from the right edge until a wide empty gap.
+        public static int TopRightLeft(Bitmap bmp)
+        {
+            int w = bmp.Width, h = bmp.Height; double sc = h / 1080.0;
+            int y0 = (int)Math.Round(8 * sc), y1 = Math.Min(h, (int)Math.Round(150 * sc)), gapMax = (int)Math.Round(90 * sc);
+            BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                int stride = data.Stride;
+                byte[] px = new byte[stride * h];
+                Marshal.Copy(data.Scan0, px, 0, px.Length);
+                int left = w - 1, gap = 0;
+                for (int x = w - 1; x >= w / 3; x--)
+                {
+                    int n = 0;
+                    for (int y = y0; y < y1; y++)
+                    {
+                        int i = y * stride + x * 3; byte r = px[i + 2], g = px[i + 1], b = px[i];
+                        int mn = Math.Min(r, Math.Min(g, b)), mx = Math.Max(r, Math.Max(g, b));
+                        if ((mn > 200 && mx - mn < 40) || (r < 60 && g > 170 && b > 200)) n++;
+                    }
+                    if (n >= 2) { left = x; gap = 0; } else if (++gap > gapMax) break;
+                }
+                return left;
+            }
+            finally { bmp.UnlockBits(data); }
+        }
+
+        // The areas of interest of a gameplay frame (owner, 2026-11-21), in frame pixels:
+        //  top right (player health/shields, companion, active effects - its left edge follows the effects),
+        //  bottom right (weapon, ammo, abilities), the aim reticle in the middle, the minimap (top left, from the owner's
+        //  screenshots: about x 25-340, y 50-220 at 2560x1080, markers can show below it), the enemy plate when one is
+        //  found, and the large map when it is open.
+        public static Rectangle[] InterestAreas(Bitmap bmp, BarReading bar) { return InterestAreas(bmp, bar, null); }
+        public static Rectangle[] InterestAreas(Bitmap bmp, BarReading bar, MapReading map)
+        {
+            int w = bmp.Width, h = bmp.Height; double sc = h / 1080.0;
+            Func<double, int> S = v => (int)Math.Round(v * sc);
+            var list = new List<Rectangle>();
+            int trLeft = Math.Max(0, Math.Min(TopRightLeft(bmp), w - S(420)) - S(40));
+            list.Add(new Rectangle(trLeft, 0, w - trLeft, S(210)));
+            list.Add(new Rectangle(w - S(620), h - S(270), S(620), S(270)));
+            list.Add(new Rectangle(w / 2 - S(140), h / 2 - S(140), S(280), S(280)));
+            list.Add(new Rectangle(0, 0, S(400), S(300)));
+            if (bar != null && bar.Found)
+                list.Add(new Rectangle(bar.Left - S(170), bar.Y - S(75), (bar.Right - bar.Left) + S(240), S(125)));
+            if (map != null && map.Found) list.Add(map.Area);
+            var full = new Rectangle(0, 0, w, h);
+            for (int i = 0; i < list.Count; i++) { var r = list[i]; r.Intersect(full); list[i] = r; }
+            return list.ToArray();
+        }
+
+        // Blacks out everything outside the given areas (in place). A frame keeps its size and coordinates, so the readers
+        // work on it as before, and the black compresses to almost nothing in PNG.
+        public static void MaskOutside(Bitmap bmp, Rectangle[] keep)
+        {
+            int w = bmp.Width, h = bmp.Height;
+            var inside = new bool[w * h];
+            foreach (var r0 in keep)
+            {
+                var r = r0; r.Intersect(new Rectangle(0, 0, w, h));
+                for (int y = r.Top; y < r.Bottom; y++) for (int x = r.Left; x < r.Right; x++) inside[y * w + x] = true;
+            }
+            BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadWrite, PixelFormat.Format24bppRgb);
+            try
+            {
+                int stride = data.Stride;
+                byte[] px = new byte[stride * h];
+                Marshal.Copy(data.Scan0, px, 0, px.Length);
+                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (!inside[y * w + x]) { int i = y * stride + x * 3; px[i] = 0; px[i + 1] = 0; px[i + 2] = 0; }
+                Marshal.Copy(px, 0, data.Scan0, px.Length);
+            }
+            finally { bmp.UnlockBits(data); }
+        }
+
+        // The player's arrow pointing up, as a 24x24 shape (its white pixels around their centre, scaled by their
+        // spread): learned from the owner's screenshot with the character facing away from the camera. Set by
+        // ArrowReference or learned with ArrowShape.
+        public static string ArrowReference = "";
+
+        // A white shape as a 24x24 picture around its centre, scaled by how far its pixels spread (so size does not matter).
+        public static bool[] ArrowShape(List<double[]> pts)
+        {
+            var m = new bool[24 * 24];
+            if (pts.Count == 0) return m;
+            double cx = pts.Average(p => p[0]), cy = pts.Average(p => p[1]);
+            double r = Math.Sqrt(pts.Average(p => (p[0] - cx) * (p[0] - cx) + (p[1] - cy) * (p[1] - cy)));
+            if (r <= 0) return m;
+            foreach (var p in pts)
+            {
+                int gx = (int)Math.Floor(((p[0] - cx) / r + 2.2) / 4.4 * 24), gy = (int)Math.Floor(((p[1] - cy) / r + 2.2) / 4.4 * 24);
+                // Each pixel marks its cell and the cells around it (an arrow is ~50 pixels, the grid 576 cells).
+                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
+                {
+                    int ax = gx + dx, ay = gy + dy;
+                    if (ax >= 0 && ay >= 0 && ax < 24 && ay < 24) m[ay * 24 + ax] = true;
+                }
+            }
+            return m;
+        }
+
+        // Turns the reference arrow by each angle (5 degree steps, clockwise from up) and returns the angle whose shape
+        // overlaps the given one best (intersection over union), and that overlap.
+        public static double ArrowAngleOf(bool[] shape, out double overlap)
+        {
+            overlap = 0; double best = 0;
+            if (ArrowReference.Length != 576) return 0;
+            for (int deg = 0; deg < 360; deg += 5)
+            {
+                double a = deg * Math.PI / 180, ca = Math.Cos(a), sa = Math.Sin(a);
+                int inter = 0, uni = 0;
+                for (int gy = 0; gy < 24; gy++) for (int gx = 0; gx < 24; gx++)
+                {
+                    // Which reference cell lands here when the reference is turned by deg (clockwise on screen).
+                    double x = gx + 0.5 - 12, y = gy + 0.5 - 12;
+                    double rx = x * ca + y * sa, ry = -x * sa + y * ca;
+                    int sx = (int)Math.Floor(rx + 12), sy = (int)Math.Floor(ry + 12);
+                    bool refOn = sx >= 0 && sy >= 0 && sx < 24 && sy < 24 && ArrowReference[sy * 24 + sx] == '1';
+                    bool on = shape[gy * 24 + gx];
+                    if (refOn && on) inter++;
+                    if (refOn || on) uni++;
+                }
+                double iou = uni > 0 ? (double)inter / uni : 0;
+                if (iou > overlap) { overlap = iou; best = deg; }
+            }
+            return best;
+        }
+
+        // Finds the large map: a dense cluster of its cyan icons (away from the combat HUD's corners), then the player's
+        // arrow among the white shapes inside it: a white triangle (~18 px at 1080p, about as wide as tall) with a dark
+        // chevron inside, pointing where the character faces. Its direction: the turn of the reference arrow that fits
+        // its shape best (the arrow is close to equilateral, so its corners alone do not tell the tip).
+        public static MapReading ReadLargeMap(Bitmap bmp) { return ReadLargeMap(bmp, 0, false); }
+        // frameHeight: the game frame's height when bmp is a crop of it; whole: look everywhere (no HUD corners skipped).
+        public static MapReading ReadLargeMap(Bitmap bmp, int frameHeight, bool whole)
+        {
+            var mr = new MapReading();
+            int w = bmp.Width, h = bmp.Height; double sc = (frameHeight > 0 ? frameHeight : h) / 1080.0;
+            Func<double, int> S = v => (int)Math.Round(v * sc);
+            BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                int stride = data.Stride;
+                byte[] px = new byte[stride * h];
+                Marshal.Copy(data.Scan0, px, 0, px.Length);
+                var xs = new List<int>(); var ys = new List<int>();
+                int ytop = whole ? 0 : (int)(h * 0.08), ybot = whole ? h : (int)(h * 0.95), xl = whole ? 0 : (int)(w * 0.1), xr = whole ? w : (int)(w * 0.9);
+                for (int y = ytop; y < ybot; y += 2) for (int x = xl; x < xr; x += 2)
+                {
+                    if (!whole && y < S(230) && x > w - S(700)) continue;            // top-right HUD
+                    if (!whole && y > h - S(290) && x > w - S(640)) continue;        // bottom-right HUD
+                    if (!whole && y < S(300) && x < S(400)) continue;                // the minimap (top left)
+                    int i = y * stride + x * 3; byte r = px[i + 2], g = px[i + 1], b = px[i];
+                    if (b > 180 && r < 90 && g > 110 && b > g + 20) { xs.Add(x); ys.Add(y); }
+                }
+                mr.IconPixels = xs.Count;
+                bool cluster = xs.Count >= 30;
+                int x0 = w, x1 = 0, y0 = h, y1 = 0, n = 0;
+                if (cluster)
+                {
+                var sx = xs.OrderBy(v => v).ToList(); var sy = ys.OrderBy(v => v).ToList();
+                int mx = sx[sx.Count / 2], my = sy[sy.Count / 2], reach = S(330);
+                for (int k = 0; k < xs.Count; k++)
+                    if (Math.Abs(xs[k] - mx) <= reach && Math.Abs(ys[k] - my) <= reach)
+                    { n++; if (xs[k] < x0) x0 = xs[k]; if (xs[k] > x1) x1 = xs[k]; if (ys[k] < y0) y0 = ys[k]; if (ys[k] > y1) y1 = ys[k]; }
+                mr.IconPixels = n;
+                // Map icons are small and spread out; a cyan glow or ability effect is one big patch.
+                cluster = !(n < 30 || n > 450 * sc * sc || x1 - x0 < S(120) || y1 - y0 < S(120));
+                }
+                // A crop (whole) has no fixed arrow spot: it needs the icons to know where to look.
+                if (whole && !cluster) return mr;
+                // The arrow sits at a fixed spot on screen (owner: the map is drawn around the player), give or take a
+                // little screen shake; a crop of a frame (whole) is searched across the icon cluster instead.
+                Rectangle box;
+                if (whole) box = new Rectangle(x0 - S(20), y0 - S(20), (x1 - x0) + S(40), (y1 - y0) + S(40));
+                else box = new Rectangle((int)(w * LargeArrowAt[0]) - S(ArrowShake), (int)(h * LargeArrowAt[1]) - S(ArrowShake), S(2 * ArrowShake), S(2 * ArrowShake));
+                FindArrow(px, stride, w, h, box, sc, 11, 32, mr);
+                // The map's area: around the arrow (the map is drawn around the player; in the owner's Simulacrum
+                // recording it is a room outline with no icons), widened to the icons when there are some.
+                if (mr.ArrowFound)
+                {
+                    var area = new Rectangle(mr.ArrowX - S(520), mr.ArrowY - S(420), S(1040), S(940));
+                    if (cluster) area = Rectangle.Union(area, new Rectangle(x0 - S(90), y0 - S(50), (x1 - x0) + S(180), (y1 - y0) + S(50) + S(330)));
+                    area.Intersect(new Rectangle(0, 0, w, h));
+                    mr.Area = area;
+                    // Enemies on the map: deep red markers (e.g. B60709: r>150, g<40, b<40) in the area, counted as small separate
+                    // shapes (to confirm: red-outlined enemies seen through a see-through map may count too).
+                    var red = new bool[area.Width * area.Height];
+                    for (int y = area.Top; y < area.Bottom; y++) for (int x = area.Left; x < area.Right; x++)
+                    { int i = y * stride + x * 3; red[(y - area.Top) * area.Width + (x - area.Left)] = px[i + 2] > 150 && px[i + 1] < 40 && px[i] < 40; }
+                    var seenR = new bool[red.Length]; var qr = new Queue<int>();
+                    for (int st = 0; st < red.Length; st++)
+                    {
+                        if (!red[st] || seenR[st]) continue;
+                        int cnt = 0; qr.Enqueue(st); seenR[st] = true;
+                        while (qr.Count > 0)
+                        {
+                            int c = qr.Dequeue(); cnt++; int cx = c % area.Width, cy = c / area.Width;
+                            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
+                            {
+                                int nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= area.Width || ny >= area.Height) continue;
+                                int ni = ny * area.Width + nx; if (red[ni] && !seenR[ni]) { seenR[ni] = true; qr.Enqueue(ni); }
+                            }
+                        }
+                        if (cnt >= S(12) && cnt <= S(400)) mr.EnemyMarks++;
+                    }
+                }
+            }
+            finally { bmp.UnlockBits(data); }
+            // The map is open when the player's arrow is at its spot (or, in a crop, among the icons) and fits well.
+            mr.Found = mr.ArrowFound && mr.ArrowFit >= ArrowFitMin;
+            if (!mr.Found) mr.Area = Rectangle.Empty;
+            return mr;
+        }
+        public static double ArrowFitMin = 0.76;
+        // Where the players' arrows sit, as a share of the frame's width and height. Large map: from the owner's relay
+        // screenshots (1300,421 of 2000x844). Minimap: estimated from his minimap screenshots as shown in chat (about
+        // 145,90 of 2000x844), to confirm with a recording. ArrowShake: the search reaches this far (at 1080p) around it.
+        public static double[] LargeArrowAt = { 0.650, 0.499 };
+        public static double[] MiniArrowAt = { 0.0725, 0.107 };
+        public static int ArrowShake = 35;
+
+        // The best arrow-like white shape in a box: about as wide as tall, minSize-maxSize px at 1080p, partly hollow
+        // (the dark chevron inside); its direction is the turn of the reference arrow that fits it best.
+        static void FindArrow(byte[] px, int stride, int w, int h, Rectangle box, double sc, int minSize, int maxSize, MapReading mr)
+        {
+            Func<double, int> S = v => (int)Math.Round(v * sc);
+            box.Intersect(new Rectangle(0, 0, w, h));
+            if (box.Width <= 0 || box.Height <= 0) return;
+            int bx0 = box.Left, by0 = box.Top, bw = box.Width, bh = box.Height;
+            var white = new bool[bw * bh]; var seen = new bool[bw * bh];
+            for (int y = by0; y < box.Bottom; y++) for (int x = bx0; x < box.Right; x++)
+            {
+                int i = y * stride + x * 3; byte r = px[i + 2], g = px[i + 1], b = px[i];
+                int mn = Math.Min(r, Math.Min(g, b)), mxv = Math.Max(r, Math.Max(g, b));
+                white[(y - by0) * bw + (x - bx0)] = mn > 190 && mxv - mn < 35;
+            }
+            double bestScore = 0;
+            var q = new Queue<int>();
+            for (int start = 0; start < white.Length; start++)
+            {
+                if (!white[start] || seen[start]) continue;
+                var pts = new List<int>(); q.Enqueue(start); seen[start] = true;
+                while (q.Count > 0)
+                {
+                    int c = q.Dequeue(); pts.Add(c); int cx = c % bw, cy = c / bw;
+                    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) continue;
+                        int ni = ny * bw + nx; if (white[ni] && !seen[ni]) { seen[ni] = true; q.Enqueue(ni); }
+                    }
+                }
+                if (pts.Count < 6) continue;
+                int px0 = bw, px1 = 0, py0 = bh, py1 = 0; double cxs = 0, cys = 0;
+                foreach (int c in pts) { int cx = c % bw, cy = c / bw; cxs += cx; cys += cy; if (cx < px0) px0 = cx; if (cx > px1) px1 = cx; if (cy < py0) py0 = cy; if (cy > py1) py1 = cy; }
+                int ww = px1 - px0 + 1, hh = py1 - py0 + 1;
+                double aspect = (double)ww / hh;
+                double ccx = cxs / pts.Count, ccy = cys / pts.Count;
+                double fill = (double)pts.Count / (ww * hh);
+                if (ww < S(minSize) || hh < S(minSize) || ww > S(maxSize) || hh > S(maxSize) || aspect < 0.65 || aspect > 1.55 || fill > 0.75)
+                { mr.Blobs.Add(string.Format("{0},{1} {2}x{3} px {4} fill {5:F2} (not arrow-like)", bx0 + (int)ccx, by0 + (int)ccy, ww, hh, pts.Count, fill)); continue; }
+                var shapePts = new List<double[]>();
+                foreach (int c in pts) shapePts.Add(new double[] { c % bw, c / bw });
+                var shape = ArrowShape(shapePts);
+                double fit;
+                double ang = ArrowAngleOf(shape, out fit);
+                mr.Blobs.Add(string.Format("{0},{1} {2}x{3} px {4} fill {5:F2} angle {6:F0} fit {7:F2} shape {8}", bx0 + (int)ccx, by0 + (int)ccy, ww, hh, pts.Count, fill, ang, fit, new string(shape.Select(v => v ? '1' : '0').ToArray())));
+                double score = fit * pts.Count;
+                if (score > bestScore) { bestScore = score; mr.ArrowFound = true; mr.ArrowX = bx0 + (int)ccx; mr.ArrowY = by0 + (int)ccy; mr.ArrowAngle = ang; mr.ArrowFit = fit; }
+            }
+        }
+
+        // The minimap's player arrow (top left), read the same way: which way the character faces in every gameplay
+        // frame. Area: the minimap corner. The spot is estimated until a recording confirms it (MiniArrowAt).
+        public static MapReading ReadMinimapArrow(Bitmap bmp)
+        {
+            var mr = new MapReading();
+            int w = bmp.Width, h = bmp.Height; double sc = h / 1080.0;
+            Func<double, int> S = v => (int)Math.Round(v * sc);
+            BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                int stride = data.Stride;
+                byte[] px = new byte[stride * h];
+                Marshal.Copy(data.Scan0, px, 0, px.Length);
+                int shake = ArrowShake + 15;
+                var box = new Rectangle((int)(w * MiniArrowAt[0]) - S(shake), (int)(h * MiniArrowAt[1]) - S(shake), S(2 * shake), S(2 * shake));
+                FindArrow(px, stride, w, h, box, sc, 6, 26, mr);
+            }
+            finally { bmp.UnlockBits(data); }
+            mr.Found = mr.ArrowFound && mr.ArrowFit >= ArrowFitMin;
+            mr.Area = new Rectangle(0, 0, (int)Math.Round(400 * sc), (int)Math.Round(300 * sc));
+            return mr;
+        }
+   // the owner's 4 map screenshots fit 0.80-1.00; Simulacrum glows up to 0.72
+
+        static string NumberColour(byte r, byte g, byte b)
+        {
+            int mn = Math.Min(r, Math.Min(g, b)), mx = Math.Max(r, Math.Max(g, b));
+            if (mn > 140 && mx - mn < 30) return "white";        // white numbers fade to grey from the left (e.g. the "1." of "1.3K")
+            if (r > 200 && g > 175 && b < 120 && Math.Abs(r - g) < 55) return "yellow";
+            if (r > 215 && g > 105 && g < 175 && b < 90) return "orange";
+            if (r > 200 && g < 80 && b < 80) return "red";
+            if (r < 100 && g > 170 && b > 200) return "cyan";
+            if (r > 150 && b > 190 && g < 120) return "purple";
+            return null;
+        }
+
+        // Finds damage numbers around the middle of the frame: shapes of one number colour, digit-sized (9-44 px tall at
+        // 1080p), sitting side by side on a line. Plate (skip) and the HUD corners are left out.
+        public static List<DamageNumber> FindDamageNumbers(Bitmap bmp, Rectangle skip)
+        {
+            var list = new List<DamageNumber>();
+            int w = bmp.Width, h = bmp.Height; double sc = h / 1080.0;
+            int ax0 = (int)(w * 0.12), ax1 = (int)(w * 0.88), ay0 = (int)(h * 0.08), ay1 = (int)(h * 0.86);
+            int aw = ax1 - ax0, ah = ay1 - ay0;
+            BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                int stride = data.Stride;
+                byte[] px = new byte[stride * h];
+                Marshal.Copy(data.Scan0, px, 0, px.Length);
+                var cls = new sbyte[aw * ah];
+                string[] names = { "white", "yellow", "orange", "red", "cyan", "purple" };
+                for (int y = 0; y < ah; y++) for (int x = 0; x < aw; x++)
+                {
+                    int fx = x + ax0, fy = y + ay0;
+                    if (skip.Contains(fx, fy)) { cls[y * aw + x] = -1; continue; }
+                    int i = fy * stride + fx * 3;
+                    string c = NumberColour(px[i + 2], px[i + 1], px[i]);
+                    cls[y * aw + x] = (sbyte)(c == null ? -1 : Array.IndexOf(names, c));
+                }
+                // Shapes: connected pixels of one colour.
+                var seen = new bool[aw * ah]; var q = new Queue<int>();
+                var shapes = new List<int[]>();   // x0, y0, x1, y1, colour, count
+                int minH = (int)Math.Round(9 * sc), maxH = (int)Math.Round(70 * sc);   // big crits reach ~50 px
+                for (int st = 0; st < cls.Length; st++)
+                {
+                    if (cls[st] < 0 || seen[st]) continue;
+                    int c = cls[st], x0 = aw, y0 = ah, x1 = 0, y1 = 0, n = 0;
+                    q.Enqueue(st); seen[st] = true;
+                    while (q.Count > 0)
+                    {
+                        int k = q.Dequeue(); int kx = k % aw, ky = k / aw; n++;
+                        if (kx < x0) x0 = kx; if (kx > x1) x1 = kx; if (ky < y0) y0 = ky; if (ky > y1) y1 = ky;
+                        for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int nx = kx + dx, ny = ky + dy; if (nx < 0 || ny < 0 || nx >= aw || ny >= ah) continue;
+                            int ni = ny * aw + nx; if (!seen[ni] && cls[ni] == c) { seen[ni] = true; q.Enqueue(ni); }
+                        }
+                    }
+                    int sh = y1 - y0 + 1, sw = x1 - x0 + 1;
+                    if (n < 6 || sh > maxH || sw > maxH * 2) continue;
+                    // Digit-like: as wide as 30-85% of its height (a 1 is narrow, a K wide) and filled like a stroke.
+                    double fillR = (double)n / (sw * sh);
+                    // (A 1 is a narrow solid stroke.)
+                    int digitLike = sh >= minH && ((sw >= sh * 0.25 && sw <= sh * 0.9 && fillR >= 0.18 && fillR <= 0.7) || (sw < sh * 0.25 && sw >= sh * 0.08 && fillR >= 0.5)) ? 1 : 0;
+                    shapes.Add(new[] { x0 + ax0, y0 + ay0, x1 + ax0, y1 + ay0, c, n, digitLike });
+                }
+                // Lines of shapes: same colour, digit-height shapes side by side (gap under 0.6 height, middles level).
+                shapes.Sort((a, b) => a[0].CompareTo(b[0]));
+                var used = new bool[shapes.Count];
+                for (int a = 0; a < shapes.Count; a++)
+                {
+                    if (used[a]) continue;
+                    var s0 = shapes[a]; int hh = s0[3] - s0[1] + 1;
+                    if (hh < minH || s0[6] == 0) continue;
+                    var group = new List<int> { a }; used[a] = true;
+                    int right = s0[2], mid = (s0[1] + s0[3]) / 2;
+                    // Shapes just left of the first digit (a narrow 1, a decimal point) belong to the number too.
+                    int leftEdge = s0[0];
+                    for (int b = a - 1; b >= 0; b--)
+                    {
+                        if (used[b]) continue;
+                        var t = shapes[b];
+                        if (leftEdge - t[2] > hh * 0.6) continue;
+                        if (t[4] != s0[4] || t[2] > leftEdge) continue;
+                        int th = t[3] - t[1] + 1;
+                        if (th > hh * 1.5 || (th >= hh * 0.5 && Math.Abs((t[1] + t[3]) / 2 - mid) > hh * 0.45)) continue;
+                        if (th < hh * 0.5 && (t[3] < s0[1] + hh * 0.5 || t[1] > s0[3] + hh * 0.2)) continue;   // a point sits low
+                        group.Insert(0, b); used[b] = true; leftEdge = t[0];
+                    }
+                    for (int b = a + 1; b < shapes.Count; b++)
+                    {
+                        if (used[b]) continue;
+                        var t = shapes[b];
+                        if (t[0] - right > hh * 0.6) break;
+                        if (t[4] != s0[4] && t[4] != 0) continue;        // the same colour (a white icon may follow)
+                        int th = t[3] - t[1] + 1, tm = (t[1] + t[3]) / 2;
+                        bool small = th < hh * 0.45;                      // a decimal point, part of an icon
+                        if (!small && (th > hh * 1.5 || th < hh * 0.5)) continue;
+                        if (Math.Abs(tm - mid) > hh * 0.45 && !small) continue;
+                        if (small && (t[3] < s0[1] || t[1] > s0[3] + hh * 0.2)) continue;
+                        if (Math.Max(t[3], s0[3]) - Math.Min(t[1], s0[1]) > hh * 1.6) continue;   // a line, not a stack
+                        group.Add(b); used[b] = true; right = Math.Max(right, t[2]);
+                    }
+                    // Digits: digit-like shapes, and full-height narrow strokes reaching the baseline (a 1).
+                    int digits = 0;
+                    foreach (int gi in group)
+                    {
+                        var t = shapes[gi]; int tw = t[2] - t[0] + 1, th = t[3] - t[1] + 1;
+                        if (t[6] == 1 || (th >= hh * 0.75 && tw < th * 0.3 && t[3] >= s0[3] - hh * 0.15)) digits++;
+                    }
+                    if (digits < 2) continue;
+                    var dn = new DamageNumber { Colour = names[s0[4]], X0 = int.MaxValue, Y0 = int.MaxValue };
+                    foreach (int gi in group) { var t = shapes[gi]; dn.X0 = Math.Min(dn.X0, t[0]); dn.Y0 = Math.Min(dn.Y0, t[1]); dn.X1 = Math.Max(dn.X1, t[2]); dn.Y1 = Math.Max(dn.Y1, t[3]); }
+                    // The last shapes: a status icon is wider than a digit; an exclamation mark is a thin tall stroke.
+                    for (int gi = group.Count - 1; gi >= 1; gi--)
+                    {
+                        var t = shapes[group[gi]]; int tw = t[2] - t[0] + 1, th = t[3] - t[1] + 1;
+                        // An exclamation mark: a thin stroke that stops short of the baseline (its dot sits below);
+                        // a 1 reaches the baseline.
+                        if (tw <= th * 0.3 && th >= hh * 0.5 && t[3] < s0[3] - hh * 0.15) { dn.Bangs++; continue; }
+                        if (tw >= th * 0.95 && th >= hh * 0.6 && !dn.Icon) { dn.Icon = true; dn.IconBox = new Rectangle(t[0], t[1], tw, th); }
+                        break;
+                    }
+                    dn.Glyphs = Math.Max(1, digits - (dn.Icon ? 1 : 0) - dn.Bangs);
+                    // Numbers are at least two shapes (one-digit hits are rare and look like stray marks).
+                    if (group.Count < 2) continue;
+                    list.Add(dn);
+                }
+                // Clear numbers: no other number overlapping (with a little margin).
+                for (int a = 0; a < list.Count; a++)
+                {
+                    var ra = new Rectangle(list[a].X0 - 3, list[a].Y0 - 3, list[a].X1 - list[a].X0 + 7, list[a].Y1 - list[a].Y0 + 7);
+                    bool clear = true;
+                    for (int b = 0; b < list.Count && clear; b++)
+                    {
+                        if (a == b) continue;
+                        var rb = new Rectangle(list[b].X0, list[b].Y0, list[b].X1 - list[b].X0 + 1, list[b].Y1 - list[b].Y0 + 1);
+                        if (ra.IntersectsWith(rb)) clear = false;
+                    }
+                    list[a].Clear = clear;
+                }
+            }
+            finally { bmp.UnlockBits(data); }
+            return list;
+        }
+
+        // The characters of a damage number, for reading it with shapes learned from the owner's answers: columns of the
+        // number's colour, split where a column is empty (a status icon and trailing exclamation marks left out). Each
+        // is scaled by its larger side into 16x16 (centred, so a 1 stays thin). A shape under half the number's height is
+        // a decimal point or a thousands comma: Label "." and no bits.
+        public static List<Glyph> NumberShapes(Bitmap src, DamageNumber n)
+        {
+            var list = new List<Glyph>();
+            int right = n.Icon && n.IconBox.Width > 0 ? n.IconBox.Left - 1 : n.X1;
+            var box = Rectangle.FromLTRB(Math.Max(0, n.X0 - 1), Math.Max(0, n.Y0 - 1), Math.Min(src.Width, right + 2), Math.Min(src.Height, n.Y1 + 2));
+            if (box.Width <= 0 || box.Height <= 0) return list;
+            int hh = n.Y1 - n.Y0 + 1;
+            BitmapData d = src.LockBits(box, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                int bw = box.Width, bh = box.Height;
+                byte[] px = new byte[d.Stride * bh]; Marshal.Copy(d.Scan0, px, 0, px.Length);
+                var on = new bool[bw * bh];
+                for (int y = 0; y < bh; y++) for (int x = 0; x < bw; x++) { int i = y * d.Stride + x * 3; on[y * bw + x] = NumberColour(px[i + 2], px[i + 1], px[i]) == n.Colour; }
+                Func<int, bool> col = cx => { for (int y = 0; y < bh; y++) if (on[y * bw + cx]) return true; return false; };
+                int xx0 = 0;
+                while (xx0 < bw)
+                {
+                    if (!col(xx0)) { xx0++; continue; }
+                    int g0 = xx0; while (xx0 < bw && col(xx0)) xx0++; int g1 = xx0 - 1;
+                    int y0 = bh, y1 = -1;
+                    for (int y = 0; y < bh; y++) for (int x = g0; x <= g1; x++) if (on[y * bw + x]) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
+                    int gw = g1 - g0 + 1, gh = y1 - y0 + 1;
+                    if (gh <= 0 || gw * gh < 4) continue;
+                    var g = new Glyph { X0 = g0 + box.X, X1 = g1 + box.X, Y0 = y0 + box.Y, Y1 = y1 + box.Y };
+                    if (gh < hh * 0.45) { g.Label = "."; g.Bits = new string('0', 256); list.Add(g); continue; }
+                    var bits = new char[256]; for (int k = 0; k < 256; k++) bits[k] = '0';
+                    int side = Math.Max(gw, gh), ox = (side - gw) / 2, oy = (side - gh) / 2;
+                    for (int y = y0; y <= y1; y++) for (int x = g0; x <= g1; x++)
+                        if (on[y * bw + x]) { int cx = (x - g0 + ox) * 16 / side, cy = (y - y0 + oy) * 16 / side; bits[cy * 16 + cx] = '1'; }
+                    g.Bits = new string(bits);
+                    list.Add(g);
+                }
+            }
+            finally { src.UnlockBits(d); }
+            for (int k = 0; k < n.Bangs && list.Count > 0; k++)
+            {
+                var t = list[list.Count - 1];
+                if (t.Label != "." && (t.X1 - t.X0 + 1) <= (t.Y1 - t.Y0 + 1) * 0.35) list.RemoveAt(list.Count - 1); else break;
+            }
+            return list;
+        }
+
+        // Several numbers in one picture for OCR: each number's own colour as black on white, one per line, scaled to a
+        // common height (so one OCR call reads a frame's sample). Returns the picture and the line each number is on.
+        public static Bitmap NumbersSheet(Bitmap src, List<DamageNumber> nums, int lineHeight)
+        {
+            int pad = 20, gap = lineHeight;
+            int width = 0;
+            foreach (var n in nums) width = Math.Max(width, (int)Math.Ceiling((n.X1 - n.X0 + 3) * (double)lineHeight / (n.Y1 - n.Y0 + 3)));
+            var sheet = new Bitmap(width + pad * 2, pad * 2 + nums.Count * (lineHeight + gap), PixelFormat.Format24bppRgb);
+            using (Graphics g = Graphics.FromImage(sheet))
+            {
+                g.Clear(Color.White);
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                for (int k = 0; k < nums.Count; k++)
+                {
+                    var n = nums[k];
+                    var r = new Rectangle(n.X0 - 1, n.Y0 - 1, n.X1 - n.X0 + 3, n.Y1 - n.Y0 + 3);
+                    if (n.Icon) r.Width = Math.Max(1, n.IconBox.Left - r.Left - 1);   // read the digits only
+                    r.Intersect(new Rectangle(0, 0, src.Width, src.Height));
+                    if (r.Width <= 0 || r.Height <= 0) continue;
+                    using (var crop = src.Clone(r, PixelFormat.Format24bppRgb))
+                    {
+                        for (int y = 0; y < crop.Height; y++) for (int x = 0; x < crop.Width; x++)
+                        { Color c = crop.GetPixel(x, y); crop.SetPixel(x, y, NumberColour(c.R, c.G, c.B) == n.Colour ? Color.Black : Color.White); }
+                        int dw = (int)Math.Round(r.Width * (double)lineHeight / r.Height);
+                        g.DrawImage(crop, new Rectangle(pad, pad + k * (lineHeight + gap), dw, lineHeight));
+                    }
+                }
+            }
+            return sheet;
+        }
+
+        // The context watcher's picture of a screen (plan 15): the whole frame squeezed to 48x27 grey, the same size for
+        // every resolution and aspect, so screens can be matched against labelled examples.
+        public const int ScreenW = 48, ScreenH = 27;
+        public static byte[] ScreenThumb(Bitmap bmp)
+        {
+            using (var small = new Bitmap(ScreenW, ScreenH, PixelFormat.Format24bppRgb))
+            {
+                using (Graphics g = Graphics.FromImage(small)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear; g.DrawImage(bmp, 0, 0, ScreenW, ScreenH); }
+                var outp = new byte[ScreenW * ScreenH];
+                BitmapData d = small.LockBits(new Rectangle(0, 0, ScreenW, ScreenH), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+                try
+                {
+                    byte[] px = new byte[d.Stride * ScreenH]; Marshal.Copy(d.Scan0, px, 0, px.Length);
+                    for (int y = 0; y < ScreenH; y++) for (int x = 0; x < ScreenW; x++) { int i = y * d.Stride + x * 3; outp[y * ScreenW + x] = (byte)((px[i] + px[i + 1] * 2 + px[i + 2]) / 4); }
+                }
+                finally { small.UnlockBits(d); }
+                return outp;
+            }
+        }
+        // A small copy of the frame (Width wide) for labelling screens.
+        public static void SavePreview(Bitmap bmp, string path, int width)
+        {
+            int h = Math.Max(1, width * bmp.Height / Math.Max(1, bmp.Width));
+            using (var small = new Bitmap(width, h, PixelFormat.Format24bppRgb))
+            {
+                using (Graphics g = Graphics.FromImage(small)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(bmp, 0, 0, width, h); }
+                small.Save(path, ImageFormat.Png);
+            }
+        }
+        // The nearest example: index and mean grey difference (0-255); -1 when there are none.
+        // The k nearest labelled screens (indices, then distances), nearest first (context watcher vote).
+        public static double[] NearestScreens(byte[] sig, List<byte[]> examples, int k)
+        {
+            var d = new double[examples.Count]; var idx = new int[examples.Count];
+            for (int i = 0; i < examples.Count; i++) { d[i] = ThumbDiff(sig, examples[i]); idx[i] = i; }
+            Array.Sort(d, idx);
+            int n = Math.Min(k, examples.Count); var r = new double[n * 2];
+            for (int i = 0; i < n; i++) { r[i] = idx[i]; r[n + i] = d[i]; }
+            return r;
+        }
+
+        public static double[] NearestScreen(byte[] sig, List<byte[]> examples)
+        {
+            int best = -1; double bd = 255;
+            for (int k = 0; k < examples.Count; k++) { double d = ThumbDiff(sig, examples[k]); if (d < bd) { bd = d; best = k; } }
+            return new double[] { best, bd };
+        }
+
+        // A small grey picture of the whole frame (64 wide), to tell near-duplicate frames apart.
+        public static byte[] Thumb(Bitmap bmp)
+        {
+            int tw = 64, th = Math.Max(1, 64 * bmp.Height / Math.Max(1, bmp.Width));
+            using (var small = new Bitmap(tw, th, PixelFormat.Format24bppRgb))
+            {
+                using (Graphics g = Graphics.FromImage(small)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear; g.DrawImage(bmp, 0, 0, tw, th); }
+                var outp = new byte[tw * th];
+                BitmapData d = small.LockBits(new Rectangle(0, 0, tw, th), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+                try
+                {
+                    byte[] px = new byte[d.Stride * th]; Marshal.Copy(d.Scan0, px, 0, px.Length);
+                    for (int y = 0; y < th; y++) for (int x = 0; x < tw; x++) { int i = y * d.Stride + x * 3; outp[y * tw + x] = (byte)((px[i] + px[i + 1] * 2 + px[i + 2]) / 4); }
+                }
+                finally { small.UnlockBits(d); }
+                return outp;
+            }
+        }
+        // Mean difference of two thumbs, 0-255 (0 = the same picture).
+        public static double ThumbDiff(byte[] a, byte[] b)
+        {
+            if (a == null || b == null || a.Length != b.Length || a.Length == 0) return 255;
+            long sum = 0; for (int i = 0; i < a.Length; i++) sum += Math.Abs(a[i] - b[i]);
+            return (double)sum / a.Length;
+        }
+
+        // White shapes in a box: columns with white pixels, split where a column is empty. Each shape's box is
+        // scaled into 16x16 cells (a cell is set when any white pixel falls in it).
+        static List<Glyph> GlyphsIn(byte[] px, int stride, int w, int h, Rectangle box)
+        {
+            var list = new List<Glyph>();
+            Func<int, int, bool> white = (cx, cy) => { int i = cy * stride + cx * 3; return IsWhite(px[i + 2], px[i + 1], px[i]); };
+            int x = box.Left;
+            while (x < box.Right)
+            {
+                bool any = false; for (int y = box.Top; y < box.Bottom && !any; y++) if (white(x, y)) any = true;
+                if (!any) { x++; continue; }
+                int g0 = x;
+                while (x < box.Right) { bool a = false; for (int y = box.Top; y < box.Bottom && !a; y++) if (white(x, y)) a = true; if (!a) break; x++; }
+                int g1 = x - 1, y0 = box.Bottom, y1 = box.Top - 1;
+                for (int yy = box.Top; yy < box.Bottom; yy++) for (int xx = g0; xx <= g1; xx++) if (white(xx, yy)) { if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; }
+                if (y1 < y0) continue;
+                var bits = new char[256];
+                for (int k = 0; k < 256; k++) bits[k] = '0';
+                int gw = g1 - g0 + 1, gh = y1 - y0 + 1;
+                for (int yy = y0; yy <= y1; yy++) for (int xx = g0; xx <= g1; xx++)
+                    if (white(xx, yy)) { int cx = (xx - g0) * 16 / gw, cy = (yy - y0) * 16 / gh; bits[cy * 16 + cx] = '1'; }
+                list.Add(new Glyph { X0 = g0, X1 = g1, Y0 = y0, Y1 = y1, Bits = new string(bits) });
+            }
+            return list;
+        }
+
+        // A crop of the frame turned into black text on white (only white text kept), scaled up for OCR.
+        public static Bitmap WhiteTextImage(Bitmap src, Rectangle r, int scale) { return WhiteTextImage(src, r, scale, null); }
+        // blank: boxes (frame pixels) left out, e.g. the status icons so only their stack numbers are read.
+        public static Bitmap WhiteTextImage(Bitmap src, Rectangle r, int scale, Rectangle[] blank)
+        {
+            r.Intersect(new Rectangle(0, 0, src.Width, src.Height));
+            if (r.Width <= 0 || r.Height <= 0) return null;
+            var crop = src.Clone(r, PixelFormat.Format24bppRgb);
+            for (int y = 0; y < crop.Height; y++)
+                for (int x = 0; x < crop.Width; x++)
+                {
+                    bool skip = false;
+                    if (blank != null) foreach (var bb in blank) if (bb.Contains(x + r.X, y + r.Y)) { skip = true; break; }
+                    Color c = crop.GetPixel(x, y);
+                    crop.SetPixel(x, y, !skip && IsWhite(c.R, c.G, c.B) ? Color.Black : Color.White);
+                }
+            int pad = 20;
+            var big = new Bitmap(r.Width * scale + pad * 2, r.Height * scale + pad * 2, PixelFormat.Format24bppRgb);
+            using (Graphics g = Graphics.FromImage(big))
+            {
+                g.Clear(Color.White);
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.DrawImage(crop, new Rectangle(pad, pad, r.Width * scale, r.Height * scale));
+            }
+            crop.Dispose();
+            return big;
+        }
+
+        // Saves a small piece of the frame (a status icon, for the trainer's review list) as PNG.
+        public static void SaveCrop(Bitmap src, Rectangle r, string path)
+        {
+            r.Intersect(new Rectangle(0, 0, src.Width, src.Height));
+            if (r.Width <= 0 || r.Height <= 0) return;
+            using (var crop = src.Clone(r, PixelFormat.Format24bppRgb)) crop.Save(path, ImageFormat.Png);
+        }
+
+        // How busy the background around a box is (OCR audit, owner 2026-11-22): the spread of grey levels in a ring
+        // a few pixels wide around it. Low on a plain menu panel, high over the 3D scene.
+        public static double BoxBackground(Bitmap bmp, int x, int y, int w, int h, int ring)
+        {
+            double sum = 0, sum2 = 0; int n = 0;
+            int x0 = Math.Max(0, x - ring), y0 = Math.Max(0, y - ring), x1 = Math.Min(bmp.Width - 1, x + w + ring), y1 = Math.Min(bmp.Height - 1, y + h + ring);
+            for (int yy = y0; yy <= y1; yy += 2)
+                for (int xx = x0; xx <= x1; xx += 2)
+                {
+                    if (xx >= x && xx < x + w && yy >= y && yy < y + h) continue;
+                    Color c = bmp.GetPixel(xx, yy);
+                    double g = 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
+                    sum += g; sum2 += g * g; n++;
+                }
+            if (n < 2) return 0;
+            double m = sum / n;
+            return Math.Sqrt(Math.Max(0, sum2 / n - m * m));
+        }
+
+        // The box of bright pixels (text or an icon on a dark menu panel) inside an area, as {x, y, w, h, count}, or
+        // null when fewer than 'min' are found (layout reader, plan 16). Bright = the strongest channel at or over 'level'.
+        public static int[] BrightBox(Bitmap bmp, int x0, int y0, int x1, int y1, int level, int min)
+        {
+            x0 = Math.Max(0, x0); y0 = Math.Max(0, y0); x1 = Math.Min(bmp.Width - 1, x1); y1 = Math.Min(bmp.Height - 1, y1);
+            int a = int.MaxValue, b = -1, c = int.MaxValue, d = -1, n = 0;
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    Color p = bmp.GetPixel(x, y);
+                    if (Math.Max(p.R, Math.Max(p.G, p.B)) < level) continue;
+                    n++; if (x < a) a = x; if (x > b) b = x; if (y < c) c = y; if (y > d) d = y;
+                }
+            if (n < Math.Max(1, min)) return null;
+            return new int[] { a, c, b - a + 1, d - c + 1, n };
+        }
+
+        // Whether a column with no bright pixel lies between x0 and x1 in a band (an icon and the count beside it are
+        // two shapes with a gap; one icon is a single shape).
+        public static bool BrightGap(Bitmap bmp, int x0, int y0, int x1, int y1, int level)
+        {
+            x0 = Math.Max(0, x0); y0 = Math.Max(0, y0); x1 = Math.Min(bmp.Width - 1, x1); y1 = Math.Min(bmp.Height - 1, y1);
+            for (int x = x0; x <= x1; x++)
+            {
+                bool any = false;
+                for (int y = y0; y <= y1 && !any; y++) { Color p = bmp.GetPixel(x, y); any = Math.Max(p.R, Math.Max(p.G, p.B)) >= level; }
+                if (!any) return true;
+            }
+            return false;
+        }
+
+        // Edit distance between two strings (letters added, removed or changed), ignoring case.
+        public static int EditDistance(string a, string b)
+        {
+            a = (a ?? "").ToLowerInvariant(); b = (b ?? "").ToLowerInvariant();
+            var d = new int[b.Length + 1];
+            for (int j = 0; j <= b.Length; j++) d[j] = j;
+            for (int i = 1; i <= a.Length; i++)
+            {
+                int prev = d[0]; d[0] = i;
+                for (int j = 1; j <= b.Length; j++)
+                {
+                    int cur = d[j];
+                    d[j] = Math.Min(Math.Min(d[j] + 1, d[j - 1] + 1), prev + (a[i - 1] == b[j - 1] ? 0 : 1));
+                    prev = cur;
+                }
+            }
+            return d[b.Length];
+        }
+
+        // The name in the list nearest to what OCR read, with a score from 0 to 1 (1 = the same letters). OCR on the
+        // plate mixes up a few letters ("kleev; Gupner" for Heavy Gunner); spaces and marks are ignored.
+        public static string BestName(string read, string[] names, out double score)
+        {
+            score = 0; string best = null;
+            string clean = new string((read ?? "").Where(char.IsLetter).ToArray());
+            if (clean.Length < 3) return null;
+            foreach (var n in names)
+            {
+                string nc = new string(n.Where(char.IsLetter).ToArray());
+                if (Math.Abs(nc.Length - clean.Length) > Math.Max(3, nc.Length / 2)) continue;
+                double sc = 1.0 - (double)EditDistance(clean, nc) / Math.Max(clean.Length, nc.Length);
+                if (sc > score) { score = sc; best = n; }
+            }
+            return best;
+        }
+
+        // Matches each glyph to the nearest template (label -> 16x16 bit strings). Wide/narrow shapes are told
+        // apart by their width over height as well, since a 1 and an I scale to the same 16x16 picture.
+        public static void MatchGlyphs(List<Glyph> glyphs, Dictionary<string, List<string>> templates, int maxDistance)
+        {
+            foreach (var g in glyphs)
+            {
+                string best = null; int bestD = int.MaxValue;
+                foreach (var kv in templates)
+                    foreach (var t in kv.Value)
+                    {
+                        if (t.Length != 256) continue;
+                        // (stops counting once this template is already no closer than the best: same answer, less work)
+                        int d = 0; for (int k = 0; k < 256 && d < bestD; k++) if (t[k] != g.Bits[k]) d++;
+                        if (d < bestD) { bestD = d; best = kv.Key; }
+                    }
+                g.Distance = bestD;
+                g.Label = bestD <= maxDistance ? best : null;
+            }
+        }
+    }
+}

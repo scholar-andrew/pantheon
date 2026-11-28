@@ -1,0 +1,4 @@
+[
+  { "name": "OptanonConsent", "value": "groups=C0001%3A1", "domain": ".warframe.com" },
+  { "name": "user-info", "value": "%7B%22id%22%3A%225a5a5a5aaaaaaaaaaaaa0001%22%2C%22name%22%3A%22MadeUpTenno%22%2C%22clanId%22%3A%22600000001111222233334444%22%7D", "domain": "www.warframe.com" }
+]

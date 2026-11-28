@@ -1,0 +1,306 @@
+// Tests for reading equipped builds (app/js/engine/account.js). The inventory below copies the shape of the
+// owner's account file (2026-11-21): Configs[].Upgrades[] are ItemIds; guns have Exilus at 8 and the arcane at 9,
+// melee the stance at 8, Exilus at 9, arcane at 10, Warframes the aura at 8, Exilus at 9, arcanes at 10-11.
+'use strict';
+
+(function (T) {
+  const A = window.PantheonAccount;
+  const up = (id, type, lvl) => ({ ItemId: { $oid: id }, ItemType: type, UpgradeFingerprint: JSON.stringify(lvl == null ? {} : { lvl }) });
+  const M = '/Lotus/Upgrades/Mods/', C = '/Lotus/Upgrades/CosmeticEnhancers/Offensive/';
+  const inv = {
+    Upgrades: [
+      up('a1', M + 'Rifle/WeaponDamageAmountMod', 10), up('a2', M + 'Rifle/WeaponFireIterationsMod', 5),
+      up('a3', M + 'Rifle/WeaponRecoilReductionMod', 3), up('a4', C + 'PrimaryDamageOnKill', 5),
+      { ItemId: { $oid: 'r1' }, ItemType: M + 'Randomized/LotusRifleRandomModRare', UpgradeFingerprint: JSON.stringify({ compat: '/Lotus/Weapons/Tenno/Rifle/Rifle', lvl: 8, buffs: [{ Tag: 'WeaponCritChanceMod', Value: 536870911 }, { Tag: 'WeaponDamageAmountMod', Value: 0 }], curses: [] }) },
+      up('m1', M + 'Melee/WeaponMeleeDamageMod', 10), up('m2', M + 'Stance/SwordStance', 3), up('m3', M + 'Melee/MeleeReach', 5), up('m4', C + 'GolemArcaneMeleeDamageOnCrit', 5),
+      up('f1', M + 'Warframe/AvatarHealthMaxMod', 10), up('f2', M + 'Aura/EnergySiphon', 5), up('f3', M + 'Warframe/Exilus', 3),
+      up('f4', '/Lotus/Upgrades/CosmeticEnhancers/Defensive/CritChanceOnDamage', 5), up('f5', C + 'GolemArcaneMeleeDamageOnCrit', 3)
+    ],
+    LongGuns: [{ ItemId: { $oid: 'w1' }, ItemType: '/Lotus/Weapons/Tenno/Rifle/Rifle', XP: 0,
+      Configs: [{ Upgrades: ['r1', 'a1', '', 'a2', 'gone', '', '', '', 'a3', 'a4'] }, { Upgrades: [] }, { Upgrades: ['a1'] }] }],
+    Melee: [{ ItemId: { $oid: 'w2' }, ItemType: '/Lotus/Weapons/Tenno/Melee/LongSword/LongSword', XP: 0,
+      Configs: [{ Upgrades: ['m1', '', '', '', '', '', '', '', 'm2', 'm3', 'm4'] }] }],
+    Suits: [{ ItemId: { $oid: 's1' }, ItemType: '/Lotus/Powersuits/Trinity/Trinity', XP: 0,
+      Configs: [{ Upgrades: ['f1', '', '', '', '', '', '', '', 'f2', 'f3', 'f4', 'f5'] }, { Upgrades: ['f1'], AbilityOverride: { Ability: '/Lotus/Powersuits/PowersuitAbilities/HelminthShieldsBlock', Index: 2 } }] }]
+  };
+  const acc = A.buildAccount(inv, []);
+  T('account: Invigoration offers carry their week, and are called old once the game week has moved on', () => {
+    // Week 666 began Monday 16 November 2026 00:00 UTC; week 667 on the 23rd.
+    const W666 = Date.UTC(2026, 10, 16), W667 = Date.UTC(2026, 10, 23), HOUR = 3600000;
+    const h = A.buildAccount({ InfestedFoundry: { InvigorationIndex: 666, InvigorationSuitOfferings: ['/Lotus/Powersuits/Nezha/NezhaBaseSuit', '/Lotus/Powersuits/Bard/BardBaseSuit'], InvigorationsApplied: 5 } }, []).summary.helminth;
+    const same = A.invigorationState(h, W667 - 1), next = A.invigorationState(h, W667 + HOUR), later = A.invigorationState(h, W667 + 8 * 24 * HOUR);
+    const noWeek = A.invigorationState(A.buildAccount({ InfestedFoundry: { InvigorationSuitOfferings: ['/Lotus/Powersuits/Nezha/NezhaBaseSuit'] } }, []).summary.helminth, W667);
+    return A.gameWeek(W666) === 666 && A.gameWeek(W667 - 1) === 666 && A.gameWeek(W667) === 667 && h.invigorationWeek === 666 && h.invigorationOffers.length === 2 &&
+      same.state === 'current' && same.weeksOld === 0 && next.state === 'old' && next.weeksOld === 1 && later.state === 'old' && later.weeksOld === 2 &&
+      noWeek.state === 'unknown' && A.invigorationState(A.buildAccount({}, []).summary.helminth, W667).state === 'none' && A.buildAccount({}, []).summary.helminth.invigorationWeek === null;
+  });
+  const item = type => acc.arsenal.find(a => a.type === type);
+
+  T('equipped: empty configs are skipped, config numbers kept', () => {
+    const b = item('/Lotus/Weapons/Tenno/Rifle/Rifle').builds;
+    return b.length === 2 && b[0].config === 0 && b[1].config === 2;
+  });
+  T('equipped gun: 8 mod slots in game order with ranks, Exilus at 8, arcane at 9', () => {
+    const c = item('/Lotus/Weapons/Tenno/Rifle/Rifle').builds[0];
+    // File positions 1, 2, 3 are the game's slots 7, 6, 5 (the file lists the slots from the bottom right).
+    return c.mods.length === 8 && c.mods[6].type.endsWith('WeaponDamageAmountMod') && c.mods[6].rank === 10 && c.mods[5] === null &&
+      c.mods[4].rank === 5 && c.exilus.type.endsWith('WeaponRecoilReductionMod') && c.arcanes.length === 1 && c.arcanes[0].rank === 5;
+  });
+  T('equipped gun: a riven slot points at the riven, which keeps its exact rolls', () => {
+    const c = item('/Lotus/Weapons/Tenno/Rifle/Rifle').builds[0];
+    const r = acc.rivens.find(x => x.id === c.mods[7].riven);
+    return c.mods[7].riven === 'r1' && r && r.rank === 8 && Math.abs(r.buffs[0].u - 0.5) < 1e-6 && r.compat === '/Lotus/Weapons/Tenno/Rifle/Rifle';
+  });
+  T('equipped: a reference to a mod no longer owned is counted, not guessed', () => item('/Lotus/Weapons/Tenno/Rifle/Rifle').builds[0].missing === 1);
+  T('equipped melee: stance at 8, Exilus at 9, arcane at 10', () => {
+    const c = item('/Lotus/Weapons/Tenno/Melee/LongSword/LongSword').builds[0];
+    return c.stance.type.endsWith('SwordStance') && c.exilus.type.endsWith('MeleeReach') && c.arcanes.length === 1 && c.mods[7].rank === 10;
+  });
+  T('equipped Warframe: aura at 8, Exilus at 9, two arcanes; a config\'s Helminth ability and its slot', () => {
+    const c = item('/Lotus/Powersuits/Trinity/Trinity').builds[0];
+    const h = item('/Lotus/Powersuits/Trinity/Trinity').builds[1].helminth;
+    // The second config carries a Helminth ability in slot 3 (Index 2); the first has none.
+    return c.aura.type.endsWith('EnergySiphon') && c.exilus.type.endsWith('Exilus') && c.arcanes.length === 2 && c.arcanes[1].rank === 3 &&
+      !c.helminth && h && h.slot === 3 && h.ability === 'HelminthShieldsBlock';
+  });
+  // Regression for workshop R127: the owner's Acceltra config A. The game shows row 1 Serration, Galvanized Chamber,
+  // Vital Sense, Malignant Force and row 2 High Voltage, Galvanized Aptitude, Critical Delay, Rime Rounds, and its
+  // arsenal lists Corrosive (Toxin slot 4 + Electricity slot 5) and Cold (slot 8). The file lists the slots reversed.
+  T('R127: equipped slots come out in the game order, and the elements combine as in game', () => {
+    const P = '/Lotus/Upgrades/Mods/Rifle/';
+    const names = ['RimeRounds', 'CriticalDelay', 'GalvanizedAptitude', 'HighVoltage', 'MalignantForce', 'VitalSense', 'GalvanizedChamber', 'Serration'];
+    const inv2 = { Upgrades: names.map((n, i) => up('x' + i, P + n, 3)),
+      LongGuns: [{ ItemId: { $oid: 'acc' }, ItemType: '/Lotus/Weapons/Tenno/LongGuns/Acceltra', XP: 0, Configs: [{ Upgrades: names.map((n, i) => 'x' + i) }] }] };
+    const cfg = A.buildAccount(inv2, []).arsenal[0].builds[0];
+    const order = cfg.mods.map(m => m.type.split('/').pop());
+    const want = ['Serration', 'GalvanizedChamber', 'VitalSense', 'MalignantForce', 'HighVoltage', 'GalvanizedAptitude', 'CriticalDelay', 'RimeRounds'];
+    if (order.join() !== want.join()) return false;
+    const W = window.PantheonWeapon;
+    const text = { MalignantForce: '+60% <DT_POISON_COLOR>Toxin', HighVoltage: '+60% <DT_ELECTRICITY_COLOR>Electricity', RimeRounds: '+60% <DT_FREEZE_COLOR>Cold' };
+    const weapon = { name: 'Test', damagePerShot: [10, 0, 0], totalDamage: 10, productCategory: 'LongGuns', fireRate: 1 };
+    const r = W.computeWeapon({ weapon, mods: order.map(n => text[n] ? { mod: { name: n, levelStats: [{ stats: [text[n]] }] }, rank: 0 } : null) });
+    return r.perType.Corrosive > 0 && r.perType.Cold > 0 && !r.perType.Magnetic && !r.perType.Toxin;
+  });
+
+  // R145: saved presets; R147: Nightwave names, acts done and progress.
+  T('account: saved Warframe presets are read with their item per slot, empty slots left out (R145)', () => {
+    const p = window.PantheonAccount.presets({ LoadOutPresets: { NORMAL: [
+      { ItemId: { $oid: 'AAA1' }, n: '14. NOVA', s: { ItemId: { $oid: 'F1' }, mod: 0 }, l: { ItemId: { $oid: 'B1' } }, p: { ItemId: { $oid: '000000000000000000000000' } }, m: { ItemId: { $oid: 'M1' } } },
+      { ItemId: { $oid: 'AAA2' }, s: { ItemId: { $oid: 'F2' } } }] } });
+    return p.length === 1 && p[0].id === 'aaa1' && p[0].name === '14. NOVA' && p[0].items.frame === 'f1' && p[0].items.primary === 'b1' && p[0].items.melee === 'm1' &&
+      !('secondary' in p[0].items) && window.PantheonAccount.presets({}).length === 0;
+  });
+  T('account: every Archon shard buff is read under the name the engines know (all 27 of the game\'s ids, plain and tauforged)', () => {
+    const A2 = window.PantheonAccount, P = '/Lotus/Upgrades/Invigorations/ArchonCrystalUpgrades/ArchonCrystalUpgrade';
+    const got = A2.shards({ ArchonCrystalUpgrades: [{ Color: 'ACC_BLUE', UpgradeType: P + 'WarframeRegen' }, { Color: 'ACC_BLUE_MYTHIC', UpgradeType: P + 'WarframeArmourMaxMythic' }, { Color: 'ACC_RED', UpgradeType: P + 'MeleeCritDamage' },
+      { Color: 'ACC_RED_MYTHIC', UpgradeType: P + 'SecondaryCritChanceMythic' }, { Color: 'ACC_ORANGE', UpgradeType: P + 'WarframeBlastProc' }, { Color: 'ACC_PURPLE', UpgradeType: P + 'Equilibrium' }, { Color: 'ACC_GREEN', UpgradeType: P + 'WarframeToxinHeal' },
+      { Color: 'ACC_YELLOW', UpgradeType: P + 'WarframeStartingEnergy' }, { Color: 'ACC_PURPLE', UpgradeType: P + 'WarframeSomethingNew' }, { UpgradeType: P + 'WarframeHealthMax' }] });
+    const names = got.map(s => s.colour + ':' + s.stat + (s.tauforged ? ':T' : '')).join('|');
+    return names === 'Azure:Health Regen|Azure:Armor Max:T|Crimson:Melee Critical Damage|Crimson:Secondary Critical Chance:T|Topaz:Shields on Blast kills|Violet:Energy from Health pickups|Emerald:Health on Toxin damage|Amber:Energy on Spawn|Violet:Something New' &&
+      Object.keys(A2.SHARD_BUFFS).length === 27 && A2.shardBuffName('Weapon Crit Boost From Heat') === 'Secondary Critical Chance on Heat kills' && A2.shardBuffName(P + 'WarframeElectricDamageBoostMythic') === 'Ability Damage on Electricity' &&
+      Object.values(A2.SHARD_BUFFS).every(n => /^[A-Za-z][A-Za-z ]{0,39}$/.test(n));
+  });
+  T('account: a loadout\'s second and third exalted item are read; a Peculiar mod in a config is a mod, not an arcane', () => {
+    const A2 = window.PantheonAccount;
+    const p = A2.presets({ LoadOutPresets: { NORMAL: [{ ItemId: { $oid: 'AAA1' }, n: 'Khora', s: { ItemId: { $oid: 'F1' }, mod: 0 }, a: { ItemId: { $oid: 'E1' }, mod: 0 }, b: { ItemId: { $oid: 'E2' }, mod: 1 }, c: { ItemId: { $oid: 'E3' }, mod: 2 } }] } });
+    const acc = A2.buildAccount({ Upgrades: [{ ItemId: { $oid: 'u1' }, ItemType: '/Lotus/Upgrades/CosmeticEnhancers/Peculiars/FlowerPowerMod', UpgradeFingerprint: '{"lvl":0}' }, { ItemId: { $oid: 'u2' }, ItemType: '/Lotus/Upgrades/CosmeticEnhancers/Offensive/PrimaryDamageOnKill', UpgradeFingerprint: '{"lvl":5}' }],
+      LongGuns: [{ ItemId: { $oid: 'w1' }, ItemType: '/Lotus/Weapons/Tenno/Rifle/Rifle', XP: 1, Configs: [{ Upgrades: ['u1', '', '', '', '', '', '', '', '', 'u2'] }] }] }, []);
+    const cfg = acc.arsenal[0].builds[0], kindOf = t => (acc.mods.find(m => m.type === t) || {}).kind;
+    return p[0].items.exalted === 'e1' && p[0].items.exalted2 === 'e2' && p[0].items.exalted3 === 'e3' && p[0].configs.exalted3 === 2 &&
+      cfg.arcanes.length === 1 && /PrimaryDamageOnKill$/.test(cfg.arcanes[0].type) && cfg.mods.filter(Boolean).length === 1 && /FlowerPowerMod$/.test(cfg.mods.filter(Boolean)[0].type) &&
+      kindOf('/Lotus/Upgrades/CosmeticEnhancers/Peculiars/FlowerPowerMod') === 'Mod' && kindOf('/Lotus/Upgrades/CosmeticEnhancers/Offensive/PrimaryDamageOnKill') === 'Arcane';
+  });
+  T('account: a loadout says which config of each item it uses and which loadout is on; the loadouts holding a weapon, best first', () => {
+    const A2 = window.PantheonAccount, z = '000000000000000000000000';
+    const p = A2.presets({ CurrentLoadOutIds: [{ $oid: 'AAA2' }, { $oid: 'S1' }], LoadOutPresets: { NORMAL: [
+      { ItemId: { $oid: 'AAA1' }, n: 'One', s: { ItemId: { $oid: 'F1' }, mod: 2 }, l: { ItemId: { $oid: 'B1' }, mod: 0 }, m: { ItemId: { $oid: 'M1' } } },
+      { ItemId: { $oid: 'AAA2' }, n: 'Two', s: { ItemId: { $oid: 'F2' }, mod: 0 }, l: { ItemId: { $oid: 'B1' }, mod: 1 } },
+      { ItemId: { $oid: 'AAA3' }, n: 'Three', s: { ItemId: { $oid: 'F3' }, mod: 1 }, l: { ItemId: { $oid: 'B1' }, mod: 2 } },
+      { ItemId: { $oid: 'AAA4' }, n: 'No frame', s: { ItemId: { $oid: z } }, l: { ItemId: { $oid: 'B1' }, mod: 2 } }] } });
+    const names = (id, cfg) => A2.loadoutsWith(p, id, cfg).map(x => x.preset.name).join();
+    const first = A2.loadoutsWith(p, 'B1', 2)[0];
+    return p[0].configs.frame === 2 && p[0].configs.primary === 0 && !('melee' in p[0].configs) && !p[0].active && p[1].active &&
+      names('B1', 2) === 'Three,Two,One' && names('b1', null) === 'Two,One,Three' && names('B1', 0) === 'One,Two,Three' && names('M1', 0) === 'One' && names('F1', 0) === '' && names('', 0) === '' &&
+      first.frameId === 'f3' && first.frameConfig === 1 && first.itemConfig === 2 && first.slot === 'primary' && A2.loadoutsWith(p, 'M1', null)[0].itemConfig === null;
+  });
+  T('account: Nightwave standing is named by its season; unknown syndicates are cleaned up, never shown raw (R147)', () => {
+    const A2 = window.PantheonAccount, d = r => A2.describeChanges({ changes: r }, [])[0].label;
+    return A2.nightwaveSeason('RadioLegionIntermission16Syndicate') === 'Intermission 16' && A2.nightwaveSeason('RadioLegionIntermissionSyndicate') === 'Intermission 1' &&
+      A2.nightwaveSeason('RadioLegion3Syndicate') === 'Season 3' && A2.nightwaveSeason('RadioLegionSyndicate') === 'Season 1' && A2.nightwaveSeason('RedVeilSyndicate') === null &&
+      d({ 'standing|RadioLegionIntermission16Syndicate': [0, 4500] }) === 'Nightwave standing (Intermission 16)' && d({ 'standing|RedVeilSyndicate': [0, 1] }) === 'Red Veil standing' &&
+      d({ 'standing|SomeNewSyndicate': [0, 1] }) === 'Some New standing' && A2.syndicateName('RadioLegion2Syndicate') === 'Nightwave (Season 2)';
+  });
+  T('account: Nightwave acts done and progress are read; an act is named from DE\'s export, else from its short name (R147)', () => {
+    const A2 = window.PantheonAccount;
+    const nw = A2.nightwave({ SeasonChallengeHistory: [{ challenge: 'SeasonDailyCodexScan', id: '00190008000000000000010A' }, { challenge: '' }],
+      ChallengeProgress: [{ Name: 'SeasonWeeklyPermanentKillEximus16', Progress: 12 }, { Name: 'BladeMastery1', Progress: 5 }],
+      Affiliations: [{ Tag: 'RadioLegionIntermission16Syndicate', Standing: 4500, Title: 3 }, { Tag: 'RedVeilSyndicate', Standing: 1 }] });
+    const cat = [{ id: '/Lotus/Types/Challenges/Seasons/Weekly/SeasonWeeklyPermanentKillEximus16', name: 'Eximus Eliminator', category: 'Nightwave act', entry: {} }];
+    const names = A2.buildNames(cat);
+    const line = A2.describeChanges({ changes: { 'nwact|SeasonWeeklyPermanentKillEximus16#0019': [null, 1] } }, cat)[0];
+    return nw.history.length === 1 && nw.history[0].id === '00190008000000000000010a' && nw.progress.SeasonWeeklyPermanentKillEximus16 === 12 && !('BladeMastery1' in nw.progress) &&
+      nw.standing.length === 1 && nw.standing[0].season === 'Intermission 16' && nw.standing[0].rank === 3 &&
+      A2.actName('SeasonWeeklyPermanentKillEximus16', names) === 'Eximus Eliminator' && A2.actName('SeasonDailyCodexScan', names) === 'Codex Scan' &&
+      A2.actName('SeasonWeeklyHardCompleteSortie', null) === 'Complete Sortie' && line.label === 'Nightwave act done: Eximus Eliminator' && line.kind === 'nwact';
+  });
+  T('account: a modular weapon goes by its main part (a Kitgun by its chamber, a Zaw by its strike, an Amp by its prism) and lists its parts; other items have none (s48)', () => {
+    const A2 = window.PantheonAccount;
+    const cat = [['/L/Kit/Barrel/Catch', 'Catchmoon'], ['/L/Kit/Handle/Haymaker', 'Haymaker'], ['/L/Kit/Clip/Splat', 'Splat'], ['/L/Zaw/Tip/TipOne', 'Balla'], ['/L/Zaw/Handle/H1', 'Peye'],
+      ['/L/Amp/Set1/Barrel/A', 'Raplak Prism'], ['/L/Braton', 'Braton']].map(([id, name]) => ({ id, name, category: 'Weapon', entry: {} }));
+    const acc = A2.buildAccount({
+      Pistols: [{ ItemType: '/Lotus/Weapons/SolarisUnited/Secondary/LotusModularSecondary', XP: 900000, ModularParts: ['/L/Kit/Handle/Haymaker', '/L/Kit/Barrel/Catch', '/L/Kit/Clip/Splat'] }],
+      Melee: [{ ItemType: '/Lotus/Weapons/Ostron/Melee/LotusModularWeapon', XP: 0, ItemName: 'Stabby', ModularParts: ['/L/Zaw/Handle/H1', '/L/Zaw/Tip/TipOne', '/L/Zaw/Unknown/X'] }],
+      OperatorAmps: [{ ItemType: '/Lotus/Weapons/Sentients/OperatorAmplifiers/OperatorAmpWeapon', XP: 0, ModularParts: ['/L/Amp/Set1/Barrel/A'] }, { ItemType: '/Lotus/Weapons/Sentients/OperatorAmplifiers/OperatorAmpWeapon', XP: 0, ModularParts: ['/L/Nothing/Known'] }],
+      LongGuns: [{ ItemType: '/L/Braton', XP: 0 }] }, cat).arsenal;
+    const by = n => acc.find(a => a.name === n);
+    return !!by('Catchmoon') && by('Catchmoon').parts.join() === 'Catchmoon,Haymaker,Splat' && by('Balla').customName === 'Stabby' && by('Balla').parts.join() === 'Balla,Peye' &&
+      !!by('Raplak Prism') && !!by('Amp') && by('Amp').parts.length === 0 && by('Braton').parts.length === 0;
+  });
+  T('account: a damaged inventory still reads: empty entries in its lists are dropped, a config keeps its place, and what is whole is kept (s48)', () => {
+    const A2 = window.PantheonAccount;
+    const acc = A2.buildAccount({ PlayerLevel: 7, Suits: [null, { ItemType: '/L/Frame', XP: 900000, Configs: [null, { Upgrades: [null, 5, 'zz'] }] }, {}], LongGuns: [{ ItemType: '/L/Braton', XP: 0 }, null],
+      Upgrades: [null, { ItemType: '/L/Mod', UpgradeFingerprint: '{bad json' }, { ItemId: { $oid: 'q' } }], RawUpgrades: [{ ItemType: '/L/Mod2', ItemCount: 2 }, null], MiscItems: [null, { ItemType: null }],
+      XPInfo: [null, {}], QuestKeys: [null, { ItemType: '/L/Quest', Completed: true }], PendingRecipes: [{}, null], Affiliations: [null], EvolutionProgress: [null],
+      InfestedFoundry: { Resources: [null], InvigorationSuitOfferings: [null, '/L/Powersuits/Rhino/RhinoBaseSuit'] } }, []);
+    return acc.summary.mr === 7 && acc.arsenal.filter(a => a.type === '/L/Frame').length === 1 && acc.arsenal.some(a => a.type === '/L/Braton') && acc.summary.questsDone === 1 &&
+      acc.mods.some(m => m.type === '/L/Mod2') && acc.summary.helminth.invigorationOffers.length === 1 &&
+      // A list read by place keeps its places: the loadout in use is the second id here, not moved up to the first.
+      (ps => ps.length === 1 && !ps[0].active)(A2.buildAccount({ CurrentLoadOutIds: [null, { $oid: 'aaaaaaaaaaaaaaaaaaaaaaaa' }], LoadOutPresets: { NORMAL: [null, { ItemId: { $oid: 'aaaaaaaaaaaaaaaaaaaaaaaa' }, n: 'One' }] } }, []).presets) && Array.isArray(A2.buildAccount(null, []).arsenal) && A2.buildAccount([], []).arsenal.length === 0;
+  });
+  T('account: bookkeeping keys never show as raw numbers; XP is named by item; unnamed items are spaced (s38)', () => {
+    const A2 = window.PantheonAccount;
+    const ch = { 'nwact-v2': [null, 1], 'invig|/Lotus/Powersuits/Saryn/Saryn': [1700000000000, 1700604800000], 'invig|/Lotus/Powersuits/Gara/Gara': [1700604800000, 1700000000000],
+      'xp|64ab12': [1000, 4000], 'xp|ffff00': [10, 20], 'MiscItems|/Lotus/Types/Items/MiscItems/PolymerBundle': [10, 40] };
+    const l = A2.describeChanges({ changes: ch }, [], 0, { itemName: id => id === '64ab12' ? 'Braton' : null });
+    const by = k => l.find(x => x.key === k);
+    return l.length === 4 && !by('nwact-v2') && by('invig|/Lotus/Powersuits/Saryn/Saryn').label === 'Invigorated: Saryn' && by('invig|/Lotus/Powersuits/Saryn/Saryn').change === 1 &&
+      !by('invig|/Lotus/Powersuits/Gara/Gara') && by('xp|64ab12').label === 'XP on Braton' && by('xp|ffff00').label === 'XP on an item' &&
+      by('MiscItems|/Lotus/Types/Items/MiscItems/PolymerBundle').label === 'Polymer Bundle';
+  });
+  T('account: a Nightwave act is done in a window only when its progress crosses the export\'s target (session 15.5)', () => {
+    const A2 = window.PantheonAccount;
+    const cat = [{ id: '/Lotus/Types/Challenges/Seasons/Weekly/SeasonWeeklyPermanentKillEximus16', name: 'Eximus Eliminator', category: 'Nightwave act', entry: { required: 30 } }];
+    const d = ch => A2.describeChanges({ changes: ch }, cat).filter(l => l.kind === 'nwact');
+    const k = 'nwact|SeasonWeeklyPermanentKillEximus16#0019';
+    return d({ [k]: [null, 12] }).length === 0 && d({ [k]: [12, 29] }).length === 0 && d({ [k]: [30, 30] }).length === 0 &&
+      d({ [k]: [12, 30] }).length === 1 && d({ [k]: [12, 30] })[0].change === 1 && d({ 'nwact|SeasonWeeklyBeastSlayer#0019': [null, 1] }).length === 1;
+  });
+  T('game data: DE\'s Nightwave export becomes act rows; a file without acts adds nothing (R147)', () => {
+    const G = window.PantheonGameData;
+    const rows = G.buildCatalogue({ ExportNightwave: { ExportNightwave: { affiliationTag: 'RadioLegionIntermission16Syndicate',
+      challenges: [{ uniqueName: '/Lotus/Types/Challenges/Seasons/Daily/SeasonDailyCodexScan', name: 'Researcher', description: 'Scan 8 enemies', standing: 1000, required: 8 }],
+      rewards: [{ uniqueName: '/Lotus/StoreItems/Types/Items/MiscItems/Forma', itemCount: 1 }] } } });
+    return rows.length === 1 && rows[0].category === 'Nightwave act' && rows[0].name === 'Researcher' && rows[0].entry.required === 8 &&
+      rows[0].entry.season === 'RadioLegionIntermission16Syndicate' && G.buildCatalogue({ ExportNightwave: {} }).length === 0;
+  });
+
+  // Session s31: the Railjack's reactors. Shape as in the owner's inventory (2026-11-25, looked at read-only): repaired
+  // parts in CrewShipWeaponSkins with a riven-like fingerprint string, the fitted ones by id in CrewShips[0].Configs[0].Skins.
+  T('account: the Railjack\'s fitted reactor and its rolls (Zekti = Zetki, C = Mk III; Value / 0x3FFFFFFF)', () => {
+    const skin = (id, type, buffs, sub) => ({ ItemId: { $oid: id }, ItemType: '/Lotus/Upgrades/Skins/RailJack/' + type,
+      UpgradeFingerprint: JSON.stringify({ SubroutineIndex: sub || 0, compat: '/Lotus/Upgrades/Skins/RailJack/' + type, buffs }) });
+    const MAX = 1073741823;
+    const inv = {
+      CrewShipWeaponSkins: [
+        skin('x1', 'ReactorZektiC', [{ Tag: 'PowerStr', Value: MAX }, { Tag: 'PowerRange', Value: Math.floor(MAX / 2) }]),
+        skin('x2', 'ReactorLavanB', [{ Tag: 'PowerDuration', Value: 0 }], 1),
+        skin('x3', 'EnginesLavanC', [{ Tag: 'Speed', Value: MAX }])
+      ],
+      CrewShips: [{ ItemType: '/Lotus/Types/Game/CrewShip/RailJack/DefaultHarness', Configs: [{ Skins: ['', 'x3', 'x1'] }] }]
+    };
+    const rj = A.railjack(inv), f = rj.fitted;
+    const none = A.railjack({});
+    return rj.hasShip && rj.reactors.length === 2 && f && f.house === 'Zetki' && f.mark === 'Mk III' && f.rolls.strength === 1 &&
+      Math.abs(f.rolls.range - 0.5) < 1e-6 && f.rolls.duration === undefined && rj.reactors[1].mark === 'Mk II' && rj.reactors[1].trait === 1 &&
+      !rj.reactors[1].fitted && none.fitted === null && none.hasShip === false;
+  });
+  // ---- Helminth invigorations and secretions (s32). The shape copies the owner's file (2026-11-25): a Warframe in
+  // Suits gains OffensiveUpgrade, DefensiveUpgrade and UpgradesExpiry; InfestedFoundry.Resources counts are tenths of
+  // a percent (310 = 31%). Made-up values. ----
+  T('account: a Warframe\'s invigoration (Revenant: +250% Secondary Damage and +75% Reload Speed, 7 days), Strength/Efficiency ones with their ability stat, an unknown path kept by name; secretions in percent', () => {
+    const NOW = Date.UTC(2026, 10, 25, 7), I = '/Lotus/Upgrades/Invigorations/', DAY = 86400000;
+    const acc2 = A.buildAccount({
+      Suits: [
+        { ItemId: { $oid: 'v1' }, ItemType: '/Lotus/Powersuits/Revenant/Revenant', XP: 0, OffensiveUpgrade: I + 'Offensive/OffensiveInvigorationSecondaryDamage', DefensiveUpgrade: I + 'Utility/UtilityInvigorationReloadSpeed', UpgradesExpiry: { $date: { $numberLong: String(NOW + 7 * DAY) } } },
+        { ItemId: { $oid: 'v2' }, ItemType: '/Lotus/Powersuits/Saryn/Saryn', XP: 0, OffensiveUpgrade: I + 'Offensive/OffensiveInvigorationPowerStrength', DefensiveUpgrade: I + 'Utility/UtilityInvigorationPowerEfficiency', UpgradesExpiry: { $date: { $numberLong: String(NOW - DAY) } } },
+        { ItemId: { $oid: 'v3' }, ItemType: '/Lotus/Powersuits/Mag/Mag', XP: 0, OffensiveUpgrade: I + 'Offensive/OffensiveInvigorationSomethingNew' },
+        { ItemId: { $oid: 'v4' }, ItemType: '/Lotus/Powersuits/Volt/Volt', XP: 0 }],
+      InfestedFoundry: { InvigorationsApplied: 6, Resources: [{ ItemType: '/Lotus/Types/Items/InfestedFoundry/HelminthBile', Count: 310 }, { ItemType: '/Lotus/Types/Items/InfestedFoundry/HelminthCalx', Count: 815 }] }
+    }, []);
+    const by = n => acc2.arsenal.find(a => a.type.endsWith('/' + n));
+    const rev = by('Revenant').invigoration, sar = by('Saryn').invigoration, mag = by('Mag').invigoration;
+    const sec = acc2.summary.helminth.secretions;
+    return rev.offensive.name === '+250% Secondary Damage' && rev.offensive.stat === null && rev.utility.name === '+75% Reload Speed' && rev.expiresAt === NOW + 7 * DAY &&
+      A.invigorationActive(rev, NOW) && !A.invigorationActive(sar, NOW) && sar.offensive.stat === 'strength' && sar.offensive.value === 2 && sar.utility.stat === 'efficiency' && sar.utility.value === 0.75 &&
+      mag.offensive.known === false && mag.offensive.name === 'Something New' && mag.utility === null && mag.expiresAt === null && by('Volt').invigoration === null &&
+      sec.find(x => x.name === 'Bile').percent === 31 && sec.find(x => x.name === 'Calx').percent === 81.5 && Object.keys(A.INVIGORATIONS).length === 20;
+  });
+  T('account: an infusion between imports (counter 5 -> 6, Bile 86% -> 31%, Synthetics 83% -> 45%) costs 55% Bile and 38% Synthetics and names the frame whose invigoration ends 7 days on; first-seen keys and a counter reset with nothing spent are no infusion; Helminth changes read in percent', () => {
+    const T0 = Date.UTC(2026, 10, 25, 6, 49), DAY = 86400000, B = 'helminth|/Lotus/Types/Items/InfestedFoundry/Helminth';
+    const arsenal = [{ name: 'Revenant', group: 'Warframes', invigoration: { offensive: { name: '+250% Secondary Damage' }, utility: { name: '+75% Reload Speed' }, expiresAt: T0 + 7 * DAY - 60000 } },
+      { name: 'Volt', group: 'Warframes', invigoration: { offensive: { name: '+200% Ability Strength' }, utility: null, expiresAt: T0 - 3 * DAY } }];
+    const history = [
+      { at: T0, sourceTime: T0, changes: { 'helminth|InvigorationsApplied': [5, 6], [B + 'Bile']: [860, 310], [B + 'Synthetics']: [830, 450], 'MiscItems|/x': [1, 2] } },
+      { at: T0 - DAY, sourceTime: T0 - DAY, changes: { 'helminth|InvigorationsApplied': [null, 5], [B + 'Calx']: [null, 815] } },
+      { at: T0 - 2 * DAY, sourceTime: T0 - 2 * DAY, changes: { 'helminth|InvigorationsApplied': [10, 0], [B + 'Oxides']: [700, 900] } }];
+    const inf = A.infusions(history, arsenal), d = inf[0];
+    const lines = A.describeChanges(history[0], []), bile = lines.find(l => /Bile/.test(l.label)), cnt = lines.find(l => l.key === 'helminth|InvigorationsApplied');
+    return inf.length === 1 && d.count === 1 && d.at === T0 && d.frames.length === 1 && d.frames[0].name === 'Revenant' &&
+      d.cost.map(c => c.name + ' ' + c.percent).join() === 'Bile 55,Synthetics 38' && d.cost[0].before === 86 && d.cost[0].after === 31 &&
+      bile.before === 86 && bile.after === 31 && bile.change === -55 && bile.unit === '%' && cnt.change === 1;
+  });
+  T('account: the Override (counter 10 -> 0 with secretions spent) is an infusion marked override; the 10th and the Override between two imports count 2 by the frames invigorated in the window, cost together', () => {
+    const T0 = Date.UTC(2026, 11, 2, 9), DAY = 86400000, B = 'helminth|/Lotus/Types/Items/InfestedFoundry/Helminth';
+    const inv = (name, endsAt) => ({ name, group: 'Warframes', invigoration: { offensive: { name: '+200% Ability Strength' }, utility: null, expiresAt: endsAt } });
+    // One: an earlier import (T0 - 2 days), then the Override on Mesa synced at T0.
+    const one = A.infusions([
+      { at: T0 - 2 * DAY, sourceTime: T0 - 2 * DAY, changes: { 'MiscItems|/x': [1, 2] } },
+      { at: T0, sourceTime: T0, changes: { 'helminth|InvigorationsApplied': [10, 0], [B + 'Oxides']: [900, 450], [B + 'Calx']: [600, 300] } }],
+      [inv('Mesa', T0 + 7 * DAY - 600000), inv('Nova', T0 + 3 * DAY)]);
+    // Two: the 10th infusion (Nova) and the Override (Mesa) both before the next import: counter 9 -> 0.
+    const two = A.infusions([
+      { at: T0 - DAY, sourceTime: T0 - DAY, changes: { 'MiscItems|/x': [1, 2] } },
+      { at: T0, sourceTime: T0, changes: { 'helminth|InvigorationsApplied': [9, 0], [B + 'Bile']: [900, 100] } }],
+      [inv('Mesa', T0 + 7 * DAY - 600000), inv('Nova', T0 + 7 * DAY - 7200000), inv('Volt', T0 + 2 * DAY)]);
+    const o = one[0], w = two[0];
+    return one.length === 1 && o.override && o.count === 1 && o.frames.map(f => f.name).join() === 'Mesa' && o.cost.map(c => c.name + ' ' + c.percent).join() === 'Oxides 45,Calx 30' &&
+      two.length === 1 && w.override && w.count === 2 && w.frames.map(f => f.name).sort().join() === 'Mesa,Nova' && w.cost.length === 1 && w.cost[0].percent === 80;
+  });
+  // ---- Infusion costs per Warframe (s32): made-up infusion-log entries in the helper's shape ----
+  const H = 'helminth|/Lotus/Types/Items/InfestedFoundry/Helminth', P = '/Lotus/Powersuits/';
+  const ARS = [['Cowgirl/Cowgirl', 'Mesa'], ['Nova/Nova', 'Nova'], ['Glass/Glass', 'Gara'], ['Revenant/Revenant', 'Revenant']].map(([t, n]) => ({ type: P + t, name: n, group: 'Warframes' }));
+  // One import: counter before -> after, secretions spent { name: [before %, after %] }, frames infused { type: days since W0 }.
+  const W0 = Date.UTC(2026, 10, 2, 12), DAY = 86400000;
+  const entry = (day, counter, spent, infused) => {
+    const at = W0 + day * DAY, changes = { 'helminth|InvigorationsApplied': counter };
+    for (const [s, [b, a]] of Object.entries(spent)) changes[H + s] = [b * 10, a * 10];
+    return { at, sourceTime: at, changes, invigorated: Object.fromEntries(infused.map(t => [P + t, at + 7 * DAY - 600000])) };
+  };
+  T('infusion costs: learned per Warframe and week from a lone infusion; the third of a shared import is worked out once the other two showed the same cost in two weeks, even on its first infusion', () => {
+    const log = [
+      entry(0, [0, 1], { Oxides: [90, 45], Calx: [60, 30] }, ['Cowgirl/Cowgirl']),           // week 1: Mesa 45% Oxides, 30% Calx
+      entry(1, [1, 2], { Biotics: [90, 28], Bile: [70, 50] }, ['Nova/Nova']),                  // week 1: Nova 62% Biotics, 20% Bile
+      entry(7, [2, 3], { Oxides: [95, 50], Calx: [80, 50] }, ['Cowgirl/Cowgirl']),             // week 2: Mesa the same
+      entry(8, [3, 4], { Biotics: [100, 38], Bile: [60, 40] }, ['Nova/Nova']),                 // week 2: Nova the same
+      // week 3: Mesa, Nova and Gara before one login: 45 Oxides + 30 Calx + 62 Biotics + 20 Bile + Gara's 33 Calx + 70 Pheromones
+      entry(14, [4, 7], { Oxides: [100, 55], Calx: [90, 27], Biotics: [100, 38], Bile: [60, 40], Pheromones: [90, 20] }, ['Cowgirl/Cowgirl', 'Nova/Nova', 'Glass/Glass'])];
+    const c = A.infusionCosts(A.infusions(log, ARS)), gara = c.costs.find(x => x.frame === 'Gara');
+    const mesa1 = c.costs.find(x => x.frame === 'Mesa' && x.how === 'seen');
+    return c.byFrame.Mesa.stable === true && c.byFrame.Nova.stable === true && mesa1.cost.Oxides === 45 && mesa1.cost.Calx === 30 &&
+      gara && gara.how === 'inferred' && Object.keys(gara.cost).sort().join() === 'Calx,Pheromones' && gara.cost.Calx === 33 && gara.cost.Pheromones === 70 &&
+      c.byFrame.Gara.stable === null && c.conflicts.length === 0 && c.lookup('Mesa', 999).how === 'same in 2 weeks';
+  });
+  T('infusion costs: a cost that changed between weeks is not used for another week (no inference); a refilled window is not learned from; a shared import that leaves no two 20-90% secretions is a conflict', () => {
+    const log = [
+      entry(0, [0, 1], { Oxides: [90, 45], Calx: [60, 30] }, ['Cowgirl/Cowgirl']),
+      entry(7, [1, 2], { Oxides: [90, 30], Calx: [60, 30] }, ['Cowgirl/Cowgirl']),             // Mesa week 2: 60% Oxides, 30% Calx (changed)
+      entry(8, [2, 3], { Biotics: [90, 28], Bile: [20, 40] }, ['Nova/Nova']),                  // Bile went up: fed in the same window
+      entry(14, [3, 5], { Oxides: [100, 55], Calx: [90, 30], Pheromones: [90, 20] }, ['Cowgirl/Cowgirl', 'Glass/Glass'])];
+    const c = A.infusionCosts(A.infusions(log, ARS));
+    const bad = A.infusionCosts(A.infusions([
+      entry(0, [0, 1], { Oxides: [90, 45], Calx: [60, 30] }, ['Cowgirl/Cowgirl']), entry(7, [1, 2], { Oxides: [90, 45], Calx: [60, 30] }, ['Cowgirl/Cowgirl']),
+      entry(14, [2, 4], { Oxides: [100, 50], Calx: [90, 55] }, ['Cowgirl/Cowgirl', 'Glass/Glass'])], ARS));   // leaves 5% Oxides, 5% Calx for Gara
+    return c.byFrame.Mesa.stable === false && !c.costs.some(x => x.frame === 'Gara') && !c.costs.some(x => x.frame === 'Nova') && c.lookup('Mesa', 999) === null &&
+      bad.conflicts.length === 1 && /Gara/.test(bad.conflicts[0].reason) && !bad.costs.some(x => x.frame === 'Gara');
+  });
+})(window.PantheonTest);

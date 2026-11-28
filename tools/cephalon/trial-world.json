@@ -1,0 +1,9 @@
+{
+ "_note": "A made-up world state for the Cephalon trial (plan 26, step 1).",
+ "baroKiTeer": {"hereNow": false, "arrivesIn": "2 days 4 hours", "where": "Kronia Relay, Saturn"},
+ "sortie": {"boss": "Kela De Thaym", "faction": "Grineer", "missions": ["Exterminate on Mars", "Defense on Ceres", "Assassination on Sedna"], "endsIn": "5 hours"},
+ "archonHunt": {"boss": "Archon Boreal", "endsIn": "2 days"},
+ "cycles": {"plainsOfEidolon": {"state": "night", "changesIn": "32 minutes"}, "orbVallis": {"state": "cold", "changesIn": "4 minutes"}, "cambionDrift": {"state": "Vome", "changesIn": "32 minutes"}},
+ "teshinWeeklyOffer": "Umbra Forma Blueprint",
+ "source": "the world state Pantheon reads (made up for this trial)"
+}

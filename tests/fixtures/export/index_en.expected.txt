@@ -1,0 +1,3 @@
+ExportWarframes_en.json!00_FIXTUREwarframes1
+ExportUpgrades_en.json!00_FIXTUREupgrades1
+ExportManifest.json!00_FIXTUREmanifest1

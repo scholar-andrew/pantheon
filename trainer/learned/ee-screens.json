@@ -1,0 +1,7 @@
+{
+  "note": "EE.log interface screens (the .swf named in 'Subscribing for /Lotus/Interface/<name>.swf') and the screen kind each means. Starting guesses from the owner's EE.log (2026-11-21); the benchmark reports how often the hint matched the owner's labels. Interfaces not listed give no hint.",
+  "screens": {
+    "EndOfMatch": "Mission results",
+    "LoadOutRedux": "Arsenal"
+  }
+}

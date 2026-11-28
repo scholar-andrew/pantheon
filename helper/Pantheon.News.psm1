@@ -1,0 +1,852 @@
+# Pantheon news (Huginn, plan docs/planning/19-official-news.md, step N-A): DE's official posts, kept on this PC.
+#
+# Reads:  three forum feeds (RSS): PC Update Notes, Developer Workshops, Announcements; the in-game news list from
+#         the world state the helper already caches (no extra request); and, once, older posts within the back-fill
+#         window from the Internet Archive's Wayback Machine (the forum's own pages sit behind a bot check that
+#         Pantheon does not get past).
+# Sends:  plain GET requests with the client name "Pantheon" and nothing about the player. Feeds use ETag /
+#         If-Modified-Since. At most one request per feed per 10 minutes; Wayback requests at least 2 s apart.
+# Writes: <data>\news\posts\<id>.json (one post: blocks of cleaned text, never the raw page), news\index.json (every
+#         post's head line), news\state.json (feed checks, back-off, back-fill progress, last game build seen),
+#         news\overrides.json (posts the player let back in or left out). Every request goes to logs\requests.jsonl.
+# Refuses: answers that are a bot-check page, feeds that are not RSS, posts over 2,000,000 characters, archived
+#         copies without the post's text.
+# Tests:  PANTHEON_NEWS_SOURCE = a folder: each URL is read from a file named after it (Get-PantheonNewsFixtureName);
+#         <name>.status holds an HTTP status, <name>.etag an ETag that makes a matching request answer 304.
+#         PANTHEON_NEWS_GAP_MS = the gap between Wayback requests (default 2000).
+#
+# The forums' robots.txt content signal (2026-11-23): search=yes, ai-train=no, use=reference. Pantheon reads for the
+# player's own reference, links every post to its original and trains nothing.
+
+Set-StrictMode -Version 2.0
+
+$script:NewsUtf8 = New-Object System.Text.UTF8Encoding($false)
+$script:NewsAgent = 'Pantheon (personal Warframe companion; reads DE feeds for its user)'
+$script:NewsFeeds = @(
+    [pscustomobject]@{ key = 'pc-notes'; name = 'PC Update Notes'; kind = 'notes'
+        url = 'https://forums.warframe.com/forum/3-pc-update-notes.xml/'; board = 'https://forums.warframe.com/forum/3-pc-update-notes/' },
+    [pscustomobject]@{ key = 'workshop'; name = 'Developer Workshops'; kind = 'workshop'
+        url = 'https://forums.warframe.com/forum/123-developer-workshop-update-notes.xml/'; board = 'https://forums.warframe.com/forum/123-developer-workshop-update-notes/' },
+    [pscustomobject]@{ key = 'announcements'; name = 'Announcements'; kind = 'announcement'
+        url = 'https://forums.warframe.com/forum/170-announcements-events.xml/'; board = 'https://forums.warframe.com/forum/170-announcements-events/' }
+)
+$script:WaybackCdx = 'https://web.archive.org/cdx/search/cdx'
+$script:WaybackAvailable = 'https://archive.org/wayback/available'
+$script:WaybackWeb = 'https://web.archive.org/web/'
+$script:MaxPostChars = 2000000
+$script:MaxAnswerBytes = 16MB
+$script:MinFeedGapMs = 10 * 60 * 1000
+$script:BoardSnapshots = 12
+# Announcements that are not about the game (left out unless the player lets one back in) and words that keep one in.
+$script:NotGame = '(?i)\b(merch|merchandise|nominat\w*|awards?|cosplay|fan ?art|art showcase|dojo showcase|contests?|community spotlight|survey|hiring|job openings?|charity)\b'
+$script:IsGame = '(?i)\b(update|hotfix|maintenance|downtime|servers?|event|operation|rewards?|drops?|prime access|resurgence|devstream|changes?|fix(es)?|known issues|steel path|baro|nightwave|alerts?|tactical)\b'
+
+function Get-PantheonNewsNow { return [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+
+function Get-PantheonNewsRoot {
+    param($Settings)
+    $root = Join-Path $Settings.DataRoot 'news'
+    $posts = Join-Path $root 'posts'
+    if (-not (Test-Path -LiteralPath $posts)) { New-Item -ItemType Directory -Path $posts -Force | Out-Null }
+    return $root
+}
+
+function Read-PantheonNewsJson {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+    try { return ([IO.File]::ReadAllText($Path, $script:NewsUtf8) | ConvertFrom-Json) } catch { return $null }
+}
+
+function Save-PantheonNewsJson {
+    # Written to a .part file first, then moved over the old one: a crash never leaves half a file.
+    param([string]$Path, $Data, [int]$Depth = 8)
+    $tmp = $Path + '.' + [guid]::NewGuid().ToString('N') + '.part'
+    [IO.File]::WriteAllText($tmp, ($Data | ConvertTo-Json -Depth $Depth -Compress), $script:NewsUtf8)
+    Move-Item -LiteralPath $tmp -Destination $Path -Force
+}
+
+function Write-PantheonNewsLog {
+    param($Settings, [string]$Url, [bool]$Ok, [long]$Bytes, [string]$Problem)
+    $dir = Join-Path $Settings.DataRoot 'logs'
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    $line = ([ordered]@{ at = (Get-PantheonNewsNow); url = $Url; ok = $Ok; bytes = $Bytes; problem = $Problem } | ConvertTo-Json -Compress) + "`n"
+    [IO.File]::AppendAllText((Join-Path $dir 'requests.jsonl'), $line, $script:NewsUtf8)
+}
+
+function Get-PantheonNewsFixtureName {
+    # The file a test folder holds for a URL: scheme dropped, every other character but letters, digits, '.', '-'
+    # turned into '_'; a name over 80 characters keeps its first 40 and adds 16 hex digits of the URL's SHA-256
+    # (short enough for Windows' 260-character path limit wherever the repo is checked out).
+    param([string]$Url)
+    $name = ($Url -replace '^https?://', '') -replace '[^A-Za-z0-9.\-]', '_'
+    if ($name.Length -gt 80) {
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try { $hex = -join ($sha.ComputeHash($script:NewsUtf8.GetBytes($Url)) | Select-Object -First 8 | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
+        $name = $name.Substring(0, 40) + '_' + $hex
+    }
+    return $name
+}
+
+function Test-PantheonNewsBotPage {
+    param([string]$Text)
+    if (-not $Text) { return $false }
+    $head = $Text.Substring(0, [Math]::Min(4000, $Text.Length))
+    return ($head -match '(?i)<title>\s*Just a moment|challenges\.cloudflare\.com|cf-chl-|Attention Required!')
+}
+
+function Invoke-PantheonNewsGet {
+    # One GET. Returns { status, text, etag, lastModified, problem }. 304 = unchanged (text empty).
+    param($Settings, [string]$Url, [string]$Etag = '', [string]$LastModified = '')
+    $source = $env:PANTHEON_NEWS_SOURCE
+    if ($source) {
+        $name = Get-PantheonNewsFixtureName -Url $Url
+        $file = Join-Path $source $name
+        $result = [pscustomobject]@{ status = 404; text = ''; etag = ''; lastModified = ''; problem = 'not found' }
+        if (Test-Path -LiteralPath ($file + '.status')) {
+            $result.status = [int]([IO.File]::ReadAllText($file + '.status').Trim()); $result.problem = 'refused'
+        } elseif (Test-Path -LiteralPath $file -PathType Leaf) {
+            $tag = $(if (Test-Path -LiteralPath ($file + '.etag')) { [IO.File]::ReadAllText($file + '.etag').Trim() } else { '' })
+            if ($tag -and $Etag -eq $tag) { $result.status = 304; $result.etag = $tag; $result.problem = '' }
+            else { $result.status = 200; $result.text = [IO.File]::ReadAllText($file, $script:NewsUtf8); $result.etag = $tag; $result.problem = '' }
+        }
+        Write-PantheonNewsLog -Settings $Settings -Url ('file:' + $name) -Ok ($result.status -lt 400) -Bytes $result.text.Length -Problem $result.problem
+        return $result
+    }
+    $result = [pscustomobject]@{ status = 0; text = ''; etag = ''; lastModified = ''; problem = '' }
+    try {
+        $req = [System.Net.HttpWebRequest]::Create($Url)
+        $req.Method = 'GET'
+        $req.UserAgent = $script:NewsAgent
+        $req.Timeout = 30000
+        $req.ReadWriteTimeout = 60000
+        $req.AllowAutoRedirect = $true
+        $req.AutomaticDecompression = [System.Net.DecompressionMethods]::GZip -bor [System.Net.DecompressionMethods]::Deflate
+        if ($Etag) { $req.Headers['If-None-Match'] = $Etag }
+        if ($LastModified) { try { $req.IfModifiedSince = [DateTime]::Parse($LastModified, [Globalization.CultureInfo]::InvariantCulture) } catch { } }
+        $resp = $req.GetResponse()
+        try {
+            $result.status = [int]$resp.StatusCode
+            $result.etag = [string]$resp.Headers['ETag']
+            $result.lastModified = [string]$resp.Headers['Last-Modified']
+            $stream = $resp.GetResponseStream()
+            $buffer = New-Object IO.MemoryStream
+            $chunk = New-Object byte[] 65536
+            while (($n = $stream.Read($chunk, 0, $chunk.Length)) -gt 0) {
+                $buffer.Write($chunk, 0, $n)
+                if ($buffer.Length -gt $script:MaxAnswerBytes) { throw 'The answer was unexpectedly large' }
+            }
+            $result.text = $script:NewsUtf8.GetString($buffer.ToArray())
+        } finally { $resp.Close() }
+    } catch [System.Net.WebException] {
+        $r = $_.Exception.Response
+        if ($r) { try { $result.status = [int]$r.StatusCode } catch { }; try { $r.Close() } catch { } }
+        $result.problem = $(if ($result.status -eq 304) { '' } else { $_.Exception.Message })
+    } catch { $result.problem = [string]$_.Exception.Message }
+    Write-PantheonNewsLog -Settings $Settings -Url $Url -Ok ($result.status -ge 200 -and $result.status -lt 400) -Bytes $result.text.Length -Problem $result.problem
+    return $result
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Text
+
+function ConvertFrom-PantheonNewsHtml {
+    # A post's HTML as blocks: { t = 'h' | 'p' | 'li' | 'img'; x = text } ('img' carries the picture's address in
+    # x; the page shows it as a link and never loads it). A paragraph that is all bold and short counts as a
+    # heading: DE writes section titles that way.
+    param([string]$Html)
+    if (-not $Html) { return @() }
+    $h = [regex]::Replace($Html, '(?is)<script\b.*?</script>|<style\b.*?</style>|<!--.*?-->', ' ')
+    $h = [regex]::Replace($h, '(?is)<img\b[^>]*?\bsrc\s*=\s*["'']([^"'']+)["''][^>]*>', '<p>[[img:$1]]</p>')
+    $parts = [regex]::Split($h, '(?i)(</?(?:p|div|h[1-6]|li|ul|ol|blockquote|br|tr|table|section|article)\b[^>]*>)')
+    $blocks = New-Object System.Collections.ArrayList
+    $kind = 'p'
+    $flush = {
+        param($chunk, $k)
+        if (-not $chunk) { return }
+        $img = [regex]::Match($chunk, '\[\[img:([^\]]+)\]\]')
+        if ($img.Success) {
+            $src = [System.Net.WebUtility]::HtmlDecode($img.Groups[1].Value)
+            if ($src -match '^https?://') { [void]$blocks.Add([ordered]@{ t = 'img'; x = $src }) }
+            return
+        }
+        $text = [System.Net.WebUtility]::HtmlDecode(([regex]::Replace($chunk, '<[^>]+>', ' ')))
+        $text = ([regex]::Replace($text, '[\s ]+', ' ')).Trim()
+        if (-not $text) { return }
+        $t = $k
+        if ($t -eq 'p' -and $text.Length -le 120) {
+            $bold = (@([regex]::Matches($chunk, '(?is)<(strong|b)\b[^>]*>(.*?)</\1>') | ForEach-Object { [regex]::Replace($_.Groups[2].Value, '<[^>]+>', ' ') }) -join ' ')
+            $bold = ([regex]::Replace([System.Net.WebUtility]::HtmlDecode($bold), '[\s ]+', ' ')).Trim()
+            if ($bold -and $bold -eq $text) { $t = 'h' }
+        }
+        [void]$blocks.Add([ordered]@{ t = $t; x = $text })
+    }
+    $chunk = ''
+    foreach ($part in $parts) {
+        if ($part -match '^(?i)<(/?)(p|div|h[1-6]|li|ul|ol|blockquote|br|tr|table|section|article)\b') {
+            & $flush $chunk $kind
+            $chunk = ''
+            $closing = $Matches[1] -eq '/'
+            $tag = $Matches[2].ToLowerInvariant()
+            if (-not $closing) {
+                if ($tag -match '^h[1-6]$') { $kind = 'h' } elseif ($tag -eq 'li') { $kind = 'li' } elseif ($tag -ne 'br') { $kind = 'p' }
+            } elseif ($tag -match '^h[1-6]$|^li$') { $kind = 'p' }
+            if ($blocks.Count -ge 20000) { break }
+            continue
+        }
+        $chunk += $part
+    }
+    & $flush $chunk $kind
+    return @($blocks)
+}
+
+function Get-PantheonNewsVersions {
+    # "Iceblade of Narin: The Icebind: Hotfix 44.1.4 + 44.1.4.1" -> 44.1.4, 44.1.4.1; "Update 44: ..." -> 44.
+    param([string]$Title)
+    $out = @([regex]::Matches($Title, '\b\d{2,3}(?:\.\d{1,3}){1,3}\b') | ForEach-Object { $_.Value })
+    if (-not $out.Count) {
+        $m = [regex]::Match($Title, '(?i)\bUpdate\s+(\d{2,3})\b')
+        if ($m.Success) { $out = @($m.Groups[1].Value) }
+    }
+    return @($out | Select-Object -Unique)
+}
+
+function Get-PantheonNewsKind {
+    param([string]$FeedKind, [string]$Title)
+    if ($FeedKind -eq 'notes') {
+        if ($Title -match '(?i)\bhotfix\b') { return 'hotfix' }
+        if ($Title -match '(?i)\bupdate\s+\d') { return 'update' }
+        return 'notes'
+    }
+    return $FeedKind
+}
+
+$script:Months = @{ january = 1; february = 2; march = 3; april = 4; may = 5; june = 6; july = 7; august = 8; september = 9; october = 10; november = 11; december = 12 }
+
+function Get-PantheonNewsAnnounced {
+    # Dates and times written in a post ("September 23rd at 11:30am ET", "November 2 at 3 p.m. ET", "October 15").
+    # Returns @({ at (unix ms, UTC), hasTime, text }), only from a day before the post on, at most 20. A year left
+    # out is the post's year, or the next one when that lands within 120 days of the post (else the date is past). ET is
+    # America/New_York with its summer time; PT likewise; a time with no zone is read as ET, DE's usual zone.
+    param([string]$Text, [long]$PostedMs)
+    $out = New-Object System.Collections.ArrayList
+    if (-not $Text) { return @() }
+    $posted = [DateTimeOffset]::FromUnixTimeMilliseconds($PostedMs).UtcDateTime
+    $rx = '(?i)\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?(?:\s*(?:at|@|,)?\s*(\d{1,2})(?::(\d{2}))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)\s*(ET|EDT|EST|PT|PDT|PST|UTC|GMT)?)?'
+    $seen = @{}
+    foreach ($m in [regex]::Matches($Text, $rx)) {
+        $month = $script:Months[$m.Groups[1].Value.ToLowerInvariant()]
+        $day = [int]$m.Groups[2].Value
+        $year = $(if ($m.Groups[3].Success) { [int]$m.Groups[3].Value } else { $posted.Year })
+        try { [void](New-Object DateTime ($year, $month, $day)) } catch { continue }
+        $hasTime = $m.Groups[4].Success
+        $hour = 0; $minute = 0
+        if ($hasTime) {
+            $hour = [int]$m.Groups[4].Value % 12
+            if ($m.Groups[6].Value -match '(?i)^p') { $hour += 12 }
+            if ($m.Groups[5].Success) { $minute = [int]$m.Groups[5].Value }
+        }
+        $zoneWord = $(if ($m.Groups[7].Success) { $m.Groups[7].Value.ToUpperInvariant() } else { 'ET' })
+        $toUtc = {
+            param($y)
+            $local = New-Object DateTime ($y, $month, $day, $hour, $minute, 0, [DateTimeKind]::Unspecified)
+            if (-not $hasTime) { return (New-Object DateTime ($y, $month, $day, 0, 0, 0, [DateTimeKind]::Utc)) }
+            switch -Regex ($zoneWord) {
+                '^(UTC|GMT)$' { return [DateTime]::SpecifyKind($local, [DateTimeKind]::Utc) }
+                '^P' { return [TimeZoneInfo]::ConvertTimeToUtc($local, [TimeZoneInfo]::FindSystemTimeZoneById('Pacific Standard Time')) }
+                default { return [TimeZoneInfo]::ConvertTimeToUtc($local, [TimeZoneInfo]::FindSystemTimeZoneById('Eastern Standard Time')) }
+            }
+        }
+        $utc = & $toUtc $year
+        if (-not $m.Groups[3].Success -and $utc -lt $posted.AddDays(-60)) {
+            # "January 5" in a December post is next year; "July 4" in a November post is the past one (skipped below).
+            try { $next = & $toUtc ($year + 1) } catch { continue }
+            if ($next -le $posted.AddDays(120)) { $utc = $next }
+        }
+        if ($utc -lt $posted.Date.AddDays(-1)) { continue }
+        $at = ([DateTimeOffset]$utc).ToUnixTimeMilliseconds()
+        $key = '{0}|{1}' -f $at, $hasTime
+        if ($seen.ContainsKey($key)) { continue }
+        $seen[$key] = $true
+        [void]$out.Add([ordered]@{ at = $at; hasTime = [bool]$hasTime; text = $m.Value.Trim() })
+        if ($out.Count -ge 20) { break }
+    }
+    return @($out)
+}
+
+function Get-PantheonNewsRelevance {
+    # Announcements only: is it about the game? Returns @{ relevant; why }. Everything else is relevant.
+    param([string]$Kind, [string]$Title)
+    if ($Kind -ne 'announcement') { return @{ relevant = $true; why = '' } }
+    $not = [regex]::Match($Title, $script:NotGame)
+    if ($not.Success -and -not [regex]::IsMatch($Title, $script:IsGame)) { return @{ relevant = $false; why = 'not about the game ("' + $not.Value + '")' } }
+    return @{ relevant = $true; why = '' }
+}
+
+function Get-PantheonNewsTopicId {
+    param([string]$Url)
+    $m = [regex]::Match([string]$Url, 'forums\.warframe\.com/topic/(\d{1,10})-')
+    if ($m.Success) { return $m.Groups[1].Value }
+    return $null
+}
+
+function New-PantheonNewsPost {
+    # One post record. Source: a feed key, 'world' or 'wayback'. Blocks are cleaned text; textHash shows edits.
+    param([string]$Id, [string]$Source, [string]$SourceName, [string]$FeedKind, [string]$Title, [string]$Link, [long]$PublishedAt,
+        $Blocks, [string]$Via, [long]$NowMs, [long]$ArchivedAt = 0, $Extra = $null)
+    $Title = ([regex]::Replace([System.Net.WebUtility]::HtmlDecode($Title), '\s+', ' ')).Trim()
+    if ($Title.Length -gt 300) { $Title = $Title.Substring(0, 300) }
+    $kind = Get-PantheonNewsKind -FeedKind $FeedKind -Title $Title
+    $text = (@($Blocks | Where-Object { $_.t -ne 'img' } | ForEach-Object { $_.x }) -join "`n")
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { $hash = -join ($sha.ComputeHash($script:NewsUtf8.GetBytes($Title + "`n" + $text)) | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
+    $rel = Get-PantheonNewsRelevance -Kind $kind -Title $Title
+    $post = [ordered]@{
+        id = $Id; source = $Source; sourceName = $SourceName; kind = $kind; title = $Title; link = $Link
+        publishedAt = $PublishedAt; versions = @(Get-PantheonNewsVersions -Title $Title); via = $Via
+        archivedAt = $(if ($ArchivedAt -gt 0) { $ArchivedAt } else { $null }); fetchedAt = $NowMs; firstSeenAt = $NowMs; editedAt = $null
+        relevant = $rel.relevant; relevanceWhy = $rel.why
+        announced = @(Get-PantheonNewsAnnounced -Text ($Title + "`n" + $text) -PostedMs $PublishedAt)
+        chars = $text.Length; textHash = $hash; blocks = @($Blocks)
+    }
+    if ($Extra) { foreach ($k in $Extra.Keys) { $post[$k] = $Extra[$k] } }
+    return $post
+}
+
+function Save-PantheonNewsPost {
+    # Keeps a post. Returns 'new', 'edited' (the text changed since it was kept), 'same', or 'kept' (a feed copy is
+    # never replaced by an archived copy). Posts over 2,000,000 characters are refused ('refused').
+    param($Settings, $Post, [long]$NowMs)
+    if ([long]$Post.chars -gt $script:MaxPostChars) { return 'refused' }
+    $root = Get-PantheonNewsRoot -Settings $Settings
+    $path = Join-Path $root ('posts\' + $Post.id + '.json')
+    $headPath = Join-Path $root ('posts\' + $Post.id + '.head.json')
+    $old = Read-PantheonNewsJson -Path $headPath
+    $status = 'new'
+    if ($old) {
+        if ($old.textHash -eq $Post.textHash) { return 'same' }
+        if ($Post.via -eq 'wayback' -and $old.via -ne 'wayback') { return 'kept' }
+        $Post['firstSeenAt'] = $old.firstSeenAt
+        $Post['editedAt'] = $NowMs
+        $status = 'edited'
+    }
+    # The post, then its head line (everything but the text), which the index is built from.
+    Save-PantheonNewsJson -Path $path -Data $Post
+    $head = [ordered]@{}
+    foreach ($k in @($Post.Keys)) { if ($k -ne 'blocks') { $head[$k] = $Post[$k] } }
+    Save-PantheonNewsJson -Path $headPath -Data $head
+    return $status
+}
+
+function Get-PantheonNewsOverrides {
+    param($Settings)
+    $o = Read-PantheonNewsJson -Path (Join-Path (Get-PantheonNewsRoot -Settings $Settings) 'overrides.json')
+    $map = @{}
+    if ($o) { foreach ($p in $o.PSObject.Properties) { if ($p.Value -is [bool]) { $map[$p.Name] = $p.Value } } }
+    return $map
+}
+
+function Set-PantheonNewsRelevance {
+    # The player lets a post back in ($true), leaves it out ($false) or goes back to the rule ($null).
+    param($Settings, [string]$Id, $Relevant)
+    if ($Id -notmatch '^[a-z]+-[A-Za-z0-9]{1,40}$') { return $false }
+    $root = Get-PantheonNewsRoot -Settings $Settings
+    if (-not (Test-Path -LiteralPath (Join-Path $root ('posts\' + $Id + '.head.json')))) { return $false }
+    $map = Get-PantheonNewsOverrides -Settings $Settings
+    if ($null -eq $Relevant) { [void]$map.Remove($Id) } else { $map[$Id] = [bool]$Relevant }
+    Save-PantheonNewsJson -Path (Join-Path $root 'overrides.json') -Data $map
+    [void](Update-PantheonNewsIndex -Settings $Settings)
+    return $true
+}
+
+function Update-PantheonNewsIndex {
+    # Rebuilds index.json from the posts folder: one head line per post, newest first.
+    param($Settings)
+    $root = Get-PantheonNewsRoot -Settings $Settings
+    $over = Get-PantheonNewsOverrides -Settings $Settings
+    $rows = New-Object System.Collections.ArrayList
+    foreach ($f in Get-ChildItem -LiteralPath (Join-Path $root 'posts') -Filter '*.head.json') {
+        $p = Read-PantheonNewsJson -Path $f.FullName
+        if (-not $p) { continue }
+        $relevant = [bool]$p.relevant
+        $chosen = $null
+        if ($over.ContainsKey([string]$p.id)) { $relevant = $over[[string]$p.id]; $chosen = $relevant }
+        [void]$rows.Add([ordered]@{
+            id = $p.id; source = $p.source; sourceName = $p.sourceName; kind = $p.kind; title = $p.title; link = $p.link
+            publishedAt = $p.publishedAt; versions = @($p.versions); via = $p.via; archivedAt = $p.archivedAt; editedAt = $p.editedAt
+            relevant = $relevant; relevanceWhy = $p.relevanceWhy; chosen = $chosen; chars = $p.chars; announced = @($p.announced)
+            # In-game news items' own start and end (world state EventStartDate / EventEndDate), for Kairos' timeline.
+            startsAt = $(if ($p.PSObject.Properties.Name -contains 'startsAt') { $p.startsAt } else { $null }); endsAt = $(if ($p.PSObject.Properties.Name -contains 'endsAt') { $p.endsAt } else { $null })
+        })
+    }
+    $sorted = @($rows | Sort-Object -Property @{ Expression = { [long]$_.publishedAt }; Descending = $true })
+    Save-PantheonNewsJson -Path (Join-Path $root 'index.json') -Data ([ordered]@{ builtAt = (Get-PantheonNewsNow); posts = $sorted })
+    return $sorted.Count
+}
+
+function Get-PantheonNewsIndex {
+    param($Settings)
+    $i = Read-PantheonNewsJson -Path (Join-Path (Get-PantheonNewsRoot -Settings $Settings) 'index.json')
+    if ($i -and ($i.PSObject.Properties.Name -contains 'posts') -and $i.posts) { return @($i.posts) }
+    return
+}
+
+function Get-PantheonNewsPost {
+    param($Settings, [string]$Id)
+    $path = Get-PantheonNewsPostFile -Settings $Settings -Id $Id
+    if (-not $path) { return $null }
+    return (Read-PantheonNewsJson -Path $path)
+}
+
+function Get-PantheonNewsPostFile {
+    # The kept post's file (the helper sends it as it is: big update notes are slow to parse and re-write).
+    param($Settings, [string]$Id)
+    if ($Id -notmatch '^[a-z]+-[A-Za-z0-9]{1,40}$') { return $null }
+    $path = Join-Path (Get-PantheonNewsRoot -Settings $Settings) ('posts\' + $Id + '.json')
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+    return $path
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Sources
+
+function ConvertFrom-PantheonNewsFeed {
+    # An RSS 2.0 feed as posts (no DTDs, no outside entities). Returns $null when the text is not RSS.
+    param([string]$Xml, $Feed, [long]$NowMs)
+    $settingsX = New-Object System.Xml.XmlReaderSettings
+    $settingsX.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
+    $settingsX.XmlResolver = $null
+    try {
+        $reader = [System.Xml.XmlReader]::Create((New-Object IO.StringReader($Xml)), $settingsX)
+        $doc = New-Object System.Xml.XmlDocument
+        $doc.XmlResolver = $null
+        $doc.Load($reader)
+        $reader.Close()
+    } catch { return $null }
+    $items = $doc.SelectNodes('/rss/channel/item')
+    if ($null -eq $doc.SelectSingleNode('/rss/channel')) { return $null }
+    $posts = New-Object System.Collections.ArrayList
+    foreach ($item in $items) {
+        $title = [string]$item.SelectSingleNode('title').InnerText
+        $link = [string]$item.SelectSingleNode('link').InnerText
+        $descNode = $item.SelectSingleNode('description')
+        $desc = $(if ($descNode) { [string]$descNode.InnerText } else { '' })
+        $dateNode = $item.SelectSingleNode('pubDate')
+        $published = 0
+        if ($dateNode) { try { $published = [DateTimeOffset]::Parse($dateNode.InnerText, [Globalization.CultureInfo]::InvariantCulture).ToUnixTimeMilliseconds() } catch { } }
+        $topic = Get-PantheonNewsTopicId -Url $link
+        if (-not $topic -or $published -le 0 -or $link -notmatch '^https://forums\.warframe\.com/') { continue }
+        $blocks = ConvertFrom-PantheonNewsHtml -Html $desc
+        [void]$posts.Add((New-PantheonNewsPost -Id ('forum-' + $topic) -Source $Feed.key -SourceName $Feed.name -FeedKind $Feed.kind -Title $title -Link $link `
+            -PublishedAt $published -Blocks $blocks -Via 'feed' -NowMs $NowMs))
+    }
+    return , @($posts)
+}
+
+function ConvertFrom-PantheonWorldNews {
+    # The world state's Events list (the in-game news): English message, link, date. Entries without a date or an
+    # English message (community links, untranslated keys) are left out. The text is the message itself.
+    param([string]$WorldText, [long]$NowMs)
+    if (-not $WorldText) { return @() }
+    try { $w = $WorldText | ConvertFrom-Json } catch { return @() }
+    if (-not ($w.PSObject.Properties.Name -contains 'Events')) { return @() }
+    $out = New-Object System.Collections.ArrayList
+    foreach ($e in @($w.Events)) {
+        $msg = $null
+        foreach ($m in @($e.Messages)) { if ($m.LanguageCode -eq 'en' -and [string]$m.Message -and [string]$m.Message -notmatch '^/Lotus/') { $msg = [string]$m.Message } }
+        $date = 0
+        if ($e.PSObject.Properties.Name -contains 'Date') { try { $date = [long]$e.Date.'$date'.'$numberLong' } catch { $date = 0 } }
+        if (-not $msg -or $date -le 0) { continue }
+        $id = $null
+        try { $id = [string]$e._id.'$oid' } catch { }
+        if ($id -notmatch '^[0-9a-f]{24}$') { continue }
+        $link = $(if ($e.PSObject.Properties.Name -contains 'Prop' -and [string]$e.Prop -match '^https?://') { [string]$e.Prop } else { '' })
+        $extra = [ordered]@{ topic = (Get-PantheonNewsTopicId -Url $link) }
+        foreach ($k in @('EventStartDate', 'EventEndDate')) {
+            if ($e.PSObject.Properties.Name -contains $k) { try { $extra[$(if ($k -eq 'EventStartDate') { 'startsAt' } else { 'endsAt' })] = [long]$e.$k.'$date'.'$numberLong' } catch { } }
+        }
+        $blocks = @([ordered]@{ t = 'p'; x = $msg })
+        [void]$out.Add((New-PantheonNewsPost -Id ('world-' + $id) -Source 'world' -SourceName 'In-game news' -FeedKind 'news' -Title $msg -Link $link `
+            -PublishedAt $date -Blocks $blocks -Via 'world' -NowMs $NowMs -Extra $extra))
+    }
+    return , @($out)
+}
+
+function ConvertFrom-PantheonForumTopic {
+    # A forum topic page (as the Wayback Machine kept it): the first post's title, time and HTML. $null when the
+    # page is a bot check or holds no post text.
+    param([string]$Html)
+    if (-not $Html -or (Test-PantheonNewsBotPage -Text $Html)) { return $null }
+    $title = [regex]::Match($Html, '(?is)<title>(.*?)</title>').Groups[1].Value
+    $title = [regex]::Replace([System.Net.WebUtility]::HtmlDecode($title), '\s+', ' ').Trim()
+    $title = [regex]::Replace($title, '\s+-\s+[^-]+-\s+Warframe Forums$', '')
+    $start = $Html.IndexOf('<article')
+    if ($start -lt 0) { return $null }
+    $end = $Html.IndexOf('</article>', $start)
+    if ($end -lt 0) { $end = $Html.Length }
+    $post = $Html.Substring($start, $end - $start)
+    $time = [regex]::Match($post, '<time datetime=[''"]([^''"]+)[''"]')
+    if (-not $time.Success) { return $null }
+    $at = 0
+    try { $at = [DateTimeOffset]::Parse($time.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture).ToUnixTimeMilliseconds() } catch { return $null }
+    $rich = $post.IndexOf('ipsType_richText')
+    if ($rich -lt 0) { return $null }
+    $open = $post.IndexOf('>', $rich)
+    $body = $post.Substring($open + 1)
+    if (-not $title -or $body.Length -lt 50) { return $null }
+    return [pscustomobject]@{ title = $title; publishedAt = $at; html = $body }
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# State, windows and the cycles
+
+function Get-PantheonNewsState {
+    param($Settings)
+    $s = Read-PantheonNewsJson -Path (Join-Path (Get-PantheonNewsRoot -Settings $Settings) 'state.json')
+    $state = [ordered]@{ feeds = [ordered]@{}; lastBuild = $null; buildSeenAt = 0; backfill = $null; lastRunAt = 0; lastResult = $null }
+    if ($s) {
+        foreach ($p in $s.PSObject.Properties) { $state[$p.Name] = $p.Value }
+        $f = [ordered]@{}
+        if ($s.feeds) { foreach ($p in $s.feeds.PSObject.Properties) { $f[$p.Name] = $p.Value } }
+        $state.feeds = $f
+    }
+    foreach ($feed in $script:NewsFeeds) {
+        if (-not $state.feeds.Contains($feed.key)) {
+            $state.feeds[$feed.key] = [pscustomobject]@{ etag = ''; lastModified = ''; checkedAt = 0; okAt = 0; status = 0; problem = ''; failures = 0; backoffUntil = 0; posts = 0 }
+        }
+    }
+    return $state
+}
+
+function Save-PantheonNewsState {
+    param($Settings, $State)
+    Save-PantheonNewsJson -Path (Join-Path (Get-PantheonNewsRoot -Settings $Settings) 'state.json') -Data $State -Depth 10
+}
+
+function Get-PantheonNewsOptions {
+    # The player's news settings with defaults and limits (the helper passes its user settings).
+    param($User)
+    $o = [ordered]@{ enabled = $true; backfillMonths = 12; regularHours = 6; anticipationMinutes = 10; alerts = $false }
+    if ($User) {
+        $get = { param($n) if ($User -is [System.Collections.IDictionary]) { if ($User.Contains($n)) { $User[$n] } else { $null } } elseif ($User.PSObject.Properties.Name -contains $n) { $User.$n } else { $null } }
+        $v = & $get 'news'; if ($v -eq 'off') { $o.enabled = $false }
+        $v = & $get 'newsBackfillMonths'; if ($null -ne $v -and [string]$v -match '^\d+$' -and [int]$v -le 60) { $o.backfillMonths = [int]$v }
+        $v = & $get 'newsRegularHours'; if ($null -ne $v -and [string]$v -match '^\d+$' -and [int]$v -ge 1 -and [int]$v -le 48) { $o.regularHours = [int]$v }
+        $v = & $get 'newsAnticipationMinutes'; if ($null -ne $v -and [string]$v -match '^\d+$' -and [int]$v -ge 10 -and [int]$v -le 60) { $o.anticipationMinutes = [int]$v }
+        $v = & $get 'newsAlerts'; if ($v -eq 'on') { $o.alerts = $true }
+    }
+    return $o
+}
+
+function Get-PantheonNewsHabit {
+    # The usual posting hour (UTC) and weekday of updates and hotfixes, once 20 or more are kept; else nothing.
+    param($Index)
+    $out = @()
+    foreach ($kind in @('update', 'hotfix')) {
+        $rows = @($Index | Where-Object { $null -ne $_ -and $_.kind -eq $kind -and $_.source -eq 'pc-notes' })
+        $all = @($Index | Where-Object { $null -ne $_ -and ($_.kind -eq 'update' -or $_.kind -eq 'hotfix') -and $_.source -eq 'pc-notes' })
+        if ($all.Count -lt 20 -or -not $rows.Count) { continue }
+        $top = $rows | Group-Object { $d = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$_.publishedAt).UtcDateTime; '{0}|{1}' -f [int]$d.DayOfWeek, $d.Hour } |
+            Sort-Object Count -Descending | Select-Object -First 1
+        $parts = $top.Name -split '\|'
+        $out += [pscustomobject]@{ kind = $kind; weekday = [int]$parts[0]; hour = [int]$parts[1]; count = $top.Count; of = $rows.Count }
+    }
+    return $out
+}
+
+function Get-PantheonNewsWindows {
+    # The anticipation windows around NowMs: from announced times in kept posts (30 min before to 3 h after; a date
+    # with no time = 14:00-23:00 UTC that day), a new game build (2 h from when it was seen), in-game news with a
+    # start time in the next 7 days, and, once 20 PC posts are kept, the usual posting hours (1.5 h). Returns the
+    # windows that have not ended, soonest first.
+    param($Index, $State, [long]$NowMs)
+    $H = 3600000
+    $wins = New-Object System.Collections.ArrayList
+    foreach ($p in @($Index | Where-Object { $null -ne $_ })) {
+        if (-not $p.relevant) { continue }
+        foreach ($a in @($p.announced)) {
+            if ($null -eq $a) { continue }
+            $from = $(if ($a.hasTime) { [long]$a.at - 30 * 60000 } else { [long]$a.at + 14 * $H })
+            $to = $(if ($a.hasTime) { [long]$a.at + 3 * $H } else { [long]$a.at + 23 * $H })
+            if ($to -ge $NowMs -and $from -le $NowMs + 30 * 24 * $H) { [void]$wins.Add([ordered]@{ from = $from; to = $to; reason = 'announced'; text = [string]$a.text; post = $p.id; title = $p.title }) }
+        }
+    }
+    if ($State.lastBuild -and [long]$State.buildSeenAt -gt 0 -and $NowMs -le [long]$State.buildSeenAt + 2 * $H) {
+        [void]$wins.Add([ordered]@{ from = [long]$State.buildSeenAt; to = [long]$State.buildSeenAt + 2 * $H; reason = 'new game build'; text = [string]$State.lastBuild; post = $null; title = $null })
+    }
+    foreach ($h in @(Get-PantheonNewsHabit -Index $Index | Where-Object { $null -ne $_ })) {
+        $day = [DateTimeOffset]::FromUnixTimeMilliseconds($NowMs).UtcDateTime.Date
+        for ($i = 0; $i -lt 8; $i++) {
+            $d = $day.AddDays($i)
+            if ([int]$d.DayOfWeek -ne $h.weekday) { continue }
+            $at = ([DateTimeOffset][DateTime]::SpecifyKind($d.AddHours($h.hour), [DateTimeKind]::Utc)).ToUnixTimeMilliseconds()
+            if ($at + 90 * 60000 -ge $NowMs) { [void]$wins.Add([ordered]@{ from = $at - 30 * 60000; to = $at + 90 * 60000; reason = 'usual ' + $h.kind + ' time'; text = ('{0} of {1} at this hour' -f $h.count, $h.of); post = $null; title = $null }) }
+        }
+    }
+    return @($wins | Sort-Object -Property @{ Expression = { [long]$_.from } })
+}
+
+function Get-PantheonNewsDue {
+    # Which feeds to read now. A feed is due when its back-off has passed and the time since its last check is at
+    # least the cycle's interval (regular hours, or the anticipation minutes while a window is open), and never
+    # under 10 minutes. Back-fill is due while it is not finished and not paused. Returns @{ feeds; backfill;
+    # active (open windows); nextAt }.
+    param($State, $Options, $Windows, [long]$NowMs)
+    $active = @($Windows | Where-Object { $null -ne $_ } | Where-Object { [long]$_.from -le $NowMs -and [long]$_.to -ge $NowMs })
+    $interval = $(if ($active.Count) { [long]$Options.anticipationMinutes * 60000 } else { [long]$Options.regularHours * 3600000 })
+    $interval = [Math]::Max($interval, $script:MinFeedGapMs)
+    $due = @()
+    $next = [long]::MaxValue
+    foreach ($feed in $script:NewsFeeds) {
+        $f = $State.feeds[$feed.key]
+        $at = [Math]::Max([long]$f.checkedAt + $interval, [long]$f.backoffUntil)
+        if ($at -le $NowMs) { $due += $feed.key } else { $next = [Math]::Min($next, $at) }
+    }
+    # A window that opens before the next regular check brings the next check forward.
+    foreach ($w in @($Windows | Where-Object { $null -ne $_ })) { if ([long]$w.from -gt $NowMs -and [long]$w.from -lt $next) { $next = [long]$w.from } }
+    $bf = $State.backfill
+    $backfill = $false
+    if ($Options.backfillMonths -gt 0) {
+        if (-not $bf -or [int]$bf.months -lt $Options.backfillMonths) { $backfill = $true }
+        elseif ($bf.phase -ne 'done' -and [long]$bf.pausedUntil -le $NowMs) { $backfill = $true }
+    }
+    return [pscustomobject]@{ feeds = $due; backfill = $backfill; active = $active; nextAt = $(if ($next -eq [long]::MaxValue) { $null } else { $next }) }
+}
+
+function Update-PantheonNewsFeed {
+    # Reads one feed (conditional GET) and keeps its posts. Returns @{ key; status; new; edited; problem }.
+    param($Settings, $State, $Feed, [long]$NowMs)
+    $f = $State.feeds[$Feed.key]
+    $answer = Invoke-PantheonNewsGet -Settings $Settings -Url $Feed.url -Etag ([string]$f.etag) -LastModified ([string]$f.lastModified)
+    $f.checkedAt = $NowMs
+    $f.status = $answer.status
+    $result = [ordered]@{ key = $Feed.key; status = $answer.status; new = 0; edited = 0; problem = '' }
+    $posts = $null
+    $bad = ''
+    if ($answer.status -eq 304) { $bad = '' }
+    elseif ($answer.status -ne 200) { $bad = $(if ($answer.problem) { $answer.problem } else { 'HTTP ' + $answer.status }) }
+    elseif (Test-PantheonNewsBotPage -Text $answer.text) { $bad = 'The forum answered with a bot check' }
+    else {
+        $posts = ConvertFrom-PantheonNewsFeed -Xml $answer.text -Feed $Feed -NowMs $NowMs
+        if ($null -eq $posts) { $bad = 'The answer was not an RSS feed' }
+    }
+    if ($bad) {
+        $f.failures = [int]$f.failures + 1
+        $f.backoffUntil = $NowMs + $(if ($f.failures -le 1) { 3600000 } else { 6 * 3600000 })
+        $f.problem = $bad
+        $result.problem = $bad
+        return $result
+    }
+    $f.failures = 0; $f.backoffUntil = 0; $f.problem = ''; $f.okAt = $NowMs
+    if ($answer.status -eq 200) {
+        $f.etag = $answer.etag; $f.lastModified = $answer.lastModified
+        foreach ($p in @($posts)) {
+            switch (Save-PantheonNewsPost -Settings $Settings -Post $p -NowMs $NowMs) { 'new' { $result['new'] = $result['new'] + 1 } 'edited' { $result['edited'] = $result['edited'] + 1 } }
+        }
+        $f.posts = @($posts).Count
+    }
+    return $result
+}
+
+function Update-PantheonWorldNews {
+    # The in-game news from the world state the helper cached (no request of its own). Also notes a new game build
+    # (it opens a 2-hour anticipation window). Returns @{ new; edited; build }.
+    param($Settings, $State, [long]$NowMs)
+    $path = Join-Path $Settings.DataRoot 'cache\worldstate.json'
+    $result = [ordered]@{ new = 0; edited = 0; build = $null }
+    if (-not (Test-Path -LiteralPath $path)) { return $result }
+    $text = [IO.File]::ReadAllText($path, $script:NewsUtf8)
+    $label = [regex]::Match($text, '"BuildLabel"\s*:\s*"([^"]{1,200})"')
+    if ($label.Success) {
+        $result.build = $label.Groups[1].Value
+        if ($State.lastBuild -and $State.lastBuild -ne $result.build) { $State.buildSeenAt = $NowMs }
+        $State.lastBuild = $result.build
+    }
+    $news = ConvertFrom-PantheonWorldNews -WorldText $text -NowMs $NowMs
+    foreach ($p in @($news)) {
+        switch (Save-PantheonNewsPost -Settings $Settings -Post $p -NowMs $NowMs) { 'new' { $result['new'] = $result['new'] + 1 } 'edited' { $result['edited'] = $result['edited'] + 1 } }
+    }
+    return $result
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Back-fill from the Wayback Machine
+
+function Wait-PantheonNewsGap {
+    param($Bf)
+    $gap = $(if ($env:PANTHEON_NEWS_GAP_MS -match '^\d+$') { [long]$env:PANTHEON_NEWS_GAP_MS } else { [long]2000 })
+    $wait = [long]$Bf.lastRequestAt + $gap - (Get-PantheonNewsNow)
+    if ($wait -gt 0) { Start-Sleep -Milliseconds ([int][Math]::Min($wait, $gap)) }
+    $Bf.lastRequestAt = Get-PantheonNewsNow
+    $Bf.requests = [int]$Bf.requests + 1
+}
+
+function Register-PantheonNewsBackfillFailure {
+    # A 429 pauses the back-fill for an hour at once; three failures in a row do too.
+    param($Bf, $Answer, [long]$NowMs)
+    # Only signs of a busy or failing archive count (429, server errors, no answer); "not found" is just skipped.
+    if ($Answer.status -ne 0 -and $Answer.status -ne 429 -and $Answer.status -lt 500) { return $false }
+    $Bf.failures = [int]$Bf.failures + 1
+    if ($Answer.status -eq 429 -or $Bf.failures -ge 3) { $Bf.pausedUntil = $NowMs + 3600000; $Bf.failures = 0; return $true }
+    return $false
+}
+
+function Invoke-PantheonNewsBackfill {
+    # One slice of the back-fill (until BudgetMs runs out). Phases: 'boards' (for each feed's board, the archive's
+    # copies of its list page within the window, at most 12 spread over it, give topic addresses), 'topics' (each
+    # topic not kept yet: its newest archived copy, read only when it holds the post's text; older than the window =
+    # dropped; no copy = listed as missing), 'done'. Progress is saved in the state, so a stop resumes.
+    param($Settings, $State, $Options, [long]$NowMs, [long]$BudgetMs = 60000)
+    $started = Get-PantheonNewsNow
+    $fromMs = $NowMs - [long]$Options.backfillMonths * 30 * 86400000
+    $bf = $State.backfill
+    if (-not $bf -or [int]$bf.months -lt $Options.backfillMonths) {
+        $seen = @(); $missing = @()
+        if ($bf) { $seen = @($bf.seen); $missing = @($bf.missing) }
+        $bf = [pscustomobject]@{ months = $Options.backfillMonths; fromMs = $fromMs; phase = 'boards'; boardsLeft = @($script:NewsFeeds | ForEach-Object { $_.key })
+            snapshots = @(); queue = @(); seen = $seen; missing = $missing; kept = 0; older = 0; pausedUntil = 0; failures = 0; lastRequestAt = 0; requests = 0; startedAt = $NowMs; finishedAt = $null }
+        $State.backfill = $bf
+    }
+    $known = @{}
+    foreach ($f in Get-ChildItem -LiteralPath (Join-Path (Get-PantheonNewsRoot -Settings $Settings) 'posts') -Filter 'forum-*.head.json') { $known[($f.Name -replace '^forum-|\.head\.json$', '')] = $true }
+    foreach ($s in @($bf.seen)) { $known[[string]$s] = $true }
+    $inTime = { ((Get-PantheonNewsNow) - $started) -lt $BudgetMs }
+    while ((& $inTime) -and [long]$bf.pausedUntil -le $NowMs -and $bf.phase -ne 'done') {
+        if ($bf.phase -eq 'boards') {
+            if (@($bf.snapshots).Count -gt 0) {
+                # Read the next archived copy of a board's list page.
+                $snap = @($bf.snapshots)[0]
+                $bf.snapshots = @(@($bf.snapshots) | Select-Object -Skip 1)
+                Wait-PantheonNewsGap -Bf $bf
+                $answer = Invoke-PantheonNewsGet -Settings $Settings -Url ($script:WaybackWeb + $snap.ts + 'id_/' + $snap.board)
+                if ($answer.status -ne 200 -or (Test-PantheonNewsBotPage -Text $answer.text)) { [void](Register-PantheonNewsBackfillFailure -Bf $bf -Answer $answer -NowMs $NowMs); continue }
+                $bf.failures = 0
+                $queued = @{}
+                foreach ($q in @($bf.queue)) { $queued[[string]$q.id] = $true }
+                $add = @()
+                foreach ($m in [regex]::Matches($answer.text, 'forums\.warframe\.com/topic/(\d{1,10})-([a-z0-9-]{1,200})/')) {
+                    $id = $m.Groups[1].Value
+                    if ($known.ContainsKey($id) -or $queued.ContainsKey($id)) { continue }
+                    $queued[$id] = $true
+                    $add += [pscustomobject]@{ id = $id; url = 'https://forums.warframe.com/topic/' + $id + '-' + $m.Groups[2].Value + '/'; feed = $snap.feed }
+                }
+                $bf.queue = @(@($bf.queue) + $add)
+                continue
+            }
+            if (@($bf.boardsLeft).Count -eq 0) { $bf.phase = 'topics'; continue }
+            # Ask the archive which copies of the next board's list page it holds within the window.
+            $key = @($bf.boardsLeft)[0]
+            $bf.boardsLeft = @(@($bf.boardsLeft) | Select-Object -Skip 1)
+            $feed = $script:NewsFeeds | Where-Object { $_.key -eq $key }
+            $fromDay = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$bf.fromMs).UtcDateTime.ToString('yyyyMMdd')
+            Wait-PantheonNewsGap -Bf $bf
+            $answer = Invoke-PantheonNewsGet -Settings $Settings -Url ($script:WaybackCdx + '?url=' + [uri]::EscapeDataString($feed.board) + '&fl=timestamp,statuscode&from=' + $fromDay)
+            if ($answer.status -ne 200) {
+                # Asked again later only when the archive was busy (429 or a server error); otherwise that board is skipped.
+                [void](Register-PantheonNewsBackfillFailure -Bf $bf -Answer $answer -NowMs $NowMs)
+                if ($answer.status -eq 429 -or $answer.status -ge 500 -or $answer.status -eq 0) { $bf.boardsLeft = @(@($key) + @($bf.boardsLeft)) }
+                continue
+            }
+            $bf.failures = 0
+            $stamps = @(($answer.text -split "`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^(\d{14}) 200$' } | ForEach-Object { ($_ -split ' ')[0] } | Sort-Object -Unique)
+            $pick = @()
+            if ($stamps.Count -le $script:BoardSnapshots) { $pick = $stamps }
+            else { for ($i = 0; $i -lt $script:BoardSnapshots; $i++) { $pick += $stamps[[int][Math]::Round($i * ($stamps.Count - 1) / ($script:BoardSnapshots - 1))] } }
+            $bf.snapshots = @(@($bf.snapshots) + @($pick | Select-Object -Unique | ForEach-Object { [pscustomobject]@{ ts = $_; board = $feed.board; feed = $key } }))
+            continue
+        }
+        if ($bf.phase -eq 'topics') {
+            if (@($bf.queue).Count -eq 0) { $bf.phase = 'done'; $bf.finishedAt = $NowMs; break }
+            $t = @($bf.queue)[0]
+            Wait-PantheonNewsGap -Bf $bf
+            $answer = Invoke-PantheonNewsGet -Settings $Settings -Url ($script:WaybackAvailable + '?url=' + [uri]::EscapeDataString(($t.url -replace '^https://', '')))
+            if ($answer.status -ne 200) { [void](Register-PantheonNewsBackfillFailure -Bf $bf -Answer $answer -NowMs $NowMs); continue }
+            $ts = [regex]::Match($answer.text, '"timestamp"\s*:\s*"(\d{14})"')
+            $bf.queue = @(@($bf.queue) | Select-Object -Skip 1)
+            $bf.seen = @(@($bf.seen) + $t.id)
+            if (-not $ts.Success -or $answer.text -notmatch '"status"\s*:\s*"200"') {
+                $bf.missing = @(@($bf.missing) + [pscustomobject]@{ id = $t.id; url = $t.url; feed = $t.feed; why = 'no archived copy' })
+                continue
+            }
+            Wait-PantheonNewsGap -Bf $bf
+            $copy = Invoke-PantheonNewsGet -Settings $Settings -Url ($script:WaybackWeb + $ts.Groups[1].Value + 'id_/' + $t.url)
+            $topic = $(if ($copy.status -eq 200) { ConvertFrom-PantheonForumTopic -Html $copy.text } else { $null })
+            if (-not $topic) {
+                if ($copy.status -ne 200 -and (Register-PantheonNewsBackfillFailure -Bf $bf -Answer $copy -NowMs $NowMs)) { $bf.seen = @(@($bf.seen) | Where-Object { $_ -ne $t.id }); $bf.queue = @(@($t) + @($bf.queue)); continue }
+                $bf.missing = @(@($bf.missing) + [pscustomobject]@{ id = $t.id; url = $t.url; feed = $t.feed; why = 'the archived copy holds no post text' })
+                continue
+            }
+            $bf.failures = 0
+            if ($topic.publishedAt -lt [long]$bf.fromMs) { $bf.older = [int]$bf.older + 1; continue }
+            $feed = $script:NewsFeeds | Where-Object { $_.key -eq $t.feed }
+            $snapAt = ([DateTimeOffset][DateTime]::ParseExact($ts.Groups[1].Value, 'yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal,AdjustToUniversal')).ToUnixTimeMilliseconds()
+            $post = New-PantheonNewsPost -Id ('forum-' + $t.id) -Source $feed.key -SourceName $feed.name -FeedKind $feed.kind -Title $topic.title -Link $t.url `
+                -PublishedAt $topic.publishedAt -Blocks (ConvertFrom-PantheonNewsHtml -Html $topic.html) -Via 'wayback' -NowMs $NowMs -ArchivedAt $snapAt
+            if ((Save-PantheonNewsPost -Settings $Settings -Post $post -NowMs $NowMs) -eq 'new') { $bf.kept = [int]$bf.kept + 1 }
+        }
+    }
+    return $bf
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# One run (the helper's background job)
+
+function Invoke-PantheonNewsStep {
+    # Reads the in-game news (from the cached world state), every due feed, then a slice of the back-fill.
+    # Force reads every feed now (still never twice in 10 minutes and never during a back-off).
+    param($Settings, $User, [long]$NowMs = 0, [long]$BudgetMs = 60000, [switch]$Force, $Progress = $null)
+    if ($NowMs -le 0) { $NowMs = Get-PantheonNewsNow }
+    $options = Get-PantheonNewsOptions -User $User
+    $state = Get-PantheonNewsState -Settings $Settings
+    $result = [ordered]@{ at = $NowMs; feeds = @(); world = $null; backfill = $null }
+    if ($Progress) { $Progress.step = 'In-game news' }
+    $result.world = Update-PantheonWorldNews -Settings $Settings -State $state -NowMs $NowMs
+    [void](Update-PantheonNewsIndex -Settings $Settings)
+    $windows = @(Get-PantheonNewsWindows -Index @(Get-PantheonNewsIndex -Settings $Settings) -State $state -NowMs $NowMs)
+    $due = Get-PantheonNewsDue -State $state -Options $options -Windows $windows -NowMs $NowMs
+    foreach ($feed in $script:NewsFeeds) {
+        $f = $state.feeds[$feed.key]
+        $allowed = $Force -and ([long]$f.backoffUntil -le $NowMs) -and ($NowMs - [long]$f.checkedAt -ge $script:MinFeedGapMs)
+        if (-not ($due.feeds -contains $feed.key) -and -not $allowed) { continue }
+        if ($Progress) { $Progress.step = $feed.name }
+        $result.feeds += Update-PantheonNewsFeed -Settings $Settings -State $state -Feed $feed -NowMs $NowMs
+        Save-PantheonNewsState -Settings $Settings -State $state
+    }
+    if ($due.backfill) {
+        if ($Progress) { $Progress.step = 'Older posts (Wayback Machine)' }
+        $result.backfill = Invoke-PantheonNewsBackfill -Settings $Settings -State $state -Options $options -NowMs $NowMs -BudgetMs $BudgetMs
+    }
+    $state.lastRunAt = $NowMs
+    $state.lastResult = $result
+    Save-PantheonNewsState -Settings $Settings -State $state
+    [void](Update-PantheonNewsIndex -Settings $Settings)
+    return $result
+}
+
+function Get-PantheonNewsStatus {
+    # Everything the page shows about the checks: per feed, open and coming windows, the next check, back-fill.
+    param($Settings, $User, [long]$NowMs = 0)
+    if ($NowMs -le 0) { $NowMs = Get-PantheonNewsNow }
+    $options = Get-PantheonNewsOptions -User $User
+    $state = Get-PantheonNewsState -Settings $Settings
+    $index = @(Get-PantheonNewsIndex -Settings $Settings)
+    $windows = @(Get-PantheonNewsWindows -Index $index -State $state -NowMs $NowMs)
+    $due = Get-PantheonNewsDue -State $state -Options $options -Windows $windows -NowMs $NowMs
+    $feeds = @(foreach ($feed in $script:NewsFeeds) {
+        $f = $state.feeds[$feed.key]
+        [ordered]@{ key = $feed.key; name = $feed.name; url = $feed.url; checkedAt = $f.checkedAt; okAt = $f.okAt; status = $f.status; problem = $f.problem; backoffUntil = $f.backoffUntil; posts = $f.posts; due = ($due.feeds -contains $feed.key) }
+    })
+    $bf = $state.backfill
+    return [ordered]@{
+        now = $NowMs; options = $options; feeds = $feeds; windows = @($windows | Select-Object -First 20); active = @($due.active); nextAt = $due.nextAt
+        lastRunAt = $state.lastRunAt; lastBuild = $state.lastBuild; habit = @(Get-PantheonNewsHabit -Index $index | Where-Object { $null -ne $_ })
+        backfill = $(if ($bf) { [ordered]@{ months = $bf.months; phase = $bf.phase; queued = @($bf.queue).Count; kept = $bf.kept; older = $bf.older; missing = @($bf.missing); pausedUntil = $bf.pausedUntil; requests = $bf.requests; finishedAt = $bf.finishedAt } } else { $null })
+        backfillDue = [bool]$due.backfill
+        posts = @($index).Count
+    }
+}
+
+Export-ModuleMember -Function Get-PantheonNewsFixtureName, ConvertFrom-PantheonNewsHtml, Get-PantheonNewsVersions, Get-PantheonNewsKind, Get-PantheonNewsAnnounced,
+    Get-PantheonNewsRelevance, ConvertFrom-PantheonNewsFeed, ConvertFrom-PantheonWorldNews, ConvertFrom-PantheonForumTopic, Test-PantheonNewsBotPage,
+    Save-PantheonNewsPost, Update-PantheonNewsIndex, Get-PantheonNewsIndex, Get-PantheonNewsPost, Get-PantheonNewsPostFile, Set-PantheonNewsRelevance, Get-PantheonNewsState,
+    Get-PantheonNewsOptions, Get-PantheonNewsWindows, Get-PantheonNewsDue, Get-PantheonNewsHabit, Update-PantheonNewsFeed, Update-PantheonWorldNews,
+    Invoke-PantheonNewsBackfill, Invoke-PantheonNewsStep, Get-PantheonNewsStatus, New-PantheonNewsPost

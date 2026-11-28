@@ -1,0 +1,415 @@
+// Golden-value tests for app/js/engine/weapon.js. Weapons and mods below are copied from DE's
+// ExportWeapons / ExportUpgrades (build 2026.10.28); expected numbers are worked by hand in the comments.
+'use strict';
+
+(function (T) {
+  const W = window.PantheonWeapon;
+  const near = (a, b, eps) => Math.abs(a - b) <= (eps || 1e-6) * Math.max(1, Math.abs(b));
+  const mod = (name, compatName, stats) => ({ name, compatName, levelStats: [{ stats }] });
+
+  const braton = { name: 'Braton', uniqueName: '/Lotus/Weapons/Tenno/Rifle/Rifle', damagePerShot: [7.9200001, 7.9200001, 8.1599998, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], totalDamage: 24, criticalChance: 0.12, criticalMultiplier: 1.6, procChance: 0.060000002, fireRate: 8.75, productCategory: 'LongGuns', magazineSize: 45, reloadTime: 2, multishot: 1 };
+  const ignis = { name: 'Ignis', uniqueName: '/Lotus/Weapons/ClanTech/Chemical/FlameThrower', damagePerShot: [0, 0, 0, 33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], totalDamage: 33, criticalChance: 0.11, criticalMultiplier: 2, procChance: 0.27, fireRate: 8, productCategory: 'LongGuns', magazineSize: 150, reloadTime: 2, multishot: 1 };
+  const chakkhurr = { name: 'Kuva Chakkhurr', uniqueName: '/Lotus/Weapons/Grineer/LongGuns/GrnKuvaLichRifle/GrnKuvaLichRifleWeapon', damagePerShot: [260, 52, 29, 0, 0, 0, 0, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], totalDamage: 366, criticalChance: 0.5, criticalMultiplier: 2.3, procChance: 0.27, fireRate: 1.1666667, productCategory: 'LongGuns', magazineSize: 11, reloadTime: 3.3, multishot: 1 };
+  const paris = { name: 'Paris', uniqueName: '/Lotus/Weapons/Tenno/Bows/HuntingBow', damagePerShot: [16, 256, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], totalDamage: 320, criticalChance: 0.3, criticalMultiplier: 2, procChance: 0.1, fireRate: 1, productCategory: 'LongGuns', magazineSize: 1, reloadTime: 0.65, multishot: 1 };
+  const lex = { name: 'Lex', uniqueName: '/Lotus/Weapons/Tenno/Pistol/HeavyPistol', productCategory: 'Pistols', damagePerShot: [13, 104, 13], totalDamage: 130 };
+
+  const serration = mod('Serration', 'Rifle', ['+165% Damage']);
+  const hellfire = mod('Hellfire', 'Rifle', ['+90% <DT_FIRE_COLOR>Heat']);
+  const infectedClip = mod('Infected Clip', 'Rifle', ['+90% <DT_POISON_COLOR>Toxin']);
+  const cryo = mod('Primed Cryo Rounds', 'Rifle', ['+165% <DT_FREEZE_COLOR>Cold']);
+  const speedTrigger = mod('Speed Trigger', 'Rifle', ['+60% Fire Rate (x2 for Bows)']);
+  const galvChamber = mod('Galvanized Chamber', 'Rifle', ['+80% Multishot', 'On Kill:\r\n+30% Multishot for 20s. Stacks up to 5x.']);
+  const galvAptitude = mod('Galvanized Aptitude', 'Rifle', ['+80% Status Chance', 'On Kill:\r\n+40% Direct Damage per Status Type affecting the target for 20s. Stacks up to 2x.']);
+  const bane = mod('Bane of Grineer', 'Rifle', ['x1.3 Damage to Grineer']);
+  const heavyCal = mod('Heavy Caliber', 'Rifle', ['+165% Damage', '-55% Accuracy']);
+  const hornet = mod('Hornet Strike', 'Pistol', ['+220% Damage']);
+
+  // --- reading mod text ---
+  T('stat line: +165% Damage', () => { const e = W.parseStatLine('+165% Damage'); return e.stat === 'damage' && near(e.value, 1.65); });
+  T('stat line: element tag gives the element', () => { const e = W.parseStatLine('+90% <DT_FIRE_COLOR>Heat'); return e.stat === 'element' && e.type === 'Heat' && near(e.value, 0.9); });
+  T('stat line: physical tag gives a physical bonus', () => { const e = W.parseStatLine('+120% <DT_SLASH_COLOR>Slash'); return e.stat === 'physical' && e.type === 'Slash'; });
+  T('stat line: faction multiplier', () => { const e = W.parseStatLine('x1.3 Damage to Grineer'); return e.stat === 'faction' && e.faction === 'Grineer' && near(e.value, 1.3); });
+  T('stat line: negative value kept', () => { const e = W.parseStatLine('-55% Accuracy'); return e === null || e.value < 0; });
+  T('stat line: bow factor read', () => { const e = W.parseStatLine('+60% Fire Rate (x2 for Bows)'); return e.stat === 'fireRate' && e.bowFactor === 2; });
+  T('stat line: heavy-attack note ignored', () => W.parseStatLine('+60% Critical Chance (x2 for Heavy Attacks)').stat === 'critChance');
+  T('mod: On Kill part is conditional with its stack limit', () => {
+    const fx = W.modEffects(galvChamber, 0);
+    return fx.always.length === 1 && fx.conditional.length === 1 && fx.conditional[0].stacks === 5 && near(fx.conditional[0].effects[0].value, 0.3);
+  });
+  T('mod: unread line reported, not dropped', () => W.modEffects(heavyCal, 0).unknown.includes('-55% Accuracy') || W.modEffects(heavyCal, 0).always.length === 2);
+
+  // --- element combination (codex 3) ---
+  const comb = list => W.combineElements(list.map(t => ({ type: t, amount: 1 })));
+  T('Cold + Heat = Blast', () => { const r = comb(['Cold', 'Heat']); return r.Blast === 2 && Object.keys(r).length === 1; });
+  T('Heat, Cold, Toxin = Blast + Toxin', () => { const r = comb(['Heat', 'Cold', 'Toxin']); return r.Blast === 2 && r.Toxin === 1; });
+  T('Toxin, Heat, Electricity, Cold = Gas + Magnetic', () => { const r = comb(['Toxin', 'Heat', 'Electricity', 'Cold']); return r.Gas === 2 && r.Magnetic === 2; });
+  T('repeated element stacks before combining', () => { const r = comb(['Heat', 'Heat', 'Cold']); return r.Blast === 3; });
+  T('combined element passes through', () => { const r = comb(['Radiation', 'Heat']); return r.Radiation === 1 && r.Heat === 1; });
+
+  // --- quantization (codex 1.1): 7.92 of 24 -> 10.56/32 -> 11/32 x 24 = 8.25 ---
+  T('quantize 7.92 of 24 = 8.25', () => near(W.quantize(7.92, 24), 8.25));
+
+  // --- Braton + Serration: each type 8.25 x 2.65 = 21.8625, shot 65.5875; avg crit 1 + 0.12 x 0.6 = 1.072;
+  //     burst = 65.5875 x 1.072 x 8.75 = 615.21075 ---
+  const b1 = W.computeWeapon({ weapon: braton, mods: [{ mod: serration, rank: 0 }] });
+  T('Braton + Serration: per shot 65.5875', () => near(b1.perShot, 65.5875));
+  T('Braton + Serration: burst DPS 615.21', () => near(b1.burstDps, 615.21075, 1e-5));
+  // sustained: 45 rounds / 8.75 = 5.142857 s firing, 2 s reload -> x 5.142857/7.142857 = 0.72
+  T('Braton + Serration: sustained DPS x0.72', () => near(b1.sustainedDps, 615.21075 * 0.72, 1e-5));
+
+  // --- Ignis + Infected Clip: Toxin (mod) then innate Heat -> Gas 0.9x33 + 33 = 62.7 -> 1.9 of base -> 60.8/32 -> 61/32 x 33 ---
+  const ig = W.computeWeapon({ weapon: ignis, mods: [{ mod: infectedClip, rank: 0 }] });
+  T('Ignis + Toxin: all Gas, 62.90625', () => Object.keys(ig.perType).join() === 'Gas' && near(ig.perType.Gas, 61 / 32 * 33));
+  // an innate element a mod also adds joins that mod's slot: Cold, Heat(mod) on Ignis -> Blast, nothing left
+  const ig2 = W.computeWeapon({ weapon: ignis, mods: [{ mod: cryo, rank: 0 }, { mod: hellfire, rank: 0 }] });
+  T('Ignis + Cold + Heat mod: innate Heat joins the Heat mod -> Blast only', () => Object.keys(ig2.perType).join() === 'Blast');
+
+  // --- Kuva Chakkhurr, Radiation 51.5%, Hellfire: Heat 0.9 -> 29/32, Radiation 0.515 -> 16/32, Blast 25 -> 2/32,
+  //     Impact 260 -> 23/32, Puncture 52 -> 5/32, Slash 29 -> 3/32; total 78/32 x 366 = 892.125 ---
+  const ck = W.computeWeapon({ weapon: chakkhurr, mods: [{ mod: hellfire, rank: 0 }], valence: { element: 'Radiation', percent: 51.5 } });
+  T('Chakkhurr: Heat 331.6875', () => near(ck.perType.Heat, 29 / 32 * 366));
+  T('Chakkhurr: Radiation 183', () => near(ck.perType.Radiation, 183));
+  T('Chakkhurr: per shot 892.125', () => near(ck.perShot, 892.125));
+  T('Chakkhurr: innate Blast kept', () => near(ck.perType.Blast, 2 / 32 * 366));
+
+  // --- conditionals ---
+  const gc = W.computeWeapon({ weapon: braton, mods: [{ mod: galvChamber, rank: 0 }], conditions: { galvanizedStacks: 5 } });
+  T('Galvanized Chamber at 5 stacks: multishot 1 + 0.8 + 1.5 = 3.3', () => near(gc.multishot, 3.3));
+  const gc0 = W.computeWeapon({ weapon: braton, mods: [{ mod: galvChamber, rank: 0 }] });
+  T('Galvanized Chamber, no kills set: multishot 1.8', () => near(gc0.multishot, 1.8));
+  const ga = W.computeWeapon({ weapon: braton, mods: [{ mod: galvAptitude, rank: 0 }], conditions: { galvanizedStacks: 2, statusTypes: 3 } });
+  T('Galvanized Aptitude, 2 stacks, 3 status types: +240% damage', () => near(ga.damageBonus, 2.4));
+  T('Galvanized Aptitude: status chance 0.06 x 1.8', () => near(ga.statusChance, 0.108));
+
+  // --- bows ---
+  const pr = W.computeWeapon({ weapon: paris, mods: [{ mod: speedTrigger, rank: 0 }] });
+  T('Speed Trigger on a bow counts twice: 1 x 2.2', () => near(pr.fireRate, 2.2));
+  const br = W.computeWeapon({ weapon: braton, mods: [{ mod: speedTrigger, rank: 0 }] });
+  T('Speed Trigger on a rifle: 8.75 x 1.6', () => near(br.fireRate, 14));
+
+  // --- mod fit ---
+  T('Serration fits Braton', () => W.modFits(serration, braton));
+  T('Serration fits Paris (bows take rifle mods)', () => W.modFits(serration, paris));
+  T('Hornet Strike fits Lex, not Braton', () => W.modFits(hornet, lex) && !W.modFits(hornet, braton));
+  T('a mod for semi-automatic weapons only (Semi-Rifle Cannonade) fits a semi-automatic rifle, not an automatic one; a record with no trigger is not held to it', () => {
+    const cannonade = { name: 'Semi-Rifle Cannonade', compatName: 'Rifle', levelStats: [{ stats: ['+240% Damage'] }], description: ['Only compatible with Semi-Auto Trigger. Fire Rate cannot be modified.'] };
+    const rifle = t => ({ name: 'Test Rifle', uniqueName: '/Lotus/Weapons/Tenno/Rifle/TestRifle', productCategory: 'LongGuns', trigger: t });
+    return W.modFits(cannonade, rifle('SEMI')) && !W.modFits(cannonade, rifle('AUTO')) && !W.modFits(cannonade, rifle('HELD')) && W.modFits(cannonade, rifle(undefined)) && W.modFits(Object.assign({}, cannonade, { description: [] }), rifle('AUTO'));
+  });
+
+  // --- targets (codex 6-8) ---
+  const lancer = { General: { Faction: 'Grineer' }, Stats: { Health: 100, Armor: 100, Shield: 0, BaseLevel: 1 } };
+  T('enemy at its base level keeps its base stats', () => { const e = W.scaleEnemy(lancer, 1, false); return near(e.health, 100) && near(e.armor, 100); });
+  T('Steel Path adds 100 levels and x2.5 health', () => {
+    const sp = W.scaleEnemy(lancer, 1, true), plain = W.scaleEnemy(lancer, 101, false);
+    return sp.level === 101 && near(sp.health, plain.health * 2.5);
+  });
+  T('armour is capped at 2,700', () => W.scaleEnemy({ General: { Faction: 'Grineer' }, Stats: { Health: 1, Armor: 500, BaseLevel: 1 } }, 9999, false).armor === 2700);
+
+  const table = { Types: {
+    Impact: { Positives: ['Grineer', 'Kuva Grineer'], Negatives: ['Tenno Shield'] },
+    Heat: { Positives: ['Infested'], Negatives: ['Kuva Grineer', 'Shield'] },
+    Toxin: { Positives: ['Narmer'], Negatives: ['Tenno Shield'], Bypass: ['Tenno Shield'] },
+    True: { Bypass: ['Armor', 'Shield'] }
+  } };
+  T('weakness x1.5 / resistance x0.5 / neutral x1', () => W.typeMultiplier(table, 'Impact', 'Grineer') === 1.5 && W.typeMultiplier(table, 'Heat', 'Kuva Grineer') === 0.5 && W.typeMultiplier(table, 'Heat', 'Corpus') === 1);
+  T('Heat is weak against shields', () => W.typeMultiplier(table, 'Heat', 'Shield') === 0.5);
+  T('Toxin bypasses only Tenno shields, not enemy shields', () => !W.bypasses(table, 'Toxin', 'Shield'));
+  T('Bane of Grineer also counts on Kuva Grineer', () => W.baneFor({ Grineer: 1.3 }, 'Kuva Grineer') === 1.3 && W.baneFor({ Grineer: 1.3 }, 'Corpus') === 1);
+
+  // Braton + Serration vs 300 armour Grineer, no shields: armour factor 1 - 0.9 x 300/2700 = 0.9;
+  // Impact x1.5, others x1: (21.8625 x 1.5 + 21.8625 x 2) x 0.9 = 68.866875 per shot before crit.
+  const v = W.versusTarget(b1, { faction: 'Grineer', health: 1000, shield: 0, armor: 300 }, table, 0);
+  T('armour 300 -> factor 0.9', () => near(v.armorFactor, 0.9));
+  T('per shot to health with weakness and armour, x avg crit', () => near(v.perShotToHealth, 68.866875 * 1.072));
+  T('time to kill = health / health DPS', () => near(v.ttk, 1000 / (68.866875 * 1.072 * 8.75)));
+  T('armour strip 100% removes the reduction', () => near(W.versusTarget(b1, { faction: 'Grineer', health: 1, shield: 0, armor: 300 }, table, 100).armorFactor, 1));
+  T('nothing left out silently: result lists what it does not model', () => b1.notModelled.includes('status damage over time'));
+  // Mod audit: what of a mod's text reaches the numbers.
+  const am = (name, stats) => ({ name, compatName: 'Rifle', levelStats: [{ stats }] });
+  const rifle = { name: 'Test Rifle', uniqueName: '/Lotus/Weapons/Test/Rifle', damagePerShot: [10, 10, 10], totalDamage: 30, criticalChance: 0.1, criticalMultiplier: 2, procChance: 0.1, fireRate: 5, productCategory: 'LongGuns', magazineSize: 10, reloadTime: 2, multishot: 1 };
+  T('audit: a plain damage mod is counted; a handling mod is handling; unknown text is not counted', () =>
+    W.auditMod(am('A', ['+165% Damage'])).verdict === 'counted' && W.auditMod(am('B', ['-60% Weapon Recoil'])).verdict === 'handling' && W.auditMod(am('B2', ['-55% Accuracy'])).verdict === 'handling' &&
+    W.auditMod(am('C', ['Reveals target on Minimap for 6s.'])).verdict === 'not counted' && W.auditMod(am('D', [])).verdict === 'empty' && W.auditMod(null).verdict === 'empty');
+  T('audit: a damage line beside a handling line is counted; beside unknown text it is partly counted; a stat not modelled is said so', () => {
+    const h = W.auditMod(am('Heavy', ['+165% Damage', '-55% Accuracy'])), p = W.auditMod(am('P', ['+165% Damage', 'Reveals target on Minimap for 6s.'])), r = W.auditMod(am('Charge', ['+60% Charge Rate']));
+    return h.verdict === 'counted' && h.lines.map(l => l.how).join() === 'counted,handling' && p.verdict === 'partly' && r.verdict === 'not counted' && r.lines[0].how === 'not worked out' && r.lines[0].stat === 'chargeRate';
+  });
+  T('audit: every trigger has a setting now, and the first shot of a magazine too', () => {
+    const kill = am('G', ['+80% Multishot', 'On Kill:\r\n+30% Multishot for 20s. Stacks up to 5x.']), reload = am('E', ['On Reload From Empty:\r\n+40% Reload Speed for 9s']);
+    return W.auditMod(kill).verdict === 'set' && W.auditMod(reload).verdict === 'set' && W.auditMod(reload).lines[0].trigger === 'On Reload From Empty' && W.auditMod(am('F', ['+40% Damage on first shot in Magazine'])).verdict === 'set';
+  });
+  T('audit: many mods are grouped by verdict, kind of unknown text and unused stat; copies of one name count once', () => {
+    const a = W.auditMods([am('A', ['+165% Damage']), am('A', ['+90% Damage', 'Reveals target on Minimap for 6s.']), am('X', ['Reveals target on Minimap for 9s.']), am('R', ['+60% Charge Rate']), am('Z', ['+20% Zoom'])]);
+    return a.total === 4 && a.verdicts.partly === 1 && a.verdicts['not counted'] === 2 && a.verdicts.handling === 1 && a.unknown[0].key === 'Reveals target on Minimap for Ns.' && a.unknown[0].count === 2 &&
+      a.notWorkedOut[0].key === 'chargeRate' && a.handling[0].key === 'zoom' && a.mods.map(m => m.name).join('') === 'ARXZ' && W.auditPattern('+12.5% <DT_FIRE_COLOR>Heat for 9s') === 'N% <type>Heat for Ns';
+  });
+  T('audit: text the reader does not understand is listed with the build\'s unread lines, also under a trigger', () => {
+    const r = W.computeWeapon({ weapon: rifle, mods: [{ mod: am('H', ['On Headshot:\r\nReveals target on Minimap for 6s.']), rank: 0 }, { mod: am('I', ['Enemies glow.']), rank: 0 }] });
+    return r.unknown.some(u => /^H: Reveals target/.test(u)) && r.unknown.some(u => /^I: Enemies glow/.test(u));
+  });
+
+  // Triggers and conditions on mods.
+  const argon = am('Argon', ['On Weak Point Hit:\r\n+135% Critical Chance when Aiming for 9s']);
+  const galvScope = am('Galv', ['On Weak Point Hit:\r\n+120% Critical Chance when Aiming for 12s\r\nOn Weak Point Kill:\r\n+40% Critical Chance when Aiming for 12s. Stacks up to 5x.']);
+  const bladed = am('Bladed', ['On Kill:\r\n+120% Critical Damage when Aiming for 9s']);
+  const cc = (mods, conditions) => W.computeWeapon({ weapon: rifle, mods: mods.map(m => ({ mod: m, rank: 0 })), conditions });
+  const p0 = cc([], {}).perShot; // the plain rifle's hit, after the game's 1/32 rounding of each damage type
+  T('triggers: a weak point bonus needs the weak point hit and aiming; without either it is not counted', () =>
+    near(cc([argon], {}).critChance, 0.1) && near(cc([argon], { weakPoint: true }).critChance, 0.1) && near(cc([argon], { aiming: true }).critChance, 0.1) &&
+    near(cc([argon], { weakPoint: true, aiming: true }).critChance, 0.1 * 2.35));
+  T('triggers: a weak point kill builds stacks with the on-kill stacks you set', () =>
+    near(cc([galvScope], { weakPoint: true, aiming: true }).critChance, 0.1 * 2.2) && near(cc([galvScope], { weakPoint: true, aiming: true, galvanizedStacks: 5 }).critChance, 0.1 * 4.2) &&
+    near(cc([galvScope], { weakPoint: true, aiming: true, galvanizedStacks: 9 }).critChance, 0.1 * 4.2));
+  T('triggers: an on-kill bonus that needs aiming takes both; critical damage is read', () =>
+    near(cc([bladed], { galvanizedStacks: 1 }).critMultiplier, 2) && near(cc([bladed], { galvanizedStacks: 1, aiming: true }).critMultiplier, 2 * 2.2));
+  T('triggers: other triggers count with the one setting for them (reload, ability cast, equip, wall latch, invisible)', () => {
+    const reload = am('Rc', ['On Reload:\r\n+105% Fire Rate when Aiming for 9s']), latch = am('Pj', ['During a Wall Latch gain +120% Status Chance and Critical Chance.']), spectral = am('Sp', ['+330% Damage while Invisible']);
+    return near(cc([reload], { triggered: true }).fireRate, 5) && near(cc([reload], { triggered: true, aiming: true }).fireRate, 5 * 2.05) && near(cc([latch], {}).critChance, 0.1) &&
+      near(cc([latch], { triggered: true }).critChance, 0.22) && near(cc([latch], { triggered: true }).statusChance, 0.22) && near(cc([spectral], {}).perShot, p0) && near(cc([spectral], { triggered: true }).perShot, p0 * 4.3, 1e-9);
+  });
+  T('triggers: "Critical Chance and Damage when Aiming" is two bonuses that need aiming only', () => {
+    const cf = am('Cf', ['+60% Critical Chance and Damage when Aiming']);
+    return near(cc([cf], {}).critChance, 0.1) && near(cc([cf], { aiming: true }).critChance, 0.16) && near(cc([cf], { aiming: true }).critMultiplier, 3.2) && near(cc([cf], { triggered: true }).critChance, 0.1);
+  });
+  T('triggers: the arsenal\'s numbers count none of them', () => {
+    const rows = W.kataExpected({ weapon: rifle, mods: [{ mod: argon, rank: 0 }, { mod: am('Sp', ['+330% Damage while Invisible']), rank: 0 }, { mod: am('Fc', ['+100% Damage on first shot in Magazine']), rank: 0 }], conditions: { weakPoint: true, aiming: true, triggered: true, galvanizedStacks: 5 } });
+    return near(rows.find(r => r.key === 'critChance').value, 10) && near(rows.find(r => r.key === 'damage').value, 30) && near(cc([argon], {}).perShot, p0);
+  });
+  T('magazine edges: the first shot\'s bonus is spread over the magazine, the last shot\'s needs a magazine large enough', () => {
+    const first = am('Fc', ['+100% Damage on first shot in Magazine']), last = am('Sy', ['+200% Bonus Damage on final shot. Requires Magazine 6 or higher.']), lastBig = am('Sy2', ['+200% Bonus Damage on final shot. Requires Magazine 60 or higher.']);
+    return near(cc([first], {}).perShot, p0) && near(cc([first], { triggered: true }).perShot, p0 * 1.1, 1e-9) && near(cc([last], { triggered: true }).perShot, p0 * 1.2, 1e-9) && near(cc([lastBig], { triggered: true }).perShot, p0);
+  });
+  T('auras: a rifle aura buffs a rifle and not a shotgun or a melee weapon; a melee aura only melee', () => {
+    const amp = { name: 'Rifle Amp', type: 'AURA', levelStats: [{ stats: ['Squad receives +27% Rifle Damage'] }] }, steel = { name: 'Steel Charge', type: 'AURA', levelStats: [{ stats: ['Squad receives +60% Melee Damage'] }] };
+    const sword = { name: 'Test Sword', uniqueName: '/Lotus/Weapons/Tenno/Melee/LongSword/LongSword', damagePerShot: [18, 18, 84], totalDamage: 120, criticalChance: 0.05, criticalMultiplier: 1.5, procChance: 0.16, fireRate: 1, productCategory: 'Melee' };
+    const shotgun = Object.assign({}, rifle, { uniqueName: '/Lotus/Weapons/Test/Shotgun/Thing' });
+    const on = (w, aura, mods) => W.computeWeapon({ weapon: w, mods: mods || [], aura: { mod: aura, rank: 0 } }).perShot;
+    return near(on(rifle, amp), p0 * 1.27, 1e-9) && near(on(shotgun, amp), p0) && near(on(sword, amp), 120) && near(on(sword, steel), 120 * 1.6, 1e-9) && near(on(rifle, steel), p0) &&
+      near(on(rifle, amp, [{ mod: am('S', ['+165% Damage']), rank: 0 }]), p0 * (1 + 1.65 + 0.27), 1e-9) && W.auraFits(amp, rifle) && !W.auraFits(amp, sword) && W.auraFits(steel, sword) && !W.auraFits(steel, rifle);
+  });
+  T('rules for statuses: Hunter Munitions and Internal Bleeding are read', () => {
+    const hm = W.parseStatLines('+30% chance to apply <DT_SLASH_COLOR> on Critical'), ib = W.parseStatLines(' <DT_IMPACT_COLOR>Impact Status Effects have 35% chance to apply a <DT_SLASH_COLOR>Slash Status Effect (x2 when Fire Rate is below 2.5)');
+    const r = cc([am('Hm', ['+30% chance to apply <DT_SLASH_COLOR> on Critical'])], {});
+    return hm[0].stat === 'procOnCrit' && hm[0].type === 'Slash' && near(hm[0].value, 0.3) && ib[0].stat === 'procOnProc' && ib[0].from === 'Impact' && ib[0].type === 'Slash' && near(ib[0].value, 0.35) && ib[0].lowFactor === 2 && ib[0].lowRate === 2.5 &&
+      r.ruleProcs.length === 1 && near(r.perShot, p0) && W.parseStatLines('Enemies glow.') === null;
+  });
+  // ---------- Weak points ----------
+  const acuity = am('Primary Acuity', ['+350% Weak Point Damage', '+350% Weak Point Critical Chance. Multishot cannot be modified.']);
+  T('weak points: a head counts x3, a critical hit on it double; the share you set blends it into the damage per second', () => {
+    const none = cc([], {}), all = cc([], { weakPointShare: 100 }), half = cc([], { weakPointShare: 50 }), part = cc([], { weakPointShare: 100, weakPointHead: false, weakPointMultiplier: 1.5 });
+    return near(none.aimFactor, 1) && near(none.burstDps, p0 * 1.1 * 5) && near(all.weak.multiplier, 3) && near(all.weak.avgCrit, 1 + 0.1 * (2 * 2 - 1)) && near(all.perShot, p0) &&
+      near(all.burstDps, p0 * 5 * 3 * 1.3) && near(half.burstDps, p0 * 5 * (0.5 * 1.1 + 0.5 * 3 * 1.3)) && near(half.sustainedDps, half.burstDps * (2 / 4)) &&
+      near(part.weak.multiplier, 1.5) && near(part.weak.avgCrit, 1.1) && near(part.burstDps, p0 * 5 * 1.5 * 1.1);
+  });
+  T('weak points: Acuity adds to the multiplier (1.5 times on a head) and to critical chance mods, and fixes multishot', () => {
+    const mods = [acuity, am('Split', ['+90% Multishot']), am('Point', ['+150% Critical Chance'])];
+    const head = cc(mods, { weakPointShare: 100 }), other = cc(mods, { weakPointShare: 100, weakPointHead: false, weakPointMultiplier: 1 });
+    const dead = cc(mods.concat([am('Deadhead', ['+30% to Headshot Multiplier'])]), { weakPointShare: 100 });
+    const kata = W.kataExpected({ weapon: rifle, mods: mods.map(m => ({ mod: m, rank: 0 })) });
+    return near(head.multishot, 1) && head.multishotLocked && near(head.critChance, 0.25) && near(head.weak.critChance, 0.6) && near(head.weak.multiplier, 8.25) && near(other.weak.multiplier, 4.5) &&
+      near(dead.weak.multiplier, 10.725) && near(head.perShot, p0) && near(kata.find(x => x.key === 'multishot').value, 1) && near(cc([am('Split', ['+90% Multishot'])], {}).multishot, 1.9) &&
+      W.auditMod(acuity).verdict === 'counted';
+  });
+  T('weak points: headshot bonuses add together and multiply the head; bodyshot damage lowers the other hits and never the arsenal number', () => {
+    const aim = am('Meticulous Aim', ['+105% Headshot Damage', '-45% Bodyshot Damage']), ta = am('Target Acquired', ['+60% to Headshot Multiplier']);
+    const body = cc([aim], {}), head = cc([aim, ta], { weakPointShare: 100 }), notHead = cc([aim, ta], { weakPointShare: 100, weakPointHead: false });
+    return near(body.perShot, p0) && near(body.burstDps, p0 * 1.1 * 5 * 0.55) && near(head.weak.multiplier, 3 * (1 + 0.6 + 1.05)) && near(notHead.weak.multiplier, 3) &&
+      W.auditMod(aim).verdict === 'counted' && W.auditMod(ta).verdict === 'counted';
+  });
+  T('weak points: a share above 0 sets off weak point triggers; an aura of weak point critical chance fits a gun, not a melee weapon; melee has no weak point figures', () => {
+    const scope = am('Argon Scope', ['On Weak Point Hit:\r\n+135% Critical Chance when Aiming for 9s']);
+    const aura = { name: 'Worthy Comradery', type: 'AURA', levelStats: [{ stats: ['Squad receives +75% Weak Point Critical Chance'] }] };
+    const blade = { name: 'Test Blade', uniqueName: '/Lotus/Weapons/Tenno/Melee/LongSword/Blade', damagePerShot: [18, 18, 84], totalDamage: 120, criticalChance: 0.05, criticalMultiplier: 1.5, procChance: 0.16, fireRate: 1, productCategory: 'Melee' };
+    const withAura = W.computeWeapon({ weapon: rifle, mods: [], aura: { mod: aura, rank: 0 }, conditions: { weakPointShare: 100 } });
+    const roll = { name: 'Cascadia Accuracy', levelStats: [{ stats: ['On Roll:\r\n+300% Critical Chance on Weak Point Hits for 4s'] }] };
+    const arc = W.computeWeapon({ weapon: rifle, mods: [], arcane: { mod: roll, rank: 0 }, conditions: { weakPointShare: 100, arcaneStacks: 1 } });
+    return near(cc([scope], { aiming: true, weakPointShare: 10 }).critChance, 0.1 * 2.35) && near(cc([scope], { aiming: true }).critChance, 0.1) &&
+      W.auraFits(aura, rifle) && !W.auraFits(aura, blade) && near(withAura.weak.critChance, 0.175) && near(withAura.critChance, 0.1) && near(arc.weak.critChance, 0.4) &&
+      W.computeWeapon({ weapon: blade, mods: [], conditions: { weakPointShare: 100 } }).weak === null && near(W.computeWeapon({ weapon: blade, mods: [], conditions: { weakPointShare: 100 } }).aimFactor, 1);
+  });
+  // ---------- Weapon arcanes with rules of their own ----------
+  const ar = (name, text, levels) => ({ name, levelStats: Array.from({ length: levels || 1 }, () => ({ stats: [text] })) });
+  const edge = { name: 'Test Edge', uniqueName: '/Lotus/Weapons/Tenno/Melee/Hammer/Edge', damagePerShot: [18, 18, 84], totalDamage: 120, criticalChance: 0.2, criticalMultiplier: 2, procChance: 0.2, fireRate: 1, productCategory: 'Melee', heavyAttackDamage: 600 };
+  const withArc = (w, a, n, rank) => W.computeWeapon({ weapon: w, mods: [], arcane: { mod: a, rank: rank || 0 }, conditions: { arcaneStacks: n } });
+  const e0 = W.computeWeapon({ weapon: edge, mods: [] });
+  T('arcane rules, melee: Animosity (heavy critical chance per hit), Retaliation (damage per 200 shields), Careen (frozen target), Crescendo (initial combo), Assimilation (heavy damage)', () => {
+    const ani = ar('Melee Animosity', 'On Melee Hit: Gain 42% Critical Chance on your next Heavy Attack, up to 420%');
+    const ret = ar('Melee Retaliation', 'Gain 30% Melee Damage for every 200 current Shields, up to 420%. Bonus halved for Overshields.');
+    const car = ar('Melee Careen', 'x2.50 Melee Damage against Frozen enemies. On Roll:  Freeze enemies in a 5.5m radius with a 2s Cooldown.');
+    const cre = ar('Melee Crescendo', 'On Finisher Kill: Gain 6 Initial Combo for the rest of your mission');
+    const asm = ar('Melee Assimilation', 'On Shield Break:\r\n+150% Melee Damage on Heavy Attack and Heavy Attack kills restore +30% of max Shields for 20s.');
+    const m = W.arcaneStacksMeaning(ani, 0);
+    return near(withArc(edge, ani, 5).heavy.critChance, 0.2 * 3.1) && near(withArc(edge, ani, 5).critChance, 0.2) && near(withArc(edge, ani, 99).heavy.critChance, 0.2 * 5.2) && near(withArc(edge, ani, 0).heavy.critChance, 0.2) &&
+      m.stacks === 10 && /Melee hits/.test(m.trigger) &&
+      near(withArc(edge, ret, 3).perShot, e0.perShot * 1.9, 1e-9) && near(withArc(edge, ret, 99).perShot, e0.perShot * 5.2, 1e-9) &&
+      near(withArc(edge, car, 1).perShot, e0.perShot * 2.5, 1e-9) && near(withArc(edge, car, 0).perShot, e0.perShot) &&
+      withArc(edge, cre, 3).heavy.initialCombo === 18 && near(withArc(edge, asm, 1).heavy.perHit, e0.heavy.perHit * 2.5, 1e-9) && near(withArc(edge, asm, 1).perShot, e0.perShot);
+  });
+  T('arcane rules, melee: Duplicate strikes again on first-tier critical hits, Exposure adds Corrosive, Doughty adds critical damage from Puncture status chance', () => {
+    const dup = ar('Melee Duplicate', 'On Base Critical Hits: 100% chance for your attack to strike a second time');
+    const exp = ar('Melee Exposure', 'On Ability Cast: Gain 60% <DT_CORROSIVE_COLOR>Corrosive Damage on Melee strikes for 25s. Stacks up to 240%.');
+    const dou = ar('Melee Doughty', 'Gain 1.0x Critical Damage for every 10% <DT_PUNCTURE_COLOR>Puncture Status chance on your Melee Weapon.');
+    const d = withArc(edge, dup, 1), high = W.computeWeapon({ weapon: Object.assign({}, edge, { criticalChance: 1.5 }), mods: [], arcane: { mod: dup, rank: 0 }, conditions: { arcaneStacks: 1 } });
+    const x = withArc(edge, exp, 2);
+    return near(d.strikeFactor, 1.2) && near(d.burstDps, e0.burstDps * 1.2, 1e-9) && near(high.strikeFactor, 1.5) && near(withArc(edge, dup, 0).strikeFactor, 1) && near(withArc(rifle, dup, 1).strikeFactor, 1) &&
+      Math.abs(x.perType.Corrosive - 144) < 3 && Math.abs(withArc(edge, exp, 9).perType.Corrosive - 288) < 3 && !withArc(edge, exp, 0).perType.Corrosive &&
+      near(withArc(edge, dou, 1).critMultiplier, 2 + 0.3) && near(withArc(edge, dou, 0).critMultiplier, 2);
+  });
+  T('arcane rules, guns: Enervate, Shiver, Outburst, Kinship, Bulwark, Overcharge and Cascadia Overcharge count for the stacks you set', () => {
+    const run = (text, n) => withArc(rifle, ar('A', text), n);
+    return near(run('On Hit: Increase Critical Chance by 10%. Resets after 6 Big Critical Hit.', 7).critChance, 0.8) &&
+      near(run('Enemies take +45% damage per <DT_FREEZE_COLOR>Cold Status', 10).perShot, p0 * 5.5, 1e-9) && near(run('Enemies take +45% damage per <DT_FREEZE_COLOR>Cold Status', 20).perShot, p0 * 5.5, 1e-9) &&
+      near(run('On swapping to Secondary Weapon, consume all Combo Multipliers to increase Secondary Weapon Critical Chance and Critical Damage by 20% per Combo consumed for 30s.', 12).critChance, 0.1 * 3.4) &&
+      near(run('On swapping to Secondary Weapon, consume all Combo Multipliers to increase Secondary Weapon Critical Chance and Critical Damage by 20% per Combo consumed for 30s.', 12).critMultiplier, 2 * 3.4) &&
+      near(run('While Buffing Ally Warframes: +20% Critical Chance per buff', 3).critChance, 0.1 * 1.6) &&
+      near(run('Gain +1% damage for each unit of armor past 1,000, up to a max of +500%.', 1).perShot, p0 * 6, 1e-9) &&
+      near(run('While at or above 90% Energy: Gain 35% of Max Energy as Multishot, capped at 350%.', 1).multishot, 4.5) &&
+      near(run('While Overshields Active: +300% Critical Chance', 1).critChance, 0.4) && near(run('While Overshields Active: +300% Critical Chance', 0).critChance, 0.1);
+  });
+  T('arcane rules, guns: Plated Round by magazine size and rank; a next-shot multiplier is kept apart; statuses by rule are passed on; utility text is handling; Kata leaves all of it out', () => {
+    const big = Object.assign({}, rifle, { magazineSize: 80 }), pb = W.computeWeapon({ weapon: big, mods: [] }).perShot;
+    const plated = ar('Primary Plated Round', 'On Reload: Deal increased damage per round loaded based on max magazine size. Lasts for 10s.', 3);
+    const surge = withArc(rifle, ar('Secondary Surge', 'On Ability Cast: Next shot gains a Damage Multiplier for every 200 current Energy, up to x8.'), 1);
+    const sharp = withArc(rifle, ar('Longbow Sharpshot', 'On Weak Point Hit: Gain +300% damage on your next shot.'), 1);
+    const emp = withArc(rifle, ar('Cascadia Empowered', 'On Status Effect:\r\nDeals +750 Damage matching the Damage Type of the Status Effect'), 1).ruleProcs[0];
+    const enc = withArc(rifle, ar('Secondary Encumber', 'On Status Effect: +24% chance to trigger a second random Status Effect.'), 1).ruleProcs[0];
+    const cry = withArc(rifle, ar('Secondary Cryogenic', 'On <DT_PUNCTURE_COLOR> Puncture: Apply 3 <DT_FREEZE_COLOR> Cold stacks on targets within 15m.'), 1).ruleProcs[0];
+    const shiver = ar('Secondary Shiver', 'Enemies take +45% damage per <DT_FREEZE_COLOR>Cold Status');
+    const kata = W.kataExpected({ weapon: rifle, mods: [], arcane: { mod: shiver, rank: 0 }, conditions: { arcaneStacks: 10 } });
+    return near(withArc(big, plated, 1, 2).perShot, pb * 4, 1e-9) && near(withArc(big, plated, 1, 0).perShot, pb * 2, 1e-9) && near(withArc(big, plated, 0, 2).perShot, pb) &&
+      surge.nextShotMultiplier === 8 && near(surge.perShot, p0) && sharp.nextShotMultiplier === 4 &&
+      emp.stat === 'damageOnProc' && emp.value === 750 && enc.stat === 'procRandom' && near(enc.value, 0.24) && cry.stat === 'procOnProc' && cry.from === 'Puncture' && cry.type === 'Cold' && cry.times === 3 &&
+      W.auditMod(ar('Melee Fortification', 'On Melee Kill: +210 Armor for 10s'), 'arcane').verdict === 'handling' && W.auditMod(shiver, 'arcane').verdict === 'set' &&
+      near(kata.find(x => x.key === 'damage').value, 30);
+  });
+  // ---------- Melee outside a normal hit ----------
+  const edge2 = Object.assign({}, edge, { slideAttack: 240, range: 2.5 });
+  const mm = (name, stats) => ({ name, compatName: 'Melee', levelStats: [{ stats }] });
+  const me = (mods, conditions) => W.computeWeapon({ weapon: edge2, mods: mods.map(m => ({ mod: m, rank: 0 })), conditions: conditions || {} });
+  T('melee: a slide attack is the game\'s slide value over a normal hit; Maiming Strike adds to critical chance mods on slides only', () => {
+    const maim = mm('Maiming Strike', ['+150% Critical Chance for Slide Attack']), plain = me([]), a = me([maim]), b = me([maim, mm('True Steel', ['+120% Critical Chance'])]);
+    return near(plain.slide.multiplier, 2) && near(plain.slide.hit, plain.perShot * 2) && near(plain.slide.critChance, 0.2) && near(a.slide.critChance, 0.5) && near(a.critChance, 0.2) &&
+      near(b.slide.critChance, 0.2 * 3.7) && near(a.slide.avgHit, a.slide.hit * 1.5) && W.auditMod(maim).verdict === 'counted' && W.computeWeapon({ weapon: edge, mods: [] }).slide === null && cc([], {}).slide === null;
+  });
+  T('melee: Tennokai is a heavy attack that keeps combo; its mods add damage, critical damage, status chance, and change how often it opens', () => {
+    const edgeMod = mm('Master\'s Edge', ['Enables Tennokai. Increases Tennokai damage by 60%.']), dmg = mm('Pressure', ['+120% Melee Damage']);
+    const dream = mm('Dreamer\'s Wrath', ['Enables Tennokai. Increases opportunity chance by 50% and critical damage by 32% for Tennokai attacks.']);
+    const merit = mm('Discipline\'s Merit', ['Enables Tennokai. Opportunities occur every 4 melee hits instead of at random.']);
+    const perfect = mm('Condition\'s Perfection', ['Enables Tennokai. Increases status chance by +100% on Tennokai attacks.']);
+    const flame = mm('Truth\'s Flame', ['Enables Tennokai.\r\nTennokai kills grant an additional 4s Tennokai opportunity and increase Tennokai damage by 120%.\r\n\r\nCURSE: Suffer 100 <DT_FIRE_COLOR>Heat Damage/s for 6s.']);
+    const a = me([edgeMod, dmg]), d = me([dream]), f0 = me([flame]), f1 = me([flame], { galvanizedStacks: 1 });
+    return me([]).heavy.tennokai === undefined && near(a.heavy.tennokai.perHit, a.heavy.perHit / 2.2 * 2.8, 1e-9) && near(a.heavy.tennokai.chance, 0.15) &&
+      near(d.heavy.tennokai.chance, 0.225) && near(d.heavy.tennokai.critMultiplier, 2.64) && near(d.critMultiplier, 2) &&
+      me([merit]).heavy.tennokai.every === 4 && near(me([merit]).heavy.tennokai.chance, 0.25) && near(me([perfect]).heavy.tennokai.statusChance, 0.4) && near(me([perfect]).statusChance, 0.2) &&
+      near(f0.heavy.tennokai.perHit, f0.heavy.perHit) && near(f1.heavy.tennokai.perHit, f0.heavy.perHit * 2.2, 1e-9) &&
+      W.auditMod(edgeMod).verdict === 'counted' && W.auditMod(flame).verdict === 'set' && W.auditMod(merit).verdict === 'counted';
+  });
+  T('melee: combo count chance, finisher damage and range add up and are shown; Strain Infection counts its cysts with the other triggers', () => {
+    const quick = mm('Quickening', ['+40% Attack Speed', '+20% Combo Count Chance']), pun = mm('True Punishment', ['+100% Additional Combo Count Chance', '-50% Combo Duration']);
+    const cov = mm('Covert Lethality', ['+16 Initial Combo', '+100% Finisher Damage']), fin = mm('Finishing Touch', ['+60% Finisher Damage']);
+    const reach = mm('Reach', ['+1.5 Range']), primed = mm('Primed Reach', ['+3 Range']), rel = mm('Relentless Combination', ['+100% chance to increase Melee Combo Counter when <DT_SLASH_COLOR>Slash Status deals damage.']);
+    const lifted = mm('Enduring Strike', ['+20% Additional Combo Count Chance on Lifted enemies']), strain = mm('Strain Infection', ['Melee Attacks gain +20% Critical Damage per Cyst.']);
+    const r = me([quick, pun, cov, fin, reach, primed, rel]), x = r.meleeExtra, plain = me([]).meleeExtra;
+    return near(x.comboPerHit, 2.2) && near(x.hitsPerTier, 20 / 2.2) && near(x.finisherBonus, 2.6) && near(x.range, 7) && near(x.rangeAdded, 4.5) && x.comboOnBleed === 1 &&
+      near(plain.comboPerHit, 1) && near(plain.hitsPerTier, 20) && near(plain.finisherBonus, 1) && near(plain.range, 2.5) &&
+      near(me([lifted]).meleeExtra.comboPerHit, 1) && near(me([lifted], { triggered: true }).meleeExtra.comboPerHit, 1.2) &&
+      near(me([strain]).critMultiplier, 2) && near(me([strain], { triggered: true }).critMultiplier, 2 * 2.6) &&
+      ['counted', 'counted', 'counted', 'counted', 'set'].join() === [reach, fin, pun, rel, lifted].map(m => W.auditMod(m).verdict).join() && cc([], {}).meleeExtra === null;
+  });
+  T('melee: Shattering Impact takes armour off per hit only when the weapon has Impact damage', () => {
+    const sh = mm('Shattering Impact', ['<DT_IMPACT_COLOR>Impact Damage reduces enemy Armor by 6.']);
+    const noImpact = W.computeWeapon({ weapon: Object.assign({}, edge2, { damagePerShot: [0, 0, 120] }), mods: [{ mod: sh, rank: 0 }] });
+    return me([sh]).armorPerHit === 6 && me([sh]).meleeExtra.armorPerHit === 6 && noImpact.armorPerHit === 0 && me([]).armorPerHit === 0 && W.auditMod(sh).verdict === 'counted';
+  });
+  // ---------- Flat bonuses, ammo efficiency, explosions, syndicate lines, mods that exclude each other ----------
+  T('flat bonuses: Final Status Chance is added after mods, flat magazine rounds on top of percentage mods; the arsenal row shows both', () => {
+    const r = cc([am('Entropy Burst', ['+20 Final Status Chance']), am('S', ['+100% Status Chance']), am('Stinging Truth', ['+40 Magazine Capacity']), am('M', ['+30% Magazine Capacity'])], {});
+    const kata = W.kataExpected({ weapon: rifle, mods: [{ mod: am('Entropy Burst', ['+20 Final Status Chance']), rank: 0 }] });
+    return near(r.statusChance, 0.1 * 2 + 0.2) && r.magazine === 53 && near(kata.find(x => x.key === 'statusChance').value, 30);
+  });
+  T('ammo efficiency: a magazine lasts longer in the sustained figure, to the 75% cap; the burst figure does not change', () => {
+    const none = cc([], {}), half = cc([am('E', ['+50% Ammo Efficiency'])], {}), over = cc([am('E', ['+90% Ammo Efficiency'])], {}), air = am('Z', ['+75% Ammo Efficiency while Airborne']);
+    return near(half.magazineShots, 20) && near(half.burstDps, none.burstDps) && near(half.sustainedDps, none.burstDps * (4 / 6)) && near(none.sustainedDps, none.burstDps * (2 / 4)) &&
+      near(over.magazineShots, 40) && near(cc([air], {}).magazineShots, 10) && near(cc([air], { triggered: true }).magazineShots, 40) && W.auditMod(air).verdict === 'set';
+  });
+  T('reader: a chance to explode, a syndicate line, a double element with status chance, Hata-Satya and an unsigned reload bonus', () => {
+    const boom = am('Thunderbolt', ['+30% Chance to Explode (Use with Caution)']), e = cc([boom], {}).ruleProcs[0];
+    const bio = am('Biotic Rounds', ['On Weak Point Kill:\r\n+150% <DT_VIRAL_COLOR>Viral and <DT_MAGNETIC_COLOR>Magnetic Damage and Status Chance for 15s']);
+    const b = cc([bio], { weakPoint: true, galvanizedStacks: 1 }), hata = am('Hata-Satya', ['Each hit increases Critical Chance by 1.2%. Resets upon reloading or holstering.']);
+    return e.stat === 'damageOnHit' && e.type === 'Blast' && e.value === 250 && near(e.chance, 0.3) && W.auditMod(boom).verdict === 'counted' &&
+      W.auditMod(am('Blade of Truth', ['+100% Damage', "+1 'Truth'"])).verdict === 'counted' && W.auditMod(am('P', ["+1 'Purity'"])).verdict === 'handling' &&
+      Math.abs(b.perType.Viral - 45) < 1.5 && Math.abs(b.perType.Magnetic - 45) < 1.5 && near(b.statusChance, 0.25) && !cc([bio], {}).perType.Viral &&
+      near(cc([hata], { triggered: true }).critChance, 0.6) && near(cc([hata], {}).critChance, 0.1) &&
+      near(cc([am('Aero Agility', ['100% Reload Speed while Aim Gliding'])], { triggered: true }).reload, 1) && W.auditMod(am('Amalgam', ['+85% Fire Rate', '+45% Revive Speed'])).verdict === 'counted' && W.parseStatLines('+120% COMBO COUNT CHANCE')[0].stat === 'extraComboChance';
+  });
+  T('mods that exclude each other are named: the same mod twice, a Primed or Amalgam version, a Galvanized or Sacrificial mod with the one it replaces', () => {
+    const c = names => W.modConflicts(names.map(name => ({ name })));
+    return c(['Serration', 'Serration']).length === 1 && /twice/.test(c(['Serration', 'Serration'])[0]) && c(['Primed Reach', 'Reach']).length === 1 && c(['Galvanized Chamber', 'Split Chamber']).length === 1 &&
+      c(['Amalgam Serration', 'Serration']).length === 1 && c(['Sacrificial Steel', 'True Steel']).length === 1 && c(['Serration', 'Split Chamber', 'Point Strike']).length === 0 &&
+      cc([am('Serration', ['+165% Damage']), am('Serration', ['+165% Damage'])], {}).conflicts.length === 1 && cc([am('Serration', ['+165% Damage'])], {}).conflicts.length === 0;
+  });
+  T('mods that exclude each other: the wiki\'s table (Module:Mods/data "Incompatible") by internal name and by name, with the name rules as the fallback', () => {
+    const c = list => W.modConflicts(list);
+    const umbral = { name: 'Umbral Fiber', uniqueName: '/U/Fiber' }, steel = { name: 'Steel Fiber', uniqueName: '/S/Fiber' }, odd = { name: 'Odd Mod', uniqueName: '/O' };
+    // Without the table: the name rules (Umbral Fiber with Steel Fiber is one of the pairs; Galvanized Reflex goes with Reflex Coil, not Fury).
+    const before = c([umbral, steel]).length === 1 && c([{ name: 'Galvanized Reflex' }, { name: 'Fury' }]).length === 0 && c([{ name: 'Galvanized Reflex' }, { name: 'Reflex Coil' }]).length === 1;
+    W.useIncompatible({ data: { ids: { '/O': ['/S/Fiber'], '/S/Fiber': ['/O'] }, names: { 'Precision Intensify': ['Intensify'], Intensify: ['Precision Intensify'] } } });
+    const withTable = c([odd, steel]).length === 1 && c([odd, umbral]).length === 0 && c([{ name: 'Precision Intensify' }, { name: 'Intensify' }]).length === 1 &&
+      c([umbral, steel]).length === 1 && c([{ name: 'Serration' }, { name: 'Point Strike' }]).length === 0;
+    W.useIncompatible(null);
+    return before && withTable && c([odd, steel]).length === 0;
+  });
+  // ---------- Hit check (the Simulacrum) ----------
+  const dtPlain = { Types: {} };
+  const dummy = { faction: 'Grineer', health: 1e6, shield: 0, armor: 0 };
+  T('hit check: every number a hit can show: body and head, plain and at each critical tier, with how often', () => {
+    const r = cc([], { weakPointShare: 50 }), h = W.hitNumbers(r, dummy, dtPlain, 0), row = k => h.rows.find(x => x.key === k);
+    // The test rifle: crit 10% x2. Body: hit, hit x2. Head x3: hit x3, and a critical hit on a head counts double: x3 x (2 x 2).
+    return near(h.toHealth, p0) && near(row('body0').value, p0) && near(row('body1').value, p0 * 2) && row('body0').colour === 'white' && row('body1').colour === 'yellow' &&
+      near(row('body0').chance, 0.9) && near(row('body1').chance, 0.1) && near(row('weak0').value, p0 * 3) && near(row('weak1').value, p0 * 3 * 4) && !row('body2') && !row('heavy0');
+  });
+  T('hit check: armour, a critical chance over 100%, shields and melee kinds are in the numbers', () => {
+    const armoured = W.hitNumbers(cc([], {}), { faction: 'Grineer', health: 1e6, shield: 0, armor: 300 }, dtPlain, 0);
+    const high = W.hitNumbers(cc([am('P', ['+1400% Critical Chance'])], {}), dummy, dtPlain, 0), hrow = k => high.rows.find(x => x.key === k);
+    const shielded = W.hitNumbers(cc([], {}), { faction: 'Corpus', health: 1e6, shield: 500, armor: 0 }, dtPlain, 0);
+    const melee = W.hitNumbers(me([mm('Maiming Strike', ['+150% Critical Chance for Slide Attack'])]), dummy, dtPlain, 0), mrow = k => melee.rows.find(x => x.key === k);
+    return near(armoured.toHealth, p0 * (1 - 0.9 * 300 / 2700)) && near(hrow('body1').chance, 0.5) && near(hrow('body2').chance, 0.5) && hrow('body0').chance === 0 &&
+      near(hrow('body2').value, p0 * 3) && hrow('body2').colour === 'orange' && shielded.rows.some(x => x.key === 'body0s' && x.colour === 'cyan' && x.layer === 'shield') &&
+      near(mrow('heavy0').value, melee.toHealth * 5) && near(mrow('slide0').value, melee.toHealth * 2) && near(mrow('slide1').chance, 0.5) && !mrow('weak0');
+  });
+  T('a primary\'s class comes from the wiki\'s table when it is given, from the path when not', () => {
+    const tigris = { name: 'Tigris Prime', uniqueName: '/Lotus/Weapons/Tenno/LongGuns/PrimeTigris/PrimeTigris', productCategory: 'LongGuns' };
+    const buzlok = { name: 'Buzlok', uniqueName: '/Lotus/Weapons/Grineer/LongGuns/GrnSniperRifle/GrnSniperRifle', productCategory: 'LongGuns' };
+    const zhuge = { name: 'Zhuge', uniqueName: '/Lotus/Weapons/Tenno/LongGuns/Zhuge/Zhuge', productCategory: 'LongGuns' };
+    const other = { name: 'Other', uniqueName: '/Lotus/Weapons/Tenno/LongGuns/NewShotgun/NewShotgun', productCategory: 'LongGuns' };
+    const pistol = { name: 'P', uniqueName: '/Lotus/Weapons/Tenno/Pistols/X/X', productCategory: 'Pistols' };
+    const shotMod = { name: 'Point Blank', compatName: 'Shotgun', levelStats: [{ stats: ['+90% Damage'] }] };
+    const before = [W.weaponClass(tigris), W.weaponClass(buzlok), W.modFits(shotMod, tigris)];
+    const on = W.useWeaponClasses({ [tigris.uniqueName]: { class: 'Shotgun' }, [pistol.uniqueName]: { class: 'Shotgun' }, bad: null }, { data: { [buzlok.uniqueName]: { class: 'Rifle' }, [zhuge.uniqueName]: { class: 'Crossbow' }, [tigris.uniqueName]: { class: 'Rifle' }, x: { class: 'Nonsense' } } });
+    const after = [W.weaponClass(tigris), W.weaponClass(buzlok), W.weaponClass(zhuge), W.weaponClass(other), W.weaponClass(pistol), W.modFits(shotMod, tigris)];
+    const glaive = { name: 'Glaive Prime', uniqueName: '/Lotus/Weapons/Tenno/Melee/Glaives/PrimeGlaive', productCategory: 'Melee' }, sword = { name: 'Skana', uniqueName: '/Lotus/Weapons/Tenno/Melee/Skana', productCategory: 'Melee' };
+    const kunai = { name: 'Kunai', uniqueName: '/Lotus/Weapons/Tenno/Pistols/Kunai', productCategory: 'Pistols' };
+    const st = [{ stats: ['+1'] }], quick = { name: 'Quick Return', compatName: 'Thrown Melee', levelStats: st }, conceal = { name: 'Concealed Explosives', compatName: 'Thrown', levelStats: st }, ammo = { name: 'Rifle Ammo Mutation', compatName: 'Assault Rifle', levelStats: st };
+    const kindsOff = [W.modFits(quick, glaive), W.modFits(conceal, kunai)];
+    W.useWeaponClasses({ [glaive.uniqueName]: { class: 'Glaive' }, [sword.uniqueName]: { class: 'Sword' }, [kunai.uniqueName]: { class: 'Thrown' }, [buzlok.uniqueName]: { class: 'Rifle' }, [tigris.uniqueName]: { class: 'Shotgun' } });
+    const kinds = [W.modFits(quick, glaive), W.modFits(quick, sword), W.modFits(quick, kunai), W.modFits(conceal, kunai), W.modFits(conceal, glaive), W.modFits(ammo, buzlok), W.modFits(ammo, tigris), W.modFits(ammo, other)];
+    const mend = { name: 'Mending Shot', compatName: 'Rifle (No Aoe)', levelStats: st }, ener = { name: 'Energizing Shot', compatName: 'Pistol (No Aoe)', levelStats: st };
+    const ogris = { name: 'Ogris', uniqueName: '/Lotus/Weapons/Grineer/LongGuns/Ogris', productCategory: 'LongGuns' };
+    const noList = [W.modFits(mend, buzlok), W.modFits(ener, kunai)];
+    const listed = W.useAreaWeapons({ [ogris.uniqueName]: { attacks: [{ name: 'Impact' }, { name: 'Explosion', shotType: 'AoE' }] }, [buzlok.uniqueName]: { attacks: [{ name: 'Shot' }] } });
+    const area = [W.modFits(mend, buzlok), W.modFits(mend, ogris), W.modFits(mend, tigris), W.modFits(mend, kunai), W.modFits(ener, kunai), W.modFits(ener, buzlok)];
+    const unlisted = W.useAreaWeapons(null);
+    if (noList.join() !== 'false,false' || !listed || unlisted || area.join() !== 'true,false,false,false,true,false') return false;
+    const off = W.useWeaponClasses(null);
+    if (kindsOff.join() !== 'false,false' || kinds.join() !== 'true,false,false,true,false,true,false,false') return false;
+    return before.join() === 'Rifle,Sniper,false' && on === true && after.join() === 'Shotgun,Rifle,Bow,Shotgun,Pistol,true' && off === false && W.weaponClass(tigris) === 'Rifle';
+  });
+  T('hit check: numbers as the game writes them are read, and matched to the hit they are', () => {
+    const p = W.parseHitNumber;
+    const rows = [{ key: 'body0', value: 1437.4, colour: 'white', chance: 0.9 }, { key: 'body1', value: 2874.8, colour: 'yellow', chance: 0.1 }, { key: 'weak0', value: 4312.2, colour: 'white', chance: 0.9 }];
+    const m = W.matchHits(rows, [{ text: '1,437' }, { text: '2,875', colour: 'yellow' }, { text: '4.3K' }, { text: '1,500' }, { text: '2,875', colour: 'white' }, { value: 1437 }, { text: 'abc' }]);
+    return p('1,437').value === 1437 && !p('1,437').short && near(p('1.4K').value, 1400) && p('1.4K').short && near(p('2,3M').value, 2300000) && p('1,437!!').value === 1437 && p('') === null && p('12a') === null &&
+      m.matched.length === 4 && m.unmatched.length === 2 && m.seen.body0 === 2 && m.seen.body1 === 1 && m.seen.weak0 === 1 && m.unmatched[0].value === 1500 && m.unmatched[1].colour === 'white';
+  });
+})(window.PantheonTest);

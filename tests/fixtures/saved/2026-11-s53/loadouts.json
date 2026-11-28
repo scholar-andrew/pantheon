@@ -1,0 +1,23 @@
+{
+    "version":  1,
+    "loadouts":  [
+                     {
+                         "id":  "keptloadout00001",
+                         "name":  "Kept loadout",
+                         "focus":  "Zenurik",
+                         "slots":  {
+                                       "frame":  {
+                                                     "itemId":  "aaaaaaaaaaaaaaaaaaaaaaaa",
+                                                     "type":  "",
+                                                     "config":  1
+                                                 },
+                                       "primary":  {
+                                                       "itemId":  "",
+                                                       "type":  "/Lotus/Weapons/Tenno/Rifle/Rifle",
+                                                       "config":  null
+                                                   }
+                                   },
+                         "savedAt":  1795840631493
+                     }
+                 ]
+}

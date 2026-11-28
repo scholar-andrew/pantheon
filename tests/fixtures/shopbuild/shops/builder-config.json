@@ -1,0 +1,21 @@
+{
+ "factions": [
+  {
+   "tag": "MadeUpSyndicate",
+   "name": "Made Up Syndicate",
+   "wikiTitle": "Made Up Syndicate",
+   "maxRank": 2
+  }
+ ],
+ "currencyIds": [],
+ "wareIds": [],
+ "wareExtras": [
+  {
+   "shop": "MadeUpSyndicate",
+   "name": "Thing Nobody Lists",
+   "extra": "Price not published: made up"
+  }
+ ],
+ "extraWares": [],
+ "wareFiles": []
+}

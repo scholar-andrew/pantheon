@@ -1,0 +1,192 @@
+// Seshat: the ledger. What your goals cost side by side, what they hold in reserve of what you own, and what came in
+// and went out between inventory snapshots. Uses main.js helpers (el, api, account, currentAccountMeta, catalogue,
+// catalogueById, gameFiles, catalogueBuild, dropIndex, formatLocal), ganesha.js (ganeshaGoals, loadGaneshaGoals,
+// ganeshaName, ganeshaNumber) and the engines PantheonSeshat, PantheonGoals, PantheonDrops. Read only: Seshat stores
+// nothing of its own.
+'use strict';
+
+let seshatHistory = null;      // the account's history records (more of them than Norns shows); null = not asked yet
+let seshatHistoryFor = null;   // "<account key>|<importedAt>" the history was read for
+let seshatIndexFor = null, seshatIndex = null;
+let seshatShowAll = false;     // the earmarks table: every row, or the first 40
+let seshatPrices = {};         // trade prices asked this visit: name -> { median, low, high, volume, days } or null
+let seshatPriceRun = null;     // { done, of, stop, note } while prices are being asked, else null
+let seshatSellAll = false;     // the selling table: every row, or the first 40
+
+const SESHAT_SPANS = [{ id: 'day', name: 'Last 24 hours', ms: 86400000 }, { id: 'week', name: 'Last 7 days', ms: 7 * 86400000 }, { id: 'month', name: 'Last 30 days', ms: 30 * 86400000 }, { id: 'all', name: 'Everything recorded', ms: 0 }];
+const SESHAT_STATE = { have: 'You have it', coming: 'In the Foundry', ready: 'Ready to build', short: 'Things missing' };
+
+function seshatRedraw() { if (typeof current !== 'undefined' && current === 'seshat') { const main = document.getElementById('main'); swapMain(main, renderSeshat(), 'seshat'); } }
+async function loadSeshatHistory(meta) {
+  const stamp = meta.key + '|' + meta.importedAt;
+  seshatHistoryFor = stamp;
+  seshatHistory = false;
+  try { const got = (await api('/api/account/history?key=' + meta.key + '&limit=1000')).history || []; if (seshatHistoryFor === stamp) seshatHistory = got; } catch (e) { if (seshatHistoryFor === stamp) seshatHistory = []; }
+  return seshatHistory;
+}
+function seshatSigned(n) { const r = Math.round(Number(n) || 0); return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r).toLocaleString('en-US'); }
+function seshatDays(d) { return d < 1 ? 'less than a day' : d < 1.5 ? 'about a day' : 'about ' + (d < 10 ? Math.round(d * 10) / 10 : Math.round(d)) + ' days'; }
+// Asks the helper for the trade price of each row not asked yet, one at a time (the helper paces the requests and
+// keeps each answer for six hours). Stops on "Stop", on a failure, or when the setting is off.
+async function seshatGetPrices(rows) {
+  if (seshatPriceRun) return;
+  const todo = rows.filter(r => !Object.prototype.hasOwnProperty.call(seshatPrices, r.name));
+  const run = seshatPriceRun = { done: 0, of: todo.length, stop: false, note: '' };
+  seshatRedraw();
+  for (const r of todo) {
+    if (run.stop) break;
+    try {
+      const got = await postJson('/api/market/price', { name: r.name });
+      if (got.setting === 'off') { run.note = 'Trade prices are switched off in Settings.'; break; }
+      if (got.problem) { run.note = 'warframe.market did not answer (' + got.problem + '). Try again in ten minutes.'; break; }
+      seshatPrices[r.name] = got.price || null;
+    } catch (e) { run.note = 'The price of ' + r.name + ' could not be asked (' + ((e && e.message) || e) + ').'; break; }
+    run.done++;
+    if (run.done % 5 === 0) seshatRedraw();
+  }
+  seshatPriceRun = run.note ? { done: run.done, of: run.of, stop: true, note: run.note, over: true } : null;
+  seshatRedraw();
+}
+function seshatGoalName(goal) { return ganeshaName(goal.item) + (goal.count > 1 ? ' ×' + goal.count : ''); }
+
+function renderSeshat() {
+  const S = PantheonSeshat;
+  const parts = [el('h1', {}, 'Seshat'), el('p', { class: 'lead' }, 'What your goals cost, what\'s set aside for them, and what you earn and spend.')];
+  if (!gameFiles || !gameFiles.ExportRecipes || !catalogue) {
+    parts.push(gameDataWaiting());
+    return parts;
+  }
+  if (typeof ganeshaGoals === 'undefined' || ganeshaGoals === null) { loadGaneshaGoals().then(seshatRedraw); parts.push(el('p', { class: 'dim' }, 'Reading your goals…')); return parts; }
+  if (seshatIndexFor !== catalogueBuild) { seshatIndex = PantheonGoals.recipeIndex(gameFiles.ExportRecipes.ExportRecipes || []); seshatIndexFor = catalogueBuild; }
+  const index = seshatIndex, now = Date.now();
+  const meta = typeof currentAccountMeta === 'function' ? currentAccountMeta() : null;
+  if (meta && seshatHistoryFor !== meta.key + '|' + meta.importedAt) loadSeshatHistory(meta).then(seshatRedraw);
+  if (!account) parts.push(el('p', { role: 'status' }, 'No account loaded, so Pantheon counts everything as missing. Load your account in Muninn.'));
+
+  // The same plan Ganesha shows: goals in order against one stock.
+  const active = ganeshaGoals.filter(g => !g.done);
+  const gathered = id => { const row = catalogueById && catalogueById.get(id); return !!(row && row.category === 'Resource' && dropIndex && PantheonDrops.sourcesFor(dropIndex, row.name).length); };
+  const masteryOf = id => { const row = catalogueById && catalogueById.get(id); return row && row.entry ? Number(row.entry.masteryReq) || 0 : 0; };
+  const held = PantheonGoals.stockOf(account, index).counts;
+  const plan = PantheonGoals.plan(active, index, account, { gathered, masteryOf });
+  const history = Array.isArray(seshatHistory) ? seshatHistory : [];
+  const flows = S.flows(history, now, SESHAT_SPANS);
+  const week = flows.spans.find(s => s.id === 'week');
+  const pace = id => { const l = week && week.lines.find(x => x.id === id); return l ? l.perDay : null; };
+
+  // Plan 22 (s48): three sub-tabs, and a picture beside every goal and resource.
+  const pic = (id, label) => (typeof itemPicture === 'function' ? itemPicture(id, 's', label || '') : null);
+  const tabsOf = { costs: [], aside: [], flows: [] };
+  // ---------- What your goals cost ----------
+  const costs = S.costs(plan);
+  if (!active.length) {
+    tabsOf.costs.push(el('section', { class: 'section' }, el('h2', {}, 'What your goals cost'), el('p', { class: 'dim' }, 'You have no goals yet. Set one in Ganesha and its costs appear here.')));
+  } else {
+    const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Goal'), el('th', {}, 'Where it stands'), el('th', {}, 'Credits'), el('th', {}, 'Builds'), el('th', {}, 'Build time'), el('th', {}, 'Platinum to rush'), el('th', {}, 'Still to get')));
+    costs.rows.forEach((r, i) => t.append(el('tr', {}, el('td', {}, pic(r.goal.item), ' ' + (i + 1) + '. ' + seshatGoalName(r.goal)),
+      el('td', {}, SESHAT_STATE[r.state] + (r.masteryShort ? ' · Mastery Rank too low' : '')),
+      el('td', {}, ganeshaNumber(r.credits) + (r.creditsShort ? ' (' + ganeshaNumber(r.creditsShort) + ' short)' : '')), el('td', {}, String(r.crafts)),
+      el('td', {}, r.seconds ? PantheonGoals.duration(r.seconds) : '—'), el('td', {}, r.rushPlat ? ganeshaNumber(r.rushPlat) + ' platinum' : '—'),
+      el('td', {}, r.missingKinds ? r.missingKinds + (r.missingKinds === 1 ? ' thing' : ' things') + (r.missingUnits > r.missingKinds ? ' (' + ganeshaNumber(r.missingUnits) + ' in all)' : '') : 'nothing'))));
+    const tot = costs.totals;
+    t.append(el('tr', {}, el('th', {}, costs.rows.length === 1 ? 'Total' : 'All ' + costs.rows.length + ' goals'), el('th', {}, ''), el('th', {}, ganeshaNumber(tot.credits)), el('th', {}, String(tot.crafts)),
+      el('th', {}, tot.seconds ? PantheonGoals.duration(tot.seconds) : '—'), el('th', {}, tot.rushPlat ? ganeshaNumber(tot.rushPlat) + ' platinum' : '—'),
+      el('th', {}, tot.missingKinds ? tot.missingKinds + (tot.missingKinds === 1 ? ' thing' : ' things') : 'nothing')));
+    const wait = S.daysToCover(tot.creditsShort, pace('credits'));
+    tabsOf.costs.push(el('section', { class: 'section' }, el('h2', {}, 'What your goals cost'), el('div', { class: 'table-wrap' }, t),
+      el('p', {}, 'Credits: ' + ganeshaNumber(tot.credits) + ' needed · you have ' + ganeshaNumber(tot.creditsHeld) + (tot.creditsShort ? ' · ' + ganeshaNumber(tot.creditsShort) + ' short' : ' · enough')),
+      wait != null ? el('p', {}, 'At last week\'s pace (' + seshatSigned(pace('credits')) + ' credits a day): ' + seshatDays(wait) + ' to earn the rest.') : null,
+      el('p', { class: 'dim' }, 'What\'s still to get, and where from, is in Ganesha.')));
+  }
+
+  // ---------- Held for your goals ----------
+  const marks = S.earmarks(plan, held);
+  const goalsOf = by => by.map(b => seshatGoalName(b.goal) + (by.length > 1 || b.count > 1 ? ' (' + ganeshaNumber(b.count) + ')' : '')).join(', ');
+  const markParts = [el('h2', {}, 'Set aside for your goals')];
+  if (!active.length) markParts.push(el('p', { class: 'dim' }, 'Nothing is set aside: you have no goals.'));
+  else {
+    markParts.push(el('p', {}, 'Credits: ' + ganeshaNumber(marks.credits.reserved) + ' set aside · ' + ganeshaNumber(marks.credits.free) + ' free'
+      + (marks.credits.short ? ' · your goals need ' + ganeshaNumber(marks.credits.short) + ' more' : '')));
+    markParts.push(el('p', { class: 'dim' }, 'Free means safe to spend or sell: no goal needs it.'));
+    if (!marks.rows.length) markParts.push(el('p', { class: 'dim' }, 'Your goals don\'t need anything you own yet.'));
+    else {
+      const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'What you own'), el('th', {}, 'You have'), el('th', {}, 'Set aside'), el('th', {}, 'Free'), el('th', {}, 'For')));
+      const shown = seshatShowAll ? marks.rows : marks.rows.slice(0, 40);
+      for (const r of shown) t.append(el('tr', {}, el('td', {}, pic(r.id), ' ' + ganeshaName(r.id)), el('td', {}, ganeshaNumber(r.held)), el('td', {}, ganeshaNumber(r.reserved)),
+        el('td', {}, r.free ? ganeshaNumber(r.free) : 'none'), el('td', { class: 'dim' }, goalsOf(r.by))));
+      markParts.push(el('div', { class: 'table-wrap' }, t));
+      if (marks.rows.length > 40) markParts.push(el('p', {}, el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { seshatShowAll = !seshatShowAll; seshatRedraw(); } }, seshatShowAll ? 'Show the first 40' : 'Show all ' + marks.rows.length)));
+    }
+  }
+  tabsOf.aside.push(el('section', { class: 'section' }, ...markParts));
+
+  // ---------- Income and spending ----------
+  const flowParts = [el('h2', {}, 'Income and spending')];
+  if (!meta) flowParts.push(el('p', { class: 'dim' }, 'No account is loaded.'));
+  else if (seshatHistory === null || seshatHistory === false) flowParts.push(el('p', { class: 'dim' }, 'Reading your history…'));
+  else if (!flows.records) flowParts.push(el('p', { class: 'dim' }, 'Nothing to show yet. Earnings show after you\'ve played twice with AlecaFrame running.'));
+  else {
+    const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'When'), el('th', {}, ''), el('th', {}, 'Earned'), el('th', {}, 'Spent'), el('th', {}, 'Net'), el('th', {}, 'A day')));
+    for (const span of flows.spans) {
+      if (!span.records) { t.append(el('tr', {}, el('td', {}, span.name), el('td', { class: 'dim', colspan: '5' }, 'no change recorded'))); continue; }
+      span.lines.forEach((l, i) => t.append(el('tr', {}, el('td', {}, i === 0 ? span.name : ''), el('td', {}, l.name), el('td', {}, l.gained ? ganeshaNumber(l.gained) : '—'), el('td', {}, l.spent ? ganeshaNumber(l.spent) : '—'),
+        el('td', {}, l.net ? seshatSigned(l.net) : '0'), el('td', { class: 'dim' }, l.perDay == null ? 'too short to say' : seshatSigned(l.perDay)))));
+    }
+    flowParts.push(el('div', { class: 'table-wrap' }, t));
+    flowParts.push(el('p', { class: 'dim' }, 'Estimate: you earned and spent at least this much. Recorded since ' + formatLocal(flows.since) + '.'));
+    const moved = S.movers(history, now, 7 * 86400000, 12);
+    const list = rows => el('ul', { class: 'plain' }, ...rows.map(m => el('li', {}, pic(m.id), ' ', ganeshaName(m.id) + (m.kind === 'Recipes' && !/blueprint/i.test(ganeshaName(m.id)) ? ' (blueprint)' : '') + ': ' + ganeshaNumber(m.amount))));
+    if (moved.gained.length || moved.spent.length) {
+      flowParts.push(el('h3', {}, 'What moved most in the last 7 days'));
+      flowParts.push(el('div', { class: 'cards' },
+        el('section', { class: 'card' }, el('h2', {}, 'Gained'), moved.gained.length ? list(moved.gained) : el('p', { class: 'dim' }, 'Nothing.')),
+        el('section', { class: 'card' }, el('h2', {}, 'Used up or sold'), moved.spent.length ? list(moved.spent) : el('p', { class: 'dim' }, 'Nothing.'))));
+    }
+  }
+  tabsOf.flows.push(el('section', { class: 'section' }, ...flowParts));
+
+  // ---------- What you could sell (s52) ----------
+  const reservedOf = new Map(marks.rows.map(r => [r.id, r.reserved]));
+  const tradeName = id => { const recipe = index.byId.get(id); const made = recipe ? ganeshaName(recipe.resultType) : ''; return /\bPrime\b/.test(made) ? made : ganeshaName(id); };
+  const keepNames = typeof userSettings !== 'undefined' && userSettings ? userSettings.keep : [];
+  const spare = account ? S.tradeParts(account, tradeName, reservedOf, keepNames) : [];
+  const worth = S.tradeWorth(spare, seshatPrices);
+  const sellParts = [el('h2', {}, 'What you could sell')];
+  const pricesOff = typeof userSettings !== 'undefined' && userSettings && userSettings.marketPrices === 'off';
+  if (!account) sellParts.push(el('p', { class: 'dim' }, 'No account is loaded.'));
+  else if (!spare.length) sellParts.push(el('p', { class: 'dim' }, 'You have no spare Prime parts: every one you own is set aside for a goal or on your keep list.'));
+  else {
+    const run = seshatPriceRun, running = run && !run.over;
+    sellParts.push(el('p', {}, spare.length + (spare.length === 1 ? ' kind' : ' kinds') + ' of Prime part that no goal needs and your keep list does not name.'
+      + (worth.priced ? ' The ' + worth.priced + ' with a price are worth about ' + ganeshaNumber(worth.total) + ' platinum together.' : '')));
+    sellParts.push(el('div', { class: 'row-actions' },
+      running ? el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => { run.stop = true; } }, 'Stop')
+        : el('button', { class: 'btn btn-main', type: 'button', 'data-sell-prices': '1', disabled: pricesOff || !worth.unasked ? '' : null, onclick: () => seshatGetPrices(spare) }, worth.unasked === spare.length || !worth.unasked ? 'Get prices' : 'Get the other ' + worth.unasked + (worth.unasked === 1 ? ' price' : ' prices')),
+      el('span', { class: 'dim', role: 'status' }, running ? 'Asking warframe.market: ' + run.done + ' of ' + run.of + '…' : (run && run.note) || (pricesOff ? 'Trade prices are switched off in Settings.' : !worth.unasked ? 'Every price is in.' : ''))));
+    const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Prime part'), el('th', {}, 'Spare'), el('th', {}, 'Each'), el('th', {}, 'Together'), el('th', {}, 'Traded in the last week')));
+    const shown = seshatSellAll ? worth.rows : worth.rows.slice(0, 40);
+    for (const r of shown) { const p = seshatPrices[r.name]; t.append(el('tr', {}, el('td', {}, pic(r.id), ' ' + r.name), el('td', {}, ganeshaNumber(r.free) + (r.count > r.free ? ' of ' + ganeshaNumber(r.count) : '')),
+      el('td', {}, r.each != null ? (Math.round(r.each * 10) / 10).toLocaleString('en-US') + ' platinum' : r.asked ? 'no trades found' : '—'), el('td', {}, r.each != null ? ganeshaNumber(r.worth) + ' platinum' : '—'),
+      el('td', { class: 'dim' }, p ? ganeshaNumber(p.volume) + ' sold, ' + ganeshaNumber(p.low) + ' to ' + ganeshaNumber(p.high) + ' platinum' : ''))); }
+    sellParts.push(el('div', { class: 'table-wrap' }, t));
+    if (worth.rows.length > 40) sellParts.push(el('p', {}, el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { seshatSellAll = !seshatSellAll; seshatRedraw(); } }, seshatSellAll ? 'Show the first 40' : 'Show all ' + worth.rows.length)));
+    sellParts.push(el('p', { class: 'dim' }, 'Prices are what players paid each other on warframe.market over the last week, the middle price of each day weighted by how many sold. Pressing "Get prices" asks that site about each part by name, one at a time; nothing about you is sent. A price is kept for six hours.'));
+  }
+  tabsOf.sell = [el('section', { class: 'section' }, ...sellParts)];
+  const list3 = [
+    { id: 'costs', label: 'Costs', count: active.length || null, draw: () => tabsOf.costs },
+    { id: 'aside', label: 'Set aside', draw: () => tabsOf.aside },
+    { id: 'flows', label: 'Income and spending', draw: () => tabsOf.flows },
+    { id: 'sell', label: 'Selling', count: spare.length || null, draw: () => tabsOf.sell }];
+  if (typeof subTabs === 'function') parts.push(subTabs('seshat', list3));
+  else for (const t of list3) parts.push(...t.draw());
+
+  parts.push(plainDetails('seshat.how', 'How we worked it out',
+    el('p', { class: 'dim' }, 'What Seshat counts: the game\'s recipes, what your account holds, your goals in Ganesha\'s order, and the history of your inventory checks.'),
+    el('p', { class: 'dim' }, 'Build time is the longest goal, because the Foundry builds goals side by side; inside a goal, a part has to finish before what it goes into. Platinum to rush is what skipping every build\'s wait costs.'),
+    el('p', { class: 'dim' }, 'Set aside: goals are served in Ganesha\'s order. The first takes what it needs from what you own, the next takes from what is left, so nothing is set aside twice. "Free" is what no goal has claimed. The things your goals use most fully come first.'),
+    el('p', { class: 'dim' }, 'Earnings: ' + (flows.records ? flows.records + (flows.records === 1 ? ' record' : ' records') : 'records') + ' of your inventory, one each time AlecaFrame\'s inventory file changes. Each record is the difference between two inventory checks, so what you earned and spent between the same two checks only shows as its difference: real earnings and spending are at least this much. "A day" is the net over the days the records cover, playing or not. "At last week\'s pace" divides the credits still needed by last week\'s net a day.'),
+    el('p', { class: 'dim' }, 'Selling: Prime parts and Prime blueprints you own, less what your goals have set aside, less anything your keep list in Settings names (a name there also keeps its parts). Only Prime parts are listed; mods, arcanes and whole sets are not priced yet.'),
+    el('p', { class: 'dim' }, 'Not counted yet: how long gathering takes, and what is safe to dissolve.')));
+  return parts;
+}

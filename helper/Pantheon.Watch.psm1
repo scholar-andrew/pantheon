@@ -1,0 +1,125 @@
+# Pantheon background watch (R143). Windows PowerShell 5.1.
+#
+# The helper keeps working while the Pantheon page is closed. For Kairos's phone alerts it needs the same rules as
+# the page, so it runs the page's own engine files (app/js/engine/*.js) in Windows' built-in JavaScript engine
+# (chakra.dll, through helper/PantheonJs.cs, compiled by Add-Type like PantheonLzma.cs). No program is started.
+#
+# Two steps:
+# 1. The watch list (heavy, in a background runspace, only when something it depends on changed): the stored game
+#    data, the current account's inventory and the saved goals go through PantheonWatch.watchList, the result is
+#    written to <data>\kairos-watch.json: what the goals still need, the relics that can hold it, node names.
+# 2. The round (light, every few minutes): the world view and the watch list go through PantheonWatch.found and
+#    phoneLines; the helper sends each line once (Pantheon.Helper.psm1, Invoke-PantheonWatchRound).
+
+Set-StrictMode -Version 2.0
+
+$script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+# The engine files the watch runs, in load order. They must keep to the syntax chakra.dll reads (see watch.js).
+$script:WatchEngineFiles = @('gamedata', 'drops', 'account', 'goals', 'kairos', 'watch')
+$script:RoundEngineFiles = @('kairos', 'watch')
+# The engine's memory cap for the watch list (the game data is tens of megabytes as JSON).
+$script:ListMaxMegabytes = 1536
+
+function Initialize-PantheonJs {
+    if (-not ('Pantheon.Js' -as [type])) {
+        $source = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'PantheonJs.cs'), $script:Utf8NoBom)
+        Add-Type -TypeDefinition $source -Language CSharp
+    }
+}
+
+function Invoke-PantheonEngine {
+    # Runs engine files (names under app/js/engine, without .js) and then Script in a fresh engine. Globals: name ->
+    # string, set before anything runs (big JSON goes in this way and is parsed by the script). Returns the
+    # script's last value as a string; throws with the engine's message on an error.
+    param([string]$AppRoot, [string[]]$Files, [hashtable]$Globals, [string]$Script, [int]$MaxMegabytes = 256)
+    Initialize-PantheonJs
+    $scripts = New-Object System.Collections.Generic.List[string]
+    $names = New-Object System.Collections.Generic.List[string]
+    $scripts.Add('var globalThis = this;'); $names.Add('shim')
+    foreach ($f in $Files) {
+        if ($f -notmatch '^[a-z]{2,20}$') { throw "Not an engine file: $f" }
+        $scripts.Add([System.IO.File]::ReadAllText((Join-Path $AppRoot "js\engine\$f.js"), $script:Utf8NoBom)); $names.Add("$f.js")
+    }
+    $scripts.Add($Script); $names.Add('watch step')
+    $gNames = @(); $gValues = @()
+    if ($Globals) { foreach ($k in $Globals.Keys) { $gNames += [string]$k; $gValues += [string]$Globals[$k] } }
+    return [Pantheon.Js]::Run($scripts.ToArray(), $names.ToArray(), [string[]]$gNames, [string[]]$gValues, $MaxMegabytes)
+}
+
+function Get-PantheonWatchPath {
+    param($Settings)
+    return (Join-Path $Settings.DataRoot 'kairos-watch.json')
+}
+
+function Get-PantheonWatchList {
+    # The stored watch list, or $null.
+    param($Settings)
+    $path = Get-PantheonWatchPath -Settings $Settings
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+    try { return ([System.IO.File]::ReadAllText($path, $script:Utf8NoBom) | ConvertFrom-Json) } catch { return $null }
+}
+
+function Update-PantheonWatchList {
+    # Works out the watch list from files on disk and writes it (atomically) to OutPath. RawDir: the current game
+    # build's raw export folder. InventoryPath: the current account's inventory.json, or ''. GoalsJson: the saved
+    # goals as a JSON array. Returns @{ ok; wanted; problem }.
+    param([string]$AppRoot, [string]$RawDir, [string]$InventoryPath, [string]$GoalsJson, [string]$OutPath, [string]$Signature, [long]$NowMs)
+    $globals = @{ __goals = $GoalsJson; __inventory = ''; __drops = '' }
+    $keys = @()
+    foreach ($file in @(Get-ChildItem -LiteralPath $RawDir -Filter 'Export*.json' -File -ErrorAction SilentlyContinue)) {
+        $key = $file.BaseName
+        if ($key -notmatch '^Export[A-Za-z]{1,40}$') { continue }
+        $globals["__file_$key"] = [System.IO.File]::ReadAllText($file.FullName, $script:Utf8NoBom)
+        $keys += $key
+    }
+    if (-not $keys.Count) { return @{ ok = $false; wanted = 0; problem = 'No game data yet' } }
+    $drops = Join-Path $RawDir 'Drops.json'
+    if (Test-Path -LiteralPath $drops -PathType Leaf) { $globals.__drops = [System.IO.File]::ReadAllText($drops, $script:Utf8NoBom) }
+    if ($InventoryPath -and (Test-Path -LiteralPath $InventoryPath -PathType Leaf)) { $globals.__inventory = [System.IO.File]::ReadAllText($InventoryPath, $script:Utf8NoBom) }
+    $globals.__keys = ConvertTo-Json -InputObject @($keys) -Compress
+    $step = @'
+(function (g) {
+  var files = {};
+  JSON.parse(g.__keys).forEach(function (k) { files[k] = JSON.parse(g['__file_' + k]); g['__file_' + k] = null; });
+  var list = PantheonWatch.watchList({ files: files, drops: g.__drops ? JSON.parse(g.__drops) : null, inventory: g.__inventory ? JSON.parse(g.__inventory) : null, goals: JSON.parse(g.__goals || '[]') });
+  return JSON.stringify(list);
+})(this);
+'@
+    $json = Invoke-PantheonEngine -AppRoot $AppRoot -Files $script:WatchEngineFiles -Globals $globals -Script $step -MaxMegabytes $script:ListMaxMegabytes
+    $globals = $null
+    $list = $json | ConvertFrom-Json
+    $doc = [ordered]@{ version = 1; at = $NowMs; signature = $Signature; account = [bool]$list.account; list = $list }
+    $text = ConvertTo-Json -InputObject $doc -Depth 8 -Compress
+    $part = $OutPath + '.part'
+    [System.IO.File]::WriteAllText($part, $text, $script:Utf8NoBom)
+    Move-Item -LiteralPath $part -Destination $OutPath -Force
+    return @{ ok = $true; wanted = @($list.wanted).Count; problem = '' }
+}
+
+function Get-PantheonWatchLines {
+    # The light step: the world view (as JSON) matched against the stored watch list (as JSON). Returns
+    # @{ found = <count>; lines = @(@{ key; text }) }.
+    param([string]$AppRoot, [string]$WorldJson, [string]$ListJson, [long]$NowMs)
+    $step = @'
+(function (g) {
+  var stored = JSON.parse(g.__list);   // the stored file ({ version, at, signature, list }) or the list itself
+  var found = PantheonWatch.found(JSON.parse(g.__world), stored && stored.list ? stored.list : stored, Number(g.__now));
+  return JSON.stringify({ found: found.length, lines: PantheonWatch.phoneLines(found) });
+})(this);
+'@
+    $json = Invoke-PantheonEngine -AppRoot $AppRoot -Files $script:RoundEngineFiles -Globals @{ __world = $WorldJson; __list = $ListJson; __now = [string]$NowMs } -Script $step
+    $r = $json | ConvertFrom-Json
+    return @{ found = [int]$r.found; lines = @($r.lines) }
+}
+
+function Test-PantheonEngineFiles {
+    # Loads every engine file the watch uses in chakra.dll and returns '' or the first problem (helper checks).
+    param([string]$AppRoot)
+    try {
+        $r = Invoke-PantheonEngine -AppRoot $AppRoot -Files $script:WatchEngineFiles -Globals @{} -Script "[typeof PantheonGameData, typeof PantheonDrops, typeof PantheonAccount, typeof PantheonGoals, typeof PantheonKairos, typeof PantheonWatch].join(',')"
+        if ($r -ne 'object,object,object,object,object,object') { return "Not every engine loaded: $r" }
+        return ''
+    } catch { return $_.Exception.Message }
+}
+
+Export-ModuleMember -Function Initialize-PantheonJs, Invoke-PantheonEngine, Get-PantheonWatchPath, Get-PantheonWatchList, Update-PantheonWatchList, Get-PantheonWatchLines, Test-PantheonEngineFiles

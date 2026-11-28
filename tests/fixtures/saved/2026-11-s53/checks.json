@@ -1,0 +1,46 @@
+{
+    "version":  1,
+    "checks":  [
+                   {
+                       "id":  "kata0000aaaa1111",
+                       "weapon":  "/Lotus/Weapons/Tenno/Rifle/Rifle",
+                       "label":  "Braton config A",
+                       "gameBuild":  "2026.11.01.00.00/PantheonTestBuild",
+                       "rows":  [
+                                    {
+                                        "key":  "damage",
+                                        "expected":  65.5875,
+                                        "typed":  65.6
+                                    },
+                                    {
+                                        "key":  "critChance",
+                                        "expected":  12,
+                                        "typed":  12
+                                    }
+                                ],
+                       "at":  1795840631510,
+                       "build":  null,
+                       "context":  {
+                                       "frame":  "",
+                                       "config":  "",
+                                       "screen":  "",
+                                       "snapshot":  "",
+                                       "source":  "",
+                                       "mode":  0,
+                                       "reader":  "",
+                                       "frameConfig":  "",
+                                       "frameAura":  "",
+                                       "frameArcanes":  [
+
+                                                        ],
+                                       "frameShards":  [
+
+                                                       ]
+                                   },
+                       "tags":  [
+
+                                ],
+                       "recipe":  ""
+                   }
+               ]
+}

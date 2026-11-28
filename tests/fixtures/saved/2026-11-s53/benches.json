@@ -1,0 +1,49 @@
+{
+    "version":  1,
+    "savedAt":  1795840616225,
+    "operator":  {
+                     "prism":  "Raplak Prism",
+                     "scaffold":  "",
+                     "whole":  "",
+                     "brace":  "Certus Brace",
+                     "ampArcanes":  [
+                                        "Virtuos Shadow",
+                                        ""
+                                    ],
+                     "opArcanes":  [
+                                       "Magus Lockdown",
+                                       "Magus Repair"
+                                   ]
+                 },
+    "railjack":  {
+                     "aura":  [
+                                  {
+                                      "id":  "/Lotus/Upgrades/Mods/Railjack/Aura/OrgoneTuningMatrix",
+                                      "rank":  5
+                                  }
+                              ],
+                     "integrated":  [
+                                        null,
+                                        {
+                                            "id":  "/Lotus/Upgrades/Mods/Railjack/Hull",
+                                            "rank":  10
+                                        },
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null
+                                    ],
+                     "battle":  [
+                                    null,
+                                    null,
+                                    null
+                                ],
+                     "tactical":  [
+                                      null,
+                                      null,
+                                      null
+                                  ]
+                 }
+}

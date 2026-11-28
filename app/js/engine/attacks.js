@@ -1,0 +1,328 @@
+// Pantheon engine: weapons with several attacks (pure functions, no file or network access).
+// DE's ExportWeapons gives one damagePerShot per weapon. For a rocket or grenade launcher it is the direct hit and
+// the explosion added together (Acceltra: Impact 26 + Puncture 35.2 + Slash 8.8 = 70), but the game modifies,
+// shows and deals them as separate attacks: elemental mods add to each attack from that attack's own base, and
+// the arsenal lists the direct hit and a "Radial attack" apart (owner's Acceltra screenshot, workshop R127).
+// The wiki's weapon modules (app/data/wiki/weapon-attacks.json) say which damage types belong to which attack.
+// Their numbers can be out of date (Acceltra impact: wiki 35, DE and the game 26), so DE's numbers are kept and
+// the wiki is used only to split them; a difference is reported. Other fire modes (alt fire, charged shots)
+// come from the wiki only and are labelled so.
+'use strict';
+
+(function (global) {
+  const TYPES = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Radiation', 'Gas',
+    'Magnetic', 'Viral', 'Corrosive', 'Void', 'Tau', 'Cinematic', 'ShieldDrain', 'HealthDrain', 'EnergyDrain', 'True'];
+  const WIKI_TYPE = { Heat: 'Heat', Cold: 'Cold', Electricity: 'Electricity', Toxin: 'Toxin', Blast: 'Blast', Radiation: 'Radiation', Gas: 'Gas',
+    Magnetic: 'Magnetic', Viral: 'Viral', Corrosive: 'Corrosive', Void: 'Void', Tau: 'Tau', Impact: 'Impact', Puncture: 'Puncture', Slash: 'Slash', True: 'True' };
+  const GUNS = { LongGuns: true, Pistols: true, SpaceGuns: true };
+
+  const arrayFrom = dmg => TYPES.map(t => Number(dmg[t]) || 0);
+  const total = arr => arr.reduce((a, b) => a + b, 0);
+  const typesOf = arr => TYPES.filter((t, i) => arr[i]);
+
+  // weapon: DE ExportWeapons record; entry: weapon-attacks.json record or undefined.
+  // -> { modes: [{ name, fromDe, attacks: [{ name, weapon (a DE-shaped record for this attack), shotType, falloff }] }], notes: [] }
+  // or null when the weapon has a single attack (or is not a gun).
+  function splitAttacks(weapon, entry) {
+    if (!weapon || !entry || !GUNS[weapon.productCategory] || !Array.isArray(entry.attacks)) return null;
+    const notes = [];
+    const attacks = entry.attacks.map(a => ({ src: a, dmg: arrayFrom(Object.fromEntries(Object.entries(a.damage || {}).map(([k, v]) => [WIKI_TYPE[k] || k, v]))) }))
+      .filter(a => total(a.dmg) > 0);
+    if (attacks.length < 2) return null;
+    const roots = attacks.filter(a => a.src.parent == null);
+    const groups = roots.map(r => [r].concat(attacks.filter(c => c.src.parent != null && c.src.parent === r.src.index)));
+    if (!groups.length) return null;
+    const de = (weapon.damagePerShot || []).map(Number);
+    const deTypes = typesOf(de).join();
+    // The group DE's numbers describe: the one with the same damage types (first such group).
+    const deIndex = groups.findIndex(g => typesOf(g.reduce((acc, a) => acc.map((v, i) => v + a.dmg[i]), new Array(20).fill(0))).join() === deTypes);
+    if (deIndex < 0) notes.push('The wiki\'s attacks for ' + weapon.name + ' do not match DE\'s damage types; Pantheon shows DE\'s numbers as one attack.');
+    const rootSame = deIndex >= 0 && ['critChance', 'statusChance'].every(k => groups[deIndex][0].src[k] == null ||
+      Math.abs(Number(groups[deIndex][0].src[k]) - Number(k === 'critChance' ? weapon.criticalChance : weapon.procChance)) < 0.005);
+    const modes = groups.map((g, gi) => {
+      const fromDe = gi === deIndex;
+      const out = g.map((a, ai) => {
+        let dmg = a.dmg;
+        if (fromDe) {
+          // Each of DE's damage types goes to the attacks that have it, shared by the wiki's proportions.
+          dmg = de.map((v, i) => { const share = g.reduce((s, x) => s + x.dmg[i], 0); return share ? v * a.dmg[i] / share : 0; });
+          const wikiTotal = total(a.dmg), deTotal = total(dmg);
+          if (Math.abs(wikiTotal - deTotal) > 0.01 * Math.max(1, deTotal)) notes.push(a.src.name + ': the wiki lists ' + +wikiTotal.toFixed(2) + ' damage, DE ' + +deTotal.toFixed(2) + '; DE\'s number is used.');
+        }
+        const pick = (k, deValue) => (fromDe && (ai === 0 || !rootSame)) ? deValue : (a.src[k] != null ? Number(a.src[k]) : deValue);
+        return {
+          name: a.src.name || ('Attack ' + (ai + 1)), shotType: a.src.shotType || null, falloff: a.src.falloff || null, parent: a.src.parent != null,
+          punchThrough: a.src.punchThrough != null ? Number(a.src.punchThrough) : null,
+          weapon: Object.assign({}, weapon, {
+            damagePerShot: dmg, totalDamage: total(dmg),
+            criticalChance: pick('critChance', weapon.criticalChance), criticalMultiplier: pick('critMultiplier', weapon.criticalMultiplier),
+            procChance: pick('statusChance', weapon.procChance), multishot: pick('multishot', weapon.multishot || 1),
+            fireRate: fromDe ? weapon.fireRate : (g[0].src.fireRate != null ? Number(g[0].src.fireRate) : weapon.fireRate)
+          })
+        };
+      });
+      return { name: g[0].src.name || ('Mode ' + (gi + 1)), fromDe, attacks: out };
+    });
+    // DE's own mode first.
+    if (deIndex > 0) modes.unshift(modes.splice(deIndex, 1)[0]);
+    if (deIndex < 0) return { modes: [], notes };
+    if (modes.length === 1 && modes[0].attacks.length === 1) return null;
+    return { modes, notes };
+  }
+
+  // Runs the weapon engine once per attack of a mode and adds them up. compute = PantheonWeapon.computeWeapon.
+  function computeMode(compute, build, mode) {
+    // (A mode that carries its own extraSum, from withPerks, is worked out with it: an Incarnon form's evolutions.)
+    const own = mode.extraSum ? { extraSum: mode.extraSum } : null;
+    const parts = mode.attacks.map(a => ({ name: a.name, shotType: a.shotType, falloff: a.falloff, punchThrough: a.punchThrough, result: compute(Object.assign({}, build, own, { weapon: a.weapon })) }));
+    const first = parts[0].result;
+    const sum = k => parts.reduce((s, p) => s + (p.result[k] || 0), 0);
+    const combined = Object.assign({}, first, {
+      perShot: sum('perShot'),
+      burstDps: sum('burstDps'),
+      sustainedDps: parts.every(p => p.result.sustainedDps != null) ? sum('sustainedDps') : null,
+      unknown: first.unknown, attacks: parts
+    });
+    return combined;
+  }
+
+  // Target maths for a combined result: each attack against the target, damage per second added up.
+  function versusMode(versus, combined, target, damageTypes, strip) {
+    const parts = combined.attacks.map(p => versus(p.result, target, damageTypes, strip));
+    const healthDps = parts.reduce((s, v) => s + v.healthDps, 0), shieldDps = parts.reduce((s, v) => s + v.shieldDps, 0);
+    const ttk = (target.shield ? target.shield / Math.max(shieldDps, 1e-9) : 0) + target.health / Math.max(healthDps, 1e-9);
+    return Object.assign({}, parts[0], { healthDps, shieldDps, ttk, perShotToHealth: parts.reduce((s, v) => s + v.perShotToHealth, 0), parts });
+  }
+
+  // A sourced correction to a weapon's base record in DE's export, for a record that holds a placeholder
+  // (corrections.json "bases": DE id -> { set: { damage: { Puncture: 56, ... }, criticalChance, criticalMultiplier,
+  // procChance, fireRate }, was, source }; s50: the Dark Split-Sword, 10 damage in the export). Returns a corrected
+  // copy carrying _baseCorrection, or the record itself when there is nothing usable to set. types: DE's
+  // damagePerShot order (PantheonWeapon.TYPES).
+  function correctBase(record, fix, types) {
+    const set = fix && fix.set;
+    if (!record || !set || typeof set !== 'object') return record;
+    const out = Object.assign({}, record);
+    let changed = false;
+    if (set.damage && typeof set.damage === 'object' && Array.isArray(types)) {
+      const per = types.map(t => (typeof set.damage[t] === 'number' && set.damage[t] > 0 ? set.damage[t] : 0)), total = per.reduce((a, b) => a + b, 0);
+      if (total > 0) { out.damagePerShot = per; out.totalDamage = total; changed = true; }
+    }
+    for (const k of ['criticalChance', 'criticalMultiplier', 'procChance', 'fireRate']) if (typeof set[k] === 'number' && set[k] >= 0) { out[k] = set[k]; changed = true; }
+    if (!changed) return record;
+    out._baseCorrection = { set, was: fix.was || null, source: String(fix.source || '') };
+    return out;
+  }
+  // The same over a list of export records, in place (the game data in memory): how many were corrected. A record
+  // already corrected is left.
+  function applyBaseCorrections(list, corrections, types) {
+    const fixes = (corrections && corrections.bases) || {};
+    let n = 0;
+    (list || []).forEach(w => {
+      const fix = w && fixes[w.uniqueName];
+      if (!fix || w._baseCorrection) return;
+      const c = correctBase(w, fix, types);
+      if (c !== w) { Object.assign(w, c); n++; }   // in place: other tables already point at this record
+    });
+    return n;
+  }
+
+  // The sourced corrections to the wiki's attack rows (corrections.json "weapons": DE id -> { attacks: { name: { set:
+  // { 'damage.Cold': 150, 'falloff.EndRange': 4.9, punchThrough: 0.5 }, conflict, source } } }). Returns a copy of the
+  // table with each corrected row carrying _corrections; the snapshot itself is not changed.
+  function applyCorrections(table, corrections) {
+    const fixes = (corrections && corrections.weapons) || {};
+    const out = Object.assign({}, table || {});
+    for (const [id, fix] of Object.entries(fixes)) {
+      const rec = out[id];
+      if (!rec || !Array.isArray(rec.attacks) || !fix || !fix.attacks) continue;
+      const copy = JSON.parse(JSON.stringify(rec));
+      for (const a of copy.attacks) {
+        const f = fix.attacks[a.name];
+        if (!f || !f.set) continue;
+        for (const [path, value] of Object.entries(f.set)) {
+          if (typeof value !== 'number') continue;
+          const [section, field] = path.split('.');
+          if (!field) { a[section] = value; continue; }
+          a[section] = Object.assign({}, a[section] || {});
+          a[section][field] = value;
+        }
+        a._corrections = { set: f.set, was: f.was || null, conflict: String(f.conflict || ''), source: String(f.source || '') };
+      }
+      out[id] = copy;
+    }
+    return out;
+  }
+
+  // A build with its chosen Incarnon evolutions counted. I: PantheonIncarnon; perks: the chosen perks (tiersFor's
+  // entries; empty slots skipped); when: the player's conditions ({ key: true }; none: only what is always on).
+  // Returns { build (the normal attack: the perks on the weapon record and in extraSum), formBuild (the same for the
+  // Incarnon form; a melee form's own bonus is added by arsenalModes), split (each fire mode's attacks with the perks
+  // on their records and the mode's own extraSum; an Incarnon mode takes the form's side of each perk) }.
+  // A perk's base damage goes to a mode's main hit only (the first Incarnon attack for the form), dmgAll to all.
+  function withPerks(I, build, split, perks, when) {
+    const list = (perks || []).filter(Boolean);
+    if (!I || !list.length) return { build, formBuild: build, split };
+    const w = build.weapon;
+    const sumOf = inForm => { const out = Object.assign({}, build.extraSum || {}); for (const [k, v] of Object.entries(I.perksSum(list, inForm, [], when))) out[k] = (out[k] || 0) + v; return out; };
+    // An evolution that is worked out from the build's own stats and is always on goes on the record too, so the
+    // arsenal's numbers have it (High Ground: critical chance from status chance; its mirror: status from critical).
+    const normalStatus = Number(I.applyPerks(w, list, false, true, [], when).procChance) || 0;
+    const grown = (rec, inForm) => {
+      const out = Object.assign({}, rec);
+      if (inForm) out.incarnonForm = true;
+      for (const perk of list) {
+        const d = perk.derive;
+        if (!d || (d.normalOnly && inForm) || (perk.mode === 'normal' && inForm) || (perk.mode === 'form' && !inForm) || (d.onlyWhen && !(when && when[d.onlyWhen]))) continue;
+        // In the Incarnon form the game reads the NORMAL attack's status chance (the owner's Dera Vandal, 2026-11-26:
+        // no mods, form 37.5% = 30% + 25% x 30%, the form's own status being 22%; three 60/60 mods: 51% = 30% + 25% x 84%).
+        if (d.kind === 'ccFromSc') out.critFromStatus = inForm ? { k: d.k, max: d.max, from: normalStatus } : { k: d.k, max: d.max };
+        else if (d.kind === 'scFromCc') out.statusFromCrit = { k: d.k, max: d.max };
+      }
+      return out;
+    };
+    const side = inForm => Object.assign({}, build, { weapon: grown(I.applyPerks(w, list, inForm, true, [], when), inForm), extraSum: sumOf(inForm) });
+    let formMain = true;
+    const modes = split && Array.isArray(split.modes) ? split.modes.map(m => {
+      const inForm = /incarnon/i.test(m.name);
+      return Object.assign({}, m, { extraSum: sumOf(inForm), attacks: m.attacks.map((a, i) => {
+        const main = inForm ? formMain : i === 0;
+        if (inForm) formMain = false;
+        return Object.assign({}, a, { weapon: grown(I.applyPerks(a.weapon, list, inForm, main, [], when, a.name), inForm) });
+      }) });
+    }) : null;
+    return { build: side(false), formBuild: side(true), split: modes ? Object.assign({}, split, { modes }) : split };
+  }
+
+  // The upgrade screen's numbers for every way a weapon attacks, with nothing triggered (as the arsenal shows them).
+  // W: PantheonWeapon; build: the engine's build; o: { split (splitAttacks' answer for a gun, or null; withPerks' when
+  // evolutions are chosen), formBuild (the build for a melee Incarnon form, from withPerks; else `build`), meleeForm (a
+  // melee weapon's Incarnon form from PantheonIncarnon.meleeFormOf, or null), formRecord (PantheonIncarnon.formRecord) }.
+  // Returns modes: [{ name, index (the fire mode it is in split.modes; 0 for melee's normal attacks, 1 for its form),
+  //   fromDe (false: the wiki's numbers only), incarnon, note, stats: [{ key, label, unit, value }],
+  //   attacks: [{ name, area (true: it hits an area), radius (m, when known), edge (the share of the damage left at the
+  //     edge, when known), types: [{ type, value }], total, own: [stat rows that differ from the mode's],
+  //     card (the attack's status chance and weights and critical numbers, for its info cards) }] }].
+  // Every stat row and damage type also has `full`, and every attack `totalFull`: the same number with every
+  // conditional of the build turned on (PantheonWeapon.fullBuild).
+  // A gun: one mode per fire mode (normal, alt fire, charged, Incarnon form), each with its hit and its explosion; a
+  // mode that is only the area part of the one before it ("Incarnon Form AoE") joins it.
+  // A melee weapon: its normal attack, heavy attack, slam and heavy slam; and the same in its Incarnon form.
+  function arsenalModes(W, build, o) {
+    const opt = o || {}, w = build.weapon || {}, melee = W.isMelee ? W.isMelee(w) : w.productCategory === 'Melee';
+    const SAME = ['critChance', 'critMultiplier', 'statusChance', 'multishot'];
+    const block = (name, b, more) => {
+      const rows = W.kataExpected(b), total = rows.find(r => r.key === 'damage'), r = W.computeWeapon(W.arsenalBuild(b));
+      // (For the info cards: the status chance and how it is shared between the damage types, the critical numbers.)
+      const more0 = { statusChance: r.statusChance, statusWeights: r.statusWeights, critChance: r.critChance, critMultiplier: r.critMultiplier, avgCrit: r.avgCrit, fireRate: r.fireRate, magazine: r.magazine, vigilante: r.vigilante || 0 };
+      // Beside each arsenal number, the same with every conditional of the build on (`full`; W.fullBuild).
+      const rowsF = W.kataExpected(b, true), totalF = rowsF.find(x => x.key === 'damage'), typesF = W.arsenalDamage(b, true), rF = W.computeWeapon(W.fullBuild(b));
+      more0.full = { statusChance: rF.statusChance, statusWeights: rF.statusWeights, critChance: rF.critChance, critMultiplier: rF.critMultiplier, avgCrit: rF.avgCrit, fireRate: rF.fireRate, magazine: rF.magazine, vigilante: rF.vigilante || 0 };
+      const types = W.arsenalDamage(b).map(t => Object.assign({}, t, { full: (typesF.find(x => x.type === t.type) || {}).value }));
+      for (const t of typesF) if (!types.some(x => x.type === t.type)) types.push({ type: t.type, value: 0, full: t.value });
+      return Object.assign({ name, area: false, radius: null, edge: null, types, total: total ? total.value : 0, totalFull: totalF ? totalF.value : 0, own: [], card: more0, build: b, kind: 'normal',
+        rows: rows.filter(x => x.key !== 'damage' && x.key !== 'heavyDamage').map(x => Object.assign({}, x, { full: (rowsF.find(y => y.key === x.key) || {}).value })) }, more || {});
+    };
+    // A part of an attack (heavy, slam) has the attack's damage types in the same shares.
+    const shared = (types, total, totalFull) => { const sum = types.reduce((a, t) => a + t.value, 0), sumF = types.reduce((a, t) => a + (t.full || 0), 0);
+      return sum > 0 && total > 0 ? types.map(t => ({ type: t.type, value: t.value * total / sum, full: sumF > 0 && totalFull > 0 ? (t.full || 0) * totalFull / sumF : null })) : []; };
+    const finish = (mode, blocks) => {
+      const first = blocks[0];
+      mode.stats = first.rows;
+      mode.attacks = blocks.map((b, i) => {
+        const own = i ? b.rows.filter(r => SAME.includes(r.key) && Math.abs(r.value - ((first.rows.find(x => x.key === r.key) || {}).value || 0)) > 0.005) : [];   // (smaller than the screen can show: the same)
+        return { name: b.name, area: b.area, radius: b.radius, edge: b.edge, types: b.types, total: b.total, totalFull: b.totalFull == null ? null : b.totalFull, own, card: b.card || null, build: b.build || null, kind: b.kind || 'normal' };
+      });
+      return mode;
+    };
+    if (melee) {
+      const one = (b, mode) => {
+        const first = block('Normal attack', b), r = W.computeWeapon(W.arsenalBuild(b)), rF = W.computeWeapon(W.fullBuild(b)), blocks = [first];
+        const part = (name, total, totalFull, more) => { if (total > 0) blocks.push(Object.assign({ name, area: false, radius: null, edge: null, types: shared(first.types, total, totalFull), total, totalFull: totalFull > 0 ? totalFull : null, rows: [], build: b,
+          kind: name === 'Heavy attack' ? 'heavy' : name === 'Slam' ? 'slam' : 'heavySlam' }, more || {})); };
+        if (r.heavy) part('Heavy attack', r.heavy.perHit, rF.heavy ? rF.heavy.perHit : 0);
+        if (r.slam) {
+          part('Slam', r.slam.hit, rF.slam ? rF.slam.hit : 0, { area: true, radius: r.slam.radius, edge: r.slam.edge });
+          part('Heavy slam', r.slam.heavyHit, rF.slam ? rF.slam.heavyHit : 0, { area: true, radius: r.slam.heavyRadius, edge: r.slam.heavyEdge });
+        }
+        return finish(mode, blocks);
+      };
+      const modes = [one(build, { name: 'Normal', index: 0, fromDe: true, incarnon: false, note: '' })];
+      const form = opt.meleeForm;
+      if (form) {
+        const extra = Object.assign({}, (opt.formBuild || build).extraSum || {});
+        for (const [k, v] of Object.entries(form.sum || {})) extra[k] = (extra[k] || 0) + (Number(v) || 0);
+        const fb = opt.formBuild || build;
+        const rec = typeof opt.formRecord === 'function' ? opt.formRecord(fb.weapon || w, form) : (fb.weapon || w);
+        const also = (form.hits || []).map(h => h.name).filter(Boolean);
+        modes.push(one(Object.assign({}, opt.formBuild || build, { weapon: rec, extraSum: extra }),
+          { name: 'Incarnon form', index: 1, fromDe: false, incarnon: true,
+            note: [form.entry ? 'Entered with ' + form.entry : '', form.seconds ? 'lasts ' + form.seconds + ' s' : '', also.length ? 'adds ' + also.join(', ') + ' (not in these numbers)' : '', form.extra || ''].filter(Boolean).join('; ') }));
+      }
+      return modes;
+    }
+    const split = opt.split && Array.isArray(opt.split.modes) && opt.split.modes.length ? opt.split : null;
+    if (!split) return [finish({ name: '', index: 0, fromDe: true, incarnon: false, note: '' }, [block('', build)])];
+    const modes = [];
+    split.modes.forEach((m, index) => {
+      const blocks = m.attacks.map(a => block(a.name, Object.assign({}, build, m.extraSum ? { extraSum: m.extraSum } : null, { weapon: a.weapon }),
+        { area: a.shotType === 'AoE', radius: a.falloff && Number(a.falloff.EndRange) > 0 ? Number(a.falloff.EndRange) : null,
+          edge: a.falloff && a.falloff.Reduction != null ? 1 - Number(a.falloff.Reduction) : null }));
+      const host = modes.find(x => m.name.indexOf(x.name + ' ') === 0);
+      if (host && blocks.every(b => b.area)) { host.blocks.push(...blocks); return; }
+      modes.push({ name: m.name, index, fromDe: !!m.fromDe, incarnon: /incarnon/i.test(m.name), note: '', blocks });
+    });
+    return modes.map(m => { const blocks = m.blocks; delete m.blocks; return finish(m, blocks); });
+  }
+
+  // One number of an attack, as the stats table shows it. b: the attack's build (arsenalModes puts it on each attack);
+  // kind: 'normal', 'heavy', 'slam' or 'heavySlam'; key: a stat row's key, 'damage' (the total) or 'type:Heat'; full:
+  // with every conditional on. A heavy attack's or slam's number is its total, whatever the key.
+  function statValue(W, b, kind, key, full) {
+    if (kind && kind !== 'normal') {
+      const r = W.computeWeapon(full ? W.fullBuild(b) : W.arsenalBuild(b));
+      return (kind === 'heavy' ? r.heavy && r.heavy.perHit : kind === 'slam' ? r.slam && r.slam.hit : r.slam && r.slam.heavyHit) || 0;
+    }
+    if (/^type:/.test(key)) return (W.arsenalDamage(b, full).find(t => t.type === key.slice(5)) || { value: 0 }).value;
+    return (W.kataExpected(b, full).find(r => r.key === key) || { value: 0 }).value;
+  }
+  // What each thing fitted to the build adds to one number: the number with it less the number without it, for the
+  // arsenal's value and for the all-on one. [{ name, arsenal, full }], only those that change either. The lines need
+  // not add up to the number: things multiply each other. Mods, the Exilus mod, the arcane, the Warframe's aura and
+  // arcanes are taken out one at a time (the page adds Archon shards and Incarnon evolutions the same way).
+  function contributions(W, b, kind, key) {
+    const slots = [];
+    (b.mods || []).forEach((x, i) => { if (x && x.mod) slots.push({ name: x.mod.name || 'Riven mod', without: () => Object.assign({}, b, { mods: b.mods.map((y, j) => (j === i ? null : y)) }) }); });
+    for (const k of ['exilus', 'arcane', 'aura']) if (b[k] && b[k].mod) slots.push({ name: b[k].mod.name + (k === 'aura' ? ' (aura)' : ''), without: () => Object.assign({}, b, { [k]: null }) });
+    (b.frameArcanes || []).forEach((x, i) => { if (x && x.mod) slots.push({ name: x.mod.name + ' (Warframe arcane)', without: () => Object.assign({}, b, { frameArcanes: b.frameArcanes.map((y, j) => (j === i ? null : y)) }) }); });
+    const a0 = statValue(W, b, kind, key, false), a1 = statValue(W, b, kind, key, true);
+    const eps = v => 5e-4 * Math.max(1, Math.abs(v));
+    return slots.map(x => { const w = x.without(); return { name: x.name, arsenal: a0 - statValue(W, w, kind, key, false), full: a1 - statValue(W, w, kind, key, true) }; })
+      .filter(x => Math.abs(x.arsenal) > eps(a0) || Math.abs(x.full) > eps(a1));
+  }
+
+  // A weapon whose form follows its stance (s52): the Dark Split-Sword is dual swords with a Dual Swords stance (or
+  // none) and a heavy blade with a Heavy Blade stance, each form with its own numbers (the wiki's rows, one a form).
+  // STANCE_FORMS: weapon id -> { the stance's kind (DE's compatName): the id the wiki files that form under }.
+  // Returns the record itself, or a copy with the form's normal attack as its base (damage, critical chance and
+  // multiplier, status chance, attack speed) and _form: the form's name. The same copy is given each time.
+  const STANCE_FORMS = { '/Lotus/Weapons/Tenno/Melee/Swords/DarkSword/DarkSwordDaggerHybridWeapon': { 'Heavy Blade': '/Lotus/Weapons/Tenno/Melee/Swords/DarkSword/DarkSwordDaggerSingle' } };
+  const formCopies = new WeakMap();
+  function stanceForm(record, stance, table, types) {
+    const forms = record && STANCE_FORMS[record.uniqueName], kind = stance && stance.compatName, id = forms && kind ? forms[kind] : null;
+    const row = id && table ? table[id] : null, a = row && Array.isArray(row.attacks) ? row.attacks.find(x => x && x.name === 'Normal Attack') : null;
+    if (!a || !a.damage || !Array.isArray(types)) return record;
+    const kept = formCopies.get(record);
+    if (kept && kept._form === kind) return kept;
+    const per = types.map(t => (typeof a.damage[t] === 'number' && a.damage[t] > 0 ? a.damage[t] : 0)), total = per.reduce((x, y) => x + y, 0);
+    if (!(total > 0)) return record;
+    const out = Object.assign({}, record, { damagePerShot: per, totalDamage: total, _form: kind });
+    for (const [from, to] of [['critChance', 'criticalChance'], ['critMultiplier', 'criticalMultiplier'], ['statusChance', 'procChance'], ['fireRate', 'fireRate']]) if (typeof a[from] === 'number' && a[from] >= 0) out[to] = a[from];
+    formCopies.set(record, out);
+    return out;
+  }
+
+  const api = { splitAttacks, computeMode, versusMode, applyCorrections, correctBase, applyBaseCorrections, withPerks, arsenalModes, statValue, contributions, stanceForm, STANCE_FORMS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.PantheonAttacks = api;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -1,0 +1,191 @@
+{
+ "_licence": "WARFRAME Wiki (wiki.warframe.com), CC BY-NC-SA 3.0. Converted by hand from the Finisher page's three tables.",
+ "readAt": 1795840281920,
+ "source": "https://wiki.warframe.com/w/Finisher (page revision 2026-09-23)",
+ "data": {
+  "_about": "A finisher's damage as a multiple of the weapon's damage, by the wiki's weapon class; three weapons have a row of their own. ground: a ground finisher (several hits added up). stealth, back, front: multiplied again by one plus the stealth bonus (0.2 a weapon rank, 0.15 for a rank-40 weapon: 8 at top rank). The page's stealth and back columns disagree for some classes; both are kept as written.",
+  "stealthBonusAtTopRank": 7,
+  "classes": {
+   "Assault Saw": {
+    "ground": 9,
+    "back": 10,
+    "front": 10
+   },
+   "Bayonet": {
+    "ground": 24,
+    "stealth": 12,
+    "back": 12,
+    "front": 2
+   },
+   "Blade and Whip": {
+    "ground": 10,
+    "stealth": 8,
+    "back": 8,
+    "front": 8
+   },
+   "Claws": {
+    "ground": 13.5,
+    "stealth": 8,
+    "back": 8,
+    "front": 8
+   },
+   "Dagger": {
+    "ground": 10,
+    "stealth": 6,
+    "back": 6,
+    "front": 6
+   },
+   "Dual Daggers": {
+    "ground": 16,
+    "stealth": 6,
+    "back": 6,
+    "front": 6
+   },
+   "Dual Swords": {
+    "ground": 16,
+    "stealth": 8,
+    "back": 8,
+    "front": 8
+   },
+   "Fist": {
+    "ground": 30,
+    "stealth": 8,
+    "back": 8,
+    "front": 8
+   },
+   "Glaive": {
+    "ground": 10,
+    "stealth": 8,
+    "back": 8,
+    "front": 8
+   },
+   "Gunblade": {
+    "ground": 10,
+    "stealth": 8,
+    "back": 8,
+    "front": 8
+   },
+   "Hammer": {
+    "ground": 12,
+    "stealth": 12,
+    "back": 24,
+    "front": 12
+   },
+   "Heavy Blade": {
+    "ground": 12,
+    "stealth": 12,
+    "back": 8,
+    "front": 2
+   },
+   "Heavy Scythe": {
+    "ground": 12,
+    "stealth": 12,
+    "back": 6,
+    "front": 2
+   },
+   "Machete": {
+    "ground": 10,
+    "stealth": 8,
+    "back": 8,
+    "front": 8
+   },
+   "Nikana": {
+    "ground": 10,
+    "stealth": 8,
+    "back": 8,
+    "front": 16
+   },
+   "Nunchaku": {
+    "ground": 10,
+    "stealth": 6,
+    "back": 8,
+    "front": 8
+   },
+   "Polearm": {
+    "ground": 12,
+    "stealth": 6,
+    "back": 6,
+    "front": 6
+   },
+   "Rapier": {
+    "ground": 10,
+    "stealth": 8,
+    "back": 24,
+    "front": 8
+   },
+   "Scythe": {
+    "ground": 12,
+    "stealth": 12,
+    "back": 16,
+    "front": 8
+   },
+   "Sparring": {
+    "ground": 30,
+    "stealth": 8,
+    "back": 8,
+    "front": 8
+   },
+   "Staff": {
+    "ground": 10,
+    "stealth": 6,
+    "back": 6,
+    "front": 6
+   },
+   "Sword": {
+    "ground": 10,
+    "stealth": 16,
+    "back": 8,
+    "front": 8
+   },
+   "Sword and Shield": {
+    "ground": 8,
+    "stealth": 8,
+    "back": 8,
+    "front": 8
+   },
+   "Tonfa": {
+    "ground": 20,
+    "stealth": 8,
+    "back": 8,
+    "front": 8
+   },
+   "Two-Handed Nikana": {
+    "ground": 12,
+    "stealth": 8,
+    "back": 8,
+    "front": 8
+   },
+   "Warfan": {
+    "ground": 10,
+    "stealth": 8,
+    "back": 8,
+    "front": 8
+   },
+   "Whip": {
+    "ground": 10,
+    "stealth": 8,
+    "back": 8,
+    "front": 8
+   }
+  },
+  "weapons": {
+   "Exalted Blade": {
+    "ground": 12,
+    "stealth": 16,
+    "back": 8,
+    "front": 8
+   },
+   "Valkyr Talons": {
+    "ground": 54,
+    "stealth": 4,
+    "back": 16,
+    "front": 16
+   },
+   "Rumblejack": {
+    "stealth": 10.4,
+    "back": 10.4,
+    "front": 10.4
+   }
+  }
+ }
+}

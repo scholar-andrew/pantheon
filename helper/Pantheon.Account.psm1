@@ -1,0 +1,459 @@
+# Pantheon account snapshot (Hermes + Muninn + Norns): imports a player's inventory, keeps only the
+# fields Pantheon uses, and records what changed between imports.
+#
+# Reads: AlecaFrame's inventory cache (%LOCALAPPDATA%\AlecaFrame\lastData.dat, or PANTHEON_ALECA_FILE),
+# read only and never changed; or an inventory JSON the player imports. Sends nothing anywhere.
+# Writes: %LOCALAPPDATA%\Pantheon\accounts\<accountKey>\ (inventory.json trimmed to the allow-list,
+# meta.json, summary.json, history\<unix ms>.json) and accounts.json. The account key is a SHA-256 of
+# the account's creation time, so no account id or name is written in folder names.
+# Refuses: files that don't decrypt or parse, inventories without the expected lists, and imports
+# where most resources vanish at once (a bad read must never wipe the snapshot).
+#
+# AlecaFrame's cache is AES-128-CBC with a fixed key and IV; the values below are the ones published
+# in the open-source WFHelper project (MIT), services/alecaFrameInventory.ts. Credit: AlecaFrame, WFHelper.
+
+Set-StrictMode -Version 2.0
+
+$script:AccUtf8 = New-Object System.Text.UTF8Encoding($false)
+$script:AlecaKey = [byte[]](76, 69, 79, 45, 65, 76, 69, 67, 9, 69, 79, 45, 65, 76, 69, 67)
+$script:AlecaIv = [byte[]](49, 50, 70, 71, 66, 51, 54, 45, 76, 69, 51, 45, 113, 61, 57, 0)
+$script:MaxInventoryBytes = 64MB
+
+# Only these inventory fields are kept (everything else, e.g. clan, mailbox, settings, cosmetics, is dropped).
+$script:KeptFields = @(
+    'PlayerLevel', 'RegularCredits', 'PremiumCredits', 'PremiumCreditsFree', 'FusionPoints', 'PrimeTokens',
+    'Suits', 'LongGuns', 'Pistols', 'Melee', 'SpaceSuits', 'SpaceGuns', 'SpaceMelee', 'MechSuits',
+    'Sentinels', 'SentinelWeapons', 'KubrowPets', 'MoaPets', 'OperatorAmps', 'Motorcycles', 'DrifterMelee',
+    'Upgrades', 'RawUpgrades', 'MiscItems', 'Recipes', 'PendingRecipes', 'Consumables', 'LevelKeys', 'QuestKeys',
+    'XPInfo', 'Missions', 'Affiliations', 'DailyFocus', 'FocusAbility', 'FocusXP', 'FocusUpgrades', 'PlayerSkills',
+    'InfestedFoundry', 'EvolutionProgress', 'SpecialItems', 'LastInventorySync', 'CrewShipWeapons', 'Horses',
+    'LoadOutPresets', 'CurrentLoadOutIds',   # P2: the saved loadouts and which one is active (Lachesis)
+    'DataKnives',   # plan 28 step 2 (s52): the Parazon and its mod configs, for the loadout screen
+    'SeasonChallengeHistory', 'ChallengeProgress',   # R147: Nightwave acts done and progress on them
+    'CrewShips', 'CrewShipWeaponSkins',   # s31: the Railjack's fitted parts and the repaired ones' rolls (reactor battle stats)
+    # s39 (plan 21): what the game shows done for the Kairos checklist. Sortie and Archon Hunt missions and rewards
+    # (by the world state's ids), The Circuit and The Descendia (this week's progress), dated weekly and daily
+    # missions (Steel Path incursions, Maroo, Clem), weekly shop purchases, the 1999 calendar, the daily limits
+    # left (valid until NextRefill), Simaris' daily target, and whether the Archimedeas are unlocked.
+    'CompletedSorties', 'LastSortieReward', 'LastLiteSortieReward', 'EndlessXP', 'DescentRewards',
+    'PeriodicMissionCompletions', 'RecentVendorPurchases', 'CalendarProgress', 'NextRefill',
+    'DailyAffiliation', 'DailyAffiliationPvp', 'DailyAffiliationLibrary', 'DailyAffiliationCetus', 'DailyAffiliationQuills',
+    'DailyAffiliationSolaris', 'DailyAffiliationVentkids', 'DailyAffiliationVox', 'DailyAffiliationEntrati',
+    'DailyAffiliationNecraloid', 'DailyAffiliationZariman', 'DailyAffiliationKahl', 'DailyAffiliationCavia', 'DailyAffiliationHex',
+    'LibraryAvailableDailyTaskInfo', 'EntratiLabConquestUnlocked', 'EchoesHexConquestUnlocked')
+
+# Gear lists whose items carry XP; their per-item XP goes into the summary as xp|<item id> (P2).
+$script:XpLists = @('Suits', 'LongGuns', 'Pistols', 'Melee', 'SpecialItems', 'SpaceSuits', 'SpaceGuns', 'SpaceMelee', 'MechSuits',
+    'Sentinels', 'SentinelWeapons', 'KubrowPets', 'MoaPets', 'OperatorAmps', 'Motorcycles', 'DrifterMelee', 'Horses')
+
+# CurrentLoadOutIds is a list in the order of the LoadOutPresets categories (checked on the owner's file,
+# 2026-11-23: [0] NORMAL = the active "14. NOVA" preset whose frame matched the last mission's, [1] SENTINEL,
+# [2] ARCHWING, [7] DATAKNIFE). Preset slots: s frame, p secondary, l primary, m melee, h arch-gun, a exalted.
+$script:LoadOutOrder = @('NORMAL', 'SENTINEL', 'ARCHWING', 'NORMAL_PVP', 'LUNARO', 'OPERATOR', 'GEAR', 'DATAKNIFE', 'KDRIVE', 'MECH', 'OPERATOR_ADULT')
+$script:PresetSlots = [ordered]@{ s = 'frame'; l = 'primary'; p = 'secondary'; m = 'melee'; h = 'archgun'; a = 'exalted' }
+
+function Test-PantheonKey {
+    # Whether a dictionary (JavaScriptSerializer's Dictionary, a hashtable or an ordered one) has a key.
+    param($Dict, [string]$Key)
+    return ($Dict -is [System.Collections.IDictionary] -and @($Dict.Keys) -contains $Key)
+}
+
+function Get-PantheonOid {
+    # The 24-hex id of an inventory id ({ "$oid": ... }, { "$id": ... } or { ItemId: ... }), lower case.
+    param($Value)
+    if ($Value -is [System.Collections.IDictionary]) {
+        foreach ($k in '$oid', '$id') { if ((Test-PantheonKey $Value $k)) { return ([string]$Value[$k]).ToLowerInvariant() } }
+        if ((Test-PantheonKey $Value 'ItemId')) { return (Get-PantheonOid -Value $Value['ItemId']) }
+    } elseif ($Value -and $Value.PSObject -and $Value.PSObject.Properties['$oid']) { return ([string]$Value.'$oid').ToLowerInvariant() }
+    return $null
+}
+
+function Get-PantheonInventorySyncTime {
+    # When the game last synced this inventory: LastInventorySync is an ObjectId, whose first 8 hex digits are
+    # unix seconds (owner's file: 6b042cbb = the second the mission succeeded). 0 when unknown.
+    param($Inventory)
+    if (-not (Test-PantheonKey $Inventory 'LastInventorySync')) { return [long]0 }
+    $id = Get-PantheonOid -Value $Inventory['LastInventorySync']
+    if ($id -notmatch '^[0-9a-f]{24}$') { return [long]0 }
+    return ([Convert]::ToInt64($id.Substring(0, 8), 16) * 1000)
+}
+
+function Get-PantheonActiveLoadout {
+    # The active NORMAL preset (name, id, item per slot, mod config per slot) and the active companion and
+    # archwing preset names. $null when the inventory has no presets.
+    param($Inventory)
+    if (-not ((Test-PantheonKey $Inventory 'LoadOutPresets') -and (Test-PantheonKey $Inventory 'CurrentLoadOutIds'))) { return $null }
+    $presets = $Inventory['LoadOutPresets']; $cur = @($Inventory['CurrentLoadOutIds'])
+    if (-not ($presets -is [System.Collections.IDictionary])) { return $null }
+    $out = [ordered]@{}
+    foreach ($pair in @(@('NORMAL', 'normal'), @('SENTINEL', 'companion'), @('ARCHWING', 'archwing'))) {
+        $i = [array]::IndexOf($script:LoadOutOrder, $pair[0])
+        if ($i -ge $cur.Count -or -not (Test-PantheonKey $presets $pair[0])) { continue }
+        $want = Get-PantheonOid -Value $cur[$i]
+        $hit = @(@($presets[$pair[0]]) | Where-Object { $_ -is [System.Collections.IDictionary] -and (Get-PantheonOid -Value $_) -eq $want }) | Select-Object -First 1
+        if (-not $hit) { continue }
+        $p = [ordered]@{ id = $want; name = $(if ((Test-PantheonKey $hit 'n')) { [string]$hit['n'] } else { '' }) }
+        if ($pair[1] -eq 'normal') {
+            $items = [ordered]@{}; $configs = [ordered]@{}
+            foreach ($slot in $script:PresetSlots.Keys) {
+                if (-not (Test-PantheonKey $hit $slot)) { continue }
+                $iid = Get-PantheonOid -Value $hit[$slot]
+                if ($iid -and $iid -ne '000000000000000000000000') { $items[$script:PresetSlots[$slot]] = $iid; if ($hit[$slot] -is [System.Collections.IDictionary] -and (Test-PantheonKey $hit[$slot] 'mod')) { $configs[$script:PresetSlots[$slot]] = [int]$hit[$slot]['mod'] } }
+            }
+            $p.items = $items; $p.configs = $configs
+        }
+        $out[$pair[1]] = $p
+    }
+    if ($out.Count -eq 0) { return $null }
+    return $out
+}
+
+function Get-PantheonNowMsA { return [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+
+function Get-PantheonAlecaPath {
+    if ($env:PANTHEON_ALECA_FILE) { return $env:PANTHEON_ALECA_FILE }
+    return (Join-Path $env:LOCALAPPDATA 'AlecaFrame\lastData.dat')
+}
+
+function Unprotect-PantheonAlecaBytes {
+    param([byte[]]$Bytes)
+    $aes = [System.Security.Cryptography.Aes]::Create()
+    try {
+        $aes.Mode = 'CBC'; $aes.Padding = 'PKCS7'; $aes.Key = $script:AlecaKey; $aes.IV = $script:AlecaIv
+        $plain = $aes.CreateDecryptor().TransformFinalBlock($Bytes, 0, $Bytes.Length)
+        return $script:AccUtf8.GetString($plain)
+    } finally { $aes.Dispose() }
+}
+
+function New-PantheonSerializer {
+    Add-Type -AssemblyName System.Web.Extensions
+    $s = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+    $s.MaxJsonLength = [int]::MaxValue
+    $s.RecursionLimit = 100
+    return $s
+}
+
+function ConvertFrom-PantheonInventoryText {
+    # Returns the inventory as a dictionary, unwrapping AlecaFrame's {InventoryJson: "..."} wrapper.
+    param([string]$Text)
+    $serializer = New-PantheonSerializer
+    $value = $serializer.DeserializeObject($Text.TrimStart([char]0xFEFF))
+    for ($depth = 0; $depth -lt 6; $depth++) {
+        if (-not ($value -is [System.Collections.IDictionary])) { break }
+        if ($value.ContainsKey('Suits') -or $value.ContainsKey('MiscItems')) { return $value }
+        $next = $null
+        foreach ($k in 'InventoryJson', 'inventoryJson', 'inventory_json', 'payload', 'data') { if ($value.ContainsKey($k)) { $next = $value[$k]; break } }
+        if ($next -is [string]) { $value = $serializer.DeserializeObject($next) } elseif ($null -ne $next) { $value = $next } else { break }
+    }
+    throw 'This is not a Warframe inventory (no Suits or MiscItems list found)'
+}
+
+function Test-PantheonInventory {
+    # Throws when the inventory is clearly unusable.
+    param($Inventory)
+    foreach ($k in 'Suits', 'MiscItems', 'XPInfo') {
+        if (-not $Inventory.ContainsKey($k) -or -not ($Inventory[$k] -is [System.Collections.ICollection]) -or $Inventory[$k].Count -lt 1) {
+            throw "The inventory's '$k' list is missing or empty"
+        }
+    }
+    if (-not $Inventory.ContainsKey('Created')) { throw 'The inventory has no account creation date' }
+}
+
+function Get-PantheonAccountKey {
+    param($Inventory)
+    $created = $Inventory['Created']
+    $raw = ''
+    if ($created -is [System.Collections.IDictionary] -and $created.ContainsKey('$date')) {
+        $d = $created['$date']
+        if ($d -is [System.Collections.IDictionary] -and $d.ContainsKey('$numberLong')) { $raw = [string]$d['$numberLong'] } else { $raw = [string]$d }
+    } else { $raw = [string]$created }
+    if (-not $raw) { throw 'The account creation date could not be read' }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { return (($sha.ComputeHash($script:AccUtf8.GetBytes('pantheon-account|' + $raw)) | ForEach-Object { $_.ToString('x2') }) -join '') } finally { $sha.Dispose() }
+}
+
+function Get-PantheonInventorySummary {
+    # A flat map of counts used for history: resources, currencies, mastery, standing.
+    param($Inventory)
+    $sum = @{}
+    foreach ($k in 'RegularCredits', 'FusionPoints', 'PremiumCredits', 'PremiumCreditsFree', 'PlayerLevel') {
+        if ($Inventory.ContainsKey($k)) { $sum["cur:$k"] = [long]$Inventory[$k] }
+    }
+    foreach ($list in 'MiscItems', 'RawUpgrades', 'Recipes', 'Consumables') {
+        if ($Inventory.ContainsKey($list) -and $Inventory[$list] -is [System.Collections.ICollection]) {
+            foreach ($e in $Inventory[$list]) {
+                if ($e -is [System.Collections.IDictionary] -and $e.ContainsKey('ItemType') -and $e.ContainsKey('ItemCount')) { $sum["$list|$($e['ItemType'])"] = [long]$e['ItemCount'] }
+            }
+        }
+    }
+    if ($Inventory.ContainsKey('Affiliations')) {
+        foreach ($a in $Inventory['Affiliations']) { if ($a -is [System.Collections.IDictionary] -and $a.ContainsKey('Tag') -and $a.ContainsKey('Standing')) { $sum["standing|$($a['Tag'])"] = [long]$a['Standing'] } }
+    }
+    if ($Inventory.ContainsKey('XPInfo')) { $sum['count:mastered'] = [long]$Inventory['XPInfo'].Count }
+    # Helminth (session s32): each secretion's count (tenths of a percent of the tank) and the invigorations-applied
+    # counter, so an infusion and its cost show up between two imports.
+    if ($Inventory.ContainsKey('InfestedFoundry') -and $Inventory['InfestedFoundry'] -is [System.Collections.IDictionary]) {
+        $foundry = $Inventory['InfestedFoundry']
+        if ($foundry.ContainsKey('Resources') -and $foundry['Resources'] -is [System.Collections.ICollection]) {
+            foreach ($r in $foundry['Resources']) {
+                if ($r -is [System.Collections.IDictionary] -and $r.ContainsKey('ItemType') -and $r.ContainsKey('Count')) { $sum["helminth|$($r['ItemType'])"] = [long]$r['Count'] }
+            }
+        }
+        if ($foundry.ContainsKey('InvigorationsApplied') -and $null -ne $foundry['InvigorationsApplied']) { $sum['helminth|InvigorationsApplied'] = [long]$foundry['InvigorationsApplied'] }
+    }
+    # Each invigorated Warframe's invigoration end (unix ms) by its game type, so the history says which frames an
+    # infusion went to and the cost can be learned per frame (two copies of one frame: the later end).
+    if ($Inventory.ContainsKey('Suits') -and $Inventory['Suits'] -is [System.Collections.ICollection]) {
+        foreach ($s in $Inventory['Suits']) {
+            if (-not ($s -is [System.Collections.IDictionary] -and $s.ContainsKey('ItemType') -and $s.ContainsKey('UpgradesExpiry'))) { continue }
+            $e = $s['UpgradesExpiry']; $ms = [long]0
+            if ($e -is [System.Collections.IDictionary] -and $e.ContainsKey('$date')) {
+                $d = $e['$date']
+                if ($d -is [System.Collections.IDictionary] -and $d.ContainsKey('$numberLong')) { [void][long]::TryParse([string]$d['$numberLong'], [ref]$ms) } else { [void][long]::TryParse([string]$d, [ref]$ms) }
+            }
+            $k = "invig|$($s['ItemType'])"
+            if ($ms -gt 0 -and (-not $sum.ContainsKey($k) -or $sum[$k] -lt $ms)) { $sum[$k] = $ms }
+        }
+    }
+    # Nightwave acts (R147), one key per act ("nwact|<short name>#<world state id>"), so a mission's window
+    # shows which acts its standing came from. The value is the act's progress (ChallengeProgress), not 1: the game
+    # adds an act to SeasonChallengeHistory when it hands the act out, not when it is done (session 15.5). The page
+    # (describeChanges) calls an act done when its progress crosses the target in DE's export. "nwact-v2" marks
+    # snapshots that hold progress: the first import after the change is a baseline, not a run of false "done"s.
+    if ($Inventory.ContainsKey('SeasonChallengeHistory') -and $Inventory['SeasonChallengeHistory'] -is [System.Collections.ICollection]) {
+        $nwProgress = @{}
+        if ($Inventory.ContainsKey('ChallengeProgress') -and $Inventory['ChallengeProgress'] -is [System.Collections.ICollection]) {
+            foreach ($p in $Inventory['ChallengeProgress']) {
+                if ($p -is [System.Collections.IDictionary] -and $p.ContainsKey('Name') -and ([string]$p['Name']) -like 'Season*') {
+                    $pv = [long]0; [void][long]::TryParse([string]$p['Progress'], [ref]$pv); $nwProgress[[string]$p['Name']] = $pv
+                }
+            }
+        }
+        foreach ($h in $Inventory['SeasonChallengeHistory']) {
+            if (-not ($h -is [System.Collections.IDictionary] -and $h.ContainsKey('challenge'))) { continue }
+            $c = [string]$h['challenge']; $hid = $(if ($h.ContainsKey('id')) { Get-PantheonOid -Value $h['id'] } else { $null })
+            if (-not $hid -and $h.ContainsKey('id')) { $hid = ([string]$h['id']).ToLowerInvariant() }
+            # Only acts with some progress: one handed out and not started is no change worth a key.
+            if ($c -match '^[A-Za-z0-9_]{1,120}$' -and $nwProgress.ContainsKey($c) -and $nwProgress[$c] -gt 0) { $sum["nwact|$c#$hid"] = [long]$nwProgress[$c] }
+        }
+        $sum['nwact-v2'] = [long]1
+    }
+    # Per-item XP (P2): lets a mission's window show the XP each piece of gear gained, companions included.
+    foreach ($list in $script:XpLists) {
+        if (-not ($Inventory.ContainsKey($list) -and $Inventory[$list] -is [System.Collections.ICollection])) { continue }
+        foreach ($e in $Inventory[$list]) {
+            if (-not ($e -is [System.Collections.IDictionary] -and $e.ContainsKey('XP'))) { continue }
+            $iid = Get-PantheonOid -Value $e
+            if ($iid) { $sum["xp|$iid"] = [long]$e['XP'] }
+        }
+    }
+    return $sum
+}
+
+function Get-PantheonAccountsRoot { param($Settings) return (Join-Path $Settings.DataRoot 'accounts') }
+
+function Read-PantheonJsonFile {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return $null }
+    try { return ([System.IO.File]::ReadAllText($Path, $script:AccUtf8) | ConvertFrom-Json) } catch { return $null }
+}
+
+function Write-PantheonJsonFile {
+    # Writes via .part then moves into place, keeping a .prev copy.
+    param([string]$Path, [string]$Json)
+    $part = $Path + '.part'
+    [System.IO.File]::WriteAllText($part, $Json, $script:AccUtf8)
+    if (Test-Path -LiteralPath $Path) { Copy-Item -LiteralPath $Path -Destination ($Path + '.prev') -Force; Remove-Item -LiteralPath $Path -Force }
+    Move-Item -LiteralPath $part -Destination $Path
+}
+
+function Get-PantheonAccounts {
+    param($Settings)
+    $list = Read-PantheonJsonFile -Path (Join-Path (Get-PantheonAccountsRoot -Settings $Settings) 'accounts.json')
+    if ($list -and $list.PSObject.Properties.Name -contains 'accounts') { return @($list.accounts) }
+    return @()
+}
+
+function Save-PantheonAccountList {
+    param($Settings, $Accounts)
+    $root = Get-PantheonAccountsRoot -Settings $Settings
+    if (-not (Test-Path -LiteralPath $root)) { New-Item -ItemType Directory -Path $root -Force | Out-Null }
+    Write-PantheonJsonFile -Path (Join-Path $root 'accounts.json') -Json (([ordered]@{ accounts = @($Accounts) }) | ConvertTo-Json -Depth 4)
+}
+
+function Get-PantheonOtherHeld {
+    # For every inventory list that is not kept: { <list name>: { <game id>: count } }. Only entries with a plain game
+    # id count (an ItemCount where the game gives one, else 1 an entry). Names, colours, positions, dates and
+    # everything else in those lists are left behind.
+    param($Inventory)
+    $out = [ordered]@{}
+    foreach ($k in @($Inventory.Keys)) {
+        if ($script:KeptFields -contains $k -or [string]$k -notmatch '^[A-Za-z0-9]{1,60}$') { continue }
+        $list = $Inventory[$k]
+        if ($null -eq $list -or $list -is [string] -or $list -isnot [System.Collections.IList]) { continue }
+        $ids = [ordered]@{}
+        foreach ($e in $list) {
+            if ($e -isnot [System.Collections.IDictionary] -or -not $e.ContainsKey('ItemType')) { continue }
+            $id = $e['ItemType']
+            if ($id -isnot [string] -or $id -notmatch '^/Lotus/[A-Za-z0-9_/]{1,200}$') { continue }
+            $n = [long]1
+            if ($e.ContainsKey('ItemCount')) { try { $n = [long]$e['ItemCount'] } catch { $n = [long]1 } }
+            if ($ids.Contains($id)) { $ids[$id] = [long]$ids[$id] + $n } else { $ids[$id] = $n }
+        }
+        if ($ids.Count) { $out[[string]$k] = $ids }
+    }
+    return $out
+}
+
+function Import-PantheonInventory {
+    # Imports inventory text from a source ('aleca' or 'json'). Returns a result object; never throws for
+    # bad input (the result says why it was refused) so callers can show the reason.
+    param($Settings, [string]$Text, [string]$Source, [long]$SourceTime = 0)
+    $now = Get-PantheonNowMsA
+    try {
+        $inventory = ConvertFrom-PantheonInventoryText -Text $Text
+        Test-PantheonInventory -Inventory $inventory
+    } catch { return [pscustomobject]@{ ok = $false; problem = $_.Exception.Message; key = $null; changed = 0 } }
+
+    $key = Get-PantheonAccountKey -Inventory $inventory
+    $dir = Join-Path (Get-PantheonAccountsRoot -Settings $Settings) $key
+    $historyDir = Join-Path $dir 'history'
+    if (-not (Test-Path -LiteralPath $historyDir)) { New-Item -ItemType Directory -Path $historyDir -Force | Out-Null }
+
+    $summary = Get-PantheonInventorySummary -Inventory $inventory
+    $oldSummary = Read-PantheonJsonFile -Path (Join-Path $dir 'summary.json')
+    $old = @{}
+    if ($oldSummary) { foreach ($p in $oldSummary.PSObject.Properties) { $old[$p.Name] = [long]$p.Value } }
+
+    # Shrink guard: if most resource stacks vanished at once, this read is wrong; keep the old snapshot.
+    $oldStacks = @($old.Keys | Where-Object { $_ -like 'MiscItems|*' }).Count
+    $newStacks = @($summary.Keys | Where-Object { $_ -like 'MiscItems|*' }).Count
+    if ($oldStacks -ge 20 -and $newStacks -lt ($oldStacks / 2)) {
+        return [pscustomobject]@{ ok = $false; problem = "Only $newStacks resource stacks, less than half of the last import's $oldStacks; kept the previous snapshot"; key = $key; changed = 0 }
+    }
+
+    # Trimmed inventory: only the allow-listed fields.
+    $trimmed = [ordered]@{}
+    foreach ($k in $script:KeptFields) { if ($inventory.ContainsKey($k)) { $trimmed[$k] = $inventory[$k] } }
+    # Plan 24 (Ebisu): of the lists dropped above (cosmetics, decorations, glyphs and the like) only "which game
+    # ids, and how many of each" is kept, so a shop can say whether you already have a ware. Nothing else of them.
+    $other = Get-PantheonOtherHeld -Inventory $inventory
+    if ($other.Count) { $trimmed['OtherHeld'] = $other }
+    $serializer = New-PantheonSerializer
+    Write-PantheonJsonFile -Path (Join-Path $dir 'inventory.json') -Json ($serializer.Serialize($trimmed))
+
+    # When the snapshot is from (P2): the game's own sync time when the inventory carries it, else the file's
+    # time, else now. Missions are matched to snapshots by this time, not by when Pantheon imported.
+    $syncTime = Get-PantheonInventorySyncTime -Inventory $inventory
+    $snapTime = $(if ($syncTime -gt 0) { $syncTime } elseif ($SourceTime -gt 0) { $SourceTime } else { $now })
+
+    # The active loadout; written into history only when it changed (P2).
+    $loadout = Get-PantheonActiveLoadout -Inventory $inventory
+    $loadoutJson = $(if ($loadout) { $serializer.Serialize($loadout) } else { '' })
+    $loadoutPath = Join-Path $dir 'loadout.json'
+    $oldLoadoutJson = $(if (Test-Path -LiteralPath $loadoutPath) { [System.IO.File]::ReadAllText($loadoutPath, $script:AccUtf8) } else { '' })
+    $loadoutChanged = ($loadoutJson -and $loadoutJson -ne $oldLoadoutJson)
+
+    # History: only what changed (both up and down), as one small file per import.
+    $delta = [ordered]@{}
+    # Nightwave acts (R147) count only once a previous snapshot already listed acts: the first import that reads
+    # them would otherwise show every act ever done as done now. Acts leaving the list (a new season) are no change.
+    # Snapshots from before session 15.5 held 1 per act, not its progress: those count as not knowing the acts.
+    $actsKnown = $old.ContainsKey('nwact-v2')
+    # Helminth keys (session s32) likewise: the first import that records them is no change in secretions.
+    $helminthKnown = @($old.Keys | Where-Object { $_ -like 'helminth|*' }).Count -gt 0
+    # Invigoration ends ("invig|<frame type>", unix ms) are kept in the summary for the next comparison but never go
+    # into `changes` (mission windows and the timeline add those up): a frame whose end is new or later than before
+    # was infused, and goes into the record's own `invigorated` list (frame type -> end).
+    $invigorated = [ordered]@{}
+    foreach ($k in $summary.Keys) {
+        if ($k -eq 'nwact-v2' -or ($k -like 'nwact|*' -and -not $actsKnown)) { continue }
+        if (($k -like 'helminth|*' -or $k -like 'invig|*') -and -not $helminthKnown) { continue }
+        if ($k -like 'invig|*') {
+            if (-not $old.ContainsKey($k) -or [long]$summary[$k] -gt [long]$old[$k]) { $invigorated[$k.Substring(6)] = [long]$summary[$k] }
+            continue
+        }
+        if (-not $old.ContainsKey($k) -or $old[$k] -ne $summary[$k]) { $delta[$k] = @($(if ($old.ContainsKey($k)) { $old[$k] } else { $null }), $summary[$k]) }
+    }
+    foreach ($k in $old.Keys) { if ($k -notlike 'nwact*' -and $k -notlike 'invig|*' -and -not $summary.ContainsKey($k)) { $delta[$k] = @($old[$k], 0) } }
+    # The infusion log (session s32): every import where the Helminth's counter changed or a frame was invigorated,
+    # kept whole (history files are read 50 at a time), so the infusion costs per Warframe build up over months.
+    # Same shape as a history record: the Helminth changes and the frames invigorated (always present, may be empty).
+    $hmChanges = [ordered]@{}
+    foreach ($k in @($delta.Keys)) { if ($k -like 'helminth|*') { $hmChanges[$k] = $delta[$k] } }
+    if ($hmChanges.Contains('helminth|InvigorationsApplied') -or $invigorated.Count -gt 0) {
+        $logPath = Join-Path $dir 'infusions.json'
+        $log = New-Object System.Collections.ArrayList
+        if (Test-Path -LiteralPath $logPath) {
+            $prev = $serializer.DeserializeObject([System.IO.File]::ReadAllText($logPath, $script:AccUtf8))
+            if ($prev -is [System.Collections.IEnumerable] -and -not ($prev -is [string]) -and -not ($prev -is [System.Collections.IDictionary])) { foreach ($e in $prev) { [void]$log.Add($e) } }
+        }
+        [void]$log.Add([ordered]@{ at = $now; sourceTime = $snapTime; changes = $hmChanges; invigorated = $invigorated })
+        Write-PantheonJsonFile -Path $logPath -Json ($serializer.Serialize($log.ToArray()))
+    }
+    if ($delta.Count -gt 0 -or $invigorated.Count -gt 0 -or -not $oldSummary -or $loadoutChanged) {
+        $record = [ordered]@{ at = $now; sourceTime = $snapTime; source = $Source; first = (-not $oldSummary); changes = $delta }
+        if ($invigorated.Count -gt 0) { $record.invigorated = $invigorated }
+        if ($loadoutChanged) { $record.loadout = $loadout }
+        [System.IO.File]::WriteAllText((Join-Path $historyDir ("$now.json")), ($serializer.Serialize($record)), $script:AccUtf8)
+    }
+    if ($loadoutChanged) { Write-PantheonJsonFile -Path $loadoutPath -Json $loadoutJson }
+    Write-PantheonJsonFile -Path (Join-Path $dir 'summary.json') -Json ($serializer.Serialize($summary))
+
+    # Account list and meta.
+    $accounts = @(Get-PantheonAccounts -Settings $Settings)
+    $existing = @($accounts | Where-Object { $_.key -eq $key })
+    $name = 'Account (MR ' + $(if ($inventory.ContainsKey('PlayerLevel')) { $inventory['PlayerLevel'] } else { '?' }) + ')'
+    if ($existing.Count -gt 0 -and $existing[0].name) { $name = $existing[0].name }
+    $meta = [ordered]@{ key = $key; name = $name; source = $Source; importedAt = $now; sourceTime = $SourceTime; mr = $(if ($inventory.ContainsKey('PlayerLevel')) { [int]$inventory['PlayerLevel'] } else { $null }) }
+    $accounts = @($accounts | Where-Object { $_.key -ne $key }) + @([pscustomobject]$meta)
+    Save-PantheonAccountList -Settings $Settings -Accounts $accounts
+    Write-PantheonJsonFile -Path (Join-Path $dir 'meta.json') -Json ($meta | ConvertTo-Json)
+    return [pscustomobject]@{ ok = $true; problem = ''; key = $key; changed = $delta.Count; importedAt = $now }
+}
+
+function Import-PantheonAlecaFile {
+    # Reads, decrypts and imports AlecaFrame's cache. Read only.
+    param($Settings)
+    $path = Get-PantheonAlecaPath
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return [pscustomobject]@{ ok = $false; problem = 'AlecaFrame inventory file not found'; key = $null; changed = 0 } }
+    $info = Get-Item -LiteralPath $path
+    if ($info.Length -gt $script:MaxInventoryBytes) { return [pscustomobject]@{ ok = $false; problem = 'AlecaFrame inventory file is unexpectedly large'; key = $null; changed = 0 } }
+    try {
+        $bytes = [System.IO.File]::ReadAllBytes($path)
+        $text = Unprotect-PantheonAlecaBytes -Bytes $bytes
+    } catch { return [pscustomobject]@{ ok = $false; problem = 'Could not read AlecaFrame''s file: ' + $_.Exception.Message; key = $null; changed = 0 } }
+    return (Import-PantheonInventory -Settings $Settings -Text $text -Source 'aleca' -SourceTime ([DateTimeOffset]$info.LastWriteTimeUtc).ToUnixTimeMilliseconds())
+}
+
+function Get-PantheonAccountFile {
+    # Path of an account's stored file; refuses anything but a 64-hex key and known names.
+    param($Settings, [string]$Key, [string]$Name)
+    if ($Key -notmatch '^[0-9a-f]{64}$' -or @('inventory.json', 'summary.json', 'meta.json', 'source-de-profile.json', 'infusions.json') -notcontains $Name) { return $null }
+    $path = Join-Path (Join-Path (Get-PantheonAccountsRoot -Settings $Settings) $Key) $Name
+    if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
+    return $null
+}
+
+function Get-PantheonAccountHistory {
+    param($Settings, [string]$Key, [int]$Limit = 50)
+    if ($Key -notmatch '^[0-9a-f]{64}$') { return @() }
+    $dir = Join-Path (Join-Path (Get-PantheonAccountsRoot -Settings $Settings) $Key) 'history'
+    if (-not (Test-Path -LiteralPath $dir)) { return @() }
+    $files = @(Get-ChildItem -LiteralPath $dir -Filter '*.json' | Sort-Object { [long]$_.BaseName } -Descending | Select-Object -First $Limit)
+    return @($files | ForEach-Object { Read-PantheonJsonFile -Path $_.FullName } | Where-Object { $_ })
+}
+
+function Set-PantheonAccountName {
+    param($Settings, [string]$Key, [string]$Name)
+    $accounts = @(Get-PantheonAccounts -Settings $Settings)
+    $hit = @($accounts | Where-Object { $_.key -eq $Key })
+    if ($hit.Count -eq 0) { return $false }
+    $hit[0].name = $Name
+    Save-PantheonAccountList -Settings $Settings -Accounts $accounts
+    return $true
+}
+
+# Shared helpers reused by other sources (e.g. Pantheon.Profile.psm1) so every source derives the same
+# account key and writes files the same safe way.
+Export-ModuleMember -Function Import-PantheonInventory, Import-PantheonAlecaFile, Get-PantheonAlecaPath, Get-PantheonAccounts, Get-PantheonAccountFile, Get-PantheonAccountHistory, Set-PantheonAccountName, Unprotect-PantheonAlecaBytes, Get-PantheonAccountKey, New-PantheonSerializer, Get-PantheonAccountsRoot, Save-PantheonAccountList, Write-PantheonJsonFile, Read-PantheonJsonFile, Get-PantheonNowMsA, Get-PantheonActiveLoadout, Get-PantheonInventorySyncTime, Get-PantheonOid

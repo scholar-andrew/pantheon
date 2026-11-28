@@ -1,0 +1,6 @@
+{
+  "Results": [
+    { "AccountId": { "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb" }, "PlayerLevel": 3, "Created": { "$date": { "$numberLong": "1600000000000" } } }
+  ],
+  "Stats": {}
+}

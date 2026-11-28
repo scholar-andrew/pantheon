@@ -1,0 +1,13 @@
+Made-up page for Pantheon's tests.
+==Ranks==
+[[File:MadeUpRankTwo.png|64px]]<br />2 - '''Trusted'''
+[[File:MadeUpRankOne.png|64px]]<br />1 - '''Friend'''
+[[File:MadeUpRankZero.png|64px]]<br />0 - '''Neutral'''
+==Notable Members==
+===Made Up Smith===
+{{SynOfferBox|MadeUpBlade.png|Blade|Made Up Blade Blueprint|1,000|Rank 0: Neutral|blueprint=t}}
+==Offerings==
+{{SynOfferBox|MadeUpBlade.png|Blade|Made Up Blade Blueprint<br />(Made Up Smith)|1,000|Rank 0: Neutral|blueprint=t}}
+{{SynOfferBox|MadeUpMod.png|Mod|Made Up Mod|25,000|Rank 2: Trusted}}
+{{SynOfferBox|MadeUpThing.png|Thing|Thing Nobody Lists|5,000|Rank 1: Friend}}
+{{SynOfferBox|MadeUpWrong.png|Wrong|Made Up Decoration|2,000|Rank 1: Friend}}

@@ -1,0 +1,98 @@
+// Pantheon pictures and symbols (plan 22, step 1; docs/planning/22-graphics-ui.md).
+// Two sources: the core UI symbols shipped with Pantheon (app/img/core: polarity symbols, damage-type icons, rank
+// stars, mod card frame parts, Forma and the like; tools/data/update_core_symbols.py), and the game's own picture of
+// any game thing by its DE id, which the helper keeps on this PC after its first use (/picture?id=...,
+// helper/Pantheon.Pictures.psm1). The page never asks another site for a picture.
+// Drawing helpers (itemPicture, polaritySymbol, damageChip, rankStars, coreItem) use main.js's el().
+'use strict';
+
+(function () {
+  const CORE = '/img/core/';
+  const POLARITY_FILE = { AP_ATTACK: 'madurai', AP_DEFENSE: 'vazarin', AP_TACTIC: 'naramon', AP_POWER: 'zenurik', AP_WARD: 'unairu', AP_PRECEPT: 'penjaga', AP_UMBRA: 'umbra', AP_ANY: 'any' };
+  // Damage types with an icon (PantheonWeapon's names).
+  const DAMAGE = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Corrosive', 'Gas', 'Magnetic', 'Radiation', 'Viral', 'Void', 'Tau', 'True'];
+  // Core item pictures by a short name.
+  const ITEMS = {
+    forma: 'item-forma.png', auraForma: 'item-forma-aura.png', stanceForma: 'item-forma-stance.png', umbraForma: 'item-forma-umbra.png',
+    catalyst: 'item-catalyst.png', reactor: 'item-reactor.png', exilusWarframe: 'item-exilus-warframe.png', exilusWeapon: 'item-exilus-weapon.png',
+    arcaneAdapterPrimary: 'item-arcane-adapter-primary.png', arcaneAdapterSecondary: 'item-arcane-adapter-secondary.png', arcaneAdapterMelee: 'item-arcane-adapter-melee.png'
+  };
+  // The mod card frame looks the core set has parts for, and the parts each has (app/img/core/mod-<look>-<part>.png).
+  const MOD_LOOKS = {
+    bronze: ['background', 'frametop', 'framebottom', 'cornerlights', 'sidelight', 'lowertab', 'toprightbacker'],
+    silver: ['background', 'frametop', 'framebottom', 'cornerlights', 'sidelight', 'lowertab', 'toprightbacker'],
+    gold: ['background', 'frametop', 'framebottom', 'cornerlights', 'sidelight', 'lowertab', 'toprightbacker'],
+    legendary: ['background', 'frametop', 'framebottom', 'cornerlights', 'sidelight', 'lowertab', 'toprightbacker'],
+    riven: ['frametop', 'framebottom', 'cornerlights', 'sidelight', 'lowertab', 'toprightbacker'],
+    galvanized: ['background', 'frametop', 'framebottom', 'sidelight', 'toplight', 'bottomlight'],
+    amalgam: ['background', 'frametop', 'framebottom'],
+    peculiar: ['frametop', 'framebottom', 'cornerlights'],
+    // Archon: no source has this frame as parts; cut from the wiki's finished cards (254 x 373): 'frame' is the whole
+    // open card (picture window see-through, body and blank tabs kept), 'background' an 8-row strip of rails and body.
+    archon: ['frame', 'frametop', 'framebottom', 'background']
+  };
+
+  // The crest on top of an Umbral mod's card and of each set mod's card (app/img/core/mod-header-<name>.png).
+  const MOD_HEADERS = ['umbra', 'ashen', 'augur', 'boneblade', 'femur', 'gladiator', 'hawk', 'hunter', 'mecha', 'raptor', 'spider', 'strain', 'synth', 'tek', 'vigilante'];
+
+  // Game things DE's picture list has no picture for, shipped in the core set instead (from the wiki).
+  const CORE_PICTURE = { '/Lotus/Powersuits/Wraith/Reaper': 'frame-sevagoth-shadow.png', '/Lotus/Powersuits/Wraith/SevagothShadowPrime': 'frame-sevagoth-prime-shadow.png' };
+  // The helper's address for a game thing's picture (or the shipped picture of one DE's list lacks), or null when the
+  // id is not a game id.
+  function pictureUrl(id) {
+    if (typeof id === 'string' && CORE_PICTURE[id]) return CORE + CORE_PICTURE[id];
+    return typeof id === 'string' && /^\/Lotus\/[A-Za-z0-9_/]{1,200}$/.test(id) ? '/picture?id=' + encodeURIComponent(id) : null;
+  }
+  function polarityUrl(p) { return POLARITY_FILE[p] ? CORE + 'polarity-' + POLARITY_FILE[p] + '.svg' : null; }
+  function damageUrl(type) { return DAMAGE.includes(type) ? CORE + 'damage-' + type.toLowerCase() + '.png' : null; }
+  function itemUrl(name) { return ITEMS[name] ? CORE + ITEMS[name] : null; }
+  function modPartUrl(look, part) { return MOD_LOOKS[look] && MOD_LOOKS[look].includes(part) ? CORE + 'mod-' + look + '-' + part + '.png' : null; }
+  function modHeaderUrl(name) { return MOD_HEADERS.includes(name) ? CORE + 'mod-header-' + name + '.png' : null; }
+  function starUrl(on) { return CORE + (on ? 'rank-star-on.png' : 'rank-star-off.png'); }
+  // The device an arcane's symbol sits on in the game, one per rarity (app/img/core/arcane-<rarity>.png); an arcane
+  // with no rarity in the export sits on the common one. And the arcane rank marks.
+  const ARCANE_BACKS = ['common', 'uncommon', 'rare', 'legendary'];
+  function arcaneBack(rarity) { const r = String(rarity || '').toLowerCase(); return ARCANE_BACKS.includes(r) ? r : 'common'; }
+  function arcaneBackUrl(rarity) { return CORE + 'arcane-' + arcaneBack(rarity) + '.png'; }
+  function arcaneRankUrl(on) { return CORE + (on ? 'arcane-rank-on.png' : 'arcane-rank-off.png'); }
+
+  const api = { CORE_PICTURE, POLARITY_FILE, DAMAGE, ITEMS, MOD_LOOKS, MOD_HEADERS, pictureUrl, polarityUrl, damageUrl, itemUrl, modPartUrl, modHeaderUrl, starUrl, ARCANE_BACKS, arcaneBack, arcaneBackUrl, arcaneRankUrl };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window !== 'undefined') window.PantheonPictures = api;
+})();
+
+// A picture that could not be had (not in DE's list, no connection yet) becomes a quiet blank of the same size.
+function pictureBlank(size, label) {
+  return el('span', { class: 'pic pic-none pic-' + size, role: 'img', 'aria-label': label || 'no picture', title: label || '' });
+}
+function pictureImg(src, size, label) {
+  if (!src) return pictureBlank(size, label);
+  const img = el('img', { class: 'pic pic-' + size, src, alt: label || '', loading: 'lazy', decoding: 'async' });
+  if (label) img.title = label;
+  img.addEventListener('error', () => { if (img.parentNode) img.replaceWith(pictureBlank(size, label)); }, { once: true });
+  return img;
+}
+// The game's picture of a thing by its DE id. size: 's' (24 px), 'm' (48), 'l' (96) or 'xl' (192).
+function itemPicture(id, size, label) { return pictureImg(PantheonPictures.pictureUrl(id), size || 'm', label); }
+// A core item picture: 'forma', 'catalyst', 'reactor', 'exilusWarframe', ... (PantheonPictures.ITEMS).
+function coreItem(name, size, label) { return pictureImg(PantheonPictures.itemUrl(name), size || 's', label); }
+// The polarity's own symbol, in the text colour around it (a CSS mask); nothing for no polarity.
+function polaritySymbol(p, label) {
+  if (!PantheonPictures.POLARITY_FILE[p]) return null;
+  const name = label || (typeof PantheonCapacity !== 'undefined' ? PantheonCapacity.polarityName(p) : '');
+  return el('span', { class: 'sym pol pol-' + p, role: 'img', 'aria-label': name, title: name });
+}
+// A damage type's icon alone, or as a chip with its name (and a value when given).
+function damageIcon(type) {
+  return PantheonPictures.damageUrl(type) ? el('span', { class: 'sym dmg dmg-' + type, role: 'img', 'aria-label': type, title: type }) : null;
+}
+function damageChip(type, value) {
+  return el('span', { class: 'dmg-chip dmg-c-' + type }, damageIcon(type), el('span', {}, type), value == null ? null : el('b', {}, String(value)));
+}
+// Rank stars as on a mod card: lit to the rank, the rest unlit.
+function rankStars(rank, max) {
+  const n = Math.max(0, Math.min(Number(max) || 0, 10)), r = Math.max(0, Math.min(Number(rank) || 0, n));
+  const box = el('span', { class: 'rank-stars', role: 'img', 'aria-label': 'rank ' + r + ' of ' + n });
+  for (let i = 0; i < n; i++) box.append(el('img', { class: 'rank-star', src: PantheonPictures.starUrl(i < r), alt: '' }));
+  return box;
+}

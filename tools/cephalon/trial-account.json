@@ -1,0 +1,19 @@
+{
+ "_note": "A made-up account for the Cephalon trial (plan 26, step 1). Never a player's own.",
+ "masteryRank": 22,
+ "credits": 4200000,
+ "platinum": 120,
+ "warframesOwned": ["Excalibur", "Mag", "Volt", "Rhino", "Nova", "Mesa Prime", "Saryn Prime", "Inaros"],
+ "weaponsOwned": ["Braton Prime", "Soma Prime", "Kuva Bramma", "Nikana Prime", "Glaive Prime", "Atomos"],
+ "dailyStandingLimit": 27000,
+ "standingLeftTodayRelaySyndicates": 9000,
+ "syndicates": [
+  {"name": "Steel Meridian", "rank": 5, "standingInRank": 55449, "standingToMax": 76551},
+  {"name": "Red Veil", "rank": 2, "standingInRank": 14000, "standingToMax": 331000},
+  {"name": "New Loka", "rank": -2, "standingInRank": -44000, "note": "hostile"},
+  {"name": "Ostrons", "rank": 3, "standingInRank": 9000, "standingToMax": 292000},
+  {"name": "Cephalon Simaris", "rank": 0, "standingInRank": 125000, "standingToMax": 0}
+ ],
+ "goals": ["Wisp Prime", "Arcane Energize"],
+ "source": "the account copy Pantheon holds (made up for this trial)"
+}

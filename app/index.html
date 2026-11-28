@@ -1,0 +1,118 @@
+<!doctype html>
+<!-- Pantheon page. Served only by the local helper; the token below is replaced per session. -->
+<html lang="en" data-theme="vitruvian" data-motion="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="pantheon-token" content="{{PANTHEON_TOKEN}}">
+  <title>Pantheon</title>
+  <link rel="icon" id="favicon" href="/icons/pantheon-tile.ico">
+  <link rel="stylesheet" href="/css/themes.css">
+  <link rel="stylesheet" href="/css/pantheon.css">
+</head>
+<body>
+  <div class="fx" id="fx" aria-hidden="true"></div>
+  <header class="topbar">
+    <button class="menu-button" id="menuButton" type="button" aria-expanded="false" aria-controls="sideMenu">Menu</button>
+    <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M3 9 12 4l9 5"/><path d="M4 9h16"/><path d="M6 10v8M10 10v8M14 10v8M18 10v8"/><path d="M3 20h18"/></svg>Pantheon</div>
+    <nav class="tabs" id="tabs" aria-label="Daily modules"></nav>
+    <div class="topbar-right">
+      <div class="booster-spot" id="boosterSpot"></div>
+      <div class="world-tabs" id="worldTabs" role="group" aria-label="What is on in the game now"></div>
+    </div>
+  </header>
+  <aside class="side-menu" id="sideMenu" hidden>
+    <nav id="sideNav" aria-label="More modules"></nav>
+  </aside>
+  <main id="main" class="main"></main>
+  <footer class="status-strip">
+    <span id="helperStatus" class="status status-wait">Connecting to the helper</span>
+    <span id="textSize"></span>
+    <span id="versionInfo"></span>
+  </footer>
+  <script src="/js/dom.js"></script>
+  <script src="/js/engine/gamedata.js"></script>
+  <script src="/js/engine/drops.js"></script>
+  <script src="/js/engine/account.js"></script>
+  <script src="/js/engine/weapon.js"></script>
+  <script src="/js/engine/riven.js"></script>
+  <script src="/js/engine/capacity.js"></script>
+  <script src="/js/engine/attacks.js"></script>
+  <script src="/js/engine/thoth.js"></script>
+  <script src="/js/engine/athena.js"></script>
+  <script src="/js/engine/share.js"></script>
+  <script src="/js/engine/import-text.js"></script>
+  <script src="/js/engine/guard.js"></script>
+  <script src="/js/engine/cephalon.js"></script>
+  <script src="/js/engine/cephalon-tools.js"></script>
+  <script src="/js/engine/ledger.js"></script>
+  <script src="/js/engine/status.js"></script>
+  <script src="/js/engine/abilities.js"></script>
+  <script src="/js/engine/frame-stats.js"></script>
+  <script src="/js/engine/ability-rules.js"></script>
+  <script src="/js/engine/kit-synergy.js"></script>
+  <script src="/js/engine/needs.js"></script>
+  <script src="/js/engine/incarnon-perks.js"></script>
+  <script src="/js/engine/sustain-kit.js"></script>
+  <script src="/js/engine/sustain.js"></script>
+  <script src="/js/engine/survival.js"></script>
+  <script src="/js/engine/uptime.js"></script>
+  <script src="/js/engine/ability-measures.js"></script>
+  <script src="/js/engine/planner.js"></script>
+  <script src="/js/engine/frame-planner.js"></script>
+  <script src="/js/engine/news.js"></script>
+  <script src="/js/engine/release.js"></script>
+  <script src="/js/engine/play.js"></script>
+  <script src="/js/engine/audit.js"></script>
+  <script src="/js/engine/explore.js"></script>
+  <script src="/js/engine/goals.js"></script>
+  <script src="/js/engine/progress.js"></script>
+  <script src="/js/engine/kairos.js"></script>
+  <script src="/js/engine/watch.js"></script>
+  <script src="/js/engine/boosters.js"></script>
+  <script src="/js/engine/world-tabs.js"></script>
+  <script src="/js/engine/loadout.js"></script>
+  <script src="/js/engine/companion.js"></script>
+  <script src="/js/engine/amp.js"></script>
+  <script src="/js/engine/plexus.js"></script>
+  <script src="/js/engine/invigorations.js"></script>
+  <script src="/js/engine/seshat.js"></script>
+  <script src="/js/engine/omoikane.js"></script>
+  <script src="/js/engine/names.js"></script>
+  <script src="/js/engine/standing.js"></script>
+  <script src="/js/engine/owned.js"></script>
+  <script src="/js/engine/shops.js"></script>
+  <script src="/js/engine/rotations.js"></script>
+  <script src="/js/pictures.js"></script>
+  <script src="/js/blocks.js"></script>
+  <script src="/js/names.js"></script>
+  <script src="/js/infocards.js"></script>
+  <script src="/js/charts.js"></script>
+  <script src="/js/mimir.js"></script>
+  <script src="/js/hephaestus.js"></script>
+  <script src="/js/ledger-ui.js"></script>
+  <script src="/js/huginn.js"></script>
+  <script src="/js/ganesha.js"></script>
+  <script src="/js/lugh.js"></script>
+  <script src="/js/hermes.js"></script>
+  <script src="/js/kairos.js"></script>
+  <script src="/js/seshat.js"></script>
+  <script src="/js/omoikane.js"></script>
+  <script src="/js/planner-ui.js"></script>
+  <script src="/js/thoth.js"></script>
+  <script src="/js/athena.js"></script>
+  <script src="/js/cephalon.js"></script>
+  <script src="/js/ebisu.js"></script>
+  <script src="/js/frame-planner-ui.js"></script>
+  <script src="/js/hephaestus-frame.js"></script>
+  <script src="/js/hephaestus-loadout.js"></script>
+  <script src="/js/hephaestus-companion.js"></script>
+  <script src="/js/hephaestus-operator.js"></script>
+  <script src="/js/hephaestus-railjack.js"></script>
+  <script src="/js/myth.js"></script>
+  <script src="/js/boosters.js"></script>
+  <script src="/js/world-tabs.js"></script>
+  <script src="/js/invigorations.js"></script>
+  <script src="/js/main.js"></script>
+</body>
+</html>

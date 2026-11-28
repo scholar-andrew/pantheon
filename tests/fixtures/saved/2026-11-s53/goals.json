@@ -1,0 +1,15 @@
+{
+    "version":  1,
+    "goals":  [
+                  {
+                      "id":  "keptgoal00000001",
+                      "item":  "/Lotus/Weapons/Tenno/Rifle/Rifle",
+                      "count":  2,
+                      "order":  1,
+                      "note":  "kept",
+                      "done":  false,
+                      "createdAt":  1795840631504,
+                      "savedAt":  1795840631504
+                  }
+              ]
+}

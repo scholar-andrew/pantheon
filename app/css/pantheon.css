@@ -1,0 +1,1023 @@
+/* Pantheon layout and components. Colours, fonts and decoration come from the theme tokens in
+   themes.css (one theme for the whole app). Fixed colour meanings: --ok, --wait, --fail, --info. */
+:root {
+  --scale: 1;
+  --fs-0: calc(13px * var(--scale));
+  --fs-1: calc(15px * var(--scale));
+  --fs-2: calc(18px * var(--scale));
+  --fs-3: calc(24px * var(--scale));
+}
+* { box-sizing: border-box; }
+/* The body grows with the page (min-height below, not a fixed height): a fixed one ends at the first screen and
+   takes the sticky header with it when the page scrolls past (session 15.5). */
+html, body { margin: 0; }
+html { height: 100%; }
+body {
+  background: var(--bg); background-attachment: fixed; color: var(--text);
+  font: var(--fs-1)/1.45 var(--font);
+  display: grid; grid-template-rows: auto 1fr auto; min-height: 100vh;
+}
+/* Links in the theme's colours (the browser's own blue is hard to read on the dark themes). */
+a { color: var(--accent-hot); text-decoration-color: var(--line); text-underline-offset: 2px; }
+a:visited { color: var(--accent); }
+a:hover, a:focus-visible { color: var(--text); text-decoration-color: currentColor; }
+.topbar, .main, .status-strip { position: relative; z-index: 1; }
+/* The header stays at the top while the page scrolls (session 15.5), above the page but below the side menu. */
+.topbar { position: sticky; top: 0; z-index: 4; }
+.topbar { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--bar); border-bottom: 1px solid var(--line); flex-wrap: wrap; backdrop-filter: blur(6px); }
+.brand { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-size: var(--fs-2); letter-spacing: .18em; color: var(--accent); margin-right: 8px; text-transform: uppercase; }
+.brand svg { width: 22px; height: 22px; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+/* The boosters icon (s47), pushed to the header's right end: a quiet outline with nothing running, the first
+   booster's picture and a count when something is. Its list opens by pointing at it or pinned by a click (or Enter),
+   and stays open while a box in it is being used. */
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.booster-spot { position: relative; flex: none; }
+.booster-button { position: relative; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; background: none; border: 1px solid transparent; border-radius: 50%; cursor: pointer; color: var(--text-dim); font: inherit; }
+.booster-button:hover, .booster-spot.open .booster-button { border-color: var(--line); background: var(--panel-2); }
+.booster-button:focus-visible, .booster-x:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 2px; }
+.booster-on .booster-button { border-color: var(--accent); box-shadow: 0 0 10px -2px var(--accent-hot); }
+.booster-quiet .booster-button { opacity: .45; }
+.booster-quiet .booster-button:hover, .booster-quiet.open .booster-button, .booster-quiet .booster-button:focus-visible { opacity: 1; }
+.booster-pic { object-fit: contain; display: block; }
+.booster-pic-s { width: 30px; height: 30px; } .booster-pic-m { width: 40px; height: 40px; }
+.booster-mark { display: grid; place-items: center; border-radius: 50%; border: 1.5px solid currentColor; font-weight: 700; line-height: 1; letter-spacing: 0; color: var(--accent-hot); }
+.booster-mark-s { width: 28px; height: 28px; font-size: 11px; } .booster-mark-m { width: 36px; height: 36px; font-size: 13px; margin: 2px; }
+.booster-k-none { color: var(--text-dim); border-style: dashed; }
+.booster-k-affinity { color: #7fb4ff; } .booster-k-credit { color: #f3d27a; } .booster-k-resource { color: #f0a35c; } .booster-k-resourceChance { color: #6fcfe0; } .booster-k-modChance { color: #c79bf2; } .booster-k-event { color: var(--ok); }
+.booster-count { position: absolute; right: -3px; bottom: -3px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-hot); color: var(--on-accent); font-size: 11px; font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px var(--panel-solid); }
+.booster-panel { display: none; position: absolute; right: 0; top: 100%; z-index: 8; width: 400px; max-width: calc(100vw - 24px); max-height: calc(100vh - 80px); overflow: auto; padding: 12px 14px; background: var(--panel-solid); border: 1px solid var(--accent-hot); border-radius: 8px; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); text-align: left; }
+.booster-spot:hover .booster-panel, .booster-panel:focus-within, .booster-spot.open .booster-panel { display: block; }
+.booster-panel h2 { margin: 0 0 8px; font-size: var(--fs-2); }
+.booster-panel h3 { margin: 0 0 4px; font-size: var(--fs-1); }
+.booster-panel p { margin: 0 0 8px; font-size: var(--fs-0); }
+.booster-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.booster-row { display: grid; grid-template-columns: 40px 1fr auto 22px; align-items: center; gap: 10px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.booster-from-event { border-left: 3px solid var(--ok); } .booster-from-own { border-left: 3px solid var(--info); }
+.booster-what { display: grid; min-width: 0; } .booster-what .dim { font-size: var(--fs-0); }
+.booster-left { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent-hot); white-space: nowrap; }
+.booster-x { width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; color: var(--text-dim); cursor: pointer; font: inherit; line-height: 1; }
+.booster-x:hover { color: var(--fail); border-color: var(--fail); }
+.booster-form { border-top: 1px solid var(--line); padding-top: 10px; }
+.booster-fields { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.booster-fields .field { width: auto; max-width: none; } .booster-fields .booster-amount { width: 5em; }
+.booster-problem { color: var(--wait); }
+.booster-foot { margin-bottom: 0; }
+/* The world state tabs (s47), right of the boosters icon: a symbol and a count each, after the game's own row. A
+   tab's list opens by pointing at it or pinned by a click. The symbols are masks, so they take the accent colour: six are the game's own (app/img/core, from the
+   wiki), Events, Alerts and Syndicate are Pantheon's drawings (app/img/world). */
+.world-tabs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; align-items: center; }
+.world-tabs:empty { display: none; }
+.world-tab { position: relative; }
+.world-button { display: flex; align-items: flex-start; gap: 3px; height: 34px; padding: 5px 6px 5px 7px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; color: var(--accent); font: inherit; }
+.world-button:hover, .world-tab.open .world-button { border-color: var(--accent-hot); color: var(--accent-hot); }
+.world-button:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 2px; }
+.world-ico { display: block; width: 22px; height: 22px; background-color: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.world-ico-events { -webkit-mask-image: url(/img/world/world-events.svg); mask-image: url(/img/world/world-events.svg); }
+.world-ico-quests { -webkit-mask-image: url(/img/core/world-quests.png); mask-image: url(/img/core/world-quests.png); }
+.world-ico-alerts { -webkit-mask-image: url(/img/world/world-alerts.svg); mask-image: url(/img/world/world-alerts.svg); }
+.world-ico-incursions { -webkit-mask-image: url(/img/core/world-incursions.png); mask-image: url(/img/core/world-incursions.png); }
+.world-ico-invasions { -webkit-mask-image: url(/img/core/world-invasions.png); mask-image: url(/img/core/world-invasions.png); }
+.world-ico-syndicates { -webkit-mask-image: url(/img/world/world-syndicates.svg); mask-image: url(/img/world/world-syndicates.svg); }
+.world-ico-fissures { -webkit-mask-image: url(/img/core/world-fissures.png); mask-image: url(/img/core/world-fissures.png); }
+.world-ico-sortie { -webkit-mask-image: url(/img/core/world-sortie.png); mask-image: url(/img/core/world-sortie.png); }
+.world-ico-archon { -webkit-mask-image: url(/img/core/world-archon.png); mask-image: url(/img/core/world-archon.png); }
+.world-count { font-size: 12px; font-weight: 700; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+.world-panel { display: none; position: absolute; right: 0; top: 100%; z-index: 8; width: 420px; max-width: calc(100vw - 24px); max-height: calc(100vh - 80px); overflow: auto; padding: 12px 14px; background: var(--panel-solid); border: 1px solid var(--accent-hot); border-radius: 8px; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); text-align: left; }
+.world-tab:hover .world-panel, .world-tab.open .world-panel, .world-tab.hold .world-panel { display: block; }
+.world-tab.open .world-panel { z-index: 9; }
+.world-panel h2 { margin: 0 0 8px; font-size: var(--fs-2); }
+.world-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.world-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.world-row-done { opacity: .6; }
+.world-side { display: flex; align-items: center; gap: 8px; }
+.world-done { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--accent); font-size: 13px; font-weight: 700; line-height: 1; flex: none; }
+.world-done-yes { background: var(--accent); color: var(--on-accent); } .world-done-no { border-style: dashed; opacity: .7; }
+.world-bar { display: block; height: 5px; margin-top: 4px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.world-bar i { display: block; height: 100%; background: var(--accent-hot); }
+.world-note { margin: 0 0 8px; font-size: var(--fs-0); color: var(--text-dim); }
+.world-panel h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.world-panel h3 { margin: 10px 0 4px; font-size: var(--fs-1); color: var(--accent); }
+.world-panel h3:first-of-type { margin-top: 0; }
+.world-head-left { font-size: var(--fs-0); }
+.world-picks { display: flex; gap: 4px; margin-bottom: 8px; }
+.world-pick { font: inherit; font-size: var(--fs-0); padding: 3px 10px; border: 1px solid var(--line); border-radius: var(--tab-radius); background: var(--panel-2); color: var(--text-dim); cursor: pointer; }
+.world-pick[aria-pressed="true"] { color: var(--accent-hot); border-color: var(--accent-hot); }
+.world-pick:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 2px; }
+/* s52: an invasion's two sides (attacker left, defender right), the Syndicate tab's folded lines, a tick for "all done". */
+.world-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 2px; font-size: var(--fs-0); }
+.world-half { display: grid; align-content: start; gap: 1px; min-width: 0; }
+.world-half-d { text-align: right; justify-items: end; }
+.world-half-head { display: flex; align-items: center; gap: 6px; font-size: var(--fs-1); }
+.world-half-d .world-half-head { flex-direction: row-reverse; }
+.world-share { font-variant-numeric: tabular-nums; }
+.world-group { margin-bottom: 5px; }
+.world-group .world-list { margin: 5px 0 8px 14px; }
+.world-fold { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; font: inherit; text-align: left; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.world-fold:hover, .world-fold[aria-expanded="true"] { border-color: var(--accent); }
+.world-fold:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 2px; }
+.world-fold-mark { width: 12px; color: var(--accent); flex: none; }
+.world-fold-words { flex: 1; font-size: var(--fs-0); }
+.world-group-hostile > .world-fold { opacity: .65; }
+.world-hostile-list { margin: 5px 0 0 14px; }
+.world-count-done { color: var(--accent); }
+.ware-hideable { display: grid; align-content: start; justify-items: start; gap: 2px; }
+/* The syndicates' own emblems are white on clear in DE's pictures: on the light theme they are turned dark so they show. */
+[data-theme="wash"] img.pic[src*="SyndicateSigil"] { filter: invert(1); }
+/* The two construction projects on one line: a ring each, the Fomorian left, the Razorback Armada right. */
+.world-projects { display: flex; justify-content: space-between; gap: 12px; margin-top: 5px; }
+.world-project { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.world-project-b { flex-direction: row-reverse; text-align: right; }
+.world-project-text { display: grid; } .world-project-text .dim { font-size: var(--fs-0); }
+.world-ring { --p: 0; flex: none; width: 34px; height: 34px; border-radius: 50%; background: conic-gradient(var(--accent-hot) calc(var(--p) * 1%), var(--track) 0);
+  -webkit-mask: radial-gradient(circle, transparent 54%, #000 56%); mask: radial-gradient(circle, transparent 54%, #000 56%); }
+/* Plan 28 (s52): Hephaestus's loadout screen: the loadout button, the Arsenal's tabs, slot cards, the picked slot's side. */
+.lo-top-button { min-width: 240px; text-align: left; }
+.lo-list { display: grid; gap: 4px; max-height: 320px; overflow: auto; margin: 0 0 10px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.lo-preset, .lo-pick { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 8px; font: inherit; text-align: left; color: var(--text); background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.lo-preset:hover, .lo-pick:hover, .lo-preset[aria-pressed="true"] { border-color: var(--accent); background: var(--panel-2); }
+.lo-preset:focus-visible, .lo-pick:focus-visible, .lo-slot:focus-visible, .lo-tab:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 2px; }
+.lo-on { color: var(--accent-hot); font-size: var(--fs-0); }
+.lo-message { border-left: 3px solid var(--wait); padding: 4px 10px; background: var(--panel-2); }
+.lo-grid { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 18px; align-items: start; }
+@media (max-width: 820px) { .lo-grid { grid-template-columns: 1fr; } }
+.lo-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 8px; }
+.lo-tab { font: inherit; font-size: var(--fs-0); padding: 6px 4px; color: var(--text-dim); background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--tab-radius); cursor: pointer; }
+.lo-tab[aria-pressed="true"] { color: var(--accent-hot); border-color: var(--accent-hot); }
+.lo-slots { display: grid; gap: 5px; }
+.lo-group { margin: 8px 0 0; font-size: var(--fs-1); color: var(--accent); }
+.lo-slot { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.lo-slot:hover:not(:disabled), .lo-slot.sel { border-color: var(--accent-hot); }
+.lo-slot.sel { background: var(--panel-2); }
+.lo-slot-empty { border-style: dashed; color: var(--text-dim); }
+.lo-slot-off, .lo-slot:disabled { cursor: default; opacity: .6; }
+.lo-slot { min-height: 64px; }
+.lo-slot .pic { flex: none; object-fit: contain; }
+.lo-slot-pic { margin-left: auto; flex: none; display: flex; visibility: hidden; }
+.lo-slot:hover .lo-slot-pic, .lo-slot.sel .lo-slot-pic, .lo-slot:focus-visible .lo-slot-pic { visibility: visible; }
+.lo-slot-text { display: grid; min-width: 0; overflow-wrap: anywhere; } .lo-slot-text .dim { font-size: var(--fs-0); }
+.lo-slot-label { font-family: var(--display); font-size: var(--fs-0); letter-spacing: .12em; text-transform: uppercase; color: var(--text-dim); }
+.lo-side { min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.lo-side:empty { display: none; }
+.lo-side h3 { margin: 0 0 4px; font-size: var(--fs-2); }
+.lo-side-head { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; } .lo-side-head p { margin: 0; } .lo-side-head .pic { flex: none; object-fit: contain; }
+.lo-mods { display: grid; grid-template-columns: repeat(4, 118px); gap: 8px; margin: 10px 0; }
+@media (max-width: 1100px) { .lo-mods { grid-template-columns: repeat(2, 118px); } }
+.lo-mod-hole { display: block; width: 118px; height: 69px; border: 1px dashed var(--line); border-radius: 6px; }
+.lo-mod-text { display: grid; place-items: center; width: 118px; height: 69px; padding: 4px; text-align: center; font-size: var(--fs-0); border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
+.lo-extra { margin: 6px 0; padding-left: 18px; }
+.lo-pick-list { display: grid; gap: 2px; max-height: 420px; overflow: auto; }
+.lo-back { margin: 0 0 10px; }
+.lo-gave { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 0 6px 6px 0; }
+.lo-gave p { margin: 4px 0 0; font-size: var(--fs-0); }
+.lo-buff { display: inline-flex; align-items: center; gap: 4px; margin-right: 14px; white-space: nowrap; }
+.lo-counted { margin-top: 12px; }
+/* The loadout picker (s53): tiles with the Warframe's picture and the loadout's name, a panel of what it holds. */
+.lo-picker { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: 12px; margin: 0 0 10px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.lo-pick-left { min-width: 0; }
+.lo-pick-left .row-actions select.field { width: auto; min-width: 190px; } .lo-pick-left .row-actions input[type="search"] { width: 200px; }
+.lo-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; max-height: 560px; overflow: auto; margin-top: 8px; padding: 2px; }
+.lo-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-height: 138px; padding: 6px 4px; font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.lo-tile:hover, .lo-tile[aria-pressed="true"] { border-color: var(--accent); }
+.lo-tile[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--accent) inset; }
+.lo-tile:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 2px; }
+.lo-tile .pic-l { width: 96px; height: 96px; object-fit: contain; }
+.lo-tile-name { width: 100%; font-size: var(--fs-0); line-height: 1.2; text-align: center; text-transform: uppercase; letter-spacing: 0.02em; overflow-wrap: anywhere; }
+.lo-tile-on .lo-tile-name { color: var(--accent-hot); }
+.lo-tile-mark { position: absolute; top: 4px; right: 4px; padding: 0 5px; font-size: var(--fs-0); color: var(--accent-hot); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+.lo-tile-own { color: var(--text-dim); }
+.lo-pick-panel { min-width: 0; padding: 10px 12px; border-left: 1px solid var(--line); }
+.lo-pick-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 6px; }
+.lo-pick-head h3 { margin: 0 0 2px; font-size: var(--fs-2); }
+.lo-pick-head p { margin: 0 0 4px; }
+.lo-pick-panel h4 { margin: 10px 0 2px; font-size: var(--fs-1); color: var(--accent-hot); text-transform: uppercase; letter-spacing: 0.04em; }
+.lo-pick-holds { list-style: none; margin: 0 0 8px; padding: 0; }
+.lo-pick-holds li { padding: 1px 0; }
+@media (max-width: 900px) { .lo-picker { grid-template-columns: 1fr; } .lo-pick-panel { border-left: 0; border-top: 1px solid var(--line); } }
+.lo-own-row { display: flex; align-items: center; gap: 8px; } .lo-own-row .lo-preset { flex: 1; }
+.lo-save-name { width: auto; min-width: 240px; }
+/* Plan 28 step 4 (s52): the Companion tab: its number cards, the ten slots, the slot's editor. */
+.comp-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 10px 0; }
+.comp-mods { grid-template-columns: repeat(5, 118px); }
+@media (max-width: 1100px) { .comp-mods { grid-template-columns: repeat(2, 118px); } }
+.comp-slot { padding: 0; background: none; border: 2px solid transparent; border-radius: 8px; cursor: pointer; line-height: 0; }
+.comp-slot:hover, .comp-slot.sel { border-color: var(--accent-hot); }
+.comp-slot:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 2px; }
+.comp-editor { margin-top: 10px; }
+.comp-forge .field-name { width: auto; min-width: 220px; }
+/* Next invigorations (s47, Muninn): the warning lines, how far the prediction is trusted, the controls. */
+.inv-warning { border-left: 3px solid var(--wait); padding: 4px 10px; background: var(--panel-2); }
+.inv-trust { border-left: 3px solid var(--line); padding: 2px 10px; }
+.inv-trust-proven { border-left-color: var(--ok); } .inv-trust-unproven { border-left-color: var(--info); } .inv-trust-mixed, .inv-trust-broken { border-left-color: var(--wait); }
+.inv-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 6px; }
+.inv-controls .field { width: auto; }
+.world-what { display: grid; min-width: 0; overflow-wrap: anywhere; } .world-what .dim { font-size: var(--fs-0); }
+.world-left { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent-hot); white-space: nowrap; }
+.tab { background: none; border: 1px solid transparent; color: var(--text-dim); padding: 6px 12px; border-radius: var(--tab-radius); cursor: pointer; font: inherit; font-family: var(--display); letter-spacing: .05em; text-align: left; }
+.tab .job { display: block; font-family: var(--font); letter-spacing: 0; font-size: var(--fs-0); color: var(--text-dim); }
+.tab[aria-selected="true"] { color: var(--text); background: var(--tab-on); box-shadow: var(--tab-glow); }
+.tab:focus-visible, .menu-button:focus-visible, .side-item:focus-visible, .theme-option:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 2px; }
+.menu-button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--tab-radius); padding: 6px 12px; cursor: pointer; font: inherit; }
+.side-menu { position: fixed; top: 56px; left: 0; bottom: 36px; width: 240px; background: var(--panel-solid); border-right: 1px solid var(--line); padding: 8px; overflow-y: auto; z-index: 5; }
+.side-item { display: block; width: 100%; background: none; border: 0; color: var(--text); text-align: left; padding: 8px 10px; border-radius: var(--tab-radius); cursor: pointer; font: inherit; font-family: var(--display); letter-spacing: .04em; }
+.side-item .job { display: block; font-family: var(--font); letter-spacing: 0; font-size: var(--fs-0); color: var(--text-dim); }
+.side-item:hover, .tab:hover { background: var(--tab-on); }
+.main { padding: 16px; max-width: 1100px; width: 100%; margin: 0 auto; }
+h1 { font-family: var(--display); font-size: var(--fs-3); margin: 0 0 4px; font-weight: 600; letter-spacing: .04em; }
+h3 { font-family: var(--display); }
+.lead { color: var(--text-dim); margin: 0 0 16px; }
+/* The (i) beside a mythological name, and the note it opens (app/js/myth.js). */
+.info-dot { display: inline-flex; align-items: center; justify-content: center; width: 1.25em; height: 1.25em; margin-left: 6px; vertical-align: middle; border-radius: 50%; border: 1px solid var(--accent); background: none; color: var(--accent); font: italic 600 var(--fs-0)/1 Georgia, 'Times New Roman', serif; letter-spacing: 0; cursor: pointer; padding: 0; }
+.info-dot:hover, .info-dot[aria-expanded="true"] { background: var(--accent); color: var(--panel-solid); }
+.info-dot:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 2px; }
+.info-note { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius); padding: 8px 12px; margin: 6px 0 12px; max-width: 70ch; }
+.info-note p { margin: 4px 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.card { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.card h2 { font-family: var(--display); font-size: var(--fs-0); letter-spacing: .14em; text-transform: uppercase; margin: 0 0 6px; color: var(--text-dim); font-weight: 600; }
+.card .value { font-size: var(--fs-2); overflow-wrap: anywhere; }
+.card .note { font-size: var(--fs-0); color: var(--text-dim); margin-top: 4px; }
+.coming { color: var(--text-dim); border: 1px dashed var(--line); border-radius: var(--radius); padding: 16px; background: var(--panel); }
+.status-strip { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; overflow-wrap: anywhere; padding: 6px 16px; background: var(--bar); border-top: 1px solid var(--line); font-size: var(--fs-0); color: var(--text-dim); }
+.status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.status-ok::before { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+.status-wait::before { background: var(--wait); }
+.status-fail::before { background: var(--fail); }
+/* Buttons: four kinds only. */
+.btn { font: inherit; border-radius: var(--tab-radius); padding: 6px 14px; cursor: pointer; border: 1px solid var(--line); }
+.btn-main { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+.btn-secondary { background: var(--panel-2); color: var(--text); }
+.btn-quiet { background: none; color: var(--accent); border-color: transparent; }
+.btn-destructive { background: none; color: var(--fail); border-color: var(--fail); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn:focus-visible, .field:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 2px; }
+.section { margin: 20px 0; }
+.section h2 { font-family: var(--display); font-size: var(--fs-2); margin: 0 0 8px; font-weight: 600; letter-spacing: .03em; }
+.row-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.field { background: var(--panel-solid); color: var(--text); border: 1px solid var(--line); border-radius: var(--tab-radius); padding: 7px 10px; font: inherit; width: 100%; max-width: 420px; }
+.table-wrap { overflow-x: auto; }
+table.data { border-collapse: collapse; width: 100%; font-size: var(--fs-0); }
+table.data th, table.data td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.data th { color: var(--text-dim); font-weight: 600; }
+.id { color: var(--text-dim); font-family: Consolas, monospace; font-size: var(--fs-0); overflow-wrap: anywhere; }
+.ok { color: var(--ok); } .bad { color: var(--fail); } .dim { color: var(--text-dim); }
+.progress { height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; max-width: 420px; }
+.progress > i { display: block; height: 100%; background: var(--fill); box-shadow: var(--fill-glow); }
+/* Kairos "In progress": one card per invasion, alert, event or operation, construction project. */
+.prog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.prog-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; min-width: 0; overflow-wrap: anywhere; }
+.prog-card h3 { margin: 0 0 6px; font-size: var(--fs-1); }
+.prog-card .progress { height: 10px; border-radius: 5px; margin: 4px 0; max-width: none; position: relative; overflow: visible; }
+.prog-card .progress > i { border-radius: 5px; }
+.prog-card .tug { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--track); margin: 4px 0; }
+.prog-card .tug > i { display: block; height: 100%; }
+.prog-card .tug > i.att { background: var(--fill); box-shadow: var(--fill-glow); }
+.prog-card .tug > i.def { background: var(--accent-hot); opacity: .35; }
+.prog-card .tick { position: absolute; top: -3px; width: 2px; height: 16px; background: var(--text-dim); transform: translateX(-1px); }
+.prog-card .tick.reached { background: var(--accent-hot); }
+.prog-card .sides { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-0); color: var(--text-dim); }
+.prog-card .wanted { color: var(--accent-hot); font-weight: 600; }
+.prog-card ul { margin: 4px 0 0; padding-left: 18px; font-size: var(--fs-0); }
+.prog-card ul.ms { list-style: none; padding-left: 0; }
+details.diff summary { cursor: pointer; }
+.detail { margin: 10px 0; }
+.detail h3 { margin: 4px 0 6px; font-size: var(--fs-1); }
+table.data .btn-quiet { padding: 0; text-align: left; }
+
+/* Settings: theme picker */
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.theme-option { text-align: left; cursor: pointer; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+.theme-option[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--fill-glow); }
+.theme-option .name { font-family: var(--display); letter-spacing: .04em; }
+.theme-option .about { display: block; font-size: var(--fs-0); color: var(--text-dim); margin-top: 2px; }
+.theme-option .chips { display: flex; gap: 4px; margin-top: 8px; }
+.theme-option .chips i { width: 18px; height: 12px; border-radius: 2px; border: 1px solid rgba(255, 255, 255, .15); }
+.choice-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.icon-option { display: flex; align-items: center; gap: 12px; }
+.icon-option img { width: 48px; height: 48px; flex: none; }
+.shortcut-status { list-style: none; padding: 0; margin: 8px 0 12px; }
+.shortcut-status li { margin: 3px 0; }
+.shortcut-status .ok-mark { color: var(--accent-hot); }
+
+/* Hephaestus build editor */
+.field-small { width: auto; max-width: 180px; }
+.forge-slots { display: grid; gap: 6px; }
+.forge-slot { display: grid; grid-template-columns: 5.5em minmax(160px, 320px) auto 1fr; gap: 8px; align-items: center; }
+.forge-modgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 4px; }
+.forge-slot.forge-card { grid-template-columns: 1.5em minmax(0, 1fr); align-items: center; row-gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; }
+.forge-card .forge-modtext { grid-column: 1 / -1; }
+.forge-card .field { max-width: none; }
+.forge-card select.field-small { grid-column: 2; justify-self: start; }
+@media (max-width: 1000px) { .forge-modgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.forge-modtext { font-size: var(--fs-0); }
+.forge-notes { max-width: 640px; resize: vertical; display: block; margin: 6px 0; }
+.forge-results h2 { margin-top: 14px; }
+@media (max-width: 640px) { .forge-slot { grid-template-columns: 5.5em 1fr auto; } .forge-modtext { grid-column: 2 / -1; } .forge-modgrid { grid-template-columns: minmax(0, 1fr); } .forge-slot.forge-card { grid-template-columns: 1.5em minmax(0, 1fr); } .forge-card .forge-modtext { grid-column: 1 / -1; } }
+
+/* Ambient layer: one, app-wide, behind everything, never under the pointer. */
+.fx { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.mote { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: var(--mote); animation: pantheon-drift linear infinite; }
+@keyframes pantheon-drift { from { transform: translate3d(0, 0, 0); opacity: 0; } 15% { opacity: var(--mote-o, .45); } 85% { opacity: var(--mote-o, .45); } to { transform: translate3d(var(--dx, 40px), -320px, 0); opacity: 0; } }
+@keyframes pantheon-breathe { 0%, 100% { opacity: .35; } 50% { opacity: .8; } }
+@keyframes pantheon-spin { to { transform: rotate(360deg); } }
+@keyframes pantheon-sweep { from { transform: translateX(-60vw) skewX(-18deg); } to { transform: translateX(160vw) skewX(-18deg); } }
+html[data-motion="reduced"] .fx, html[data-motion="reduced"] .fx * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { html[data-motion="auto"] .fx, html[data-motion="auto"] .fx * { animation: none !important; } }
+html[data-motion="reduced"] .mote { display: none; }
+@media (prefers-reduced-motion: reduce) { html[data-motion="auto"] .mote { display: none; } }
+@media (max-width: 640px) { .main { padding: 12px; } .side-menu { width: 100%; } }
+.forge-riven { margin-top: 10px; padding-top: 6px; }
+.forge-riven h3 { margin: 0 0 6px; }
+
+/* Hephaestus: the upgrade bench (mods laid out like the game's upgrade screen) */
+/* The bench is wider than the page's column when the window has the room, so the arcanes and a gun's Exilus slot
+   stay beside the mods (the stats, four cards and that column need about 1,110 px). */
+.bench { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 10px 12px; width: max(100%, min(1280px, calc(100vw - 48px))); margin-left: calc((100% - max(100%, min(1280px, calc(100vw - 48px)))) / 2); box-sizing: border-box; }
+.bench-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.bench-name { font-family: var(--display); letter-spacing: .16em; color: var(--accent-hot); font-size: var(--fs-1); }
+/* Far right of the title line: name, describe and save the build; its box opens under the line. */
+.bench-save-btn { margin-left: auto; }
+.bench-save { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.bench-save .forge-notes { width: 100%; box-sizing: border-box; }
+.saved-frame { display: inline-flex; align-items: center; gap: 8px; }
+.bench-tabs { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+/* Your configs sit centred over the mod grid, and stay centred however many there are. */
+.bench-center > .bench-tabs { justify-content: center; justify-self: center; width: 100%; text-align: center; }
+.bench-tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--accent); font: inherit; letter-spacing: .06em; padding: 4px 2px; cursor: pointer; }
+.bench-tab:hover, .bench-tab:focus-visible { color: var(--accent-hot); }
+.bench-tab[aria-pressed="true"] { color: var(--accent-hot); border-bottom-color: var(--accent-hot); }
+.bench-body { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 12px; align-items: start; }
+.bench-stats { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; }
+.bench-capacity { display: flex; justify-content: space-between; font-weight: 600; letter-spacing: .08em; }
+.bench-bar { height: 4px; background: var(--line); margin: 4px 0 8px; }
+.bench-bar-fill { height: 100%; background: var(--accent); }
+.bench-over, .bench-bar-fill.bench-over { color: #ff8a7a; }
+.bench-bar-fill.bench-over { background: #ff8a7a; }
+.bench-heading { color: var(--accent-hot); font-size: var(--fs-0); letter-spacing: .12em; margin: 4px 0 2px; }
+.bench-table { width: 100%; border-collapse: collapse; font-size: var(--fs-0); }
+.bench-table td { padding: 2px 0; border-bottom: 1px solid var(--line); }
+.bench-table td:last-child { text-align: right; color: var(--accent-hot); font-variant-numeric: tabular-nums; }
+/* Two numbers a row: the arsenal's, then with every conditional on (dimmed when it is the same). */
+.bench-table .bench-cols th { font-weight: 400; font-size: .85em; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); text-align: right; padding: 0 0 2px 8px; }
+.bench-table td:nth-child(2) { text-align: right; color: var(--accent-hot); font-variant-numeric: tabular-nums; padding-left: 8px; }
+.bench-table td.bench-full { padding-left: 10px; color: #7fe08a; }
+.bench-table td.bench-full.bench-same { color: var(--text-dim); }
+.bench-table .bench-dmg-first td { padding-top: 8px; }
+.bench-table .bench-attack th { text-align: left; font-weight: 600; color: var(--accent-hot); letter-spacing: .04em; padding: 10px 0 2px; border-bottom: 1px solid var(--line); }
+.bench-table .bench-attack th span { font-weight: 400; color: var(--text-dim); letter-spacing: 0; }
+.bench-modes { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
+.bench-mode { background: none; border: 1px solid var(--line); border-radius: 12px; padding: 1px 9px; color: var(--text-dim); font: inherit; font-size: var(--fs-0); cursor: pointer; }
+.bench-mode:hover, .bench-mode:focus-visible { color: var(--text); border-color: var(--accent); }
+.bench-mode[aria-pressed="true"] { color: var(--accent-hot); border-color: var(--accent-hot); background: var(--panel-solid); }
+.bench-table .bench-total td { font-weight: 600; border-bottom: 0; border-top: 1px solid var(--accent); }
+.bench-note { font-size: var(--fs-0); margin: 6px 0 0; }
+.bench-center { display: grid; gap: 8px; }
+.bench-toprow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.bench-toprow > :first-child { grid-column: 2; }
+.bench-card { display: grid; gap: 6px; align-content: start; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; min-width: 0; overflow: hidden; }
+.bench-card .forge-modtext { overflow-wrap: anywhere; }
+.bench-card.bench-empty { background: none; border-style: dashed; }
+.bench-card .field { max-width: none; width: 100%; min-width: 0; }
+.bench-card select.field-small { width: auto; justify-self: start; }
+.bench-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-height: 1.6em; }
+.bench-label { flex: 1; font-size: var(--fs-0); letter-spacing: .06em; }
+.bench-pol { background: var(--panel-solid); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: var(--fs-0); width: 3.4em; padding: 1px 2px; }
+.bench-drain { font-weight: 600; font-variant-numeric: tabular-nums; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; white-space: nowrap; }
+.bench-match { color: #8fe38a; border-color: #8fe38a; }
+.bench-mismatch { color: #ff8a7a; border-color: #ff8a7a; }
+/* Wide pages: Exilus and arcanes sit to the right of the grid, as in the game. */
+@media (max-width: 1000px) { .bench-body { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .bench-toprow { grid-template-columns: minmax(0, 1fr); } .bench-toprow > :first-child { grid-column: auto; } }
+/* Kairos checklist: The Circuit's tiers (s39, plan 21). Filled = reached; a diamond is an Incarnon adapter reward (hollow until reached). */
+.tiers { display: inline-flex; gap: 4px; vertical-align: middle; font-size: 1.35em; line-height: 1; letter-spacing: 0; }
+.tiers .tier { color: var(--text-dim); cursor: help; }
+.tiers .tier.reached { color: var(--accent); }
+.tiers .tier.adapter { color: var(--accent-hot); font-weight: 700; }
+.tiers .tier.adapter:not(.reached) { opacity: .85; }
+
+/* Plan 22 step 1: pictures and core symbols (app/js/pictures.js). Symbols are CSS masks, so they take the text colour. */
+.pic { display: inline-block; object-fit: contain; vertical-align: middle; flex: none; }
+.pic-s { width: 24px; height: 24px; } .pic-m { width: 48px; height: 48px; } .pic-l { width: 96px; height: 96px; } .pic-xl { width: 192px; height: 192px; }
+.pic-none { border: 1px dashed var(--line); border-radius: 4px; opacity: 0.5; }
+.sym { display: inline-block; width: 1em; height: 1em; vertical-align: -0.12em; background-color: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; flex: none; }
+.sym.pol { width: 1.1em; height: 1.1em; }
+.pol-AP_ATTACK { -webkit-mask-image: url(/img/core/polarity-madurai.svg); mask-image: url(/img/core/polarity-madurai.svg); }
+.pol-AP_DEFENSE { -webkit-mask-image: url(/img/core/polarity-vazarin.svg); mask-image: url(/img/core/polarity-vazarin.svg); }
+.pol-AP_TACTIC { -webkit-mask-image: url(/img/core/polarity-naramon.svg); mask-image: url(/img/core/polarity-naramon.svg); }
+.pol-AP_POWER { -webkit-mask-image: url(/img/core/polarity-zenurik.svg); mask-image: url(/img/core/polarity-zenurik.svg); }
+.pol-AP_WARD { -webkit-mask-image: url(/img/core/polarity-unairu.svg); mask-image: url(/img/core/polarity-unairu.svg); }
+.pol-AP_PRECEPT { -webkit-mask-image: url(/img/core/polarity-penjaga.svg); mask-image: url(/img/core/polarity-penjaga.svg); }
+.pol-AP_UMBRA { -webkit-mask-image: url(/img/core/polarity-umbra.svg); mask-image: url(/img/core/polarity-umbra.svg); }
+.pol-AP_ANY { -webkit-mask-image: url(/img/core/polarity-any.svg); mask-image: url(/img/core/polarity-any.svg); }
+/* Damage type colours (icons, chips and charts). */
+:root { --dmg-Impact: #9fb4c7; --dmg-Puncture: #c9c2a8; --dmg-Slash: #d98a8a; --dmg-Heat: #f08a3c; --dmg-Cold: #7fd0f0; --dmg-Electricity: #b59cf5; --dmg-Toxin: #7fd36a; --dmg-Blast: #f0b84a; --dmg-Corrosive: #b6d44a; --dmg-Gas: #59c9a0; --dmg-Magnetic: #6f9cf0; --dmg-Radiation: #e8d24a; --dmg-Viral: #e07fb0; --dmg-Void: #8fe3d8; --dmg-Tau: #f2e6b0; --dmg-True: #e6e9ef; }
+.dmg-Impact { -webkit-mask-image: url(/img/core/damage-impact.png); mask-image: url(/img/core/damage-impact.png); color: var(--dmg-Impact); }
+.dmg-Puncture { -webkit-mask-image: url(/img/core/damage-puncture.png); mask-image: url(/img/core/damage-puncture.png); color: var(--dmg-Puncture); }
+.dmg-Slash { -webkit-mask-image: url(/img/core/damage-slash.png); mask-image: url(/img/core/damage-slash.png); color: var(--dmg-Slash); }
+.dmg-Heat { -webkit-mask-image: url(/img/core/damage-heat.png); mask-image: url(/img/core/damage-heat.png); color: var(--dmg-Heat); }
+.dmg-Cold { -webkit-mask-image: url(/img/core/damage-cold.png); mask-image: url(/img/core/damage-cold.png); color: var(--dmg-Cold); }
+.dmg-Electricity { -webkit-mask-image: url(/img/core/damage-electricity.png); mask-image: url(/img/core/damage-electricity.png); color: var(--dmg-Electricity); }
+.dmg-Toxin { -webkit-mask-image: url(/img/core/damage-toxin.png); mask-image: url(/img/core/damage-toxin.png); color: var(--dmg-Toxin); }
+.dmg-Blast { -webkit-mask-image: url(/img/core/damage-blast.png); mask-image: url(/img/core/damage-blast.png); color: var(--dmg-Blast); }
+.dmg-Corrosive { -webkit-mask-image: url(/img/core/damage-corrosive.png); mask-image: url(/img/core/damage-corrosive.png); color: var(--dmg-Corrosive); }
+.dmg-Gas { -webkit-mask-image: url(/img/core/damage-gas.png); mask-image: url(/img/core/damage-gas.png); color: var(--dmg-Gas); }
+.dmg-Magnetic { -webkit-mask-image: url(/img/core/damage-magnetic.png); mask-image: url(/img/core/damage-magnetic.png); color: var(--dmg-Magnetic); }
+.dmg-Radiation { -webkit-mask-image: url(/img/core/damage-radiation.png); mask-image: url(/img/core/damage-radiation.png); color: var(--dmg-Radiation); }
+.dmg-Viral { -webkit-mask-image: url(/img/core/damage-viral.png); mask-image: url(/img/core/damage-viral.png); color: var(--dmg-Viral); }
+.dmg-Void { -webkit-mask-image: url(/img/core/damage-void.png); mask-image: url(/img/core/damage-void.png); color: var(--dmg-Void); }
+.dmg-Tau { -webkit-mask-image: url(/img/core/damage-tau.png); mask-image: url(/img/core/damage-tau.png); color: var(--dmg-Tau); }
+.dmg-True { -webkit-mask-image: url(/img/core/damage-true.png); mask-image: url(/img/core/damage-true.png); color: var(--dmg-True); }
+.dmg-chip { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.dmg-chip b { font-variant-numeric: tabular-nums; }
+.rank-stars { display: inline-flex; padding: 0 5px; vertical-align: middle; }
+.rank-star { width: 20px; height: 20px; margin: 0 -5px; }
+
+/* ---- Plan 22 step 2: shared building blocks (app/js/blocks.js, app/js/charts.js) ---- */
+/* Mod card. Drawn at the frame parts' own size (256 units wide: 372 tall open, 150 in a slot) and scaled by --mc-s. */
+.modcard { --mc-h: 372; position: relative; display: inline-block; width: calc(256px * var(--mc-s)); height: calc(var(--mc-h) * 1px * var(--mc-s)); margin-top: calc(18px * var(--mc-s)); flex: none; vertical-align: top; color: #e9e4d6; font-family: var(--font); line-height: 1.2; text-align: center; user-select: none; overflow: clip; overflow-clip-margin: calc(30px * var(--mc-s)); }
+.modcard.mc-compact { --mc-h: 150; margin-bottom: calc(8px * var(--mc-s)); }
+.mc-in { position: absolute; left: 0; top: 0; width: 256px; height: calc(var(--mc-h) * 1px); transform: scale(var(--mc-s)); transform-origin: 0 0; }
+.mc-in img { position: absolute; display: block; max-width: none; pointer-events: none; }
+.mc-bg { position: absolute; left: 7px; top: 12px; width: 242px; height: calc(var(--mc-h) * 1px - 26px); overflow: hidden; }
+.mc-bgimg { left: 0; top: 0; }
+.mc-bg-galvanized .mc-bgimg, .mc-bg-amalgam .mc-bgimg { left: -7px; top: -86px; }
+.mc-art { position: absolute; left: 7px; top: 12px; width: 242px; height: 190px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 62%, transparent); mask-image: linear-gradient(#000 62%, transparent); }
+.mc-artimg { left: -7px; top: -34px; width: 256px; height: 256px; }
+.mc-compact .mc-art { height: 124px; opacity: .8; -webkit-mask-image: linear-gradient(#000 35%, rgba(0, 0, 0, .25)); mask-image: linear-gradient(#000 35%, rgba(0, 0, 0, .25)); }
+.mc-compact .mc-artimg { top: -58px; }
+.mc-top { left: -12.5px; top: 0; }
+.mc-bottom { left: -18px; top: calc(var(--mc-h) * 1px - 118px); }
+.mc-side { top: 40px; height: calc(var(--mc-h) * 1px - 110px); width: 16px; opacity: .8; }
+.mc-side-l { left: 0; } .mc-side-r { right: 0; transform: scaleX(-1); }
+.mc-compact .mc-side { display: none; }
+.mc-header { left: 64px; top: -24px; width: 128px; height: 64px; }
+.mc-drain { position: absolute; right: 12px; top: 20px; width: 45px; height: 26px; font-size: 15px; }
+.mc-backer { left: 0; top: 0; }
+.mc-drain-in { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 3px; padding-left: 6px; }
+.mc-drain-in b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.mc-drain-in .sym.pol { width: 14px; height: 14px; }
+.mc-fit-match { color: #7fe08a; } .mc-fit-mismatch { color: #ff8a7a; }
+.mc-words { position: absolute; left: 20px; right: 20px; top: 196px; }
+.mc-name { font-size: 19px; font-weight: 600; letter-spacing: .01em; text-shadow: 0 1px 3px #000, 0 0 8px #000; overflow-wrap: anywhere; }
+/* All of a mod's text is shown: a long one is set smaller so it fits above the tab. */
+/* A mod's text at a size that reads well; one longer than its room scrolls by itself while the card is pointed at (blocks.js). */
+.mc-text { margin-top: 5px; font-size: 15px; line-height: 1.22; color: #d9d2bf; text-shadow: 0 1px 2px #000; overflow: hidden; max-height: 92px; }
+.mc-text > div + div { margin-top: 3px; }
+/* A set's crest in the colour of the card's frame. */
+.mc-header-bronze { filter: sepia(1) saturate(1.7) hue-rotate(-22deg) brightness(.8); }
+.mc-header-silver { filter: grayscale(1) brightness(1.08); }
+.mc-header-gold { filter: sepia(1) saturate(2.6) hue-rotate(2deg) brightness(1.06); }
+.mc-header-legendary { filter: grayscale(1) brightness(1.55) contrast(1.05); }
+/* What a set mod's set gives, under its open card. */
+.mc-setinfo { width: 0; min-width: 100%; box-sizing: border-box; margin-top: 4px; padding: 7px 9px 8px; border-top: 1px solid var(--line); line-height: 1.3; font-size: var(--fs-0); text-align: left; color: var(--text-dim); }
+.mc-setinfo-name { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent-hot); }
+.mc-setinfo-count { letter-spacing: 0; color: var(--text-dim); }
+.mc-setinfo-line { display: flex; gap: 7px; padding: 1px 0; }
+.mc-setinfo-line b { flex: none; width: 1em; text-align: right; }
+.mc-setinfo-on { color: var(--text); }
+.mc-setinfo-on b { color: var(--accent-hot); }
+.mc-compact .mc-words { top: 62px; left: 14px; right: 14px; height: 50px; display: flex; align-items: center; justify-content: center; }
+.mc-compact .mc-name { font-size: 20px; max-height: 50px; overflow: hidden; }
+.mc-compat { position: absolute; left: 23px; top: calc(var(--mc-h) * 1px - 64px); width: 210px; height: 26px; font-size: 13px; letter-spacing: .08em; }
+.mc-tab { left: 0; top: 0; }
+.mc-compat span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.mc-pips { position: absolute; left: 0; right: 0; top: calc(var(--mc-h) * 1px - 31px); height: 14px; display: flex; justify-content: center; }
+.mc-pips i { width: 14px; height: 14px; background: url(/img/core/rank-star-off.png) center / 32px 32px no-repeat; flex: none; }
+.mc-pips i.on { background-image: url(/img/core/rank-star-on.png); }
+.mc-pips-flow { position: static; height: 14px; }
+/* Looks whose parts are drawn on other canvases. */
+/* Galvanized: the frame's top bar is on row 21 of its picture and its bottom bar on row 164; they go where the
+   other frames' bars are (row 14 from the top, 32 from the bottom), so the card sits level with its neighbours. */
+.mc-look-galvanized .mc-top { left: -128px; top: -7px; }
+.mc-look-galvanized .mc-bottom { left: -128px; top: calc(var(--mc-h) * 1px - 196px); }
+.mc-look-galvanized .mc-side { width: 32px; left: -8px; } .mc-look-galvanized .mc-side-r { left: auto; right: -8px; }
+.mc-look-peculiar .mc-top { left: -133.5px; top: -74px; }
+.mc-look-peculiar .mc-bottom { left: -126.5px; top: calc(var(--mc-h) * 1px - 206px); }
+.mc-look-amalgam .mc-top { left: -12.5px; top: -12px; }
+.mc-look-riven .mc-top { left: -12.5px; top: -28px; }
+.mc-look-riven .mc-bottom { top: calc(var(--mc-h) * 1px - 104px); }
+/* Archon: one cut-out frame (254 x 373) when open; top, stretched body and bottom in a slot. */
+.mc-look-archon .mc-frame { left: 1px; top: 0; }
+.mc-look-archon .mc-art { left: 9px; top: 44px; width: 238px; height: 112px; -webkit-mask-image: none; mask-image: none; }
+.mc-look-archon .mc-artimg { left: -9px; top: -72px; }
+.mc-look-archon .mc-top { left: 1px; top: 0; }
+.mc-look-archon .mc-bottom { left: 1px; top: calc(var(--mc-h) * 1px - 43px); }
+.mc-bg-archon { left: 1px; top: 56px; width: 254px; height: calc(var(--mc-h) * 1px - 99px); }
+.mc-bg-archon .mc-bgimg { width: 254px; height: 100%; }
+.mc-look-archon.mc-compact .mc-art { top: 20px; height: 100px; opacity: .7; }
+/* The Archon frame has ten unlit pips baked in (12.44 apart, the first at 71.5, on row 358 of 373): lit ones go over them. */
+.mc-pips-archon { left: 65.3px; right: auto; width: 124.4px; top: 351px; justify-content: flex-start; }
+.mc-pips-archon i { width: 12.44px; } .mc-pips-archon i:not(.on) { background: none; }
+.mc-compact .mc-pips-archon { top: calc(var(--mc-h) * 1px - 22px); }
+.mc-look-archon .mc-drain { right: 26px; top: 23px; }
+.mc-look-archon .mc-compat { top: calc(var(--mc-h) * 1px - 67px); }
+.mc-look-archon .mc-words { top: 172px; }
+.mc-look-archon.mc-compact .mc-words { top: 62px; }
+
+/* Arcane card and Archon shard. */
+.arcane-card { display: inline-grid; justify-items: center; gap: 4px; width: 200px; padding: 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); text-align: center; vertical-align: top; }
+.arcane-card.arcane-compact { width: auto; min-width: 96px; max-width: 124px; padding: 4px 6px; background: none; border: 0; }
+.arcane-name { font-weight: 600; } .arcane-compact .arcane-name { font-size: var(--fs-0); font-weight: 400; }
+.arcane-text { font-size: var(--fs-0); color: var(--text-dim); }
+/* The arcane's device (512 x 512 picture, the device in its upper two thirds) with the symbol over its dark disc. */
+.arcane-pic { position: relative; display: inline-block; width: var(--arc-w); height: calc(var(--arc-w) * .7); overflow: hidden; flex: none; }
+.arcane-back { position: absolute; left: 0; top: calc(var(--arc-w) * -.045); width: 100%; height: auto; max-width: none; }
+.arcane-sym { position: absolute; left: 17%; top: calc(var(--arc-w) * .015); width: 66%; height: auto; max-width: none; filter: drop-shadow(0 0 4px rgba(0, 0, 0, .6)); }
+.arcane-ranks { display: inline-flex; gap: 1px; height: 14px; }
+.arcane-ranks i { width: 14px; height: 14px; background: url(/img/core/arcane-rank-off.png) center / contain no-repeat; opacity: .55; }
+.arcane-ranks i.on { background-image: url(/img/core/arcane-rank-on.png); opacity: 1; }
+/* Archon shard; a tauforged one has the game's halo picture (glow, gleams, sparkles) lit over it. */
+.shard { position: relative; display: inline-block; line-height: 0; isolation: isolate; }
+.shard .pic { position: relative; }
+.shard-halo { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; mix-blend-mode: screen; pointer-events: none; }
+
+/* Capacity bar and build grid. */
+.cap-bar { max-width: 420px; margin: 0 auto 6px; width: 100%; }
+.cap-line { display: flex; justify-content: space-between; font-weight: 600; letter-spacing: .08em; }
+.cap-track { height: 5px; background: var(--track); border-radius: 3px; overflow: hidden; margin-top: 3px; }
+.cap-track > i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.cap-over .cap-line b, .cap-note { color: #ff8a7a; } .cap-over .cap-track > i { background: #ff8a7a; }
+.cap-note { font-size: var(--fs-0); }
+.build-grid { display: grid; gap: 4px; justify-items: center; }
+.bg-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; }
+.bg-slot { display: grid; justify-items: center; gap: 2px; background: none; border: 1px solid transparent; border-radius: var(--radius); padding: 2px 3px 4px; color: inherit; font: inherit; min-width: 0; }
+.bg-face { display: block; background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; line-height: 0; }
+button.bg-face { cursor: pointer; border-radius: var(--radius); }
+.bg-slot:hover { border-color: var(--line); background: var(--panel-2); }
+button.bg-face:focus-visible, .bg-polbtn:focus-visible, .bg-polpick:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 2px; }
+/* The polarity and name under a slot: a button that opens the polarities to pick from. */
+button.bg-under { background: none; border: 1px solid transparent; border-radius: 10px; padding: 0 8px; font: inherit; font-size: var(--fs-0); cursor: pointer; }
+button.bg-under:hover { border-color: var(--accent); color: var(--text); }
+.bg-polmenu { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); z-index: 7; display: grid; gap: 1px; min-width: 132px; padding: 4px; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 28px rgba(0, 0, 0, .6); }
+.bg-polpick { display: flex; align-items: center; gap: 8px; background: none; border: 0; border-radius: 4px; padding: 3px 8px; color: var(--text); font: inherit; font-size: var(--fs-0); text-align: left; cursor: pointer; }
+.bg-polpick:hover { background: var(--tab-on); }
+/* The overlay a slot is configured in. */
+dialog.slot-overlay { padding: 0; border: 1px solid var(--accent-hot); border-radius: 8px; background: var(--panel-solid); color: var(--text); width: min(1120px, 96vw); max-width: 96vw; max-height: 92vh; overflow: auto; box-shadow: 0 18px 60px rgba(0, 0, 0, .7); }
+dialog.slot-overlay::backdrop { background: rgba(4, 4, 12, .62); }
+.slot-overlay-in { padding: 14px 16px 16px; }
+.slot-overlay-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.slot-overlay-head h3 { margin: 0; font-size: var(--fs-2); }
+.slot-overlay-body { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: flex-start; justify-content: center; }
+.slot-overlay-body > .bench-card { flex: 1 1 300px; min-width: 260px; }
+.slot-overlay .bench-pol { display: none; }
+.slot-overlay-body > .bench-open { flex: none; }
+/* The card picker of the overlay: everything that fits the slot, in two rows that scroll sideways. */
+.slot-picker { flex: 1 1 520px; min-width: 0; display: grid; gap: 8px; align-content: start; }
+.sp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.sp-find { flex: 1 1 220px; max-width: 340px; }
+.sp-rows { position: relative; display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; grid-auto-columns: max-content; gap: 4px 6px; overflow-x: auto; overflow-y: hidden; padding: 4px 4px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); scrollbar-color: var(--accent) var(--track); }
+.sp-item { display: grid; justify-items: center; align-content: start; gap: 0; border: 1px solid transparent; border-radius: var(--radius); padding: 2px 3px 2px; }
+.sp-item[hidden] { display: none; }
+.sp-item.sp-on { border-color: var(--accent-hot); background: var(--panel-solid); }
+.sp-card { display: block; background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; line-height: 0; cursor: pointer; border-radius: var(--radius); }
+.sp-card .arcane-card { line-height: 1.2; }
+.sp-item:not(.sp-on) .sp-card:hover { filter: brightness(1.25); }
+.sp-card:focus-visible, .sp-pip:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 1px; }
+.sp-ranks { display: flex; justify-content: center; height: 18px; }
+.sp-pip { width: 12px; height: 18px; padding: 0; border: 0; background: url(/img/core/rank-star-off.png) center / 30px 30px no-repeat; cursor: pointer; }
+.sp-pip.on { background-image: url(/img/core/rank-star-on.png); }
+.sp-pip:hover { filter: brightness(1.6); }
+.sp-pip:disabled { opacity: .3; cursor: not-allowed; }
+.sp-ranks-arcane .sp-pip { width: 16px; background: url(/img/core/arcane-rank-off.png) center / contain no-repeat; opacity: .6; }
+.sp-ranks-arcane .sp-pip.on { background-image: url(/img/core/arcane-rank-on.png); opacity: 1; }
+.sp-foot { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-0); }
+/* Info cards (infocards.js): the card shown while a stat is pointed at; several pages turn with their pips or Tab. */
+.info-card { position: fixed; z-index: 60; width: 330px; max-width: calc(100vw - 12px); max-height: calc(100vh - 12px); overflow: auto; background: var(--panel-solid); border: 1px solid var(--accent-hot); border-radius: 6px; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); padding: 8px 12px 10px; font-size: var(--fs-0); line-height: 1.4; }
+.info-card[hidden] { display: none; }
+.info-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.info-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; letter-spacing: .06em; color: var(--accent-hot); font-size: var(--fs-1); }
+.info-sub { color: var(--accent); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; margin: -4px 0 6px; }
+.info-pips { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.info-pip { width: 12px; height: 12px; padding: 0; border: 1px solid var(--accent-hot); background: none; transform: rotate(45deg) scale(.7); cursor: pointer; }
+.info-pip.on { background: var(--accent-hot); }
+.info-key { margin-left: 6px; border: 1px solid var(--accent-hot); border-radius: 3px; padding: 0 5px; color: var(--accent-hot); font: inherit; font-size: .85em; }
+.info-body p { margin: 0 0 8px; }
+.info-section { color: var(--accent-hot); letter-spacing: .08em; text-transform: uppercase; margin: 8px 0 2px; }
+.info-section:first-child { margin-top: 0; }
+.info-line { margin: 1px 0; }
+.info-point { display: flex; gap: 6px; margin: 6px 0; padding-top: 6px; border-top: 1px solid var(--line); }
+.info-dot { color: var(--accent-hot); flex: none; font-size: .7em; line-height: 2; }
+.info-body b { color: var(--accent-hot); font-variant-numeric: tabular-nums; }
+.info-body b.info-good, .info-good { color: #7fe08a; } .info-body b.info-bad { color: #9aa0ad; } .info-body b.info-flat { color: #c9ccd4; }
+.info-name { color: var(--accent); }
+.info-type { white-space: nowrap; }
+.info-stat { display: flex; justify-content: space-between; gap: 12px; padding: 1px 0; }
+.info-stat-name { color: var(--accent); }
+.info-stat-value { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.info-now, .info-was { color: var(--accent-hot); } .info-arrow { color: var(--text-dim); }
+.info-augment { border-top: 1px solid var(--line); padding-top: 6px; font-weight: 700; }
+.info-bonus { color: var(--accent); padding-left: 12px; }
+.info-on { color: var(--text-dim); white-space: nowrap; }
+.info-src-cols { display: grid; grid-template-columns: 64px 64px; gap: 0 8px; text-align: right; flex: none; }
+.info-src-head { color: var(--text-dim); font-size: .85em; letter-spacing: .06em; text-transform: uppercase; }
+.info-src .info-stat-name { color: var(--text); }
+.info-legend { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.has-info { cursor: help; }
+tr.has-info:hover td, tr.has-info:focus-visible td { background: var(--tab-on); }
+tr.has-info:focus-visible, .has-info:focus-visible { outline: 1px solid var(--accent-hot); outline-offset: -1px; }
+/* Under a Warframe's stats: the rank bonuses, then the passive and the four abilities. */
+.bench-rank { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; padding: 6px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--accent-hot); letter-spacing: .1em; font-size: var(--fs-0); }
+.bench-rank-i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--accent-hot); color: var(--panel-solid); font-weight: 700; font-style: italic; font-family: Georgia, serif; }
+.bench-kit { display: flex; justify-content: space-between; gap: 4px; margin: 8px 0 2px; }
+.bench-kit-icon { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-solid); color: var(--accent-hot); overflow: hidden; }
+.bench-kit-icon:hover, .bench-kit-icon:focus-visible { border-color: var(--accent-hot); }
+.bench-kit-mark { font-family: var(--display); font-size: var(--fs-1); }
+.bench-kit-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--panel-solid); }
+.bench-kit-helminth { border-style: dashed; border-color: var(--accent); }
+.bench-kit-augmented { box-shadow: inset 0 -3px 0 var(--accent-hot); }
+/* Archon shard slots: five hexagons with flat tops and bottoms, set in a V as on the game's screen (each one a
+   honeycomb step from the next: three quarters of a width across, half a height down or up). */
+.bg-row.bg-row-shards { position: relative; display: block; width: 264px; height: 118px; margin: 10px auto 0; }
+.bg-row-shards .bg-slot { position: absolute; padding: 0; border: 0; background: none; display: block; }
+.bg-row-shards .bg-slot:nth-child(1) { left: 0; top: 0; } .bg-row-shards .bg-slot:nth-child(2) { left: 50px; top: 29px; }
+.bg-row-shards .bg-slot:nth-child(3) { left: 100px; top: 58px; } .bg-row-shards .bg-slot:nth-child(4) { left: 150px; top: 29px; }
+.bg-row-shards .bg-slot:nth-child(5) { left: 200px; top: 0; }
+.bg-row-shards .bg-slot:hover { background: none; }
+.bg-row-shards .bg-face { position: relative; display: grid; place-items: center; width: 64px; height: 56px; border-radius: 0; background: var(--accent); clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); opacity: .75; }
+.bg-row-shards .bg-face::before { content: ""; position: absolute; inset: 2px; background: var(--panel-solid); clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+.bg-row-shards .bg-slot:not(.bg-empty) .bg-face, .bg-row-shards .bg-face:hover, .bg-row-shards .bg-selected .bg-face { opacity: 1; background: var(--accent-hot); }
+.bg-row-shards .bg-face:focus-visible { outline: 0; background: #fff; opacity: 1; }
+.bg-row-shards .shard { position: relative; z-index: 1; } .bg-row-shards .shard .pic { width: 40px; height: 40px; }
+.bg-row-shards .pic-none { visibility: hidden; }
+.bg-row-shards .bg-under { display: none; }
+.bg-shards-title { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); width: 100%; text-align: center; }
+/* An exalted weapon: the Warframe's shards that act on it (shown, not set, there). */
+.extra-shards { display: grid; justify-items: center; gap: 4px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); width: 100%; font-size: var(--fs-0); }
+.extra-shard-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; }
+.extra-shard { display: inline-flex; align-items: center; gap: 6px; }
+/* The passive's own icon, drawn by Pantheon. */
+.bench-kit-glyph { width: 24px; height: 24px; }
+.bench-kit-glyph .glyph-line { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.bench-kit-glyph .glyph-fill { fill: currentColor; }
+.bench-rank-tag { color: var(--text); letter-spacing: .04em; margin-left: 6px; }
+.evo-slot.evo-fixed { cursor: help; } .evo-slot.evo-fixed .evo-mark { background: var(--accent-hot); } .evo-slot.evo-fixed .evo-mark b { color: var(--panel-solid); }
+/* A weapon's Incarnon evolutions: a row under the mods, where a Warframe has its Archon shards. */
+.evo-row { display: grid; justify-items: center; gap: 4px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); width: 100%; }
+.evo-title { font-size: var(--fs-0); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-hot); }
+.evo-slots { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; }
+.evo-slot { display: grid; justify-items: center; gap: 2px; width: 128px; background: none; border: 1px solid transparent; border-radius: var(--radius); padding: 4px 4px 5px; color: inherit; font: inherit; cursor: pointer; }
+.evo-slot:hover, .evo-slot:focus-visible, .evo-slot.evo-open { border-color: var(--accent-hot); background: var(--panel-2); }
+.evo-mark { display: grid; place-items: center; width: 40px; height: 40px; transform: rotate(45deg); border: 2px solid var(--accent); border-radius: 6px; background: var(--panel-solid); margin: 8px 0 10px; }
+.evo-mark b { transform: rotate(-45deg); font-family: var(--display); color: var(--accent-hot); font-size: var(--fs-1); }
+/* An evolution's own icon (from the wiki, when the weapon's Incarnon is installed) takes the numeral's place once loaded. */
+.evo-mark { position: relative; }
+.evo-icon { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); object-fit: contain; transform: rotate(-45deg); opacity: 0; }
+.evo-mark.evo-has-icon { border-color: transparent; background: none; } .evo-mark.evo-has-icon b { visibility: hidden; } .evo-mark.evo-has-icon .evo-icon { opacity: 1; }
+.evo-slot.evo-fixed .evo-mark.evo-has-icon { background: none; }
+.evo-choice:has(.evo-mark) { grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 4px 12px; } .evo-choice .evo-mark { margin: 6px 8px; }
+.evo-choice-text { display: grid; gap: 3px; } .evo-choice .evo-says { color: var(--text); }
+.evo-none .evo-mark { border-style: dashed; border-color: var(--line); } .evo-none .evo-mark b { color: var(--text-dim); }
+.evo-name { font-size: var(--fs-0); text-align: center; line-height: 1.25; } .evo-none .evo-name { color: var(--text-dim); }
+.evo-tier { font-size: var(--fs-0); color: var(--text-dim); }
+.evo-choices { flex: 1 1 520px; min-width: 0; display: grid; gap: 8px; align-content: start; }
+.evo-choice { display: grid; gap: 3px; text-align: left; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; color: inherit; font: inherit; cursor: pointer; }
+.evo-choice:hover, .evo-choice:focus-visible { border-color: var(--accent); }
+.evo-choice[aria-pressed="true"] { border-color: var(--accent-hot); background: var(--panel-solid); }
+.evo-choice b { color: var(--accent-hot); } .evo-choice span { font-size: var(--fs-0); color: var(--text-dim); }
+/* Slots of something else that acts on the build (a weapon's "From your Warframe"). */
+.bg-more { display: grid; justify-items: center; gap: 2px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); width: 100%; }
+.bg-more-title { font-size: var(--fs-0); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-hot); }
+/* A section under the mods: its name with a switch (Incarnon evolutions, From your Warframe, Archon shards). */
+.sec-head { display: inline-flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; }
+.sec-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.sec-toggle input { margin: 0; cursor: pointer; }
+.sec-sub { color: var(--muted, inherit); letter-spacing: .06em; }
+.sec-off { color: var(--muted, inherit); letter-spacing: .04em; text-transform: none; opacity: .75; }
+.bg-slot.bg-selected { border-color: var(--accent-hot); background: var(--panel-2); }
+.bg-under { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 1.3em; font-size: var(--fs-0); color: var(--text-dim); }
+.bg-under .sym.pol { color: var(--text); }
+.bg-nopol { width: .5em; height: .5em; border-radius: 50%; border: 1px solid var(--text-dim); opacity: .6; }
+.bg-hole { width: calc(256px * var(--mc-s)); height: calc(150px * var(--mc-s)); margin-top: calc(18px * var(--mc-s)); margin-bottom: calc(8px * var(--mc-s)); border: 1px dashed var(--line); border-radius: 6px; background: rgba(0, 0, 0, .18); display: grid; place-items: center; color: var(--text-dim); font-size: var(--fs-0); }
+.bg-hole-arcane { width: 92px; height: 64px; margin-top: 0; }
+.bg-row-arcanes, .bg-row-shards { margin-top: 6px; }
+
+/* Hephaestus: the build grid in the upgrade bench, and the one slot that is open for picking. */
+.bench-center { justify-items: center; } .bench-cap { width: 100%; }
+.bench-editor { width: 100%; max-width: 680px; display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-start; justify-content: center; }
+.bench-editor > .bench-card { flex: 1 1 280px; max-width: 460px; }
+.bench-open { flex: none; padding-bottom: 6px; }
+.bench-editor .bench-card { border-color: var(--accent-hot); }
+
+/* Sub-tab bar. */
+.subtabs { display: flex; flex-wrap: wrap; gap: 2px 4px; border-bottom: 1px solid var(--line); margin: 0 0 12px; }
+.subtab { background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--text-dim); font: inherit; font-family: var(--display); letter-spacing: .06em; padding: 7px 12px; cursor: pointer; border-radius: var(--tab-radius) var(--tab-radius) 0 0; }
+.subtab:hover { color: var(--text); background: var(--tab-on); }
+.subtab[aria-selected="true"] { color: var(--accent-hot); border-bottom-color: var(--accent-hot); }
+.subtab:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: -2px; }
+.subtab-count { margin-left: 6px; font-family: var(--font); font-size: var(--fs-0); color: var(--text-dim); border: 1px solid var(--line); border-radius: 9px; padding: 0 6px; }
+.subtab-panel:focus-visible { outline: 1px solid var(--line); outline-offset: 4px; }
+
+/* Charts kit. Series colours in a fixed order: this order passed the colour-blind separation and contrast checks on the dark panel (#141226); keep neighbours as they are when changing one. */
+:root { --ch-1: #c98500; --ch-2: #3987e5; --ch-3: #199e70; --ch-4: #d95926; --ch-5: #9085e9; --ch-6: #d55181; --ch-other: #8a8577; }
+/* The light theme's steps of the same six (three are under 3:1 on white, which is why every chart also writes its values). */
+html[data-theme="wash"] { --ch-1: #eda100; --ch-2: #2a78d6; --ch-3: #1baf7a; --ch-4: #eb6834; --ch-5: #6250d6; --ch-6: #e87ba4; --ch-other: #8c8a84; }
+.ch { font-size: var(--fs-0); }
+.ch-rail { fill: var(--track); } .ch-ring-rail { stroke: var(--track); }
+.ch-bars { display: grid; grid-template-columns: max-content minmax(60px, 1fr) max-content; gap: 5px 10px; align-items: center; max-width: 560px; }
+.ch-row { display: contents; }
+.ch-label { display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
+.ch-track { display: block; line-height: 0; }
+.ch-value { font-variant-numeric: tabular-nums; text-align: right; color: var(--text); }
+.ch-stack { max-width: 560px; } .ch-stack svg { display: block; }
+.ch-legend { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 6px; color: var(--text-dim); grid-column: 1 / -1; }
+.ch-key { display: inline-flex; align-items: center; gap: 5px; } .ch-key b { color: var(--text); font-variant-numeric: tabular-nums; }
+.ch-swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.ch-ring { display: inline-grid; justify-items: center; gap: 2px; margin: 0; color: var(--text-dim); }
+.ch-ring-text { fill: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ch-spark { vertical-align: middle; }
+
+/* Plan 22 step 3: Mimir's search (filter tabs, picture results) and item pages. */
+.filter-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+.filter-tab { background: var(--panel-2); color: var(--text-dim); border: 1px solid var(--line); border-radius: 14px; padding: 3px 11px; font: inherit; font-size: var(--fs-0); cursor: pointer; }
+.filter-tab:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
+.filter-tab[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); font-weight: 600; }
+.filter-tab[aria-pressed="true"] .subtab-count { color: var(--on-accent); border-color: currentColor; }
+.filter-tab:disabled { opacity: .4; cursor: default; }
+.filter-tab:focus-visible, .mm-hit:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 2px; }
+.mm-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.mm-hit { display: flex; align-items: center; gap: 10px; text-align: left; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 5px 8px; font: inherit; cursor: pointer; min-width: 0; }
+.mm-hit:hover { border-color: var(--accent); background: var(--panel-2); }
+.mm-hit[aria-pressed="true"] { border-color: var(--accent-hot); }
+.mm-hit .pic { flex: none; object-fit: contain; }
+.mm-hit-text { display: grid; min-width: 0; }
+.mm-hit-name { overflow-wrap: anywhere; } .mm-hit-kind { font-size: var(--fs-0); color: var(--text-dim); }
+.item-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px 18px; margin-bottom: 8px; }
+.item-head .pic { object-fit: contain; }
+.item-head-text h3 { font-size: var(--fs-2); margin: 2px 0 2px; }
+.item-head-text p { margin: 0; }
+.item-card { display: grid; justify-items: center; gap: 6px; }
+.item-rank { display: flex; align-items: center; gap: 8px; font-size: var(--fs-0); }
+.item-rank input { width: 130px; accent-color: var(--accent); }
+.badge { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.badge .pic { object-fit: contain; } td > .badge:not(:has(.pic)) { padding-left: 30px; }
+.chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 4px 0; }
+
+/* Hephaestus for Warframes (app/js/hephaestus-frame.js). */
+.ring-row { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 10px 0 4px; }
+.saved-builds { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 2px; }
+.saved-builds li { display: flex; align-items: center; gap: 6px; }
+.frame-forge .bench-center { display: grid; gap: 8px; }
+.bg-lack { color: var(--wait); font-size: var(--fs-0); border: 1px solid currentColor; border-radius: 9px; padding: 0 6px; }
+
+/* The upgrade screen's layout (owner, 2026-11-26): the mods in four columns, the Exilus slot on the right on a weapon,
+   the arcanes in a column on the right of the mods; a card grows to its open form when pointed at or focused. */
+.bg-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; max-width: 100%; }
+.bg-main { display: grid; gap: 4px; min-width: 0; }
+.bg-main .bg-row { display: grid; grid-template-columns: repeat(4, calc(var(--bg-w) + 8px)); justify-content: center; justify-items: center; gap: 4px 10px; }
+.bg-plain .bg-main .bg-row { display: flex; }
+.bg-melee .bg-slot-stance { grid-column: 2; } .bg-melee .bg-slot-exilus { grid-column: 3; }
+.bg-melee.bg-no-stance .bg-slot-exilus { grid-column: 2 / span 2; }
+.bg-warframe .bg-slot-aura { grid-column: 2; } .bg-warframe .bg-slot-exilus { grid-column: 3; }
+.bg-aside .bg-row { flex-direction: column; align-items: center; gap: 10px; margin-top: 0; }
+@media (max-width: 760px) { .bg-main .bg-row { grid-template-columns: repeat(2, calc(var(--bg-w) + 8px)); } .bg-main .bg-slot { grid-column: auto !important; } .bg-aside .bg-row { flex-direction: row; } }
+.bg-slot { position: relative; }
+.bg-pop { display: none; position: absolute; left: 50%; bottom: calc(100% - 6px); transform: translateX(-50%); z-index: 6; pointer-events: none; padding: 6px; border-radius: 8px; background: var(--panel-solid); border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(0, 0, 0, .6); line-height: 0; }
+.bg-pop.bg-pop-below { bottom: auto; top: calc(100% - 6px); }
+.bg-pop .arcane-card { line-height: 1.4; border: 0; background: none; }
+.bg-face:hover ~ .bg-pop, .bg-face:focus-visible ~ .bg-pop { display: block; }
+/* A set mod's card with its set's bonuses beside it (under it, the two would not fit over the grid). */
+.bg-face:hover ~ .bg-pop.bg-pop-wide, .bg-face:focus-visible ~ .bg-pop.bg-pop-wide { display: flex; align-items: flex-start; gap: 6px; }
+.bg-pop .mc-setinfo { width: 200px; min-width: 0; flex: none; margin-top: 12px; border-top: 0; border-left: 1px solid var(--line); }
+/* What is fitted to your copy of the item, in the upgrade screen's title. */
+.fit-strip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.fit-chip { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-0); }
+.fit-chip b { font-variant-numeric: tabular-nums; }
+.fit-chip .pic { object-fit: contain; }
+.fit-off { opacity: .35; } .fit-off.fit-text { opacity: .7; color: var(--text-dim); }
+/* A Warframe with two aura slots (Jade): both auras, then the Exilus slot. */
+.bg-warframe.bg-two-auras .bg-slot-aurab { grid-column: 3; } .bg-warframe.bg-two-auras .bg-slot-exilus { grid-column: 4; }
+/* Exalted weapons and other bodies under the Warframe's own build. */
+.extra-build { margin-top: 12px; }
+.extra-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.extra-head .pic { object-fit: contain; }
+/* A gun: the Exilus slot is beside the mods, under the arcane. */
+.bg-aside { display: grid; gap: 10px; justify-items: center; align-content: center; }
+
+/* A warning on a build grid slot (s46): what is in it needs something the config lacks. The words are under the card
+   that opens on hover, and in the mark's own tooltip. */
+.bg-warn { position: absolute; top: 0; right: 0; z-index: 5; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--wait); color: #111; font-weight: 700; font-size: 14px; line-height: 1; cursor: help; box-shadow: 0 0 0 2px var(--panel-solid); }
+.bg-warned .bg-face { outline: 1px dashed var(--wait); outline-offset: 2px; border-radius: var(--radius); }
+.bg-pop-col { display: grid; gap: 6px; justify-items: center; }
+.bg-warn-text { display: block; width: 240px; max-width: 80vw; padding: 6px 8px; border-left: 3px solid var(--wait); font-size: var(--fs-0); line-height: 1.4; white-space: normal; text-align: left; color: var(--text, inherit); }
+.needs-box { border-left: 3px solid var(--wait); padding: 6px 10px; margin: 8px 0; text-align: left; }
+.needs-list { margin: 6px 0 0; padding-left: 18px; }
+.needs-list li { margin: 2px 0; }
+
+/* s46: the node left of the aura (Sirius & Orion's "swap brothers"), a shard's hover card, the stats of carried gear. */
+.bg-lead { grid-column: 1; grid-row: 1; justify-self: center; align-self: center; }
+@media (max-width: 760px) { .bg-lead { grid-column: 1 / -1; grid-row: auto; justify-self: center; margin: 0 0 4px; } }
+.bg-swap { position: relative; display: grid; place-items: center; width: 64px; height: 64px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-solid); color: var(--accent-hot); font-size: 26px; line-height: 1; cursor: pointer; overflow: hidden; }
+.bg-swap-pic { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); object-fit: contain; }
+.bg-swap-has-pic .bg-swap-glyph { display: none; }
+.bg-swap:hover, .bg-swap:focus-visible { border-color: var(--accent); background: var(--panel-2); }
+.bg-swap[aria-pressed="true"] { border-color: var(--accent-hot); box-shadow: 0 0 0 2px var(--accent-hot) inset; }
+.bg-row-shards .bg-pop { pointer-events: none; }
+
+.extra-build .bench-body { margin-top: 8px; }
+
+/* s46: a shard's own card (no mod frame), and a tauforged shard's effects made plainer to see: the game's halo larger
+   and brighter, a glow of the shard's own colour round it, and a slow pulse (still under "reduce motion"). */
+.shard-crimson { --shard-glow: #ff5a48; } .shard-azure { --shard-glow: #58b6ff; } .shard-amber { --shard-glow: #ffcf4a; }
+.shard-emerald { --shard-glow: #5cf08a; } .shard-topaz { --shard-glow: #ff9a3c; } .shard-violet { --shard-glow: #b98aff; }
+.shard-tau .pic { filter: brightness(1.15) drop-shadow(0 0 3px var(--shard-glow, #fff)) drop-shadow(0 0 9px var(--shard-glow, #fff)); }
+.shard-tau .shard-halo { inset: -32%; width: 164%; height: 164%; filter: brightness(1.7) saturate(1.35); animation: shard-tau-pulse 2.6s ease-in-out infinite; }
+.shard-tau::before { content: ""; position: absolute; inset: -18%; border-radius: 50%; z-index: -1; pointer-events: none; background: radial-gradient(circle, var(--shard-glow, #fff) 0%, transparent 68%); opacity: 0.55; animation: shard-tau-glow 2.6s ease-in-out infinite; }
+@keyframes shard-tau-pulse { 0%, 100% { opacity: 0.8; transform: scale(0.97) rotate(0deg); } 50% { opacity: 1; transform: scale(1.07) rotate(4deg); } }
+@keyframes shard-tau-glow { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.7; } }
+@media (prefers-reduced-motion: reduce) { html[data-motion="auto"] .shard-tau .shard-halo, html[data-motion="auto"] .shard-tau::before { animation: none; } }
+html[data-motion="off"] .shard-tau .shard-halo, html[data-motion="off"] .shard-tau::before { animation: none; }
+.shard-card { display: grid; justify-items: center; gap: 3px; width: 220px; padding: 34px 12px 10px; text-align: center; line-height: 1.35; white-space: normal; }
+.shard-card-art { margin-bottom: 26px; line-height: 0; }
+.shard-card-art .shard .pic { width: 128px; height: 128px; }
+.shard-card-name { font-weight: 700; font-size: var(--fs-1, 15px); }
+.shard-card-kind { font-size: var(--fs-0); letter-spacing: 0.08em; color: var(--shard-glow, var(--accent-hot)); }
+.shard-card-line { font-size: var(--fs-0); }
+.shard-card-tau .shard-card-name { color: var(--shard-glow, inherit); }
+
+/* Ganesha, picture-led (plan 22, s48): a goal card with its picture and a ring, missing things as chips. */
+.goal-card { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.goal-side { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; width: 110px; }
+.goal-side .ch-ring { margin: 0; text-align: center; }
+.goal-body { flex: 1; min-width: 260px; }
+.goal-body h3 { margin-top: 0; }
+.need-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.need-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-solid); font-size: 0.92em; }
+.goal-hits { list-style: none; padding-left: 0; }
+.goal-hits li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
+
+/* Muninn's arsenal as pictures (plan 22, s48). */
+.ars-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.ars-tile { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; padding: 10px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-solid); min-width: 0; }
+.ars-tile .pic-m { width: 64px; height: 64px; }
+.ars-name { font-weight: 600; overflow-wrap: anywhere; }
+.ars-custom, .ars-meta { font-size: 0.88em; }
+.ars-new { border-style: dashed; }
+.ars-marks { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 8px; font-size: 0.85em; }
+.ars-mark { display: inline-flex; align-items: center; gap: 2px; }
+
+/* The browser's own progress bars (Lugh) in the theme's colours (s48 audit: they were the browser's blue). */
+progress { appearance: none; -webkit-appearance: none; height: 8px; width: 160px; max-width: 100%; border: 0; border-radius: 4px; background: var(--track); overflow: hidden; vertical-align: middle; }
+progress::-webkit-progress-bar { background: var(--track); border-radius: 4px; }
+progress::-webkit-progress-value { background: var(--fill); border-radius: 4px; }
+progress::-moz-progress-bar { background: var(--fill); border-radius: 4px; }
+
+/* Home's tiles (plan 22, s48): the player's own things as large buttons with a picture; Pantheon's state below. */
+.home-tiles { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); margin-bottom: 18px; }
+.home-tile { display: flex; align-items: center; gap: 12px; text-align: left; font: inherit; color: inherit; cursor: pointer; width: 100%; }
+.home-tile:hover, .home-tile:focus-visible { border-color: var(--accent-hot); outline: none; }
+.home-tile .pic-m { width: 64px; height: 64px; }
+.home-tile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.home-tile-title { font-family: var(--display); font-size: var(--fs-0); letter-spacing: .14em; text-transform: uppercase; color: var(--text-dim); font-weight: 600; }
+.home-tile .note { color: var(--text-dim); font-size: 0.9em; }
+.home-state { font-size: var(--fs-0); letter-spacing: .14em; text-transform: uppercase; color: var(--text-dim); margin: 6px 0 8px; }
+
+/* Kairos: rewards with their pictures (plan 22, s48). */
+.reward-list { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; vertical-align: middle; }
+.reward-item { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Lists marked "plain" (checklists, reward lists) carry no bullets (s48 audit: the class had no rule, so every
+   ticked task had a bullet beside its box). */
+ul.plain, ol.plain { list-style: none; padding-left: 0; margin: 6px 0; }
+ul.plain > li, ol.plain > li { margin: 4px 0; }
+
+/* Norns: a change line with its picture sits on one row (plan 22, s48). */
+li.reward-item { display: flex; align-items: center; gap: 6px; }
+
+/* Kairos's clocks: a small ring per clock, filled as far as the current state has run (plan 22, s48). */
+.clock-dial { vertical-align: middle; }
+.clock-dial-fill { stroke: var(--accent-hot); }
+
+/* Athena's coverage map (s48): the best build against a faction, a slow one, a faction with a gap. */
+.cov-table td.cov-best { color: var(--accent-hot); font-weight: 600; }
+.cov-table td.cov-slow { color: var(--text-dim); }
+.cov-table th .btn { padding: 2px 6px; }
+.card.cov-gap { border-style: dashed; }
+
+/* Plan 25: Settings > Window, and the text size buttons (in the status strip inside Pantheon's own window). */
+.setting-row { margin: 10px 0 14px; }
+.setting-row p { margin: 4px 0 0 24px; max-width: 70ch; }
+.text-size { display: inline-flex; align-items: center; gap: 2px; }
+.btn-tiny { padding: 1px 8px; font-size: var(--fs-0); min-height: 0; }
+
+/* Plan 22, the owner's rule: every game name carries its picture (app/js/names.js). 't' is the size of the text. */
+.pic-t { width: 1.3em; height: 1.3em; }
+.named > .pic, .named > .sym { margin-right: 0.25em; vertical-align: -0.28em; }
+.named > .sym { vertical-align: -0.14em; }
+.named > .pic-none { border-style: dotted; }
+
+/* Plan 22, the owner's rule: the "Clear selection" button of every filled-in view (clearSelection in blocks.js). */
+.clear-selection { white-space: nowrap; padding: 2px 8px; font-size: var(--fs-0); }
+.clear-spot:empty { display: none; }
+.bench-title .clear-selection { margin-left: 8px; }
+
+/* Plan 22 (s50): Kairos's clocks as dials. */
+.clock-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin: 8px 0; }
+.clock-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--tab-radius); }
+.clock-card .clock-dial, .clock-dial-none { flex: none; width: 56px; height: 56px; }
+.clock-dial-none { border: 2px dashed var(--line); border-radius: 50%; opacity: 0.5; }
+.clock-where { font-size: var(--fs-0); color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.06em; }
+.clock-state { font-size: 1.15em; font-weight: 600; color: var(--accent); }
+/* Norns's timeline at a glance. */
+.tl-list { margin: 6px 0; }
+.tl-row { display: grid; grid-template-columns: 11.5em minmax(60px, 180px) 8em 1fr; align-items: center; gap: 10px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.tl-bar { display: flex; height: 10px; background: var(--track); border-radius: 5px; overflow: hidden; }
+.tl-bar i { display: block; height: 100%; }
+.tl-gain { background: var(--accent); } .tl-loss { background: var(--text-dim); opacity: 0.7; }
+.tl-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl-pics { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+@media (max-width: 760px) { .tl-row { grid-template-columns: 1fr 1fr; } }
+/* Huginn's posts as cards. */
+.post-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; margin: 8px 0; }
+.post-card { display: flex; align-items: flex-start; gap: 10px; padding: 9px 11px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: var(--tab-radius); }
+.post-mark { flex: none; width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--panel-2); color: var(--accent); font-size: 15px; }
+.post-text { flex: 1; min-width: 0; } .post-title { font-weight: 600; overflow-wrap: anywhere; } .post-meta { font-size: var(--fs-0); margin-top: 2px; }
+.post-update { border-left-color: var(--accent); } .post-hotfix { border-left-color: var(--ok); } .post-workshop { border-left-color: var(--accent-hot); }
+.post-notes { border-left-color: var(--accent); } .post-hidden { opacity: 0.6; }
+
+/* Ebisu (plan 24): the syndicate cards of the Standing tab. */
+.syn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+.syn-card { display: flex; flex-direction: column; gap: 6px; }
+.syn-card p { margin: 0; }
+.syn-head { display: flex; align-items: center; gap: 10px; }
+.syn-title { display: flex; flex-direction: column; }
+.syn-title strong { font-size: 1.1em; }
+.syn-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.syn-bar { flex: 1; min-width: 120px; max-width: none; }
+.syn-chip { margin: 2px 6px 2px 0; } .syn-none { opacity: 0.5; }
+.syn-note { font-size: var(--fs-0); }
+.syn-hostile { border-color: var(--fail); } .syn-maxed { border-color: var(--ok); }
+.syn-tips li { display: flex; gap: 8px; padding: 3px 0; }
+.syn-tip-mark { flex: none; width: 1.4em; text-align: center; color: var(--accent); }
+.syn-tip-hostile .syn-tip-mark, .syn-tip-maxed .syn-tip-mark { color: var(--fail); } .syn-tip-covered .syn-tip-mark { color: var(--ok); }
+
+/* Ebisu's Shops tab: the list of shops, a shop's screen, and the ware tiles. */
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.shop-tile { display: flex; align-items: center; gap: 10px; text-align: left; padding: 9px 11px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--tab-radius); cursor: pointer; font: inherit; }
+.shop-tile:hover, .shop-tile:focus-visible { border-color: var(--accent); }
+.shop-tile-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.shop-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .shop-head h2 { margin: 0; }
+.rank-ladder { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+.rank-step { padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: var(--fs-0); color: var(--text-dim); }
+.rank-done { color: var(--text); } .rank-mine { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.ware-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; }
+.ware-tile { display: flex; gap: 9px; align-items: flex-start; padding: 7px 9px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--tab-radius); min-width: 0; }
+.ware-tile:focus-visible { outline: 2px solid var(--accent); }
+.ware-text { min-width: 0; flex: 1; } .ware-name { font-weight: 600; overflow-wrap: anywhere; }
+.ware-price { font-size: 0.95em; } .ware-can .ware-cost { color: var(--accent); font-weight: 600; }
+.ware-where { font-size: var(--fs-0); }
+.ware-marks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.ware-mark { font-size: var(--fs-0); padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--text-dim); white-space: nowrap; }
+.ware-own { color: var(--ok); border-color: var(--ok); } .ware-lock { color: var(--fail); border-color: var(--fail); } .ware-now { color: var(--accent); border-color: var(--accent); }
+.ware-have { opacity: 0.62; } .ware-locked .ware-name { color: var(--text-dim); } .ware-out { opacity: 0.45; }
+.ware-sec-locked { color: var(--text-dim); }
+
+/* Ebisu step 3: the new-items notice, shop facts, "in this rotation". */
+.ebisu-notice { margin: 8px 0 12px; border-color: var(--accent); }
+.shop-facts { margin: 6px 0; color: var(--text-dim); } .shop-facts li { padding: 1px 0; }
+.shop-now { color: var(--accent); }
+.rank-step .pic { margin-right: 4px; }
+
+/* Ebisu step 4: the list button on a ware, and Nightwave's reward track. */
+.ware-list-btn { padding: 0 6px; font-size: var(--fs-0); margin-left: auto; }
+.ware-listed { color: var(--ok); }
+.nw-track { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 3px 14px; }
+.nw-step { display: flex; gap: 8px; padding: 2px 0; color: var(--text-dim); }
+.nw-rank { flex: none; width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+.nw-done { color: var(--text); } .nw-done .nw-rank { color: var(--ok); } .nw-next { color: var(--accent); font-weight: 600; }
+
+/* Settings: the local AI's set-up steps (plan 26, s50). */
+.cephalon-steps { padding-left: 22px; max-width: 80ch; }
+.cephalon-steps li { margin: 6px 0; }
+.cephalon-steps .step-done b { color: var(--good, inherit); }
+.cephalon-steps .step-now { border-left: 3px solid var(--accent, currentColor); padding-left: 8px; }
+
+/* The Cephalon: the local AI's mark and panel, floating over every page (plan 26 step 3, s50). */
+.ceph-root { position: fixed; bottom: 48px; z-index: 50; }
+.ceph-root.ceph-right { right: 16px; } .ceph-root.ceph-left { left: 16px; }
+.ceph-mark { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--accent-hot); background: var(--panel-solid); color: var(--accent); font-size: 22px; line-height: 1; cursor: pointer; box-shadow: 0 6px 20px rgba(0, 0, 0, .55); }
+.ceph-mark:hover, .ceph-mark:focus-visible { color: var(--accent-hot); outline: 2px solid var(--accent-hot); outline-offset: 2px; }
+.ceph-panel { width: 400px; max-width: calc(100vw - 32px); max-height: min(72vh, 640px); display: flex; flex-direction: column; background: var(--panel-solid); border: 1px solid var(--accent-hot); border-radius: 8px; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); padding: 8px 12px 6px; }
+.ceph-head { display: flex; align-items: center; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.ceph-head-buttons { margin-left: auto; white-space: nowrap; }
+.ceph-log { flex: 1 1 auto; min-height: 120px; overflow-y: auto; padding: 6px 0; }
+.ceph-entry { margin-bottom: 10px; } .ceph-entry p { margin: 3px 0; }
+.ceph-q { color: var(--text-dim); } .ceph-a { white-space: pre-wrap; }
+.ceph-looked summary { cursor: pointer; color: var(--text-dim); font-size: var(--fs-0); } .ceph-looked ul { margin: 2px 0 4px; padding-left: 18px; }
+.ceph-ask { display: flex; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); } .ceph-ask .field { flex: 1 1 auto; min-width: 0; max-width: none; }
+.ceph-foot, .ceph-note { font-size: var(--fs-0); margin: 4px 0 0; }
+
+/* The Cephalon's conversation trail: Right / Wrong under an answer, and the list in Settings (s50). */
+.ceph-mark-row { margin: 2px 0 0; font-size: var(--fs-0); }
+.ceph-mark-row .btn-quiet { padding: 0 6px; }
+.ceph-marked { color: var(--accent-hot); text-decoration: underline; }
+.ceph-trail-entry { border-top: 1px solid var(--line); padding: 8px 0 6px; max-width: 90ch; }
+.ceph-trail-entry p { margin: 3px 0; }
+/* Ganesha's guided path (s52): the step you are on stands out. */
+.goal-path { margin: 6px 0 6px 22px; padding: 0; }
+.goal-path li { margin: 4px 0; }
+.goal-path-here { font-weight: 600; }
+/* (s52) An augment's addition to an ability, set apart by a horizontal bracket above and below. */
+.info-augment-box { margin-top: 8px; }
+.info-bracket { height: 6px; border: 1px solid var(--accent-hot); border-bottom: 0; margin: 0 2px 4px; }
+.info-bracket-end { border: 1px solid var(--accent-hot); border-top: 0; margin: 4px 2px 0; }
+.info-augment-box .info-augment { border-top: 0; padding-top: 0; }

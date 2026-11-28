@@ -1,0 +1,191 @@
+// Companions (PantheonCompanion, plan 28 step 4, session s52): which mods go on a companion, and its health, shields
+// and armour with them. Pure: the companion is its entry in DE's export (ExportSentinels: name, productCategory,
+// health, shield, armor), a mod its entry in ExportUpgrades.
+// What the export holds (2026-10-28 data, read 2026-11-27): 17 Sentinels and 15 beasts (Kubrows, Kavats, Predasites,
+// Vulpaphylas, the Helminth Charger; all filed as KubrowPets). MOAs and Hounds are built from parts and have no entry:
+// they have no numbers here. Mods name what they go on in `compatName`: COMPANION (every companion), ROBOTIC and
+// Sentinel (Sentinels), BEAST and Claws (beasts), Kubrow, Kavat, or one companion's own name.
+// The three stat mods read "+250% Health", "+250% Shield Capacity", "+250% Armor"; the three Link mods "Increase
+// Health by +125% of Warframe's Max Health" (and Shield / Max Armor). Taken as: the companion's own figure times one
+// plus its percent mods, plus the Link mod's share of the Warframe's figure. ASSUMED, not checked in the game: that
+// the Link share is added after the percent mods and not raised by them, and that the export's figures are the
+// companion's at the rank the Arsenal shows.
+'use strict';
+
+(function (global) {
+  const SLOTS = 10;   // a companion's mod slots
+  const STATS = ['health', 'shields', 'armor'];
+  const LABEL = { health: 'Health', shields: 'Shields', armor: 'Armour', energy: 'Energy' };
+  const BASE_KEY = { health: 'health', shields: 'shield', armor: 'armor', energy: 'power' };
+
+  function plain(s) { return String(s || '').replace(/<[^>]+>/g, '').trim(); }
+  // 'sentinel' or 'beast' ('' for anything else: Venari, a MOA, a Hound). Later the same day: the same maths serves
+  // an Archwing ('archwing': DE's SpaceSuits, 5 of them) and a Necramech ('necramech': MechSuits, 2), whose mods DE
+  // files under "Archwing" (12 mods) and "Necramech" (28) and words the same way ("+100% Health", "+100% Shield
+  // Capacity", "+100% Armor", "+100% Energy Max", "+30% Ability Strength"...). A K-Drive has no entry in the export
+  // and its 23 mods change speed and tricks, not these numbers: it has none here.
+  function kindOf(c) {
+    const p = c && c.productCategory;
+    // (s52, later: a MOA or a Hound, made here from the wiki's list of models: robots(). Both are filed as MoaPets.)
+    if (p === 'MoaPets') return c.robot === 'hound' ? 'hound' : 'moa';
+    return p === 'Sentinels' ? 'sentinel' : p === 'KubrowPets' ? 'beast' : p === 'SpaceSuits' ? 'archwing' : p === 'MechSuits' ? 'necramech' : '';
+  }
+  // How many mod slots it has: ten on a companion, eight on an Archwing, twelve on a Necramech.
+  function slotsOf(c) { const k = kindOf(c); return k === 'archwing' ? 8 : k === 'necramech' ? 12 : SLOTS; }
+  // Which of its numbers are shown: a vehicle also has energy and the four ability stats.
+  function vehicle(c) { const k = kindOf(c); return k === 'archwing' || k === 'necramech'; }
+  // The words a mod's compatName may hold for this companion.
+  function compats(c) {
+    const kind = kindOf(c), name = String((c && c.name) || '').replace(/^<ARCHWING> /, '');
+    if (kind === 'archwing') return ['Archwing', name];
+    if (kind === 'necramech') return ['Necramech', name];
+    if (kind === 'moa') return ['COMPANION', 'ROBOTIC', 'Moa', name];
+    if (kind === 'hound') return ['COMPANION', 'ROBOTIC', 'Hound', name];
+    const out = ['COMPANION', name];
+    // A Prime or Prisma companion takes its plain cousin's own mods ("Carrier" mods on Carrier Prime).
+    const cousin = name.replace(/ Prime$/, '').replace(/^Prisma /, '');
+    if (cousin !== name) out.push(cousin);
+    if (kind === 'sentinel') out.push('ROBOTIC', 'Sentinel');
+    if (kind === 'beast') {
+      // (Claws mods are not here: they go on the beast's own weapon, a separate item in the game. Seen on the
+      // owner's loadouts, 2026-11-27, read only: a beast's loadout holds a second item, "...PetWeapon".)
+      out.push('BEAST');
+      if (/ Kubrow$/.test(name) || name === 'Helminth Charger') out.push('Kubrow');
+      if (/ Kavat$/.test(name)) out.push('Kavat');
+    }
+    return out;
+  }
+  function modFits(mod, c) {
+    if (!mod || !mod.compatName || !Array.isArray(mod.levelStats) || !mod.levelStats.length || !kindOf(c)) return false;
+    return compats(c).indexOf(mod.compatName) >= 0;
+  }
+  // What one mod's lines at a rank give. { percent: { health, shields, armor } (0.25 = +25%), link: { ... } (a share
+  // of the Warframe's figure), regen (health a second), overguard (the most it can hold), other: [lines not read] }.
+  function modGives(mod, rank) {
+    const out = { percent: {}, link: {}, ability: {}, regen: 0, overguard: 0, other: [] };
+    const ls = (mod && mod.levelStats) || [], row = ls[Math.max(0, Math.min(ls.length - 1, Number(rank) || 0))] || {};
+    for (const raw of row.stats || []) {
+      for (const line of plain(raw).split(/\s*\/\s*(?=[+\-A-Z])/)) {
+        let m;
+        if ((m = /^\+(\d+(?:\.\d+)?)% Health$/.exec(line))) out.percent.health = (out.percent.health || 0) + Number(m[1]) / 100;
+        else if ((m = /^\+(\d+(?:\.\d+)?)% Shield Capacity$/.exec(line))) out.percent.shields = (out.percent.shields || 0) + Number(m[1]) / 100;
+        else if ((m = /^\+(\d+(?:\.\d+)?)% Armor$/.exec(line))) out.percent.armor = (out.percent.armor || 0) + Number(m[1]) / 100;
+        else if ((m = /^\+(\d+(?:\.\d+)?)% Energy Max$/.exec(line))) out.percent.energy = (out.percent.energy || 0) + Number(m[1]) / 100;
+        else if ((m = /^\+(\d+(?:\.\d+)?)% Ability (Strength|Range|Efficiency|Duration)$/.exec(line))) { const k = m[2].toLowerCase(); out.ability[k] = (out.ability[k] || 0) + Number(m[1]) / 100; }
+        else if ((m = /^Increase (Health|Shield|Max Armor) by \+(\d+(?:\.\d+)?)% of Warframe's/.exec(line))) { const k = m[1] === 'Health' ? 'health' : m[1] === 'Shield' ? 'shields' : 'armor'; out.link[k] = (out.link[k] || 0) + Number(m[2]) / 100; }
+        else if ((m = /^\+(\d+(?:\.\d+)?) Companion Health Regen\/s$/.exec(line))) out.regen += Number(m[1]);
+        else if ((m = /^\+([\d,]+) Overguard Max$/.exec(line))) out.overguard += Number(m[1].replace(/,/g, ''));
+        else if (line) out.other.push(line);
+      }
+    }
+    return out;
+  }
+  // A companion's numbers. mods: [{ mod, rank }] (empty slots as null); frame: the Warframe's { health, shields,
+  // armor } for the Link mods, or null when it is not known.
+  // Returns { stats: { health: { base, percent, link, linkShare, value, lines }, ... }, regen, overguard, drain,
+  // other: [{ mod, lines }] (what the mods do besides, in their own words), needsFrame (a Link mod is fitted and
+  // the Warframe's numbers are not known: its share is left out) }.
+  function evaluate(c, mods, frame) {
+    const out = { stats: {}, regen: 0, overguard: 0, drain: 0, other: [], needsFrame: false, ability: null };
+    const pct = {}, link = {}, lines = { health: [], shields: [], armor: [], energy: [] };
+    const isVehicle = vehicle(c), list = isVehicle ? STATS.concat(['energy']) : STATS;
+    const ability = { strength: 1, range: 1, efficiency: 1, duration: 1 }, abilityLines = { strength: [], range: [], efficiency: [], duration: [] };
+    for (const s of mods || []) {
+      if (!s || !s.mod) continue;
+      const g = modGives(s.mod, s.rank), name = s.mod.name || 'A mod';
+      out.drain += (Number(s.mod.baseDrain) || 0) + (Number(s.rank) || 0);
+      const other = g.other.slice();
+      for (const k of list) {
+        if (g.percent[k]) { pct[k] = (pct[k] || 0) + g.percent[k]; lines[k].push(name + ' +' + Math.round(g.percent[k] * 100) + '%'); }
+        if (g.link[k]) { link[k] = (link[k] || 0) + g.link[k]; lines[k].push(name + ' +' + Math.round(g.link[k] * 100) + '% of your Warframe\'s'); }
+      }
+      // A companion has no energy or ability stats of its own to show: such a line stays in the mod's own words.
+      if (!isVehicle && g.percent.energy) other.push('+' + Math.round(g.percent.energy * 100) + '% Energy Max');
+      for (const k of Object.keys(g.ability)) {
+        if (isVehicle) { ability[k] += g.ability[k]; abilityLines[k].push(name + ' +' + Math.round(g.ability[k] * 100) + '%'); }
+        else other.push('+' + Math.round(g.ability[k] * 100) + '% Ability ' + k.charAt(0).toUpperCase() + k.slice(1));
+      }
+      out.regen += g.regen; out.overguard += g.overguard;
+      if (other.length) out.other.push({ mod: name, lines: other });
+    }
+    if (isVehicle) out.ability = { values: ability, lines: abilityLines };
+    for (const k of list) {
+      const base = Number(c && c[BASE_KEY[k]]) || 0, of = frame && Number(frame[k]) > 0 ? Number(frame[k]) : null;
+      const linked = link[k] ? (of == null ? 0 : link[k] * of) : 0;
+      if (link[k] && of == null) out.needsFrame = true;
+      out.stats[k] = { label: LABEL[k], base, percent: pct[k] || 0, linkShare: link[k] || 0, link: linked, value: base * (1 + (pct[k] || 0)) + linked, lines: lines[k] };
+    }
+    return out;
+  }
+
+  // ---- s52, the large gaps: MOAs and Hounds, capacity, a beast's own attacks, a companion's own precepts ----
+  // gear: app/data/wiki/gear.json's data (the WARFRAME Wiki's companion list, a MOA's parts, read by
+  // tools/data/update_wiki_tables.py --gear).
+  // The MOA and Hound models as records the bench can hold. A MOA's numbers come from its parts (moaStats); the wiki
+  // gives no figures for a Hound, so a Hound has none (noNumbers).
+  function robots(gear) {
+    const out = [];
+    for (const [id, row] of Object.entries((gear && gear.companions) || {})) {
+      if (!row || (row.type !== 'MOA' && row.type !== 'Hound')) continue;
+      const hound = row.type === 'Hound';
+      out.push(Object.assign({ uniqueName: id, name: row.name, productCategory: 'MoaPets', robot: hound ? 'hound' : 'moa', power: 100, noNumbers: hound }, hound ? {} : moaStats(gear, '', '') || { noNumbers: true }));
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  // A MOA's health, shield and armour: the base figure times one plus what its core and its gyro add (the wiki: "base
+  // values 350 / 350 / 350, with components adding/subtracting"; its own range of 367 to 473 health fits adding the
+  // two percents: 350 x 1.05 = 367, 350 x 1.175 = 411... the top, 473, is the gilded MOA and is not modelled).
+  // Returns { health, shield, armor } (export field names) or null without the base figures.
+  function moaStats(gear, core, gyro) {
+    const m = gear && gear.moa, base = m && m.base;
+    if (!base) return null;
+    const c = (m.cores && m.cores[core]) || {}, g = (m.gyros && m.gyros[gyro]) || {};
+    const of = k => Math.round(Number(base[k]) * (1 + (Number(c[k]) || 0) + (Number(g[k]) || 0)));
+    return { health: of('health'), shield: of('shields'), armor: of('armor') };
+  }
+  // Do the mods fit its capacity? polarities: which polarities its slots carry (the wiki says which, not which
+  // slots), so each mod is given its best place: a slot of its own polarity while one is free (the dearest mods
+  // first), then a plain slot, and only then a slot of another polarity. A match halves a mod's drain (rounded up),
+  // another polarity costs a quarter more (rounded), as on every upgrade screen. Capacity: rank 30 (a Necramech 40)
+  // with an Orokin Reactor, twice the rank. Returns { known, total, used, remaining, fits, matched, mismatched }.
+  function fitCapacity(c, mods, polarities) {
+    const total = (kindOf(c) === 'necramech' ? 40 : 30) * 2;
+    const list = (mods || []).filter(s => s && s.mod).map(s => ({ size: Math.abs(Number(s.mod.baseDrain) || 0) + Math.max(0, Number(s.rank) || 0), pol: s.mod.polarity || '' })).sort((a, b) => b.size - a.size);
+    if (!Array.isArray(polarities)) return { known: false, total, used: list.reduce((n, m) => n + m.size, 0), remaining: null, fits: null, matched: 0, mismatched: 0 };
+    const n = slotsOf(c), free = polarities.slice(0, n).filter(p => p && p !== 'AP_UNIVERSAL');
+    let plain = n - free.length, used = 0, matched = 0, mismatched = 0;
+    const rest = [];
+    for (const m of list) {
+      const any = m.pol && m.pol !== 'AP_UNIVERSAL' ? free.findIndex(p => p === m.pol || (p === 'AP_ANY' && m.pol !== 'AP_UMBRA') || (m.pol === 'AP_ANY' && p !== 'AP_UMBRA')) : -1;
+      if (any >= 0) { free.splice(any, 1); used += Math.ceil(m.size / 2); matched++; } else rest.push(m);
+    }
+    for (const m of rest) {
+      if (plain > 0) { plain--; used += m.size; }
+      else if (!m.pol || m.pol === 'AP_UNIVERSAL') { used += m.size; free.pop(); }
+      else { free.pop(); used += Math.round(m.size * 1.25); mismatched++; }
+    }
+    return { known: true, total, used, remaining: total - used, fits: used <= total, matched, mismatched };
+  }
+  // A beast's own attacks (its claws before any Claws mod), from the wiki's list: per attack the damage by type, the
+  // total, and the average hit with critical hits counted (total x (1 + chance x (multiplier - 1))).
+  function attacksOf(gear, c) {
+    const row = gear && gear.companions && c ? gear.companions[c.uniqueName] : null;
+    return ((row && row.attacks) || []).map(a => {
+      const types = Object.entries(a.damage || {}).map(([type, value]) => ({ type, value: Number(value) || 0 })).filter(t => t.value > 0), total = types.reduce((n, t) => n + t.value, 0);
+      const cc = Number(a.critChance) || 0, cm = Number(a.critMultiplier) || 1;
+      return { name: a.name || 'Attack', types, total, critChance: cc, critMultiplier: cm, statusChance: Number(a.statusChance) || 0, average: total * (1 + cc * (cm - 1)) };
+    });
+  }
+  // Its own precepts: the mods only it (or its plain cousin, or its kind of robot) takes, with their words at the top
+  // rank. These are a companion's abilities; Pantheon shows what they say and does not turn them into numbers.
+  function precepts(c, mods) {
+    const own = compats(c).filter(x => ['COMPANION', 'ROBOTIC', 'BEAST', 'Sentinel', 'Kubrow', 'Kavat', 'Archwing', 'Necramech'].indexOf(x) < 0);
+    return (mods || []).filter(m => m && own.indexOf(m.compatName) >= 0 && Array.isArray(m.levelStats) && m.levelStats.length)
+      .map(m => ({ id: m.uniqueName, name: m.name, top: m.levelStats.length - 1, lines: ((m.levelStats[m.levelStats.length - 1] || {}).stats || []).map(plain).filter(Boolean) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  const api = { slotsOf, vehicle, SLOTS, STATS, LABEL, kindOf, compats, modFits, modGives, evaluate, robots, moaStats, fitCapacity, attacksOf, precepts };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.PantheonCompanion = api;
+})(typeof window !== 'undefined' ? window : globalThis);

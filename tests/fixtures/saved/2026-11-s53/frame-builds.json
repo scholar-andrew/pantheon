@@ -1,0 +1,78 @@
+{
+    "version":  1,
+    "builds":  [
+                   {
+                       "id":  "keptframe0000001",
+                       "name":  "Kept Warframe build",
+                       "frame":  "/Lotus/Powersuits/Rhino/RhinoPrime",
+                       "mods":  [
+                                    {
+                                        "id":  "/Lotus/Upgrades/Mods/Warframe/AvatarHealthMaxMod",
+                                        "rank":  10
+                                    },
+                                    null,
+                                    {
+                                        "id":  "/Lotus/Upgrades/Mods/Warframe/AvatarArmourMod",
+                                        "rank":  3
+                                    },
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null
+                                ],
+                       "aura":  {
+                                    "id":  "/Lotus/Upgrades/Mods/Aura/PlayerMeleeDamageAuraMod",
+                                    "rank":  5
+                                },
+                       "aurab":  null,
+                       "exilus":  null,
+                       "arcanes":  [
+                                       {
+                                           "id":  "/Lotus/Upgrades/CosmeticEnhancers/Defensive/ArmourOnDamage",
+                                           "rank":  5
+                                       },
+                                       null
+                                   ],
+                       "shards":  [
+                                      {
+                                          "colour":  "Crimson",
+                                          "stat":  "Ability Strength",
+                                          "tauforged":  true
+                                      },
+                                      null,
+                                      null,
+                                      null,
+                                      null
+                                  ],
+                       "helminth":  {
+                                        "ability":  "Roar",
+                                        "slot":  3
+                                    },
+                       "invigorations":  {
+                                             "offense":  "strength",
+                                             "utility":  ""
+                                         },
+                       "polarities":  {
+                                          "mods":  [
+                                                       "AP_DEFENSE",
+                                                       "",
+                                                       "AP_UMBRA",
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       "",
+                                                       ""
+                                                   ],
+                                          "aura":  "AP_ATTACK",
+                                          "aurab":  "",
+                                          "exilus":  ""
+                                      },
+                       "extras":  [
+
+                                  ],
+                       "notes":  "",
+                       "savedAt":  1795840631470
+                   }
+               ]
+}

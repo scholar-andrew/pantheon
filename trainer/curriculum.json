@@ -1,0 +1,147 @@
+{
+  "version": 7,
+  "note": "What the trainer asks the player for, in order (workshop R133). Each task is measured by the trainer's own readings; Pantheon's developer changes the tasks and targets as the readers learn. Metrics: a field of the recordings' tally (barFrames, noBarFrames, kills, killsSure, fullFights, lowFrames, greenFrames, greenWithDot, namedFrames, unknownIconFrames, armourFrames, screenFrames, markedFrames, numbersFrames, mapFrames, keptFrames, skippedFrames), one inside it (colours.armour, dots.Toxin, statuses.Viral), bucketsCovered (fill tenths with at least perBucket frames) or reviewedIcons (answers in the Review icons tab).",
+  "tasks": [
+    {
+      "id": "see-bar",
+      "title": "Show an enemy's health bar",
+      "metric": "barFrames",
+      "target": 40,
+      "how": "Aim at an enemy so its health bar shows above it, and keep your aim on it for a few seconds."
+    },
+    {
+      "id": "no-bar",
+      "title": "Moments with no enemy in view",
+      "metric": "noBarFrames",
+      "target": 100,
+      "how": "Look around and move without aiming at an enemy, so Pantheon learns what is not a health bar."
+    },
+    {
+      "id": "kill",
+      "title": "Finish enemies",
+      "metric": "kills",
+      "target": 5,
+      "how": "Shoot an enemy until it dies, keeping your aim on it so its bar stays in view to the end."
+    },
+    {
+      "id": "full-fight",
+      "title": "Fights from full to empty",
+      "metric": "fullFights",
+      "target": 5,
+      "how": "Pick an unhurt enemy and take its bar from full to empty with a slow-firing or weak weapon, so the bar empties in steps."
+    },
+    {
+      "id": "low",
+      "title": "Nearly empty bars",
+      "metric": "lowFrames",
+      "target": 40,
+      "how": "Bring enemies down to a sliver of health and keep your aim on them for a moment before the last shot."
+    },
+    {
+      "id": "kill-sure",
+      "title": "Enemies seen to the very end",
+      "metric": "killsSure",
+      "target": 5,
+      "how": "Finish enemies with small hits while aiming at them, so the bar is seen almost empty (5% or less) just before they die."
+    },
+    {
+      "id": "names",
+      "title": "Enemy names read",
+      "metric": "namedFrames",
+      "target": 60,
+      "how": "Aim at different kinds of enemies, a few seconds each, so the name above the bar is read (Grineer, Corpus and Infested)."
+    },
+    {
+      "id": "review",
+      "title": "Review the icons the trainer caught",
+      "metric": "reviewedIcons",
+      "target": 100,
+      "how": "Open the Review icons tab and correct any status icon the trainer got wrong (or mark the shown ones as right)."
+    },
+    {
+      "id": "green",
+      "title": "Damage-over-time still to come (green)",
+      "metric": "greenFrames",
+      "target": 60,
+      "how": "Hit enemies with Slash, Heat, Toxin, Gas or Electricity: the bar shows in green the damage those statuses will still do."
+    },
+    {
+      "id": "green-dot",
+      "title": "Green with its damage-over-time statuses read",
+      "metric": "greenWithDot",
+      "target": 40,
+      "how": "Keep the enemy in view while its Slash, Heat, Toxin, Gas or Electricity statuses tick, so the green part and the status icons are read together."
+    },
+    {
+      "id": "armour-icon",
+      "title": "Armour stripped (the shield icon)",
+      "metric": "armourFrames",
+      "target": 60,
+      "how": "Fight armoured Grineer and strip their armour (Corrosive, Heat, abilities): the shield icon beside the bar empties as armour goes."
+    },
+    {
+      "id": "numbers",
+      "title": "Damage numbers",
+      "metric": "numbersFrames",
+      "target": 60,
+      "how": "Keep hitting enemies so damage numbers pop up: Pantheon will learn to read them next."
+    },
+    {
+      "id": "large-map",
+      "title": "The large map",
+      "metric": "mapFrames",
+      "target": 20,
+      "how": "In a mission, open the large map for a few seconds at a time and turn around: Pantheon learns the map and which way you face (the white arrow)."
+    },
+    {
+      "id": "armour",
+      "title": "Armoured enemies (gold bar)",
+      "metric": "colours.armour",
+      "target": 60,
+      "how": "Fight Grineer, for example Heavy Gunners or Lancers."
+    },
+    {
+      "id": "health",
+      "title": "Bare health (red bar)",
+      "metric": "colours.health",
+      "target": 60,
+      "how": "Fight Infested such as Chargers, or Corpus once their shields are down."
+    },
+    {
+      "id": "shield",
+      "title": "Shields (cyan part of the bar)",
+      "metric": "colours.shield",
+      "target": 40,
+      "how": "Fight Corpus, for example Crewmen or Corpus Techs, and catch them before their shields are gone."
+    },
+    {
+      "id": "levels",
+      "title": "The bar at every level",
+      "metric": "bucketsCovered",
+      "perBucket": 5,
+      "target": 10,
+      "how": "Damage enemies slowly so the bar is seen at every tenth, from full down to nearly empty."
+    },
+    {
+      "id": "new-icons",
+      "title": "Statuses Pantheon has not seen yet",
+      "metric": "unknownIconFrames",
+      "target": 30,
+      "how": "Use Toxin, Gas, Electricity, Blast or Magnetic damage: their icons are new to Pantheon. Then name them in the Review icons tab."
+    },
+    {
+      "id": "overshield",
+      "title": "Overshields (purple part of the bar)",
+      "metric": "colours.overshield",
+      "target": 30,
+      "how": "Fight enemies whose shields recharge past full (overshields show in purple), for example Corpus near a shield-giving ally."
+    },
+    {
+      "id": "overguard",
+      "title": "Overguard (Eximus)",
+      "metric": "colours.overguard",
+      "target": 40,
+      "how": "Fight Eximus enemies: their overguard shows as mint stripes around the bar that shorten as it is used up."
+    }
+  ]
+}

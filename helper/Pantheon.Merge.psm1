@@ -1,0 +1,170 @@
+# Pantheon account merge (Mimir of the sources): composes one account picture from every source Pantheon
+# has for an account, choosing each value on its own. Windows PowerShell 5.1.
+#
+# The rule (plan docs/planning/17-account-sources.md section 3): for each value, the newest reading wins,
+# and when two readings are equally new the one from the shorter chain of custody wins. So a fresh reading
+# from a short chain (a screen read, the DE public profile) beats a stale one from a long chain (an old
+# AlecaFrame file), but a newer long-chain reading is never thrown away for an older short-chain one.
+# Every chosen value keeps its source and time, and values two sources disagree on are listed as conflicts.
+#
+# Chain lengths (hops between the game and Pantheon): screen/manual 0, EE.log 1, DE public profile 1,
+# JSON import 2, AlecaFrame file 3.
+#
+# Reads (never writes): accounts/<key>/meta.json and summary.json (the inventory snapshot's mastery rank,
+# mastered-item count and time) and accounts/<key>/source-de-profile.json (the DE public profile).
+# Values with two sources today: mastery rank and mastered-item count. More sources slot in here later.
+# Also reads the EE.log sessions (S3) for the account: whether the game has pulled a newer inventory than the
+# snapshot (freshness) and platinum moved by trades finished after the snapshot.
+#
+# Imports the account module so this works whether loaded on its own or nested under the helper.
+
+Set-StrictMode -Version 2.0
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Account.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.EeLog.psm1') -Force   # S3 sessions: freshness, trade deltas
+
+$script:ChainLength = @{ screen = 0; manual = 0; eelog = 1; 'de-profile' = 1; json = 2; aleca = 3 }
+
+function Get-PantheonSourceChain {
+    param([string]$Source)
+    if ($Source -and $script:ChainLength.ContainsKey($Source)) { return $script:ChainLength[$Source] }
+    return 9
+}
+
+function Resolve-PantheonMergeField {
+    # $Candidates: array of @{ value; source; at }. Returns @{ winner; conflict; candidates } or $null.
+    param($Candidates)
+    $list = @($Candidates)
+    if ($list.Count -eq 0) { return $null }
+    foreach ($c in $list) { $c | Add-Member -NotePropertyName chain -NotePropertyValue (Get-PantheonSourceChain $c.source) -Force }
+    # Newest first; equally new, shorter chain first.
+    $sorted = @($list | Sort-Object @{ Expression = { [long]$_.at }; Descending = $true }, @{ Expression = { [int]$_.chain }; Descending = $false })
+    $winner = $sorted[0]
+    $distinct = @($list | ForEach-Object { [string]$_.value } | Select-Object -Unique)
+    return [pscustomobject]@{
+        value    = $winner.value
+        source   = $winner.source
+        at       = [long]$winner.at
+        chain    = [int]$winner.chain
+        conflict = ($distinct.Count -gt 1)
+        from     = @($sorted | ForEach-Object { [ordered]@{ value = $_.value; source = $_.source; at = [long]$_.at; chain = [int]$_.chain } })
+    }
+}
+
+function Get-PantheonAccountBaseline {
+    # Composes the cross-source baseline for one account. Returns $null for a bad key or an unknown account.
+    param($Settings, [string]$Key)
+    if ($Key -notmatch '^[0-9a-f]{64}$') { return $null }
+    $dir = Join-Path (Get-PantheonAccountsRoot -Settings $Settings) $Key
+    if (-not (Test-Path -LiteralPath $dir)) { return $null }
+
+    $meta = Read-PantheonJsonFile -Path (Join-Path $dir 'meta.json')
+    $summary = Read-PantheonJsonFile -Path (Join-Path $dir 'summary.json')
+    $profile = Read-PantheonJsonFile -Path (Join-Path $dir 'source-de-profile.json')
+    $hasInventory = Test-Path -LiteralPath (Join-Path $dir 'inventory.json') -PathType Leaf
+    if (-not $meta -and -not $profile) { return $null }
+
+    $sources = New-Object System.Collections.ArrayList
+    $mrCandidates = New-Object System.Collections.ArrayList
+    $masteredCandidates = New-Object System.Collections.ArrayList
+
+    if ($meta) {
+        $metaSource = $(if ($meta.PSObject.Properties.Name -contains 'source' -and $meta.source) { [string]$meta.source } else { 'json' })
+        $metaAt = $(if ($meta.PSObject.Properties.Name -contains 'importedAt' -and $meta.importedAt) { [long]$meta.importedAt } else { 0 })
+        $provides = New-Object System.Collections.ArrayList
+        if ($hasInventory) { [void]$provides.Add('inventory') }
+        if (($meta.PSObject.Properties.Name -contains 'mr') -and ($null -ne $meta.mr)) {
+            [void]$mrCandidates.Add([pscustomobject]@{ value = [int]$meta.mr; source = $metaSource; at = $metaAt })
+            [void]$provides.Add('masteryRank')
+        }
+        if ($hasInventory -and $summary -and ($summary.PSObject.Properties.Name -contains 'count:mastered')) {
+            [void]$masteredCandidates.Add([pscustomobject]@{ value = [long]$summary.'count:mastered'; source = $metaSource; at = $metaAt })
+            [void]$provides.Add('masteredCount')
+        }
+        if ($provides.Count -gt 0) { [void]$sources.Add([ordered]@{ source = $metaSource; at = $metaAt; chain = (Get-PantheonSourceChain $metaSource); provides = @($provides) }) }
+    }
+
+    $equipped = $null
+    $stats = $null
+    if ($profile) {
+        $pAt = $(if ($profile.PSObject.Properties.Name -contains 'fetchedAt' -and $profile.fetchedAt) { [long]$profile.fetchedAt } else { 0 })
+        $provides = New-Object System.Collections.ArrayList
+        if (($profile.PSObject.Properties.Name -contains 'masteryRank') -and ($null -ne $profile.masteryRank)) {
+            [void]$mrCandidates.Add([pscustomobject]@{ value = [int]$profile.masteryRank; source = 'de-profile'; at = $pAt })
+            [void]$provides.Add('masteryRank')
+        }
+        if ($profile.PSObject.Properties.Name -contains 'loadout' -and $profile.loadout) {
+            $equipped = [pscustomobject]@{ value = $profile.loadout; source = 'de-profile'; at = $pAt; chain = 1 }
+            [void]$provides.Add('equippedLoadout')
+        }
+        if ($profile.PSObject.Properties.Name -contains 'mastered' -and $null -ne $profile.mastered) {
+            [void]$masteredCandidates.Add([pscustomobject]@{ value = [long]@($profile.mastered).Count; source = 'de-profile'; at = $pAt })
+            [void]$provides.Add('masteredCount')
+        }
+        if ($profile.PSObject.Properties.Name -contains 'stats' -and $profile.stats) {
+            $stats = [pscustomobject]@{ value = $profile.stats; source = 'de-profile'; at = $pAt; chain = 1 }
+            [void]$provides.Add('lifetimeStats')
+        }
+        if ($provides.Count -gt 0) { [void]$sources.Add([ordered]@{ source = 'de-profile'; at = $pAt; chain = 1; provides = @($provides) }) }
+    }
+
+    # S3 (EE.log): when the snapshot was taken, when the game last pulled the inventory from DE, and the
+    # platinum moved by trades finished after the snapshot (EE.log never logs reward amounts, so platinum
+    # from trades is the only count it can move).
+    $inventoryAt = [long]0
+    if ($meta -and $hasInventory) {
+        $inventoryAt = $(if (($meta.PSObject.Properties.Name -contains 'sourceTime') -and [long]$meta.sourceTime -gt 0) { [long]$meta.sourceTime } else { $metaAt })
+    }
+    $platCandidates = New-Object System.Collections.ArrayList
+    $invPlat = $null
+    if ($hasInventory -and $summary) {
+        $sumNames = @($summary.PSObject.Properties.Name)
+        if ($sumNames -contains 'cur:PremiumCredits' -or $sumNames -contains 'cur:PremiumCreditsFree') {
+            $invPlat = [long]0
+            if ($sumNames -contains 'cur:PremiumCredits') { $invPlat += [long]$summary.'cur:PremiumCredits' }
+            if ($sumNames -contains 'cur:PremiumCreditsFree') { $invPlat += [long]$summary.'cur:PremiumCreditsFree' }
+            [void]$platCandidates.Add([pscustomobject]@{ value = $invPlat; source = $metaSource; at = $inventoryAt })
+        }
+    }
+    $freshness = $null
+    $tradesSince = @()
+    $eeSessions = @(Get-PantheonEeSessionsForAccount -Settings $Settings -Key $Key -Limit 50)
+    if ($eeSessions.Count -gt 0) {
+        $gameAt = [long]0
+        foreach ($s in $eeSessions) { foreach ($r in @($s.inventoryRefreshes)) { if ([long]$r -gt $gameAt) { $gameAt = [long]$r } } }
+        if ($hasInventory -and $gameAt -gt 0) { $freshness = [ordered]@{ inventoryAt = $inventoryAt; gameRefreshedAt = $gameAt; stale = ($gameAt -gt ($inventoryAt + 120000)) } }
+        foreach ($s in $eeSessions) { foreach ($t in @($s.trades)) { if ($t.outcome -eq 'done' -and $null -ne $t.doneAt -and [long]$t.doneAt -gt $inventoryAt) { $tradesSince += $t } } }
+        if ($null -ne $invPlat -and $tradesSince.Count -gt 0) {
+            $delta = [long]0; $lastAt = [long]0
+            foreach ($t in $tradesSince) { $delta += [long]$t.platinumGot - [long]$t.platinumGave; if ([long]$t.doneAt -gt $lastAt) { $lastAt = [long]$t.doneAt } }
+            [void]$platCandidates.Add([pscustomobject]@{ value = $invPlat + $delta; source = 'eelog'; at = $lastAt })
+        }
+        $eeAt = [long](($eeSessions | ForEach-Object { [long]$_.readAt } | Measure-Object -Maximum).Maximum)
+        $eeProvides = @('sessions')
+        if ($freshness) { $eeProvides += 'freshness' }
+        if ($tradesSince.Count -gt 0) { $eeProvides += 'platinum' }
+        [void]$sources.Add([ordered]@{ source = 'eelog'; at = $eeAt; chain = 1; provides = $eeProvides })
+    }
+
+    $mr = Resolve-PantheonMergeField -Candidates $mrCandidates
+    $mc = Resolve-PantheonMergeField -Candidates $masteredCandidates
+    $plat = Resolve-PantheonMergeField -Candidates $platCandidates
+    $conflicts = New-Object System.Collections.ArrayList
+    if ($mr -and $mr.conflict) { [void]$conflicts.Add([ordered]@{ field = 'masteryRank'; from = $mr.from }) }
+    if ($mc -and $mc.conflict) { [void]$conflicts.Add([ordered]@{ field = 'masteredCount'; from = $mc.from }) }
+
+    return [ordered]@{
+        key             = $Key
+        hasInventory    = [bool]$hasInventory
+        masteryRank     = $(if ($mr) { [ordered]@{ value = $mr.value; source = $mr.source; at = $mr.at; chain = $mr.chain } } else { $null })
+        masteredCount   = $(if ($mc) { [ordered]@{ value = $mc.value; source = $mc.source; at = $mc.at; chain = $mc.chain } } else { $null })
+        equippedLoadout = $(if ($equipped) { [ordered]@{ value = $equipped.value; source = $equipped.source; at = $equipped.at; chain = $equipped.chain } } else { $null })
+        lifetimeStats   = $(if ($stats) { [ordered]@{ value = $stats.value; source = $stats.source; at = $stats.at; chain = $stats.chain } } else { $null })
+        platinum        = $(if ($plat) { [ordered]@{ value = $plat.value; source = $plat.source; at = $plat.at; chain = $plat.chain } } else { $null })   # a trade update, never a conflict
+        freshness       = $freshness
+        tradesSinceSnapshot = $tradesSince.Count
+        sources         = @($sources)
+        conflicts       = @($conflicts)
+    }
+}
+
+Export-ModuleMember -Function Get-PantheonAccountBaseline, Resolve-PantheonMergeField, Get-PantheonSourceChain

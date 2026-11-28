@@ -1,0 +1,29 @@
+{
+    "version":  1,
+    "views":  [
+                  {
+                      "id":  "keptview0001",
+                      "name":  "Kept view",
+                      "spec":  {
+                                   "period":  "30",
+                                   "filters":  [
+                                                   {
+                                                       "field":  "mode",
+                                                       "op":  "is",
+                                                       "value":  "Steel Path"
+                                                   },
+                                                   {
+                                                       "field":  "minutes",
+                                                       "op":  "atleast",
+                                                       "value":  "5"
+                                                   }
+                                               ],
+                                   "groupBy":  "node",
+                                   "sortBy":  "rewardPerHour",
+                                   "desc":  true,
+                                   "rewardKey":  "MiscItems|/Lotus/Types/Items/MiscItems/Kuva"
+                               },
+                      "savedAt":  1795840631499
+                  }
+              ]
+}

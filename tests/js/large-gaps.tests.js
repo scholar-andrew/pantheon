@@ -1,0 +1,177 @@
+// Tests for the large gaps of session s52: MOAs, capacity, a beast's attacks, precepts (companion.js); the Amp (amp.js);
+// a Necramech's weapons (weapon.js).
+'use strict';
+
+(function (T) {
+  const C = window.PantheonCompanion, A = window.PantheonAmp, W = window.PantheonWeapon;
+  const gear = { companions: { '/Lotus/M/Para': { name: 'Para Moa', type: 'MOA' }, '/Lotus/H/Bhaira': { name: 'Bhaira Hound', type: 'Hound' },
+      '/Lotus/K/Adarza': { name: 'Adarza Kavat', type: 'Kavat', polarities: ['AP_PRECEPT', 'AP_PRECEPT'], attacks: [{ name: 'Adarza Claws', damage: { Puncture: 45, Slash: 45 }, critChance: 0.3, critMultiplier: 2.5, statusChance: 0.05 }] } },
+    moa: { base: { health: 350, shields: 350, armor: 350 }, cores: { Drex: { health: 0.05, shields: 0.075, armor: 0.025 } }, gyros: { Atheca: { health: 0.1, shields: -0.025, armor: -0.025 } } } };
+  T('companions: a MOA is made from the wiki\'s models with its numbers from its core and gyro; a Hound has no numbers; each takes its own kind of mod', () => {
+    const r = C.robots(gear), moa = r.find(x => x.name === 'Para Moa'), hound = r.find(x => x.name === 'Bhaira Hound');
+    const s = C.moaStats(gear, 'Drex', 'Atheca'), bare = C.moaStats(gear, '', ''), mod = n => ({ compatName: n, levelStats: [{ stats: ['x'] }] });
+    return r.length === 2 && C.kindOf(moa) === 'moa' && C.kindOf(hound) === 'hound' && hound.noNumbers === true && !moa.noNumbers && moa.health === 350
+      && s.health === 403 && s.shield === 368 && s.armor === 350 && bare.armor === 350 && C.moaStats({}, 'Drex', '') === null
+      && C.modFits(mod('Moa'), moa) && C.modFits(mod('ROBOTIC'), moa) && !C.modFits(mod('Hound'), moa) && C.modFits(mod('Hound'), hound) && !C.modFits(mod('BEAST'), hound) && C.slotsOf(moa) === 10
+      && C.evaluate(Object.assign({}, moa, s), [], null).stats.health.value === 403;
+  });
+  T('companions: capacity with each mod on its best slot: a matching polarity halves, a plain slot is neutral, only then a clashing one; a Necramech has 80; no polarities known says so', () => {
+    const cat = { productCategory: 'KubrowPets', name: 'Adarza Kavat' }, mech = { productCategory: 'MechSuits', name: 'Voidrig' };
+    const m = (drain, rank, polarity) => ({ mod: { baseDrain: drain, polarity }, rank });
+    const a = C.fitCapacity(cat, [m(4, 10, 'AP_PRECEPT'), m(6, 10, 'AP_PRECEPT'), m(2, 5, 'AP_PRECEPT'), m(4, 5, 'AP_DEFENSE'), null], ['AP_PRECEPT', 'AP_PRECEPT']);
+    const full = C.fitCapacity(cat, Array.from({ length: 10 }, () => m(4, 6, 'AP_ATTACK')), ['AP_DEFENSE', 'AP_DEFENSE']);
+    const none = C.fitCapacity(cat, [m(4, 6, 'AP_ATTACK')], null), big = C.fitCapacity(mech, [m(10, 10, 'AP_ATTACK')], ['AP_ATTACK']);
+    return a.known && a.total === 60 && a.matched === 2 && a.mismatched === 0 && a.used === 8 + 7 + 7 + 9 && a.fits && a.remaining === 29
+      && full.used === 8 * 10 + 2 * 13 && full.mismatched === 2 && !full.fits && !none.known && none.used === 10 && none.fits === null && big.total === 80 && big.used === 10;
+  });
+  T('companions: a beast\'s own attacks from the wiki, with the average hit; its own precepts are the mods only it takes, in their words at the top rank', () => {
+    const cat = { uniqueName: '/Lotus/K/Adarza', productCategory: 'KubrowPets', name: 'Adarza Kavat' };
+    const hits = C.attacksOf(gear, cat), none = C.attacksOf(gear, { uniqueName: '/Lotus/Other' });
+    const mods = [{ uniqueName: '/m/1', name: 'Cat\'s Eye', compatName: 'Adarza Kavat', levelStats: [{ stats: ['a'] }, { stats: ['Grants <b>+60%</b> Critical Chance'] }] }, { uniqueName: '/m/2', name: 'Link Vitality', compatName: 'COMPANION', levelStats: [{ stats: ['x'] }] },
+      { uniqueName: '/m/3', name: 'Sharpened Claws', compatName: 'Kavat', levelStats: [{ stats: ['x'] }] }];
+    const own = C.precepts(cat, mods);
+    return hits.length === 1 && hits[0].total === 90 && Math.abs(hits[0].average - 90 * 1.45) < 1e-9 && hits[0].types.length === 2 && none.length === 0
+      && own.length === 1 && own[0].name === 'Cat\'s Eye' && own[0].top === 1 && own[0].lines[0] === 'Grants +60% Critical Chance';
+  });
+  T('amp: a part\'s attacks worked out (hit, average with critical hits, damage a second); an Amp from a prism and a scaffold or whole; your own Amp matched by its part names; arcanes by kind', () => {
+    const amps = { 'Raplak Prism': { part: 'prism', energy: 100, rechargeRate: 30, rechargeDelay: 2, attacks: [{ name: 'Normal Attack', damage: { Void: 3000 }, critChance: 0.38, critMultiplier: 2.6, statusChance: 0, fireRate: 2, multishot: 1 }] },
+      'Propa Scaffold': { part: 'scaffold', attacks: [{ name: 'Explosion', damage: { Void: 9000 }, critChance: 0.2, critMultiplier: 2.5, fireRate: 0.5, multishot: 1, shotType: 'AoE' }, { name: 'Shard', damage: { Void: 10 }, fireRate: 1, multishot: 3 }] },
+      'Mote Amp': { part: 'whole', attacks: [{ name: 'Normal Attack', damage: { Void: 400 }, critChance: 0.05, critMultiplier: 1.5, fireRate: 10 }] }, Broken: { part: 'prism' } };
+    const n = A.parts(amps), b = A.build(amps, { prism: 'Raplak Prism', scaffold: 'Propa Scaffold' }), w = A.build(amps, { whole: 'Mote Amp', prism: 'Raplak Prism' }), e = A.build(amps, {});
+    const mine = A.fromOwned(amps, ['Raplak Prism', 'Propa', 'Certus Brace'], 'Amp'), mote = A.fromOwned(amps, [], 'Mote Amp');
+    const arc = { 'Virtuos Shadow': { type: 'Amp', maxRank: 5, description: 'x' }, 'Magus Elevate': { type: 'Operator', maxRank: 5, description: 'y' }, 'Eternal Onslaught': { type: 'Amp', maxRank: 5, description: 'z' } };
+    const main = b.main.attacks[0];
+    return n.prisms.join() === 'Raplak Prism' && n.scaffolds.join() === 'Propa Scaffold' && n.whole.join() === 'Mote Amp'
+      && main.hit === 3000 && Math.abs(main.average - 3000 * (1 + 0.38 * 1.6)) < 1e-6 && Math.abs(main.dps - main.average * 2) < 1e-6 && b.alt.attacks[0].area && b.alt.attacks[1].hit === 30
+      && b.best.name === 'Normal Attack' && w.whole && w.main.name === 'Mote Amp' && w.alt === null && e.main === null && e.best === null
+      && mine.prism === 'Raplak Prism' && mine.scaffold === 'Propa Scaffold' && mine.brace === 'Certus Brace' && mote.whole === 'Mote Amp'
+      && A.arcanes(arc, 'Amp').map(x => x.name).join() === 'Eternal Onslaught,Virtuos Shadow' && A.arcanes(arc, 'Operator').length === 1 && A.arcanes(null, 'Amp').length === 0;
+  });
+  T('a Necramech\'s own weapons: the Arquebex takes Arch-gun mods, the Ironbride Arch-melee mods and swings; a Warframe\'s exalted weapon is not taken for one', () => {
+    const arq = { productCategory: 'SpecialItems', uniqueName: '/Lotus/Types/Enemies/Orokin/Entrati/EntratiTech/NechroTech/ExaltedArtilleryWeapon' };
+    const iron = { productCategory: 'SpecialItems', uniqueName: '/Lotus/Types/Enemies/Orokin/Entrati/EntratiTech/NechroTech/AbilitySword/NechroTechSwordWeapon' };
+    const other = { productCategory: 'SpecialItems', uniqueName: '/Lotus/Powersuits/Excalibur/DoomSword' };
+    return W.weaponClass(arq) === 'Archgun' && W.weaponClass(iron) === 'Archmelee' && W.isMelee(iron) && !W.isMelee(arq) && !W.hasCombo(iron) && !W.isMelee(other);
+  });
+  T('ability buffs one at a time: Roar as faction damage (the hit and damage over time again), Vex Armor with the base damage mods, Eclipse its own multiplier, Xata\'s Whisper a second Void hit, Nourish Viral like an elemental mod, Wrathful Advance flat critical chance on melee only; an ability with no rule is assumed a multiplier', () => {
+    const L = window.PantheonLoadout, dmg = (name, mult) => ({ name, parts: [{ part: 'Weapon buffs', unit: 'x weapon damage', value: mult, multiplier: mult }] });
+    const measures = [dmg('Roar', 1.5), dmg('Vex Armor', 3), dmg('Eclipse', 2), dmg("Xata's Whisper", 1.26), dmg('Nourish', 1.75), dmg('Mystery', 1.4),
+      { name: 'Wrathful Advance', parts: [{ part: 'Weapon buffs', unit: 'critical chance added', value: 2 }] }, { name: 'Speed', parts: [{ part: 'Weapon buffs', unit: 'critical chance added', value: 0.5 }] }];
+    const buffs = L.abilityBuffs(measures), by = n => buffs.find(b => b.ability === n), on = names => buffs.map(b => Object.assign({}, b, { on: names.includes(b.ability) }));
+    const gun = { name: 'Test', uniqueName: '/Lotus/Weapons/Test', damagePerShot: [10, 10, 10], totalDamage: 30, criticalChance: 0.1, criticalMultiplier: 2, procChance: 0.1, fireRate: 5, productCategory: 'LongGuns', magazineSize: 30, reloadTime: 2, multishot: 1 };
+    const serration = { name: 'Serration', uniqueName: '/m/s', compatName: 'Rifle', levelStats: [{ stats: ['+165% Damage'] }] };
+    const run = (names, mods, melee) => W.computeWeapon({ weapon: gun, mods: mods || [], conditions: {}, extraSum: L.buffSum(on(names), { melee: !!melee }) });
+    const bare = run([]).perShot, withSerr = run([], [{ mod: serration, rank: 0 }]).perShot;
+    const roar = L.buffSum(on(['Roar'])), vex = run(['Vex Armor']).perShot, vexSerr = run(['Vex Armor'], [{ mod: serration, rank: 0 }]).perShot;
+    const xata = run(["Xata's Whisper"]), nourish = run(['Nourish'], [{ mod: serration, rank: 0 }]);
+    const both = L.buffSum(on(['Roar', 'Eclipse'])), wa = L.buffSum(on(['Wrathful Advance'])), waMelee = L.buffSum(on(['Wrathful Advance']), { melee: true });
+    return buffs.length === 7 && by('Roar').how === 'faction' && by('Vex Armor').how === 'base' && by('Mystery').how === 'final' && by('Mystery').assumed && !by('Roar').assumed && !by('Speed') && by('Wrathful Advance').only === 'melee'
+      && Math.abs(roar.finalDamage - 0.5) < 1e-9 && Math.abs(roar.dotExtra - 0.5) < 1e-9 && Math.abs(both.finalDamage - 2) < 1e-9
+      && Math.abs(vex / bare - 3) < 1e-6 && Math.abs(vexSerr / withSerr - (1 + 1.65 + 2) / (1 + 1.65)) < 1e-6
+      && Math.abs(xata.perShot / bare - 1.26) < 1e-6 && Math.abs(nourish.perShot - withSerr - 30 * 0.75 * 2.65) < 1e-6
+      && Object.keys(wa).length === 0 && waMelee.critChanceFlat === 2 && Object.keys(L.BUFF_RULES).length >= 9;
+  });
+  T('Athena: of the Netracell and Deep Archimedea modifiers three change a time to kill and multiply together; the others are named as not counted', () => {
+    const M = window.PantheonAthena.modifiers, a = M(['Bolstered Belligerents', 'Bold Venture', 'Hostile Regeneration', '']), b = M(['Sealed Armor']), none = M(null);
+    return Math.abs(a.factor - 1.5 / 1.15) < 1e-9 && a.counted.length === 2 && a.uncounted.join() === 'Hostile Regeneration' && Math.abs(b.factor - 10) < 1e-9 && none.factor === 1 && none.counted.length === 0;
+  });
+  T('the guided path: a goal as steps in the order they are done, each part after what goes into it; the first step that can be acted on is "here", a build that waits for others is "later"; a goal already held has no path', () => {
+    const G = window.PantheonGoals, leaf = (id, missing, more) => Object.assign({ id, need: missing, have: 0, building: 0, missing, blueprint: false, recipe: null, children: [], ready: missing === 0 }, more || {});
+    const helmet = { id: '/h', need: 1, have: 0, building: 0, missing: 1, recipe: { crafts: 1, credits: 15000, seconds: 43200 }, children: [leaf('/hbp', 0, { blueprint: true }), leaf('/ferrite', 0)], ready: true };
+    const chassis = { id: '/c', need: 1, have: 0, building: 0, missing: 1, recipe: { crafts: 1, credits: 15000, seconds: 43200 }, children: [leaf('/cbp', 1, { blueprint: true }), leaf('/ferrite', 300)], ready: false };
+    const systems = leaf('/s', 0, { building: 1 });
+    const tree = { id: '/frame', need: 1, have: 0, building: 0, missing: 1, recipe: { crafts: 1, credits: 25000, seconds: 259200 }, children: [leaf('/fbp', 0, { blueprint: true }), helmet, chassis, systems, leaf('/ferrite', 200)], ready: false };
+    const p = G.path({ goal: {}, tree, done: false, mastery: { needed: 8, have: 5, short: true }, creditsShort: 4000 });
+    const kinds = p.steps.map(s => s.kind + (s.id || '') + ':' + s.state).join(' ');
+    return kinds === 'mastery:here credits:now build/h:now get/cbp:now get/ferrite:now build/c:later wait/s:later build/frame:later' && p.here === 0 && p.steps[4].count === 500 && p.steps[3].blueprint
+      && G.path({ tree, done: true }).steps.length === 0 && G.path(null).here === -1 && G.path({ tree: helmet, done: false, mastery: { short: false }, creditsShort: 0 }).steps[0].state === 'here';
+  });
+  T('the Plexus: a Railjack mod goes in its own group of slots by its path and name; like-worded percent lines add up across Integrated mods and the aura; Battle and Tactical mods stay in words; a mod fitted twice is named', () => {
+    const P = window.PantheonPlexus, mod = (path, name, drain, stats) => ({ uniqueName: '/Lotus/Upgrades/Mods/Railjack/' + path, name, baseDrain: drain, levelStats: stats.map(s => ({ stats: [s] })) });
+    const turret = mod('Gunnery/A', 'Predator', 6, ['+10% Turret Damage', '<b>+60%</b> Turret Damage']), crit = mod('Gunnery/B', 'Section Density', 4, ['+20% Turret Damage / +5% Turret Critical Chance']);
+    const aura = mod('Engineering/C', 'Raider Matrix', -2, ['+25% Boarding Party damage']), battle = mod('Abilities/D', 'Seeker Volley', 0, ['Fires a volley of homing missiles.']), tac = mod('Tactical/E', 'Void Cloak', 0, ['Cloaks the ship.']);
+    const b = P.empty(); b.integrated[0] = { mod: turret, rank: 1 }; b.integrated[1] = { mod: crit, rank: 0 }; b.integrated[2] = { mod: crit, rank: 0 }; b.aura[0] = { mod: aura, rank: 0 }; b.battle[0] = { mod: battle, rank: 0 };
+    const r = P.evaluate(b), t = n => (r.totals.find(x => x.what === n) || {}).percent;
+    return P.groupOf(turret) === 'integrated' && P.groupOf(aura) === 'aura' && P.groupOf(battle) === 'battle' && P.groupOf(tac) === 'tactical' && P.groupOf({ uniqueName: '/Lotus/Upgrades/Mods/Rifle/X', name: 'Serration' }) === ''
+      && P.maxRank(turret) === 1 && P.linesAt(turret, 9)[0] === '+60% Turret Damage' && t('Turret Damage') === 100 && t('Turret Critical Chance') === 10 && t('Boarding Party damage') === 25
+      && r.drain === 7 + 4 + 4 && r.auraGives === 2 && r.lines.length === 5 && r.doubles.join() === 'Section Density' && P.LAYOUT.reduce((n, g) => n + g.count, 0) === 15 && P.evaluate(null).drain === 0;
+  });
+  T('Arcane Impetus: its bonus is for one kind of status and is counted once for each kind the kit can inflict: every ability\'s damage types, all parts of a multi-part ability, the Helminth ability, an exalted weapon\'s own, and what the page adds for a modded one', () => {
+    const Ab = window.PantheonAbilities;
+    const table = { frames: { Test: { abilities: ['Burn', 'Verse', 'Gun'] }, Plain: { abilities: ['Shout'] } },
+      abilities: { Burn: { stats: [{ damageTypes: ['Heat'] }, { damageTypes: ['Heat', 'True'] }, { text: 'Detonate Gas and Cold status damage-over-time', damageTypes: ['Gas', 'Cold'] }] }, Verse: { stats: [{ tab: 'One', damageTypes: ['Slash'] }, { tab: 'Two', damageTypes: ['Toxin'] }] }, Gun: { exalted: ['Pistols'], stats: [] }, Shout: { stats: [{}] }, Roar: { stats: [{ damageTypes: ['Puncture'] }] } },
+      weapons: { Pistols: { attacks: [{ damage: { Impact: 10, Cold: 0 } }] } } };
+    const own = Ab.kitStatusTypes(table, 'Test', null), more = Ab.kitStatusTypes(table, 'Test', { ability: 'Roar' }, ['Viral', 'Viral', 'Finisher']), none = Ab.kitStatusTypes(table, 'Plain', null);
+    const impetus = { name: 'Arcane Impetus', uniqueName: '/a/impetus', levelStats: [{ stats: ['Unique Status Effects from Abilities grant +6% Ability Strength and +3% Ability Efficiency for 20s.'] }] };
+    const run = (n, use) => Ab.buildStats({ arcanes: [{ arcane: impetus, rank: 0 }], statusCount: n, use });
+    const off = run(4, {}), ids = off.sources.map(s => s.id), on = run(4, { [ids[0]]: true, [ids[1]]: true }), one = run(undefined, { [ids[0]]: true });
+    return own.join() === 'Impact,Slash,Heat,Toxin' && more.join() === 'Impact,Puncture,Slash,Heat,Toxin,Viral' && none.length === 0
+      && off.stats.strength === 1 && off.sources.length === 2 && off.sources[0].conditional && off.sources[0].perStatus && off.sources[0].statusCount === 4
+      && Math.abs(on.stats.strength - 1.24) < 1e-9 && Math.abs(on.stats.efficiency - 1.12) < 1e-9 && Math.abs(one.stats.strength - 1.06) < 1e-9 && /4 kinds of status/.test(on.sources[0].name) && run(99, {}).sources[0].statusCount === 14;
+  });
+  T('Arcane Impetus by the wiki\'s page (s53): which abilities add no stack, Void only with an exalted weapon and Xata\'s Whisper, Magnetic bringing Electricity, the sources that reach every kind, Melee Afflictions and the companion mods', () => {
+    const Ab = window.PantheonAbilities;
+    const row = (...types) => ({ stats: [{ damageTypes: types }] });
+    const table = { frames: { A: { abilities: ['Zap', 'Sickening Pulse', 'Void Hit'] }, B: { abilities: ['Bunraku'] }, L: { abilities: ['Decoy', 'Slash Hit'] }, X: { abilities: ['Gun', "Xata's Whisper"] }, P: { abilities: ['Slash Hit'] } },
+      abilities: { Zap: row('Magnetic'), 'Sickening Pulse': row('Viral'), 'Void Hit': row('Void'), Bunraku: row('Slash'), Decoy: { stats: [] }, 'Slash Hit': row('Slash'), Gun: { exalted: ['Pistols'], stats: [] }, "Xata's Whisper": { stats: [] } },
+      weapons: { Pistols: { attacks: [{ damage: { Impact: 10 } }] } } };
+    const a = Ab.impetus(table, 'A', null, {}), b = Ab.impetus(table, 'B', null, {}), l0 = Ab.impetus(table, 'L', null, { fitted: [] }), l1 = Ab.impetus(table, 'L', null, { fitted: ['Damage Decoy'] });
+    const x = Ab.impetus(table, 'X', null, {}), enc = Ab.impetus(table, 'P', null, { encumber: true });
+    const aff0 = Ab.impetus(table, 'P', null, { afflictions: true }), aff1 = Ab.impetus(table, 'P', null, { afflictions: true, otherStatuses: ['Heat', 'Viral', 'Finisher'] });
+    const pet = Ab.impetus(table, 'P', null, { companionMods: ['Arc Coil', 'Vitality'] });
+    return a.kinds.join() === 'Electricity,Magnetic' && /Magnetic status/.test(a.by.Electricity) && a.notes.some(n => /Sickening Pulse adds no stack/.test(n)) && a.notes.some(n => /Void status counts only/.test(n)) && a.seconds === 20 &&
+      b.count === 13 && !b.by.Void && b.by.Heat === 'Bunraku' && l0.kinds.join() === 'Slash' && l1.count === 13 && l1.by.Heat === 'Damage Decoy' && l1.by.Slash === 'Slash Hit' &&
+      x.kinds.join() === 'Impact,Void' && enc.count === 13 && /Secondary Encumber/.test(enc.by.Cold) &&
+      aff0.kinds.join() === 'Slash' && aff0.notes.some(n => /Open this Warframe from a loadout/.test(n)) && aff1.kinds.join() === 'Slash,Heat,Viral' && /Melee Afflictions/.test(aff1.by.Heat) &&
+      pet.kinds.join() === 'Slash,Electricity' && /Arc Coil on your companion/.test(pet.by.Electricity);
+  });
+  T('an exalted weapon whose ability is subsumed off is gone, unless another ability of the kit still summons it (Dante\'s Final Verse and Noctua)', () => {
+    const Ab = window.PantheonAbilities;
+    const table = { frames: { Dante: { abilities: ['Noctua', 'Light Verse', 'Dark Verse', 'Final Verse'] }, 'Mesa Prime': { abilities: ['Ballistic Battery', 'Shooting Gallery', 'Shatter Shield', 'Peacemaker'] } },
+      abilities: { Noctua: { exalted: ['Noctua'], stats: [] }, 'Light Verse': { stats: [] }, 'Dark Verse': { stats: [{ damageTypes: ['Slash'] }] },
+        'Final Verse': { stats: [{ text: '1 Noctua copy limit per ally', tab: 'Wordwarden' }], flags: [{ kind: 'helminth', text: 'If a Helminth ability is subsumed over Noctua, Wordwarden can still be cast.' }] },
+        'Ballistic Battery': { stats: [] }, 'Shooting Gallery': { stats: [] }, 'Shatter Shield': { stats: [] }, Peacemaker: { exalted: ['Regulators'], stats: [] }, Roar: { stats: [] } },
+      weapons: { Noctua: { attacks: [{ damage: { Slash: 100, Radiation: 50 } }] }, Regulators: { attacks: [{ damage: { Impact: 10 } }] }, 'Regulators Prime': { attacks: [{ damage: { Impact: 12 } }] } } };
+    const use = (f, h) => Ab.exaltedInUse(table, f, h).map(u => u.weapon + ':' + u.by + ':' + u.summoned).join();
+    // A mere mention of the weapon, or a Helminth note that says it is lost, does not keep it (Excalibur's Slash Dash).
+    const ex = { frames: { Excalibur: { abilities: ['Slash Dash', 'Radial Blind', 'Radial Javelin', 'Exalted Blade'] } },
+      abilities: { 'Slash Dash': { description: "The powerful Exalted Blade's slashes inflict Slash Status.", stats: [], flags: [{ kind: 'helminth', text: 'If Exalted Blade is removed via the Helminth system, Slash Dash loses all related damage bonuses, including its Critical Chance.' }] },
+        'Radial Blind': { stats: [] }, 'Radial Javelin': { stats: [] }, 'Exalted Blade': { exalted: ['Exalted Blade'], stats: [] } }, weapons: { 'Exalted Blade': { attacks: [{ damage: { Slash: 100 } }] } } };
+    if (Ab.exaltedInUse(ex, 'Excalibur', { ability: 'Roar', slot: 4 }).length !== 0 || Ab.exaltedInUse(ex, 'Excalibur', null).length !== 1) return false;
+    return use('Dante', null) === 'Noctua:Noctua:true' && use('Dante', { ability: 'Roar', slot: 1 }) === 'Noctua:Final Verse:false' && use('Dante', { ability: 'Roar', slot: 3 }) === 'Noctua:Noctua:true' &&
+      // Both gone: nothing summons it.
+      Ab.exaltedInUse({ frames: { Dante: { abilities: ['Noctua', 'Light Verse'] } }, abilities: table.abilities, weapons: table.weapons }, 'Dante', { ability: 'Roar', slot: 1 }).length === 0 &&
+      use('Mesa Prime', null) === 'Regulators Prime:Peacemaker:true' && use('Mesa Prime', { ability: 'Roar', slot: 4 }) === '' &&
+      Ab.exaltedUsable(table, 'Mesa Prime', { ability: 'Roar', slot: 4 }, 'Regulators Prime') === false && Ab.exaltedUsable(table, 'Mesa Prime', { ability: 'Roar', slot: 1 }, 'Regulators Prime') === true &&
+      Ab.exaltedUsable(table, 'Dante', { ability: 'Roar', slot: 1 }, 'Noctua') === true && Ab.exaltedUsable(table, 'Nobody', { ability: 'Roar', slot: 1 }, 'Noctua') === true &&
+      // Arcane Impetus: Mesa with Peacemaker subsumed off gets nothing from her Regulators; Dante keeps Noctua's kinds through Final Verse.
+      Ab.impetus(table, 'Mesa Prime', null, {}).kinds.join() === 'Impact' && Ab.impetus(table, 'Mesa Prime', { ability: 'Roar', slot: 4 }, {}).kinds.length === 0 &&
+      Ab.impetus(table, 'Mesa Prime', { ability: 'Roar', slot: 4 }, {}).notes.some(n => /^Peacemaker was replaced by Roar/.test(n)) &&
+      Ab.impetus(table, 'Dante', { ability: 'Roar', slot: 1 }, {}).kinds.join() === 'Slash,Radiation' && /Noctua, through Final Verse/.test(Ab.impetus(table, 'Dante', { ability: 'Roar', slot: 1 }, {}).by.Radiation);
+  });
+  T('Arcane Impetus (s53): the companion mods by what their own pages say, and Syndicate radial effects by the weapon or augment mod that carries them', () => {
+    const Ab = window.PantheonAbilities;
+    const table = { frames: { P: { abilities: ['Slash Hit'] } }, abilities: { 'Slash Hit': { stats: [{ damageTypes: ['Slash'] }] } }, weapons: {} };
+    const run = o => Ab.impetus(table, 'P', null, o);
+    const pets = run({ companionMods: ['Coolant Leak', 'Reflex Denial', 'Synergized Prospectus', 'Null Audit'] });
+    // Manifold Bond needs an ability mod that deals damage or applies a status (the wiki's list): alone, with a mod
+    // that is not one (Cordon), or with Null Audit only, it adds nothing.
+    const alone = run({ companionMods: ['Manifold Bond'], companionWeaponTypes: ['Heat', 'Viral'] }), cordon = run({ companionMods: ['Manifold Bond', 'Cordon', 'Null Audit'], companionWeaponTypes: ['Heat', 'Viral'] });
+    const bond0 = run({ companionMods: ['Manifold Bond', 'Shockwave Actuators'] }), bond1 = run({ companionMods: ['Manifold Bond', 'Shockwave Actuators'], companionWeaponTypes: ['Heat', 'Viral'] });
+    const syn = Ab.syndicateEffects([{ name: 'Synoid Gammacor', melee: false, fitted: [] }, { name: 'Vaykor Hek', melee: false, fitted: [] }, { name: 'Sancti Magistar', melee: true, fitted: [] },
+      { name: 'Skana', melee: true, fitted: [{ name: 'Bright Purity', text: "+100% Melee Damage +1 'Purity'" }, { name: 'Pressure Point', text: '+120% Melee Damage' }] }]);
+    const withSyn = run({ syndicate: syn });
+    // Reflex Denial's Magnetic is not from an ability, so it brings no Electricity by itself; the Prospectus gives Electricity.
+    return pets.kinds.join() === 'Slash,Cold,Electricity,Magnetic' && /Reflex Denial/.test(pets.by.Magnetic) && /Synergized Prospectus/.test(pets.by.Electricity) && pets.notes.some(n => /^Null Audit/.test(n)) &&
+      run({ companionMods: ['Reflex Denial'] }).kinds.join() === 'Slash,Magnetic' &&
+      alone.kinds.join() === 'Slash' && alone.notes.some(n => /^Manifold Bond is fitted, but none/.test(n)) && cordon.kinds.join() === 'Slash' && cordon.notes.some(n => /Null Audit does so only/.test(n)) &&
+      bond0.kinds.join() === 'Slash' && bond0.notes.some(n => /^Manifold Bond makes/.test(n)) && bond1.kinds.join() === 'Slash,Heat,Viral' && /your companion's ability \(Shockwave Actuators\) inflicts what its weapon deals/.test(bond1.by.Heat) &&
+      // The companion's other ability mods are named as what carries it; with only the weapon's own types known, that is said.
+      /\(Synergized Prospectus\) inflicts what Batoten deals/.test(run({ companionMods: ['Manifold Bond', 'Synergized Prospectus'], companionWeaponTypes: ['Puncture'], companionWeapon: 'Batoten' }).by.Puncture) &&
+      // Without Manifold Bond fitted, an ability mod gives only its own kind, whatever the weapon deals.
+      run({ companionMods: ['Synergized Prospectus'], companionWeaponTypes: ['Puncture', 'Viral'], companionWeapon: 'Batoten' }).kinds.join() === 'Slash,Electricity' &&
+      run({ companionMods: ['Manifold Bond', 'Repo Audit'], companionWeaponTypes: ['Puncture'], companionWeapon: 'Batoten', companionWeaponOwnOnly: true }).notes.some(n => /^Only what Batoten deals by itself/.test(n)) &&
+      syn.map(s => s.effect + ':' + s.kind).join() === 'Entropy:Magnetic,Justice:null,Purity:Corrosive' && /Bright Purity on Skana/.test(syn[2].from) &&
+      withSyn.kinds.join() === 'Slash,Corrosive,Magnetic' && /Entropy \(Synoid Gammacor\)/.test(withSyn.by.Magnetic) && withSyn.notes.some(n => /^Justice \(Vaykor Hek\) deals Blast damage/.test(n));
+  });
+})(window.PantheonTest);

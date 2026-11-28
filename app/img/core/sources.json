@@ -1,0 +1,742 @@
+{
+ "_licence": "Game art (c) Digital Extremes. Wiki copies from the WARFRAME Wiki (wiki.warframe.com); crests by way of WFCD genesis-assets (github.com/WFCD/genesis-assets). Shipped as Pantheon's core UI symbols; Pantheon is free and non-commercial.",
+ "readAt": 1795736317618,
+ "files": {
+  "arcane-common.png": {
+   "source": "WARFRAME Wiki, File:ArcaneBackgroundCommon.png",
+   "url": "https://wiki.warframe.com/images/ArcaneBackgroundCommon.png?06036",
+   "bytes": 73363,
+   "sha256": "e7ed3e75530def41d1640419afa995d76723820f3183bf5c757e23f654d56c77"
+  },
+  "arcane-legendary.png": {
+   "source": "WARFRAME Wiki, File:ArcaneBackgroundLegendary.png",
+   "url": "https://wiki.warframe.com/images/ArcaneBackgroundLegendary.png?06036",
+   "bytes": 82521,
+   "sha256": "e7205ba11cdc05a8aa8a74b6d48c9279ef021a02f733b3f9013806f6c0f92b2a"
+  },
+  "arcane-rank-off.png": {
+   "source": "WARFRAME Wiki, File:IconArcaneRankOutline(xWhite).png",
+   "url": "https://wiki.warframe.com/images/IconArcaneRankOutline%28xWhite%29.png?9ffe3",
+   "bytes": 327,
+   "sha256": "6ac8fe74698934308971ee1d7ec2cf640c0a87c8b6c78423e4e459d4c04f3cd0"
+  },
+  "arcane-rank-on.png": {
+   "source": "WARFRAME Wiki, File:IconArcaneRank(xWhite).png",
+   "url": "https://wiki.warframe.com/images/IconArcaneRank%28xWhite%29.png?94585",
+   "bytes": 380,
+   "sha256": "c4acf717ccdebd2d1cbc1a087734aabae108a6e00bbc7157c504e0e2fba72b26"
+  },
+  "arcane-rare.png": {
+   "source": "WARFRAME Wiki, File:ArcaneBackgroundRare.png",
+   "url": "https://wiki.warframe.com/images/ArcaneBackgroundRare.png?f4011",
+   "bytes": 82244,
+   "sha256": "6f824caa193d25a65494de7da10871164298d22ed405e5fcde63f9c5b10a7542"
+  },
+  "arcane-uncommon.png": {
+   "source": "WARFRAME Wiki, File:ArcaneBackgroundUncommon.png",
+   "url": "https://wiki.warframe.com/images/ArcaneBackgroundUncommon.png?f4011",
+   "bytes": 76978,
+   "sha256": "b8b52957571ad3f3d11579887870714232ac28eba5252b09593ba2c5cc6057f6"
+  },
+  "damage-blast.png": {
+   "source": "WARFRAME Wiki, File:DmgBlastSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgBlastSmall64.png?7a683",
+   "bytes": 6495,
+   "sha256": "32f68aa7a9ed9948f73036fb6cd9f8725e5c2d22ec9e6b24cc160bf3b2535f09"
+  },
+  "damage-cold.png": {
+   "source": "WARFRAME Wiki, File:DmgColdSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgColdSmall64.png?f2506",
+   "bytes": 5052,
+   "sha256": "4cee7bc30d2879c1843f165fa93dfb6f1af851006fedda22502c1776e6b43555"
+  },
+  "damage-corrosive.png": {
+   "source": "WARFRAME Wiki, File:DmgCorrosiveSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgCorrosiveSmall64.png?9c1be",
+   "bytes": 5469,
+   "sha256": "ae180210f6e574a711a8c1c0292a3049ff44fefbc9035cc6b19acb8bd090b5a1"
+  },
+  "damage-electricity.png": {
+   "source": "WARFRAME Wiki, File:DmgElectricitySmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgElectricitySmall64.png?c23d9",
+   "bytes": 3123,
+   "sha256": "0a546c63f65832eb7fd1b6f565d35b39124a430d4794f4edfa621f816a680bae"
+  },
+  "damage-gas.png": {
+   "source": "WARFRAME Wiki, File:DmgGasSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgGasSmall64.png?60ae0",
+   "bytes": 7658,
+   "sha256": "36005d1574ff9ebf963f100c1f75ecd0a78e17ca956049a90e5d13cf6e146365"
+  },
+  "damage-heat.png": {
+   "source": "WARFRAME Wiki, File:DmgHeatSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgHeatSmall64.png?60ae0",
+   "bytes": 3998,
+   "sha256": "9e2442bd4a3b2036da1c653611acb78bbe6f1fd43b42ec484004b748b3b1bbea"
+  },
+  "damage-impact.png": {
+   "source": "WARFRAME Wiki, File:DmgImpactSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgImpactSmall64.png?27a4e",
+   "bytes": 2825,
+   "sha256": "507774c7192204b47ed9500200057be845a5a6073a438dfdd81829317b6dcd42"
+  },
+  "damage-magnetic.png": {
+   "source": "WARFRAME Wiki, File:DmgMagneticSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgMagneticSmall64.png?80be3",
+   "bytes": 4009,
+   "sha256": "bfaa4e1eadc3898b99dbfe8960a49bff5be1e5471236c3ed589dfbc1abfb3f01"
+  },
+  "damage-puncture.png": {
+   "source": "WARFRAME Wiki, File:DmgPunctureSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgPunctureSmall64.png?59103",
+   "bytes": 4144,
+   "sha256": "b4b8d6825d62a3473c985bc19f040e686ddfc0a7100adcb8ac8bccf78de71084"
+  },
+  "damage-radiation.png": {
+   "source": "WARFRAME Wiki, File:DmgRadiationSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgRadiationSmall64.png?91a72",
+   "bytes": 4652,
+   "sha256": "6b03e30be2bd72de940281de3fc037b741526efed9d81f1aba74656fc13f3d2f"
+  },
+  "damage-slash.png": {
+   "source": "WARFRAME Wiki, File:DmgSlashSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgSlashSmall64.png?bab47",
+   "bytes": 2949,
+   "sha256": "0f896c796bef20bbe2434a6c3d612e3c0deb5c971cfb416ac78816886168f35d"
+  },
+  "damage-tau.png": {
+   "source": "WARFRAME Wiki, File:DmgTauSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgTauSmall64.png?f7727",
+   "bytes": 3606,
+   "sha256": "d665eba95b3cf403fb4bb8f224897661181c1b90f175cb559205d661804b3abd"
+  },
+  "damage-toxin.png": {
+   "source": "WARFRAME Wiki, File:DmgToxinSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgToxinSmall64.png?8dc5f",
+   "bytes": 6402,
+   "sha256": "adb3532bc87d8a5f534db681db1b4b1d7420e8843eb38c4411caf6f0e07fbed0"
+  },
+  "damage-true.png": {
+   "source": "WARFRAME Wiki, File:DmgTrueSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgTrueSmall64.png?e6aca",
+   "bytes": 4548,
+   "sha256": "89632ba71f742b01b4cec7c7ab2a95d7a6751601ee0d4875089ad2ef45ddcc97"
+  },
+  "damage-viral.png": {
+   "source": "WARFRAME Wiki, File:DmgViralSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgViralSmall64.png?8dc5f",
+   "bytes": 5744,
+   "sha256": "b55e24fa6edbe6f1d5e745a56eb32f2ce9877fb35ff39fa8812bb256414f5d81"
+  },
+  "damage-void.png": {
+   "source": "WARFRAME Wiki, File:DmgVoidSmall64.png",
+   "url": "https://wiki.warframe.com/images/DmgVoidSmall64.png?e62bb",
+   "bytes": 3373,
+   "sha256": "5d1366154c712e42bb1986b0c06dab8304d60178adb72f80d7cde3053ccefe60"
+  },
+  "frame-sevagoth-prime-shadow.png": {
+   "source": "WARFRAME Wiki, File:SevagothPrime-Shadow_Thumb.png",
+   "url": "https://wiki.warframe.com/images/SevagothPrime-Shadow_Thumb.png?f549a",
+   "bytes": 103505,
+   "sha256": "f371a7c4a63eef7e0da73888aff97612696b115a9a6b79ed237e8efb0c06630d"
+  },
+  "frame-sevagoth-shadow.png": {
+   "source": "WARFRAME Wiki, File:Sevagoth-Shadow_Thumb.png",
+   "url": "https://wiki.warframe.com/images/Sevagoth-Shadow_Thumb.png?f66a9",
+   "bytes": 76929,
+   "sha256": "c93cd64d6e3abb985084489e35178e35aa783771c740d65798c41e5a69a0a32e"
+  },
+  "item-arcane-adapter-melee.png": {
+   "source": "Digital Extremes Public Export, /Lotus/Types/Items/MiscItems/WeaponMeleeArcaneUnlocker",
+   "url": "https://content.warframe.com/PublicExport/Lotus/Interface/Icons/StoreIcons/MiscItems/WeaponsArcaneMelee.png!00_eBt2Gf9s2UjC0Wg8uIWhIQ",
+   "bytes": 61775,
+   "sha256": "1577c288e43a2a4e1a3ee874c7b3230e6141c84544b413eb2aed43362835d7e2"
+  },
+  "item-arcane-adapter-primary.png": {
+   "source": "Digital Extremes Public Export, /Lotus/Types/Items/MiscItems/WeaponPrimaryArcaneUnlocker",
+   "url": "https://content.warframe.com/PublicExport/Lotus/Interface/Icons/StoreIcons/MiscItems/WeaponsArcanePrimary.png!00_RSv+8CIHwAPfmJ0GRmY2pQ",
+   "bytes": 73391,
+   "sha256": "18afd6aef2ae8e96bb68b04ac4309e8fa0e8cdfc58a3cc30d020af21e7c7cbc9"
+  },
+  "item-arcane-adapter-secondary.png": {
+   "source": "Digital Extremes Public Export, /Lotus/Types/Items/MiscItems/WeaponSecondaryArcaneUnlocker",
+   "url": "https://content.warframe.com/PublicExport/Lotus/Interface/Icons/StoreIcons/MiscItems/WeaponsArcaneSecondary.png!00_nCnp1p3PvtWip8nSTkRY3w",
+   "bytes": 76205,
+   "sha256": "62b7e35db9d79f031dcb529c975354bc21dae49abc3a8a9d76fbbdb28ab1095a"
+  },
+  "item-catalyst.png": {
+   "source": "Digital Extremes Public Export, /Lotus/Types/Items/MiscItems/OrokinCatalyst",
+   "url": "https://content.warframe.com/PublicExport/Lotus/Interface/Icons/StoreIcons/Resources/CraftingComponents/ComponentCatalyst.png!00_ys9bLNC2M9mbOVD5GPzygQ",
+   "bytes": 36946,
+   "sha256": "be485c50dcb3beef6eb086d03e163fe04b1132fed1369ee7c97ab44b0f87e87e"
+  },
+  "item-exilus-warframe.png": {
+   "source": "Digital Extremes Public Export, /Lotus/Types/Items/MiscItems/UtilityUnlocker",
+   "url": "https://content.warframe.com/PublicExport/Lotus/Interface/Icons/StoreIcons/Resources/CraftingComponents/UtilityModule.png!00_xfgdhU0BlNS7GOZZCqbK7g",
+   "bytes": 66895,
+   "sha256": "e0e185eb63af20e257dfbe06182bbb2ffc597d7ccbb69f9eee7c56d1672519df"
+  },
+  "item-exilus-weapon.png": {
+   "source": "Digital Extremes Public Export, /Lotus/Types/Items/MiscItems/WeaponUtilityUnlocker",
+   "url": "https://content.warframe.com/PublicExport/Lotus/Interface/Icons/StoreIcons/Resources/CraftingComponents/UtilityWeaponModule.png!00_CGyH6s18H6aEHCoOsxwa+Q",
+   "bytes": 54451,
+   "sha256": "170d6999e4ef0559f0146d237e820a87c13c7529a87167ce35610fff14e9d5d3"
+  },
+  "item-forma-aura.png": {
+   "source": "Digital Extremes Public Export, /Lotus/Types/Items/MiscItems/FormaAura",
+   "url": "https://content.warframe.com/PublicExport/Lotus/Interface/Icons/StoreIcons/Resources/CraftingComponents/OmegaForma.png!00_KwvU98hTz5xJiogWwh+2Bg",
+   "bytes": 64274,
+   "sha256": "3834b01df9bf640c42999c76c62825e250221eb4a1d8690db093e9bc66e1d0bc"
+  },
+  "item-forma-stance.png": {
+   "source": "Digital Extremes Public Export, /Lotus/Types/Items/MiscItems/FormaStance",
+   "url": "https://content.warframe.com/PublicExport/Lotus/Interface/Icons/StoreIcons/Resources/CraftingComponents/StanceForma.png!00_XsBk8CFIzUSTmLQJjTnoPQ",
+   "bytes": 58991,
+   "sha256": "94965c715f05fd90114cc75e824160686007f617671c106ae140f294afd2bb62"
+  },
+  "item-forma-umbra.png": {
+   "source": "Digital Extremes Public Export, /Lotus/Types/Items/MiscItems/FormaUmbra",
+   "url": "https://content.warframe.com/PublicExport/Lotus/Interface/Icons/StoreIcons/Resources/CraftingComponents/FormaUmbra.png!00_+7ohcsI6CzBh5mhzc5yxCA",
+   "bytes": 61271,
+   "sha256": "65bf3c2ef2617081082594af7c7acbe0e40ab3dbe82c594e3a8a0b139392b613"
+  },
+  "item-forma.png": {
+   "source": "Digital Extremes Public Export, /Lotus/Types/Items/MiscItems/Forma",
+   "url": "https://content.warframe.com/PublicExport/Lotus/Interface/Icons/StoreIcons/Resources/CraftingComponents/GenericComponent.png!00_2raNWKFSGfAXDSvamhl7Ag",
+   "bytes": 60435,
+   "sha256": "4d9ef0b975d76ef4332f521bc1139158d39ef327494024b9a808d7f26aba4a3e"
+  },
+  "item-reactor.png": {
+   "source": "Digital Extremes Public Export, /Lotus/Types/Items/MiscItems/OrokinReactor",
+   "url": "https://content.warframe.com/PublicExport/Lotus/Interface/Icons/StoreIcons/Resources/CraftingComponents/ComponentReactor.png!00_AS7nvgQQXldPl6qTW5I4-w",
+   "bytes": 38217,
+   "sha256": "8bac4138870e980c1f6d713fce6f9b2874150fe00c752d247d16318c079b4803"
+  },
+  "mod-amalgam-background.png": {
+   "source": "WARFRAME Wiki, File:AmalgamBackground.png",
+   "url": "https://wiki.warframe.com/images/AmalgamBackground.png?d20f7",
+   "bytes": 11680,
+   "sha256": "1ca519d1ce428e2acdf51e22645300e06db4f766df55173b642a5826f1f309b6"
+  },
+  "mod-amalgam-framebottom.png": {
+   "source": "WARFRAME Wiki, File:AmalgamFrameBottom.png",
+   "url": "https://wiki.warframe.com/images/AmalgamFrameBottom.png?c5d47",
+   "bytes": 8248,
+   "sha256": "78c6e1a9ff56c79f5cc4249add435daf02248977c1ebb13573fd047105726261"
+  },
+  "mod-amalgam-frametop.png": {
+   "source": "WARFRAME Wiki, File:AmalgamFrameTop.png",
+   "url": "https://wiki.warframe.com/images/AmalgamFrameTop.png?d20f7",
+   "bytes": 5601,
+   "sha256": "71096b0ea6e392df3492f1930be5e743868c3f381aa7ee35834f5c8af59a7569"
+  },
+  "mod-bronze-background.png": {
+   "source": "WARFRAME Wiki, File:BronzeBackground.png",
+   "url": "https://wiki.warframe.com/images/BronzeBackground.png?c8552",
+   "bytes": 61011,
+   "sha256": "9a417f6c4d5550a5da2da3eb45a08048f4769dde476e0f1454ed9de3ba17359c"
+  },
+  "mod-bronze-cornerlights.png": {
+   "source": "WARFRAME Wiki, File:BronzeCornerLights.png",
+   "url": "https://wiki.warframe.com/images/BronzeCornerLights.png?bf859",
+   "bytes": 1582,
+   "sha256": "f5a753c53c3def31ac5d3d860408bff527925349e00a2d5e8daa119b98f28b73"
+  },
+  "mod-bronze-framebottom.png": {
+   "source": "WARFRAME Wiki, File:BronzeFrameBottom.png",
+   "url": "https://wiki.warframe.com/images/BronzeFrameBottom.png?19b6c",
+   "bytes": 19323,
+   "sha256": "5bbef46bf4197d0b7526d293b7040ca1c7565c544fc87e203331346ee3d3c365"
+  },
+  "mod-bronze-frametop.png": {
+   "source": "WARFRAME Wiki, File:BronzeFrameTop.png",
+   "url": "https://wiki.warframe.com/images/BronzeFrameTop.png?d9ed1",
+   "bytes": 3267,
+   "sha256": "290ee8b0997616cc0e7a8f0657b94ae734029c2d79b01c6232ba2e9433b30b19"
+  },
+  "mod-bronze-lowertab.png": {
+   "source": "WARFRAME Wiki, File:BronzeLowerTab.png",
+   "url": "https://wiki.warframe.com/images/BronzeLowerTab.png?d9ed1",
+   "bytes": 604,
+   "sha256": "8e325cf6ee40d3898f4f9e65b840d73028371204f7c6515fa5acf5ac7c7b76df"
+  },
+  "mod-bronze-sidelight.png": {
+   "source": "WARFRAME Wiki, File:BronzeSideLight.png",
+   "url": "https://wiki.warframe.com/images/BronzeSideLight.png?e3846",
+   "bytes": 2171,
+   "sha256": "b14e14f24092d56e007c8f3c07856e6559f48f874398d7849a6bcf001693c4d1"
+  },
+  "mod-bronze-toprightbacker.png": {
+   "source": "WARFRAME Wiki, File:BronzeTopRightBacker.png",
+   "url": "https://wiki.warframe.com/images/BronzeTopRightBacker.png?a153b",
+   "bytes": 460,
+   "sha256": "d723c94c54185b5e50c8b4b7f7ce65c5131a3efad38f977097c124819a592079"
+  },
+  "mod-galvanized-background.png": {
+   "source": "WARFRAME Wiki, File:GalvanizedBackground.png",
+   "url": "https://wiki.warframe.com/images/GalvanizedBackground.png?a153b",
+   "bytes": 63733,
+   "sha256": "dd9ecf70596fd87bc0d8c52857fdfce8bb31228699f91717f42e3325ce1cc99c"
+  },
+  "mod-galvanized-bottomlight.png": {
+   "source": "WARFRAME Wiki, File:GalvanizedBottomLight.png",
+   "url": "https://wiki.warframe.com/images/GalvanizedBottomLight.png?4d291",
+   "bytes": 2120,
+   "sha256": "781ed2ae73f8376dd7ad799f624ceb9b43262fe26629e912e11b591f742fe076"
+  },
+  "mod-galvanized-framebottom.png": {
+   "source": "WARFRAME Wiki, File:GalvanizedFrameBottom.png",
+   "url": "https://wiki.warframe.com/images/GalvanizedFrameBottom.png?9b5d9",
+   "bytes": 28816,
+   "sha256": "5a13ffa2934e676fa40aac9d053654564544bcd1695ca14bdb4bc637628390f6"
+  },
+  "mod-galvanized-frametop.png": {
+   "source": "WARFRAME Wiki, File:GalvanizedFrameTop.png",
+   "url": "https://wiki.warframe.com/images/GalvanizedFrameTop.png?7398a",
+   "bytes": 34986,
+   "sha256": "be48c2436f268a5f64b4b516bfcac36f6d1cd0ed27be5b3f1d01dab45e3d9e51"
+  },
+  "mod-galvanized-sidelight.png": {
+   "source": "WARFRAME Wiki, File:GalvanizedSideLight.png",
+   "url": "https://wiki.warframe.com/images/GalvanizedSideLight.png?7398a",
+   "bytes": 6728,
+   "sha256": "1bce480de700fa4ead3990cdd97e323c35aef8168fb6a47e14e1be19af9afc37"
+  },
+  "mod-galvanized-toplight.png": {
+   "source": "WARFRAME Wiki, File:GalvanizedTopLight.png",
+   "url": "https://wiki.warframe.com/images/GalvanizedTopLight.png?eae21",
+   "bytes": 1269,
+   "sha256": "497e0f671cbc681e373c0c637aa2fd619b4965b7a78da7d62b77f5cc97391c5a"
+  },
+  "mod-gold-background.png": {
+   "source": "WARFRAME Wiki, File:GoldBackground.png",
+   "url": "https://wiki.warframe.com/images/GoldBackground.png?59cf6",
+   "bytes": 85051,
+   "sha256": "ffc8c6c62d5e600544986d35a92fde55972eb1743d7cbd9843672561f8ccfe6b"
+  },
+  "mod-gold-cornerlights.png": {
+   "source": "WARFRAME Wiki, File:GoldCornerLights.png",
+   "url": "https://wiki.warframe.com/images/GoldCornerLights.png?3a1cc",
+   "bytes": 2572,
+   "sha256": "966160bbedcaecf1a427edef362f4d0fee159198f72a6cdd09c2e2466efb9136"
+  },
+  "mod-gold-framebottom.png": {
+   "source": "WARFRAME Wiki, File:GoldFrameBottom.png",
+   "url": "https://wiki.warframe.com/images/GoldFrameBottom.png?84649",
+   "bytes": 17708,
+   "sha256": "233a90016f98722f142a62dbbcb66324f5cd44bce112420fe90c98d5d16b40a5"
+  },
+  "mod-gold-frametop.png": {
+   "source": "WARFRAME Wiki, File:GoldFrameTop.png",
+   "url": "https://wiki.warframe.com/images/GoldFrameTop.png?84649",
+   "bytes": 3680,
+   "sha256": "c1ad05b5835aee2c527dd370d2fdb1a22689f843eb1393d115bd0cabfceb785c"
+  },
+  "mod-gold-lowertab.png": {
+   "source": "WARFRAME Wiki, File:GoldLowerTab.png",
+   "url": "https://wiki.warframe.com/images/GoldLowerTab.png?5bb4a",
+   "bytes": 752,
+   "sha256": "006888908167a262d802dde600c9443d6ec73ec76c730c8a349a68dc6314cbd5"
+  },
+  "mod-gold-sidelight.png": {
+   "source": "WARFRAME Wiki, File:GoldSideLight.png",
+   "url": "https://wiki.warframe.com/images/GoldSideLight.png?1b098",
+   "bytes": 2290,
+   "sha256": "cdefc3d0996de56ab0a4959d2146c5544c507dadb77e257b1209b6a7895ffa23"
+  },
+  "mod-gold-toprightbacker.png": {
+   "source": "WARFRAME Wiki, File:GoldTopRightBacker.png",
+   "url": "https://wiki.warframe.com/images/GoldTopRightBacker.png?0e39e",
+   "bytes": 493,
+   "sha256": "29ced0dd693dc4e60877e11eeacec3832690f895f1c04990f29951b007cde277"
+  },
+  "mod-header-ashen.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/AshenHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/AshenHeader.png",
+   "bytes": 5059,
+   "sha256": "63223a3a357340008e512947b3b3e2395f1ab9e0a7ec7e789dd519459ec46ab7"
+  },
+  "mod-header-augur.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/AugurHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/AugurHeader.png",
+   "bytes": 4637,
+   "sha256": "848e5821ed94908f9aa1ea5f219a3f12caa6f1efa3460394a516e3dfad73afbd"
+  },
+  "mod-header-boneblade.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/BonebladeHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/BonebladeHeader.png",
+   "bytes": 4649,
+   "sha256": "6eb0c3568472681d4bcd5633eb28a62bf2fa3fb0cbab719e0cef9202f54221fd"
+  },
+  "mod-header-femur.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/FemurHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/FemurHeader.png",
+   "bytes": 4776,
+   "sha256": "db12dcb4b535f4ce7f745aaefa5af9483cfb32a710ee6de85674b553b3c42df1"
+  },
+  "mod-header-gladiator.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/GladiatorHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/GladiatorHeader.png",
+   "bytes": 4638,
+   "sha256": "eb5a61f4fa579300d68883df8215e179de9a59b4ab914561be9678f253d770cd"
+  },
+  "mod-header-hawk.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/HawkHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/HawkHeader.png",
+   "bytes": 4438,
+   "sha256": "fd2bbe698ec0f2cfcc5ba95140438bac0b571c90cf7566a3c1fcdd8aadca71ac"
+  },
+  "mod-header-hunter.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/HunterHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/HunterHeader.png",
+   "bytes": 4772,
+   "sha256": "9bb2da87d1371e0e766ae66cb8cc8d2cfd1a7eab6d18d1cde84db3ece4378679"
+  },
+  "mod-header-mecha.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/MechaHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/MechaHeader.png",
+   "bytes": 4767,
+   "sha256": "e0968e6fad68b79ddac1d0650c376d23b0444004d1bfe052ac4ae2f8a4f3049b"
+  },
+  "mod-header-raptor.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/RaptorHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/RaptorHeader.png",
+   "bytes": 4595,
+   "sha256": "b0d79d866806791d4d9b5bbda262400392f2008a09ba55091be606313cf22f91"
+  },
+  "mod-header-spider.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/SpiderHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/SpiderHeader.png",
+   "bytes": 4666,
+   "sha256": "9abb0a30e2a760e1039f799576bfa841efef904fe44e88b48085c8a9780427a2"
+  },
+  "mod-header-strain.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/StrainHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/StrainHeader.png",
+   "bytes": 4990,
+   "sha256": "d83d5827fc18b30abf7ff2a14b9025dede88ae1f71159db4c64a3b2ad8e4e660"
+  },
+  "mod-header-synth.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/SynthHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/SynthHeader.png",
+   "bytes": 4690,
+   "sha256": "a93811bda4e156ca94e8301724a296e50895f0f32de68d7ddca44095fc5118cb"
+  },
+  "mod-header-tek.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/TekHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/TekHeader.png",
+   "bytes": 4644,
+   "sha256": "110f7bb90a8ad02e26339acc75d803f6cb053c12771e5c80c42159cc233db4f8"
+  },
+  "mod-header-umbra.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/UmbraHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/UmbraHeader.png",
+   "bytes": 4470,
+   "sha256": "f8d379094886f36eb1b74b968ec2a7d8d6ac45e15a4c0d0d7c7f1bfef27ab3f2"
+  },
+  "mod-header-vigilante.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/VigilanteHeader.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/VigilanteHeader.png",
+   "bytes": 4541,
+   "sha256": "ce506785c4131827cb2f489d1c47bd80f7577a71d6c5c9679b28c927b3733dd3"
+  },
+  "mod-legendary-background.png": {
+   "source": "WARFRAME Wiki, File:LegendaryBackground.png",
+   "url": "https://wiki.warframe.com/images/LegendaryBackground.png?0e39e",
+   "bytes": 16848,
+   "sha256": "80d3ba765320b27a13b2a7685036737aa55633f88c7c9b61185e5d3d48a29b11"
+  },
+  "mod-legendary-cornerlights.png": {
+   "source": "WARFRAME Wiki, File:LegendaryCornerLights.png",
+   "url": "https://wiki.warframe.com/images/LegendaryCornerLights.png?5fe55",
+   "bytes": 2343,
+   "sha256": "a576d0ff4554f3cf4761ab465ba347cb1ab24585be9670b22a563a738b81241f"
+  },
+  "mod-legendary-framebottom.png": {
+   "source": "WARFRAME Wiki, File:LegendaryFrameBottom.png",
+   "url": "https://wiki.warframe.com/images/LegendaryFrameBottom.png?32913",
+   "bytes": 13173,
+   "sha256": "7fc612f096c04d6a8b2c3fc883fc5c2ba0effa362e4f7a949d9450cc29334f28"
+  },
+  "mod-legendary-frametop.png": {
+   "source": "WARFRAME Wiki, File:LegendaryFrameTop.png",
+   "url": "https://wiki.warframe.com/images/LegendaryFrameTop.png?5fcd4",
+   "bytes": 3293,
+   "sha256": "f2177f94d0fdb0c3cb535df1ddb48946b56f96be4537b43c2df3df45444304ef"
+  },
+  "mod-legendary-lowertab.png": {
+   "source": "WARFRAME Wiki, File:LegendaryLowerTab.png",
+   "url": "https://wiki.warframe.com/images/LegendaryLowerTab.png?5fcd4",
+   "bytes": 492,
+   "sha256": "d0c9f3bb0e2b22637c57cfac3ed6b688987984ea861066eaf6478772624685cc"
+  },
+  "mod-legendary-sidelight.png": {
+   "source": "WARFRAME Wiki, File:LegendarySideLight.png",
+   "url": "https://wiki.warframe.com/images/LegendarySideLight.png?d1c50",
+   "bytes": 1892,
+   "sha256": "59f5790db40b927c0aa5fa89df3ce7485018cd58ba9dc4db0b616466dc635098"
+  },
+  "mod-legendary-toprightbacker.png": {
+   "source": "WARFRAME Wiki, File:LegendaryTopRightBacker.png",
+   "url": "https://wiki.warframe.com/images/LegendaryTopRightBacker.png?3551b",
+   "bytes": 344,
+   "sha256": "b595170864a7cf932606f4c9313269721f6768092a40e7464c9cf7052dcd331c"
+  },
+  "mod-peculiar-cornerlights.png": {
+   "source": "WARFRAME Wiki, File:PeculiarCornerLights.png",
+   "url": "https://wiki.warframe.com/images/PeculiarCornerLights.png?b83ea",
+   "bytes": 2192,
+   "sha256": "22d380d28a6d50c8adb8f153801db105f9cecbccd5957e829b44ba58f36280db"
+  },
+  "mod-peculiar-framebottom.png": {
+   "source": "WARFRAME Wiki, File:PeculiarFrameBottom.png",
+   "url": "https://wiki.warframe.com/images/PeculiarFrameBottom.png?4d77b",
+   "bytes": 34814,
+   "sha256": "f71df946eb14f0106913a1ec7ede4f03084e8c78d8c75c0dda7fac8e8ba52fdb"
+  },
+  "mod-peculiar-frametop.png": {
+   "source": "WARFRAME Wiki, File:PeculiarFrameTop.png",
+   "url": "https://wiki.warframe.com/images/PeculiarFrameTop.png?878cf",
+   "bytes": 68515,
+   "sha256": "6f1e2916c2e8f4d9a89969724fb84aa184e74420c9e878d820aa6de66bba5f09"
+  },
+  "mod-riven-cornerlights.png": {
+   "source": "WARFRAME Wiki, File:RivenCornerLights.png",
+   "url": "https://wiki.warframe.com/images/RivenCornerLights.png?94914",
+   "bytes": 2372,
+   "sha256": "f9c676c8745c28a9587a0ca9c2304c9a4745442d081b0de0907e07e276273f04"
+  },
+  "mod-riven-framebottom.png": {
+   "source": "WARFRAME Wiki, File:RivenFrameBottom.png",
+   "url": "https://wiki.warframe.com/images/RivenFrameBottom.png?94914",
+   "bytes": 35917,
+   "sha256": "fc09ef46b067f5ce79328a063503fa009fb62ea42c07d5ed41352971c20b5d8c"
+  },
+  "mod-riven-frametop.png": {
+   "source": "WARFRAME Wiki, File:RivenFrameTop.png",
+   "url": "https://wiki.warframe.com/images/RivenFrameTop.png?0f8e5",
+   "bytes": 27058,
+   "sha256": "20e2a4cef1ae6417d5439ab8bfc86673ce7664943dd42fc9685a64fcb8024a80"
+  },
+  "mod-riven-lowertab.png": {
+   "source": "WARFRAME Wiki, File:RivenLowerTab.png",
+   "url": "https://wiki.warframe.com/images/RivenLowerTab.png?30743",
+   "bytes": 1036,
+   "sha256": "3f96190286913003b0b619f4b68de8cce10c8d2e16c0a1ce186a6016bc52e904"
+  },
+  "mod-riven-sidelight.png": {
+   "source": "WARFRAME Wiki, File:RivenSideLight.png",
+   "url": "https://wiki.warframe.com/images/RivenSideLight.png?8787c",
+   "bytes": 1618,
+   "sha256": "248954fc3ae78b27160228ecba43d9ee3b23db85f3ae17f7efd7fe09d4946679"
+  },
+  "mod-riven-toprightbacker.png": {
+   "source": "WARFRAME Wiki, File:RivenTopRightBacker.png",
+   "url": "https://wiki.warframe.com/images/RivenTopRightBacker.png?c32c7",
+   "bytes": 836,
+   "sha256": "a59ef2e39cdfdc40ada6da78001b996640ee9cac01f010be696ef209c3d06bbb"
+  },
+  "mod-silver-background.png": {
+   "source": "WARFRAME Wiki, File:SilverBackground.png",
+   "url": "https://wiki.warframe.com/images/SilverBackground.png?c32c7",
+   "bytes": 69454,
+   "sha256": "8b6badecb43894fc1755683036173af56eb5101acef0e91cbaf8ed546bba1dad"
+  },
+  "mod-silver-cornerlights.png": {
+   "source": "WARFRAME Wiki, File:SilverCornerLights.png",
+   "url": "https://wiki.warframe.com/images/SilverCornerLights.png?27f25",
+   "bytes": 1086,
+   "sha256": "98b676ddde75e56bbdde648b83ce235a940e35adebd2316586a92334c5919ac3"
+  },
+  "mod-silver-framebottom.png": {
+   "source": "WARFRAME Wiki, File:SilverFrameBottom.png",
+   "url": "https://wiki.warframe.com/images/SilverFrameBottom.png?b7612",
+   "bytes": 18604,
+   "sha256": "12132b9120c3d32918b410b4a9640263cd0cb50912c06719e423b15174484690"
+  },
+  "mod-silver-frametop.png": {
+   "source": "WARFRAME Wiki, File:SilverFrameTop.png",
+   "url": "https://wiki.warframe.com/images/SilverFrameTop.png?ef667",
+   "bytes": 3583,
+   "sha256": "a5030feb808d78cb5c1cf02006f763007ba8f7b353fb9206ce248d5cf797f905"
+  },
+  "mod-silver-lowertab.png": {
+   "source": "WARFRAME Wiki, File:SilverLowerTab.png",
+   "url": "https://wiki.warframe.com/images/SilverLowerTab.png?94f22",
+   "bytes": 617,
+   "sha256": "df8e5d7a29a6d31b79754f52daa8920be38e12824ac0a926ac7ec09f6ca0a1b8"
+  },
+  "mod-silver-sidelight.png": {
+   "source": "WARFRAME Wiki, File:SilverSideLight.png",
+   "url": "https://wiki.warframe.com/images/SilverSideLight.png?94f22",
+   "bytes": 1901,
+   "sha256": "63fe928a837dcdc1e0190242e90696c60a84131499419b894abd37578593b36e"
+  },
+  "mod-silver-toprightbacker.png": {
+   "source": "WARFRAME Wiki, File:SilverTopRightBacker.png",
+   "url": "https://wiki.warframe.com/images/SilverTopRightBacker.png?f75c0",
+   "bytes": 474,
+   "sha256": "e783942a8ad7d888ae93552020869807853f0490da171d94b3f84bbdfb31cc4d"
+  },
+  "polarity-any.svg": {
+   "source": "WARFRAME Wiki, File:Any_Pol(xBlack).svg",
+   "url": "https://wiki.warframe.com/images/Any_Pol%28xBlack%29.svg?38029",
+   "bytes": 585,
+   "sha256": "83e29ee601fa49ca57828d81d0c0fa4378760bc71dc5b3529112327db2152e37"
+  },
+  "polarity-exilus.svg": {
+   "source": "WARFRAME Wiki, File:Exilus_Pol(xBlack).svg",
+   "url": "https://wiki.warframe.com/images/Exilus_Pol%28xBlack%29.svg?386e0",
+   "bytes": 1288,
+   "sha256": "e835d98117b804fb5f2922f47c97e3e278161aff4dad080bdc32382927a8c31f"
+  },
+  "polarity-koneksi.svg": {
+   "source": "WARFRAME Wiki, File:Koneksi_Pol(xBlack).svg",
+   "url": "https://wiki.warframe.com/images/Koneksi_Pol%28xBlack%29.svg?8cd5a",
+   "bytes": 7020,
+   "sha256": "40287f15783742d23f4e46f6083508bf432b3abb25e40a8f2bba52eb6b4c32c4"
+  },
+  "polarity-madurai.svg": {
+   "source": "WARFRAME Wiki, File:Madurai_Pol(xBlack).svg",
+   "url": "https://wiki.warframe.com/images/Madurai_Pol%28xBlack%29.svg?5760d",
+   "bytes": 1850,
+   "sha256": "159c257b9a9465460c7bb9a2a96071fd19b4c6b7b486af59e2771e8a56f82607"
+  },
+  "polarity-naramon.svg": {
+   "source": "WARFRAME Wiki, File:Naramon_Pol(xBlack).svg",
+   "url": "https://wiki.warframe.com/images/Naramon_Pol%28xBlack%29.svg?ffa12",
+   "bytes": 1734,
+   "sha256": "9215cb217da44ea638979ce7a977ea70c3a395d9874f39e1d8a5323da29ef7fa"
+  },
+  "polarity-penjaga.svg": {
+   "source": "WARFRAME Wiki, File:Penjaga_Pol(xBlack).svg",
+   "url": "https://wiki.warframe.com/images/Penjaga_Pol%28xBlack%29.svg?39944",
+   "bytes": 2008,
+   "sha256": "f85bd20a0a7fdabdc5f4cecc5c9fb6564b9c45ccc3702775f98ad42364e85668"
+  },
+  "polarity-umbra.svg": {
+   "source": "WARFRAME Wiki, File:Umbra_Pol(xBlack).svg",
+   "url": "https://wiki.warframe.com/images/Umbra_Pol%28xBlack%29.svg?008d1",
+   "bytes": 1001,
+   "sha256": "5d4c94478a9ddf42f42c4199beb94bffdff768ed90aaeae0b0f55ba44127e905"
+  },
+  "polarity-unairu.svg": {
+   "source": "WARFRAME Wiki, File:Unairu_Pol(xBlack).svg",
+   "url": "https://wiki.warframe.com/images/Unairu_Pol%28xBlack%29.svg?b9372",
+   "bytes": 2023,
+   "sha256": "cb6fe2c2511365d91cf56f20d4a168b1e7c0c2a5aa48dd53a254d699615beae8"
+  },
+  "polarity-vazarin.svg": {
+   "source": "WARFRAME Wiki, File:Vazarin_Pol(xBlack).svg",
+   "url": "https://wiki.warframe.com/images/Vazarin_Pol%28xBlack%29.svg?f3e14",
+   "bytes": 3388,
+   "sha256": "8b98498256b705f91c7d31efe9d577b4cb419e50a2be75c37c28c191bf613556"
+  },
+  "polarity-zenurik.svg": {
+   "source": "WARFRAME Wiki, File:Zenurik_Pol(xBlack).svg",
+   "url": "https://wiki.warframe.com/images/Zenurik_Pol%28xBlack%29.svg?8b7f2",
+   "bytes": 1514,
+   "sha256": "7e49aad888f41f18119982613d952ed6f0c4f812f04f13d87d29fcbb3cddbab4"
+  },
+  "rank-star-off.png": {
+   "source": "WARFRAME Wiki, File:Mod_Rank_Star_Inactive.png",
+   "url": "https://wiki.warframe.com/images/Mod_Rank_Star_Inactive.png?7f0b0",
+   "bytes": 161,
+   "sha256": "1102a3637d6de2a7edfb4b4e6c75720328abf07c63885697edc269da30d04bfa"
+  },
+  "rank-star-on.png": {
+   "source": "WARFRAME Wiki, File:Mod_Rank_Star_Active.png",
+   "url": "https://wiki.warframe.com/images/Mod_Rank_Star_Active.png?91878",
+   "bytes": 574,
+   "sha256": "dfe94f950833d516cef9704e55cf8745d8b27b4698256b9072c0d9577f489f73"
+  },
+  "mod-archon-frame.png": {
+   "source": "cut from the WARFRAME Wiki's File:ArchonStretchMod.png and File:ArchonContinuityMod.png (what the two cards share)",
+   "url": "https://wiki.warframe.com/images/ArchonStretchMod.png?622bc",
+   "bytes": 58723,
+   "sha256": "d196c013e51dfbffe6da19eadaf8706950f767ab0d74d0296b40d86eee1f3046"
+  },
+  "mod-archon-frametop.png": {
+   "source": "cut from the WARFRAME Wiki's File:ArchonStretchMod.png and File:ArchonContinuityMod.png (what the two cards share)",
+   "url": "https://wiki.warframe.com/images/ArchonStretchMod.png?622bc",
+   "bytes": 17502,
+   "sha256": "031cd84c61efa79570ad95c9c05b81f088a723330e546d314c71df0832d57d1c"
+  },
+  "mod-archon-framebottom.png": {
+   "source": "cut from the WARFRAME Wiki's File:ArchonStretchMod.png and File:ArchonContinuityMod.png (what the two cards share)",
+   "url": "https://wiki.warframe.com/images/ArchonStretchMod.png?622bc",
+   "bytes": 20018,
+   "sha256": "8e296e4a2032709d5be25a2a2cfbf0ba31695cfc89d6c5ef8f76406a90a0d1d4"
+  },
+  "mod-archon-background.png": {
+   "source": "cut from the WARFRAME Wiki's File:ArchonStretchMod.png and File:ArchonContinuityMod.png (what the two cards share)",
+   "url": "https://wiki.warframe.com/images/ArchonStretchMod.png?622bc",
+   "bytes": 522,
+   "sha256": "595165abf057084a3681b14d415c840c412f10618bd09c30e8f8ba1041cbab5f"
+  },
+  "world-archon.png": {
+   "source": "WARFRAME Wiki, File:IconNarmer(xWhite).png",
+   "url": "https://wiki.warframe.com/images/IconNarmer%28xWhite%29.png?1337d",
+   "bytes": 7568,
+   "sha256": "6dcd3ee14eca11582857875842d63fbc2fa4265fe98c96d760fc149b7a152916"
+  },
+  "world-fissures.png": {
+   "source": "WARFRAME Wiki, File:VoidTearIcon(xWhite).png",
+   "url": "https://wiki.warframe.com/images/Void%28xWhite%29.png?7084d",
+   "bytes": 3520,
+   "sha256": "881e82f908c1d5c35a30a93bd29511381ccc21c88bd4aeca8c69af2b11253245"
+  },
+  "world-incursions.png": {
+   "source": "WARFRAME Wiki, File:IconLotus(xWhite).png",
+   "url": "https://wiki.warframe.com/images/IconLotus%28xWhite%29.png?5f67d",
+   "bytes": 6635,
+   "sha256": "4666ed5ca55ef5536b1a6c33ada74dce5f3b8c61f62376fb4a59d323790c6b66"
+  },
+  "world-invasions.png": {
+   "source": "WARFRAME Wiki, File:InvasionIcon(xWhite).png",
+   "url": "https://wiki.warframe.com/images/InvasionIcon%28xWhite%29.png?20fa6",
+   "bytes": 12944,
+   "sha256": "02bead152b78132bcee390eb107a3f972d3436c63686207a43e1d387162afa33"
+  },
+  "world-quests.png": {
+   "source": "WARFRAME Wiki, File:IconQuest(xWhite).png",
+   "url": "https://wiki.warframe.com/images/IconQuest%28xWhite%29.png?6e0e9",
+   "bytes": 2589,
+   "sha256": "adf405b83d65f84883d872f1c24bb197795d65aa5508c4e562704c5762094fe1"
+  },
+  "world-sortie.png": {
+   "source": "WARFRAME Wiki, File:Sortie(xWhite).png",
+   "url": "https://wiki.warframe.com/images/Sortie%28xWhite%29.png?57ac4",
+   "bytes": 1016,
+   "sha256": "cff44d2f7b7178f3dfce426fab2649e3b160c220280c1c60ac62b711ea2a6865"
+  }
+ },
+ "missing": [
+  "mod-amalgam-bottomlight.png",
+  "mod-amalgam-cornerlights.png",
+  "mod-amalgam-lowertab.png",
+  "mod-amalgam-sidelight.png",
+  "mod-amalgam-toplight.png",
+  "mod-amalgam-toprightbacker.png",
+  "mod-bronze-bottomlight.png",
+  "mod-bronze-toplight.png",
+  "mod-galvanized-cornerlights.png",
+  "mod-galvanized-lowertab.png",
+  "mod-galvanized-toprightbacker.png",
+  "mod-gold-bottomlight.png",
+  "mod-gold-toplight.png",
+  "mod-legendary-bottomlight.png",
+  "mod-legendary-toplight.png",
+  "mod-peculiar-background.png",
+  "mod-peculiar-bottomlight.png",
+  "mod-peculiar-lowertab.png",
+  "mod-peculiar-sidelight.png",
+  "mod-peculiar-toplight.png",
+  "mod-peculiar-toprightbacker.png",
+  "mod-riven-background.png",
+  "mod-riven-bottomlight.png",
+  "mod-riven-toplight.png",
+  "mod-silver-bottomlight.png",
+  "mod-silver-toplight.png"
+ ]
+}

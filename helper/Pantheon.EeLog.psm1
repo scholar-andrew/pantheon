@@ -1,0 +1,1014 @@
+# Pantheon EE.log source (S3, Hermes). Windows PowerShell 5.1.
+#
+# What it is: reads the game's own log, %LOCALAPPDATA%\Warframe\EE.log, read-only and shared (the game keeps
+# writing it), and keeps a short record of each play session for the account that logged in. Opt-in: the
+# 'eelog' setting is off until the player turns it on (planning Q10).
+#
+# What EE.log can and cannot give (checked on the owner's log, build 2026.10.28.09.54, 2026-11-23, including
+# the owner's own normal and Steel Path runs of Mantle, Earth):
+# - It does NOT write item drops (the end screen says "WRONG NUM REWARDS" and lists no items); those still come
+#   from the inventory before and after a mission.
+# - It does write: the session's wall-clock start ("Current time: ... [UTC: ...]"), the build label, the
+#   login name ("Logged in <name>"), each time the game fetched the inventory from DE ("OnInventoryResults"),
+#   every level it loads (orbiter, relays and hubs, dojo, Railjack, open worlds, Duviri, quests, missions),
+#   the mission's name and planet ("Mission name: X (Planet)", "... - THE STEEL PATH" on Steel Path), its node
+#   ("Host loading {...name...}", "_Hard" added on Steel Path), its settings block ("info={ missionType,
+#   missionReward={ randomizedItems=<reward deck> }, enemySpec, minEnemyLevel, maxEnemyLevel, tier,
+#   levelAuras={ HardMode... } ... }"), hub joins, squad size ("squadCount=N"), mission state changes
+#   (SS_STARTED ... SS_ENDED: time actually in the mission), the screens used (interface .swf files), and at
+#   the end of a mission: the outcome ("Mission Succeeded"), the credits reward ("MISSION_REWARD_CREDITS: N"),
+#   standing ("SyndicateXP base for mission: N") and, for every loadout slot, the item's inventory id and the XP
+#   it gained ("Weapon in slot SUIT_SLOT with ID <24 hex> has gained N XP") — i.e. the loadout actually used.
+# - Trades are written as the accept dialog ("Are you sure you want to accept this trade? You are offering
+#   ... and will receive from <name> the following: ...") then "The trade was successful!" (the two lines
+#   AlecaFrame's trade popup keys on). The item list format inside the dialog is the commonly documented one
+#   ("Name", "Name x N", "Platinum x N") and is NOT yet confirmed on the owner's log [?].
+# - Invasions (owner's three Telesto runs, 2026-11-24): the node carries "_InvasionDefender" or
+#   "_InvasionAttacker" (the side the player fights for), the mission name ends " - INVASION (Grineer)", and the
+#   settings carry "invasionId=<24 hex>", the world state's invasion id. The "Host loading {...}" line also has a
+#   "quest" field, empty on every mission seen so far; a quest mission is expected to name its quest there [?].
+#
+# Writes: <DataRoot>\eelog\sessions\<session start unix ms>.json (newest 50 kept). Each holds the start and
+#   end time, build, the player's own display name, inventory refresh times, the activity timeline (kind,
+#   level, node, mission name, planet, mission type, faction, rule set, reward deck, tier, enemy levels, Steel
+#   Path with its evidence, hub, squad size, outcome, credits, standing, items used with XP, time there, time
+#   in the mission, screens used, the settings block), the missions among them, and trades (items and
+#   platinum given and received, outcome). Never stored: chat, other players' names (trade partners and
+#   squadmates included; only the squad count), the raw log. Sends nothing anywhere. Never writes EE.log.
+# Override: PANTHEON_EELOG (a log file path, for tests).
+
+Set-StrictMode -Version 2.0
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Account.psm1') -Force   # Read/Write-PantheonJsonFile, accounts
+
+$script:EeUtf8 = New-Object System.Text.UTF8Encoding($false)
+$script:EeKeepSessions = 50
+$script:EeMaxBytes = 256MB
+# The settings block the game writes after "Host loading {...}": info={ missionType=... faction=... gameRules=...
+# difficulty=... missionReward={ randomizedItems=... } location=... levelOverride=... minEnemyLevel=...
+# maxEnemyLevel=... tier=... levelAuras={ a, b } ... } — blocks nest, so it is read by counting braces.
+$script:EeInfoStartRx = [regex]'\G[^\r\n]*\r?\n\s*info=\{'
+
+# Every EE.log line the parser uses, one alternative per kind of line (shared with the evidence extract, layer 4).
+$script:EeLineRx = '(?m)^\s*(\d+\.\d+)\s(?:' +
+        '.*?(?<level>/Lotus/Levels/[^\s(]+)\(\d+\) finished loading resources' +
+        '|.*?Mission name: (?<mname>.+?) \((?<planet>[^)\r\n]+)\)(?: - (?<msuffix>[^\r\n]+?))?\s*$' +
+        '|.*?Host loading \{[^}\r\n]*"name":"(?<host>[^"]+)"(?:[^}\r\n]*"quest":"(?<quest>[^"\r\n]*)")?' +
+        '|.*?for mission (?<mtype>MT_\w+) with location (?<loc>\S+)' +
+        '|.*?HMSG_JOIN:.*?location=(?<hub>\S+)' +
+        '|.*?Init town game rules - hub level name: (?<town>\S+)' +
+        '|.*?changing state from \w+ to (?<state>SS_\w+)' +
+        '|.*?(?<inv>OnInventoryResults)' +
+        '|.*?Subscribing for /Lotus/Interface/(?<iface>[A-Za-z0-9_/]+)\.swf' +
+        '|.*?EndOfMatch\.lua: Mission (?<outcome>Succeeded|Failed|Aborted)' +
+        '|.*?NotifyTagMultiple\(MISSION_REWARD_CREDITS\): (?<credits>\d+)' +
+        '|.*?SyndicateXP base for mission: (?<synd>\d+)' +
+        '|.*?Weapon in slot (?<slot>\w+) with ID (?<wid>[0-9a-fA-F]{24}) has gained (?<wxp>\d+) XP' +
+        '|.*?squadCount=(?<squad>\d+)' +
+        ')'
+
+function ConvertFrom-PantheonEeValue {
+    param([string]$Value)
+    $v = $Value.Trim().TrimEnd(',').Trim()
+    if ($v -match '^-?\d+$') { return [long]$v }
+    if ($v -match '^-?\d+\.\d+$') { return [double]::Parse($v, [Globalization.CultureInfo]::InvariantCulture) }
+    if ($v -eq 'true') { return $true }
+    if ($v -eq 'false') { return $false }
+    return $v
+}
+
+function Get-PantheonEeInfoBlock {
+    # Reads the "info={ ... }" block that starts right after the line at -From. Returns an ordered dictionary
+    # (nested blocks become dictionaries when they hold key=value lines, lists when they hold bare values), or
+    # $null when there is no block.
+    param([string]$Text, [int]$From)
+    $s = $script:EeInfoStartRx.Match($Text, $From)
+    if (-not $s.Success) { return $null }
+    $i = $s.Index + $s.Length; $depth = 1; $j = $i
+    while ($j -lt $Text.Length -and $depth -gt 0) { $c = $Text[$j]; if ($c -eq '{') { $depth++ } elseif ($c -eq '}') { $depth-- }; $j++ }
+    if ($depth -ne 0) { return $null }
+    $root = [ordered]@{ keys = [ordered]@{}; items = New-Object System.Collections.ArrayList }
+    $stack = New-Object System.Collections.Stack
+    $node = $root; $name = $null
+    foreach ($raw in ($Text.Substring($i, $j - $i - 1) -split "`r?`n")) {
+        $ln = $raw.Trim()
+        if (-not $ln) { continue }
+        if ($ln -match '^([A-Za-z0-9_]+)=\{$') { $child = [ordered]@{ keys = [ordered]@{}; items = New-Object System.Collections.ArrayList }; $node.keys[$Matches[1]] = $child; $stack.Push($node); $node = $child; continue }
+        if ($ln -match '^\},?$') { if ($stack.Count) { $node = $stack.Pop() }; continue }
+        if ($ln -match '^([A-Za-z0-9_]+)=(.*)$') { $node.keys[$Matches[1]] = ConvertFrom-PantheonEeValue -Value $Matches[2]; continue }
+        [void]$node.items.Add((ConvertFrom-PantheonEeValue -Value $ln))
+    }
+    $flatten = $null
+    $flatten = {
+        param($n)
+        if ($n.keys.Count -eq 0) { return @($n.items) }
+        $o = [ordered]@{}
+        foreach ($k in @($n.keys.Keys)) { $v = $n.keys[$k]; if ($v -is [System.Collections.IDictionary] -and $v.Contains('keys') -and $v.Contains('items')) { $o[$k] = & $flatten $v } else { $o[$k] = $v } }
+        return $o
+    }
+    return (& $flatten $root)
+}
+
+function Get-PantheonEeLogPath {
+    if ($env:PANTHEON_EELOG) { return $env:PANTHEON_EELOG }
+    return (Join-Path $env:LOCALAPPDATA 'Warframe\EE.log')
+}
+
+function Read-PantheonEeLogText {
+    # The whole log, read with shared access (the game holds it open). $null when missing or unreadable.
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+    try {
+        $fs = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]'ReadWrite, Delete')
+        try {
+            if ($fs.Length -gt $script:EeMaxBytes) { return $null }
+            $sr = New-Object System.IO.StreamReader($fs, $script:EeUtf8)
+            return $sr.ReadToEnd()
+        } finally { $fs.Dispose() }
+    } catch { return $null }
+}
+
+function ConvertFrom-PantheonEeTradeItems {
+    # "Name", "Name x N", "Platinum x N" lines -> @{ items = @(@{ name; count }); platinum }
+    param([string]$Block)
+    $items = New-Object System.Collections.ArrayList
+    $plat = [long]0
+    foreach ($raw in ($Block -split "`r?`n")) {
+        $line = ($raw -replace '^\s*\d+\.\d+\s+\S+\s+\[\w+\]:\s*', '').Trim().TrimEnd(',').Trim()
+        if (-not $line -or $line -match '^:$') { continue }
+        $name = $line; $count = [long]1
+        $m = [regex]::Match($line, '^(.*?)\s*[xX]\s*(\d+)$')
+        if ($m.Success -and $m.Groups[1].Value.Trim()) { $name = $m.Groups[1].Value.Trim(); $count = [long]$m.Groups[2].Value }
+        if ($name -match '^(?i)platinum$') { $plat += $count; continue }
+        [void]$items.Add([ordered]@{ name = $name; count = $count })
+    }
+    return [pscustomobject]@{ items = @($items); platinum = $plat }
+}
+
+function ConvertFrom-PantheonEeLog {
+    # Parses a whole EE.log into one session record. Returns $null when the log has no start time yet.
+    param([string]$Text)
+    if (-not $Text) { return $null }
+    $start = [regex]::Match($Text, 'Current time: [^\[\r\n]*\[UTC: ([A-Za-z]{3} [A-Za-z]{3} +\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\]')
+    if (-not $start.Success) { return $null }
+    $utc = [DateTime]::ParseExact(($start.Groups[1].Value -replace '\s+', ' '), 'ddd MMM d HH:mm:ss yyyy', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal')
+    $startMs = ([DateTimeOffset]$utc).ToUnixTimeMilliseconds()
+    $at = { param([string]$secs) return ($startMs + [long][Math]::Round([double]::Parse($secs, [Globalization.CultureInfo]::InvariantCulture) * 1000)) }
+
+    $build = $null; $b = [regex]::Match($Text, 'Build Label: (\S+)'); if ($b.Success) { $build = $b.Groups[1].Value }
+    $who = $null; $w = [regex]::Match($Text, '(?m)^\s*\d+\.\d+ Sys \[Info\]: Logged in (\S+)\s*$'); if ($w.Success) { $who = $w.Groups[1].Value }
+
+    # Activity timeline: every level the game loads starts a new activity (orbiter, hub, dojo, Railjack, open
+    # world, Duviri, quest, mission). Identity lines written just before a load ("Mission name: X (Planet)",
+    # "Host loading {...name...}") belong to the next activity; lines just after ("for mission MT_X with
+    # location N", "HMSG_JOIN location=H", mission state, screens used) belong to the current one.
+    $refreshes = New-Object System.Collections.ArrayList
+    $activities = New-Object System.Collections.ArrayList
+    $cur = $null
+    $pending = @{ name = $null; planet = $null; node = $null; info = $null; sp = @(); mode = $null; alertNode = $false; side = $null; quest = $null }
+    $lastT = $startMs
+    $squadNow = 1
+    $awaiting = $null; $awaitingUntil = [long]0   # the mission whose end-of-mission results may still come
+    $rx = $script:EeLineRx
+    $close = {
+        param($a, [long]$t)
+        if (-not $a) { return }
+        if ($a.missionStartedAt) { $a.inMissionMs += ($t - $a.missionStartedAt); $a.missionStartedAt = $null }
+        $a.endedAt = $t; $a.durationMs = $t - $a.startedAt
+    }
+    foreach ($m in [regex]::Matches($Text, $rx)) {
+        $t = & $at $m.Groups[1].Value
+        $lastT = $t
+        if ($m.Groups['level'].Success) {
+            $lvl = $m.Groups['level'].Value
+            # A new activity only when the player goes somewhere: a load that carries a destination (mission
+            # name or node written just before it), a return to the orbiter, or a dojo. Other loads (dioramas,
+            # prefabs, a hub's or a mission's sub-levels, the Railjack interior) belong to the current place.
+            # Layer 1 (2026-11-24, the owner's Tuvul Commons run went straight on to the Chrysalith): a hub, an
+            # open world or the dry dock is a place of its own too, when the family of place changes. A star-chart
+            # mission is only left that way once it has ended (an outcome or SS_ENDED), so a mission tile that
+            # happens to be named like a hub never splits a running mission.
+            $fam = Get-PantheonEePlaceFamily -Level $lvl
+            $moves = $cur -and @('hub', 'drydock', 'openworld') -contains $fam -and $fam -ne $cur.family -and ($cur.family -ne 'mission' -or $cur.ended)
+            $goes = (-not $cur) -or $pending.name -or $pending.node -or ($fam -eq 'ship') -or ($fam -eq 'dojo') -or $moves
+            if (-not $goes) { if ($cur.levels -notcontains $lvl) { $cur.levels += $lvl }; continue }
+            & $close $cur $t
+            # The mission just left may still have its results to come (they are written on the end screen, which
+            # can show after the next place has loaded): they go to it for a while yet.
+            if ($cur -and $awaiting -and [object]::ReferenceEquals($cur, $awaiting)) { $awaitingUntil = $t + $script:EeResultsGraceMs }
+            $info = $pending.info
+            $cur = [ordered]@{ kind = $null; family = $fam; ended = $false; resultLines = 0; startedAt = $t; endedAt = $null; durationMs = $null; level = $lvl; levels = @($lvl)
+                node = $pending.node; name = $pending.name; planet = $pending.planet; missionType = $null; hub = $null
+                faction = $null; gameRules = $null; rewardDeck = $null; tier = $null; minEnemyLevel = $null; maxEnemyLevel = $null
+                steelPath = $null; steelPathEvidence = @($pending.sp); info = $info
+                alert = $null; fixedReward = $null; maxWaves = $null; mode = $pending.mode; invasion = $null; quest = $pending.quest
+                outcome = $null; outcomeAt = $null; creditsReward = $null; standingXp = $null; used = @(); squadMax = $squadNow
+                inMissionMs = [long]0; missionStartedAt = $null; screens = @{} }
+            if ($info) {
+                if ($info.Contains('missionType')) { $cur.missionType = [string]$info['missionType'] }
+                if ($info.Contains('faction')) { $cur.faction = [string]$info['faction'] }
+                if ($info.Contains('gameRules')) { $cur.gameRules = [string]$info['gameRules'] }
+                if ($info.Contains('minEnemyLevel')) { $cur.minEnemyLevel = $info['minEnemyLevel'] }
+                if ($info.Contains('maxEnemyLevel')) { $cur.maxEnemyLevel = $info['maxEnemyLevel'] }
+                if ($info.Contains('tier')) { $cur.tier = $info['tier'] }
+                # Missions don't write a faction (hubs do); the enemy spec names it (e.g. ForestGrineerSquadOne).
+                if (-not $cur.faction) {
+                    $spec = (@('enemySpec', 'extraEnemySpec', 'vipAgent') | Where-Object { $info.Contains($_) } | ForEach-Object { [string]$info[$_] }) -join ' '
+                    $fm = [regex]::Match($spec, '(?i)(Grineer|Corpus|Infested|Corrupted|Orokin|Sentient|Narmer|Murmur|Scaldra|Techrot|Anarch)')
+                    if ($fm.Success) { $cur.faction = (Get-Culture).TextInfo.ToTitleCase($fm.Groups[1].Value.ToLowerInvariant()) }
+                }
+                $mr = $(if ($info.Contains('missionReward') -and $info['missionReward'] -is [System.Collections.IDictionary]) { $info['missionReward'] } else { $null })
+                if ($mr -and $mr.Contains('randomizedItems')) { $cur.rewardDeck = [string]$mr['randomizedItems'] }
+                # A fixed reward (alerts, some events): credits and counted items the mission always gives, e.g.
+                # missionReward={ credits=10000 countedItems={ ItemCount=200000 ItemType=/Lotus/.../Kuva } }.
+                # The first item reward EE.log gives; random drops are still not written.
+                if ($mr -and ($mr.Contains('credits') -or $mr.Contains('countedItems') -or $mr.Contains('items'))) {
+                    $fixedItems = New-Object System.Collections.ArrayList
+                    foreach ($key in 'countedItems', 'items') {
+                        if (-not $mr.Contains($key)) { continue }
+                        $v = $mr[$key]
+                        $list = $(if ($v -is [System.Collections.IDictionary]) { @($v) } else { @($v) })
+                        foreach ($e in $list) {
+                            if ($e -is [System.Collections.IDictionary] -and $e.Contains('ItemType')) { [void]$fixedItems.Add([ordered]@{ itemType = [string]$e['ItemType']; count = $(if ($e.Contains('ItemCount')) { [long]$e['ItemCount'] } else { [long]1 }) }) }
+                            elseif ($e -is [string] -and $e -match '^/') { [void]$fixedItems.Add([ordered]@{ itemType = $e; count = [long]1 }) }
+                        }
+                    }
+                    $cur.fixedReward = [ordered]@{ credits = $(if ($mr.Contains('credits')) { [long]$mr['credits'] } else { $null }); items = @($fixedItems) }
+                }
+                if ($info.Contains('maxWaveNum')) { $cur.maxWaves = [int]$info['maxWaveNum'] }
+                # Nightmare: the settings say nightmare=1 (with periodicMissionTag=NightmareRegionN), even when the
+                # mission name line is missing.
+                if ($info.Contains('nightmare') -and [string]$info['nightmare'] -eq '1' -and -not $cur.mode) { $cur.mode = 'Nightmare' }
+                # The settings name the node without suffixes; prefer it.
+                if ($info.Contains('location') -and [string]$info['location'] -match '^[A-Za-z0-9]+$') { $cur.node = [string]$info['location'] }
+                if ($info.Contains('alertId') -or $info.Contains('alertTag')) {
+                    $cur.alert = [ordered]@{ id = $(if ($info.Contains('alertId')) { [string]$info['alertId'] } else { $null }); tag = $(if ($info.Contains('alertTag')) { [string]$info['alertTag'] } else { $null }) }
+                }
+                # R146 4a: an invasion names the world state's invasion; the node's suffix says which side.
+                if ($info.Contains('invasionId') -and [string]$info['invasionId'] -match '^[0-9a-fA-F]{24}$') {
+                    $cur.invasion = [ordered]@{ id = ([string]$info['invasionId']).ToLowerInvariant(); side = $pending.side; reward = $null }
+                }
+            }
+            if (-not $cur.invasion -and $pending.side) { $cur.invasion = [ordered]@{ id = $null; side = $pending.side; reward = $null } }
+            if (-not $cur.alert -and $pending.alertNode) { $cur.alert = [ordered]@{ id = $null; tag = $null } }
+            if ($info) {
+                # Steel Path marker 3 of 3: the Steel Path level auras in the settings.
+                if ($info.Contains('levelAuras') -and (@($info['levelAuras']) -join ' ') -match 'HardMode') { $cur.steelPathEvidence += 'level auras' }
+            }
+            # Steel Path (confirmed on the owner's own normal and Steel Path runs of Mantle, Earth, 2026-11-23):
+            # the mission name ends " - THE STEEL PATH", the node carries "_Hard", and the settings carry the
+            # HardMode level auras (enemies +100, difficulty 1, tier 1). Any one is enough; a mission with none of
+            # them is a normal run. Places that are not missions get no answer.
+            if (@($cur.steelPathEvidence).Count -gt 0) { $cur.steelPath = $true } elseif ($cur.node) { $cur.steelPath = $false }
+            [void]$activities.Add($cur)
+            # Only a place that can end with results waits for them (a hub's settings say MT_PVP: it does not).
+            if (@('mission', 'openworld') -contains $fam -or (Test-PantheonEeMissionEvidenceOwn $cur)) { $awaiting = $cur; $awaitingUntil = [long]::MaxValue }
+            $pending = @{ name = $null; planet = $null; node = $null; info = $null; sp = @(); mode = $null; alertNode = $false; side = $null; quest = $null }
+            continue
+        }
+        if ($m.Groups['town'].Success) {
+            # The game sets up a hub ("Init town game rules - hub level name: ZarimanHub_HUB"). Going back to a hub
+            # whose level is still loaded writes no level load at all (the owner's second Tuvul Commons run,
+            # 2026-11-24: straight back to the Chrysalith, only this line and the hub join), so after a finished
+            # mission this line is the arrival in the hub. In a hub already, or in a mission still running, it
+            # changes nothing.
+            if ($cur -and $cur.ended -and @('mission', 'openworld', 'drydock') -contains $cur.family) {
+                & $close $cur $t
+                if ($awaiting -and [object]::ReferenceEquals($cur, $awaiting)) { $awaitingUntil = $t + $script:EeResultsGraceMs }
+                $cur = [ordered]@{ kind = $null; family = 'hub'; ended = $false; resultLines = 0; startedAt = $t; endedAt = $null; durationMs = $null; level = ''; levels = @()
+                    node = $m.Groups['town'].Value; name = $null; planet = $null; missionType = $null; hub = $null
+                    faction = $null; gameRules = $null; rewardDeck = $null; tier = $null; minEnemyLevel = $null; maxEnemyLevel = $null
+                    steelPath = $null; steelPathEvidence = @(); info = $null
+                    alert = $null; fixedReward = $null; maxWaves = $null; mode = $null; invasion = $null; quest = $null
+                    outcome = $null; outcomeAt = $null; creditsReward = $null; standingXp = $null; used = @(); squadMax = $squadNow
+                    inMissionMs = [long]0; missionStartedAt = $null; screens = @{} }
+                [void]$activities.Add($cur)
+            }
+            continue
+        }
+        if ($m.Groups['mname'].Success) {
+            $pending.name = $m.Groups['mname'].Value.Trim(); $pending.planet = $m.Groups['planet'].Value.Trim()
+            # Suffixes seen on the owner's runs: " - THE STEEL PATH", " - ALERT" (Gift From The Lotus, 2026-11-23),
+            # " - Nightmare" (Galatea, Neptune). Kept as written in `mode`.
+            $pending.mode = $null
+            if ($m.Groups['msuffix'].Success) {
+                $suffix = $m.Groups['msuffix'].Value.Trim()
+                $pending.mode = $suffix
+                if ($suffix -eq 'THE STEEL PATH') { $pending.sp += 'mission name' }
+                if ($suffix -eq 'ALERT') { $pending.alertNode = $true }
+            }
+            continue
+        }
+        if ($m.Groups['host'].Success) {
+            $node = $m.Groups['host'].Value
+            # Suffixes on the node: "_Alert" for an alert's copy of a node (owner's 200k Kuva alert, 2026-11-23:
+            # "SolNode177_Alert"), "_Nightmare" (Galatea, "SolNode1_Nightmare"), "_Hard" on Steel Path. The plain
+            # node is what DE's region list knows.
+            if ($node -match '^(.+)_Alert$') { $node = $Matches[1]; $pending.alertNode = $true }
+            if ($node -match '^(.+)_Nightmare$') { $node = $Matches[1]; if (-not $pending.mode) { $pending.mode = 'Nightmare' } }
+            # "_HardDaily" (Steel Path Incursions: Grimaldi and Tuvul Commons, 2026-11-24) and any other "_Hard..."
+            if ($node -match '^(.+)_Hard[A-Za-z]*$') { $node = $Matches[1]; $pending.sp += 'node' }
+            # "_InvasionDefender" / "_InvasionAttacker" (owner's Telesto runs, 2026-11-24): the side fought for.
+            if ($node -match '^(.+)_Invasion(Attacker|Defender)$') { $node = $Matches[1]; $pending.side = $Matches[2].ToLowerInvariant() }
+            # Layer 1: any other suffix not seen yet ("SolNode12_Something") is cut too; the plain node is what the
+            # star chart knows. The settings block's location, when there is one, still wins below.
+            if ($node -match '^((?:SolNode|ClanNode|SettlementNode|CrewBattleNode|EventNode|PvpNode)\d+)_[A-Za-z][A-Za-z0-9_]*$') { $node = $Matches[1] }
+            $pending.node = $node
+            $pending.quest = $null
+            if ($m.Groups['quest'].Success -and $m.Groups['quest'].Value.Trim()) { $pending.quest = $m.Groups['quest'].Value.Trim() }
+            # The mission's settings block written right after this line: "info={ ... }" (nested blocks inside).
+            $pending.info = Get-PantheonEeInfoBlock -Text $Text -From $m.Groups['host'].Index
+            continue
+        }
+        if ($m.Groups['inv'].Success) { [void]$refreshes.Add($t); continue }
+        if ($m.Groups['squad'].Success) { $squadNow = [int]$m.Groups['squad'].Value; if ($cur -and $squadNow -gt $cur.squadMax) { $cur.squadMax = $squadNow }; continue }
+        if (-not $cur) { continue }
+        # Layer 1: end-of-mission results belong to the mission that earned them. While the player is in a
+        # place that is not a mission (the orbiter, a hub, the dry dock) and the last mission's end screen is
+        # still open (a grace period after leaving it), they go to that mission, wherever the game writes them.
+        $res = $cur
+        if ($awaiting -and -not [object]::ReferenceEquals($cur, $awaiting) -and @('ship', 'hub', 'drydock', 'dojo') -contains $cur.family -and $t -le $awaitingUntil) { $res = $awaiting }
+        # outcomeAt: the last outcome line (Galatea's capture wrote "Mission Succeeded" twice, the second at the
+        # extraction; Tuvul Commons wrote it again on the end screen in the Chrysalith). AlecaFrame writes its
+        # snapshot within seconds of it, so it marks a mission's "after" (P2).
+        if ($m.Groups['outcome'].Success) { $res.outcome = $m.Groups['outcome'].Value.ToLowerInvariant(); $res.outcomeAt = $t; $res.ended = $true; $res.resultLines++; continue }
+        if ($m.Groups['credits'].Success) { $res.creditsReward = [long]$m.Groups['credits'].Value; $res.resultLines++; continue }
+        if ($m.Groups['synd'].Success) { if ($null -eq $res.standingXp) { $res.standingXp = [long]$m.Groups['synd'].Value }; $res.resultLines++; continue }
+        if ($m.Groups['slot'].Success) {
+            # What was used: each loadout slot's item (by its inventory id) and the XP it earned this mission.
+            # A slot written twice (the end screen shown again) is kept once, with the last figure.
+            $slot = $m.Groups['slot'].Value; $wid = $m.Groups['wid'].Value.ToLowerInvariant()
+            $res.used = @(@($res.used | Where-Object { -not ($_.slot -eq $slot -and $_.itemId -eq $wid) }) + @([ordered]@{ slot = $slot; itemId = $wid; xp = [long]$m.Groups['wxp'].Value }))
+            $res.resultLines++
+            continue
+        }
+        if ($m.Groups['mtype'].Success) { $cur.missionType = $m.Groups['mtype'].Value; if (-not $cur.node) { $cur.node = $m.Groups['loc'].Value }; continue }
+        if ($m.Groups['hub'].Success) { $cur.hub = $m.Groups['hub'].Value; continue }
+        if ($m.Groups['state'].Success) {
+            $st = $m.Groups['state'].Value
+            if ($st -eq 'SS_STARTED') { $cur.missionStartedAt = $t }
+            elseif ($st -eq 'SS_ENDED') { $cur.ended = $true; if ($cur.missionStartedAt) { $cur.inMissionMs += ($t - $cur.missionStartedAt); $cur.missionStartedAt = $null } }
+            continue
+        }
+        if ($m.Groups['iface'].Success) {
+            $leaf = Split-Path $m.Groups['iface'].Value -Leaf
+            if ($cur.screens.ContainsKey($leaf)) { $cur.screens[$leaf]++ } else { $cur.screens[$leaf] = 1 }
+        }
+    }
+    # The last activity is still running when the log was read: its time so far counts up to the last line.
+    if ($cur -and $cur.missionStartedAt) { $cur.inMissionMs += ($lastT - $cur.missionStartedAt); $cur.missionStartedAt = $null }
+    if ($cur) { $cur.durationMs = $lastT - $cur.startedAt }
+    foreach ($a in $activities) {
+        $a.kind = Get-PantheonEeActivityKind -Level $a.level -Node $a.node -MissionType $a.missionType -Hub $a.hub -Evidence (Test-PantheonEeMissionEvidence $a)
+        if (@('orbiter', 'hub', 'dojo', 'other') -contains $a.kind) { $a.steelPath = $null }
+        $a.screens = @($a.screens.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 12 | ForEach-Object { [ordered]@{ name = $_.Key; count = [int]$_.Value } })
+        $a.Remove('missionStartedAt')
+    }
+    # Layer 2: the checks every read runs over its own result, correcting what the evidence settles and
+    # flagging what it does not (each activity's `checks`).
+    $checkSummary = Repair-PantheonEeActivities -Activities $activities -LogEndedAt $lastT
+    foreach ($a in $activities) { $a.Remove('ended'); $a.Remove('resultLines') }
+    # Missions: activities away from the orbiter and hubs (star chart, Railjack, open worlds, Duviri, quests).
+    $missions = @($activities | Where-Object { $script:EeMissionKinds -contains $_.kind })
+
+    $trades = New-Object System.Collections.ArrayList
+    $tradeRx = '(?ms)^\s*(\d+\.\d+)[^\r\n]*?Dialog::CreateOkCancel\(description=Are you sure you want to accept this trade\?\s*You are offering:?(.*?)and will receive from .*? the following:?(.*?), leftItem='
+    $outRx = [regex]'(?m)^\s*(\d+\.\d+)[^\r\n]*?(The trade was successful|The trade failed|accept this trade\?)'
+    foreach ($m in [regex]::Matches($Text, $tradeRx)) {
+        $gave = ConvertFrom-PantheonEeTradeItems -Block $m.Groups[2].Value
+        $got = ConvertFrom-PantheonEeTradeItems -Block $m.Groups[3].Value
+        $outcome = 'open'; $doneAt = $null
+        $next = $outRx.Match($Text, $m.Index + $m.Length)
+        if ($next.Success -and $next.Groups[2].Value -ne 'accept this trade?') {
+            $outcome = $(if ($next.Groups[2].Value -eq 'The trade was successful') { 'done' } else { 'failed' })
+            $doneAt = & $at $next.Groups[1].Value
+        }
+        [void]$trades.Add([ordered]@{ at = (& $at $m.Groups[1].Value); doneAt = $doneAt; outcome = $outcome; gave = @($gave.items); got = @($got.items); platinumGave = $gave.platinum; platinumGot = $got.platinum })
+    }
+
+    return [pscustomobject]@{ startedAt = $startMs; endedAt = $lastT; build = $build; displayName = $who; inventoryRefreshes = @($refreshes); activities = @($activities); missions = @($missions); trades = @($trades)
+        parserVersion = $script:EeParserVersion; checks = $checkSummary }
+}
+
+$script:EeParserVersion = 3          # 1: before the five layers (2026-11-24); 3: a hub reached without a level load; a saved session older than this is read again
+$script:EeResultsGraceMs = 180000   # results written up to 3 minutes after leaving a mission still belong to it
+$script:EeMissionKinds = @('mission', 'open world', 'railjack', 'duviri', 'quest')
+$script:EeHubLevelRx = '/Hub/|HUB|Hub\.level|LabHub|(?i)/[A-Za-z]*Hub/'
+$script:EeNotHubLevelRx = '(?i)/Hub/Prefabs/|SolarMap'   # the orbiter's dioramas and star chart load from /Levels/Hub/
+
+function Get-PantheonEePlaceFamily {
+    # Layer 1: the family of place a level belongs to (ship, dojo, drydock, hub, openworld, mission). A change of
+    # family away from a finished mission is a new place, even with no mission name written before it.
+    param([string]$Level)
+    $l = [string]$Level
+    if ($l -match '/PlayerShip/') { return 'ship' }
+    if ($l -match '(?i)/Clan|Dojo') { return 'dojo' }
+    if ($l -match '(?i)DryDock') { return 'drydock' }
+    if ($l -match $script:EeHubLevelRx -and $l -notmatch $script:EeNotHubLevelRx) { return 'hub' }
+    if ($l -match '(?i)Landscape|Eidolon|OrbVallis|CambionDrift|ZarimanOpen') { return 'openworld' }
+    return 'mission'
+}
+
+function Test-PantheonEeMissionEvidence {
+    # Layer 1: whether an activity carries a mission's own evidence: a mission type from its settings or its
+    # "for mission MT_X" line (hubs write MT_PVP there: not evidence), or end-of-mission results.
+    param($Activity)
+    $a = $Activity
+    $types = @([string](Get-PantheonEeField $a 'missionType'))
+    $info = Get-PantheonEeField $a 'info'
+    if ($info -is [System.Collections.IDictionary] -and $info.Contains('missionType')) { $types += [string]$info['missionType'] }
+    foreach ($t in $types) { if ($t -match '^MT_\w+$' -and $t -ne 'MT_PVP') { return $true } }
+    if (Get-PantheonEeField $a 'outcome') { return $true }
+    if ($null -ne (Get-PantheonEeField $a 'creditsReward')) { return $true }
+    if (@(Get-PantheonEeField $a 'used' | Where-Object { $_ }).Count -gt 0) { return $true }
+    return $false
+}
+
+function Add-PantheonEeCheck {
+    param($Activity, [string]$Rule, [string]$Action, [string]$Text)
+    $Activity.checks = @(@($Activity.checks | Where-Object { $_ -and $_.rule -ne $Rule }) + @([ordered]@{ rule = $Rule; action = $Action; text = $Text }))
+}
+
+function Repair-PantheonEeActivities {
+    # Layer 2: checks run over every read's own result. Each rule corrects what the evidence settles (action
+    # 'corrected') and flags what it does not ('doubt'), on the activity's `checks`. Returns the counts.
+    #   results-moved       end-of-mission results on a place that is not a mission go back to the mission before it
+    #   kind-from-evidence  a place with a mission's own evidence (settings, results) is a mission, not a hub
+    #   node                a node the star chart cannot know (a suffix left on it) is taken from the settings
+    #   no-result           a mission the log went on past without any result (outcome, credits, XP) for it
+    param($Activities, [long]$LogEndedAt = 0)
+    $list = @($Activities)
+    foreach ($a in $list) { if (-not $a.Contains('checks')) { $a.checks = @() } }
+    $isMission = { param($x) $script:EeMissionKinds -contains $x.kind }
+    $hasResults = { param($x) [bool]($x.outcome -or $null -ne $x.creditsReward -or $null -ne $x.standingXp -or @($x.used | Where-Object { $_ }).Count) }
+    for ($i = 0; $i -lt $list.Count; $i++) {
+        $a = $list[$i]
+        if ((& $isMission $a) -or -not (& $hasResults $a)) { continue }
+        # Results on the orbiter, a hub or a dojo: they are the last mission's (its end screen).
+        $target = $null
+        for ($j = $i - 1; $j -ge 0; $j--) { if (& $isMission $list[$j]) { $target = $list[$j]; break } }
+        if ($target -and -not (Test-PantheonEeMissionEvidenceOwn $a)) {
+            # Fill what the mission lacks; what it already has wins (the place's copy is the end screen again).
+            $moved = $false
+            if (-not $target.outcome -and $a.outcome) { $target.outcome = $a.outcome; $target.outcomeAt = $a.outcomeAt; $moved = $true }
+            if ($null -eq $target.creditsReward -and $null -ne $a.creditsReward) { $target.creditsReward = $a.creditsReward; $moved = $true }
+            if ($null -eq $target.standingXp -and $null -ne $a.standingXp) { $target.standingXp = $a.standingXp; $moved = $true }
+            if (-not @($target.used | Where-Object { $_ }).Count -and @($a.used | Where-Object { $_ }).Count) { $target.used = @($a.used); $moved = $true }
+            $a.outcome = $null; $a.outcomeAt = $null; $a.creditsReward = $null; $a.standingXp = $null; $a.used = @()
+            if ($moved) { Add-PantheonEeCheck $target 'results-moved' 'corrected' ('Its end-of-mission results were written while in the next place (a ' + $a.kind + '); moved back to it.') }
+        } elseif (-not (Test-PantheonEeMissionEvidenceOwn $a)) {
+            Add-PantheonEeCheck $a 'results-moved' 'doubt' ('End-of-mission results on a ' + $a.kind + ' with no mission before it to give them to.')
+        }
+    }
+    foreach ($a in $list) {
+        if ((& $isMission $a) -or -not (Test-PantheonEeMissionEvidence $a)) { continue }
+        $was = $a.kind
+        $a.kind = Get-PantheonEeActivityKind -Level $a.level -Node $a.node -MissionType $a.missionType -Hub $a.hub -Evidence $true
+        if (& $isMission $a) { Add-PantheonEeCheck $a 'kind-from-evidence' 'corrected' ('Read as a ' + $was + ' at first; its own mission settings or results make it a ' + $a.kind + '.') }
+        else { Add-PantheonEeCheck $a 'kind-from-evidence' 'doubt' ('A ' + $a.kind + ' with a mission''s settings or results.') }
+    }
+    foreach ($a in $list) {
+        if (-not (& $isMission $a) -or -not $a.node -or [string]$a.node -match '^[A-Za-z]+\d*$') { continue }
+        $loc = $(if ($a.info -is [System.Collections.IDictionary] -and $a.info.Contains('location')) { [string]$a.info['location'] } else { '' })
+        if ($loc -match '^[A-Za-z]+\d*$') { $old = $a.node; $a.node = $loc; Add-PantheonEeCheck $a 'node' 'corrected' ('Node "' + $old + '" taken from its settings as ' + $loc + '.') }
+        else { Add-PantheonEeCheck $a 'node' 'doubt' ('Node "' + $a.node + '" is not one the star chart knows.') }
+    }
+    for ($i = 0; $i -lt $list.Count - 1; $i++) {
+        $a = $list[$i]
+        if (-not (& $isMission $a) -or (& $hasResults $a) -or -not ($a.inMissionMs -gt 0)) { continue }
+        Add-PantheonEeCheck $a 'no-result' 'doubt' 'The log went on past this mission without any result for it (no outcome, credits or XP).'
+    }
+    $c = 0; $d = 0
+    foreach ($a in $list) { foreach ($k in @($a.checks)) { if ($k.action -eq 'corrected') { $c++ } else { $d++ } } }
+    return [ordered]@{ corrected = $c; doubts = $d }
+}
+
+function Test-PantheonEeMissionEvidenceOwn {
+    # A mission type of its own (settings or "for mission MT_X", not MT_PVP): results alone don't count here.
+    param($Activity)
+    $types = @([string](Get-PantheonEeField $Activity 'missionType'))
+    $info = Get-PantheonEeField $Activity 'info'
+    if ($info -is [System.Collections.IDictionary] -and $info.Contains('missionType')) { $types += [string]$info['missionType'] }
+    foreach ($t in $types) { if ($t -match '^MT_\w+$' -and $t -ne 'MT_PVP') { return $true } }
+    return $false
+}
+
+function Get-PantheonEeActivityKind {
+    # What kind of activity a loaded level was. Order matters: the most specific signs first.
+    # Evidence (layer 1): the activity carries a mission's own evidence; a hub (a join, a hub-like node or level)
+    # then never decides its kind, so a mission that ends straight into a hub stays a mission.
+    param([string]$Level, [string]$Node, [string]$MissionType, [string]$Hub, [bool]$Evidence = $false)
+    $l = [string]$Level
+    if ($l -match '/PlayerShip/') { return 'orbiter' }
+    if ($l -match '(?i)/Clan|Dojo') { return 'dojo' }
+    if ($l -match '(?i)Duviri' -or $Node -match '(?i)Duviri') { return 'duviri' }
+    if ($Node -match '(?i)^CrewBattleNode') { return 'railjack' }
+    if (-not $Evidence -and ($Hub -or ($Node -match '(?i)hub(_hub)?$') -or ($l -match $script:EeHubLevelRx -and $l -notmatch $script:EeNotHubLevelRx))) { return 'hub' }
+    # The dry dock without a mission in it is a place to stand, like a hub (a Railjack mission ends there).
+    if ($l -match '(?i)DryDock' -and -not $Evidence) { return 'hub' }
+    if ($l -match '(?i)RailjackInterior|DryDock') { return 'railjack' }
+    if ($l -match '(?i)Landscape|Eidolon|OrbVallis|CambionDrift|ZarimanOpen') { return 'open world' }
+    if ($l -match '(?i)Railjack|CrewShip') { return 'railjack' }
+    if ($l -match '(?i)/Quest|QuestLevel|Cinematic') { return 'quest' }
+    if (($MissionType -and $MissionType -ne 'MT_PVP') -or $l -match '/Proc/|/Levels/') { return 'mission' }
+    return 'other'
+}
+
+function Get-PantheonEeSessionsDir { param($Settings) return (Join-Path (Join-Path $Settings.DataRoot 'eelog') 'sessions') }
+function Get-PantheonEeEvidenceDir { param($Settings) return (Join-Path (Join-Path $Settings.DataRoot 'eelog') 'evidence') }
+
+function Get-PantheonEeInfoBlockText {
+    # The raw "info={ ... }" block right after the line at -From, as written ('' when there is none).
+    param([string]$Text, [int]$From)
+    $s = $script:EeInfoStartRx.Match($Text, $From)
+    if (-not $s.Success) { return '' }
+    $open = $Text.LastIndexOf('info={', $s.Index + $s.Length)
+    $j = $s.Index + $s.Length; $depth = 1
+    while ($j -lt $Text.Length -and $depth -gt 0) { $c = $Text[$j]; if ($c -eq '{') { $depth++ } elseif ($c -eq '}') { $depth-- }; $j++ }
+    if ($depth -ne 0 -or $open -lt 0) { return '' }
+    return $Text.Substring($open, $j - $open)
+}
+
+function Get-PantheonEeEvidence {
+    # Layer 4: the evidence extract of a log: only the lines the parser uses, rewritten in a fixed shape the same
+    # parser reads back to the same activities (places, mission names and settings, results, hub joins, states,
+    # screens, inventory refreshes, squad size), plus the session's start time and build. Never the login name,
+    # chat, trades or anyone else's name: those lines are not among them, and each kept line is rebuilt from the
+    # parts the parser takes, not copied. Returns '' for a log with no session start.
+    param([string]$Text)
+    if (-not $Text) { return '' }
+    $start = [regex]::Match($Text, 'Current time: [^\[\r\n]*\[UTC: [A-Za-z]{3} [A-Za-z]{3} +\d{1,2} \d{2}:\d{2}:\d{2} \d{4}\]')
+    if (-not $start.Success) { return '' }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('0.000 Sys [Diag]: ').Append($start.Value).Append("`n")
+    $b = [regex]::Match($Text, 'Build Label: (\S+)'); if ($b.Success) { [void]$sb.Append('0.001 Sys [Info]: Build Label: ').Append($b.Groups[1].Value).Append("`n") }
+    foreach ($m in [regex]::Matches($Text, $script:EeLineRx)) {
+        $s = $m.Groups[1].Value; $g = $m.Groups
+        $line = $null
+        if ($g['level'].Success) { $line = "$s Sys [Info]: $($g['level'].Value)(0) finished loading resources" }
+        elseif ($g['mname'].Success) { $line = "$s Script [Info]: Mission name: $($g['mname'].Value) ($($g['planet'].Value))" + $(if ($g['msuffix'].Success) { ' - ' + $g['msuffix'].Value } else { '' }) }
+        elseif ($g['host'].Success) {
+            $q = $(if ($g['quest'].Success) { ',"quest":"' + $g['quest'].Value + '"' } else { '' })
+            $line = "$s Script [Info]: Host loading {""name"":""$($g['host'].Value)""$q} with MissionInfo:"
+            $block = Get-PantheonEeInfoBlockText -Text $Text -From $g['host'].Index
+            if ($block) { $line += "`n" + $block }
+        }
+        elseif ($g['mtype'].Success) { $line = "$s Sys [Info]: for mission $($g['mtype'].Value) with location $($g['loc'].Value)" }
+        elseif ($g['hub'].Success) { $line = "$s Sys [Info]: LotusHub HMSG_JOIN: location=$($g['hub'].Value)" }
+        elseif ($g['town'].Success) { $line = "$s Game [Info]: Init town game rules - hub level name: $($g['town'].Value)" }
+        elseif ($g['state'].Success) { $line = "$s Net [Info]: GameRulesImpl - changing state from SS_X to $($g['state'].Value)" }
+        elseif ($g['inv'].Success) { $line = "$s Sys [Info]: OnInventoryResults" }
+        elseif ($g['iface'].Success) { $line = "$s Input [Info]: Subscribing for /Lotus/Interface/$($g['iface'].Value).swf" }
+        elseif ($g['outcome'].Success) { $line = "$s Script [Info]: EndOfMatch.lua: Mission $($g['outcome'].Value)" }
+        elseif ($g['credits'].Success) { $line = "$s Script [Info]: EndOfMatch.lua: NotifyTagMultiple(MISSION_REWARD_CREDITS): $($g['credits'].Value)" }
+        elseif ($g['synd'].Success) { $line = "$s Sys [Info]: SyndicateXP base for mission: $($g['synd'].Value)" }
+        elseif ($g['slot'].Success) { $line = "$s Sys [Info]: Weapon in slot $($g['slot'].Value) with ID $($g['wid'].Value) has gained $($g['wxp'].Value) XP" }
+        elseif ($g['squad'].Success) { $line = "$s Sys [Info]: squadCount=$($g['squad'].Value)" }
+        if ($line) { [void]$sb.Append($line).Append("`n") }
+    }
+    return $sb.ToString()
+}
+
+function Set-PantheonMissionCheck {
+    # A check on a stored mission (PSCustomObject from the ledger): sets it, or with no -Action removes it.
+    param($Mission, [string]$Rule, [string]$Action = '', [string]$Text = '')
+    $list = @(@(Get-PantheonEeField $Mission 'checks') | Where-Object { $_ -and $_.rule -ne $Rule })
+    if ($Action) { $list += [pscustomobject]@{ rule = $Rule; action = $Action; text = $Text } }
+    $Mission | Add-Member -NotePropertyName checks -NotePropertyValue @($list) -Force
+}
+
+function Test-PantheonMissionCredits {
+    # Layer 3: EE.log's credits reward against what AlecaFrame saw. In each snapshot window the credits gained
+    # must be at least the rewards EE.log says its succeeded missions paid (boosters and pickups only add);
+    # less means a mission, its window or its reward was read wrong. Flags every mission of such a window.
+    param($Missions)
+    $byWindow = @{}
+    foreach ($m in @($Missions)) {
+        Set-PantheonMissionCheck -Mission $m -Rule 'credits'
+        $conf = [string](Get-PantheonEeField $m 'confidence'); $snap = Get-PantheonEeField $m 'snapshots'
+        if (@('full', 'shared-window') -notcontains $conf -or -not $snap) { continue }
+        $k = [string]$snap.before + '|' + [string]$snap.after
+        if (-not $byWindow.ContainsKey($k)) { $byWindow[$k] = New-Object System.Collections.ArrayList }
+        [void]$byWindow[$k].Add($m)
+    }
+    foreach ($k in @($byWindow.Keys)) {
+        $ms = @($byWindow[$k])
+        $paid = [long]0
+        foreach ($m in $ms) { if ((Get-PantheonEeField $m 'outcome') -eq 'succeeded' -and $null -ne (Get-PantheonEeField $m 'creditsReward')) { $paid += [long]$m.creditsReward } }
+        $ch = Get-PantheonEeField $ms[0] 'changes'
+        $pair = Get-PantheonEeField $ch 'cur:RegularCredits'
+        if ($paid -le 0 -or $null -eq $pair -or @($pair).Count -lt 2 -or $null -eq $pair[0]) { continue }
+        $gain = [long]$pair[1] - [long]$pair[0]
+        if ($gain -lt $paid) {
+            foreach ($m in $ms) { Set-PantheonMissionCheck -Mission $m -Rule 'credits' -Action 'doubt' -Text ('AlecaFrame saw ' + $gain.ToString('N0', [Globalization.CultureInfo]::InvariantCulture) + ' credits gained around it, less than the ' + $paid.ToString('N0', [Globalization.CultureInfo]::InvariantCulture) + ' the game''s log says was paid.') }
+        }
+    }
+}
+
+function Save-PantheonEeSession {
+    # Stores (or replaces) one session record; keeps the newest sessions only.
+    # Evidence (layer 4): the log's evidence extract, kept beside the session so a later parser can read it again.
+    param($Settings, $Session, [long]$ReadAt, [string]$Evidence = '')
+    $dir = Get-PantheonEeSessionsDir -Settings $Settings
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    $record = [ordered]@{ source = 'eelog'; readAt = $ReadAt; startedAt = $Session.startedAt; endedAt = $Session.endedAt; build = $Session.build; displayName = $Session.displayName
+        inventoryRefreshes = @($Session.inventoryRefreshes); activities = @($Session.activities); missions = @($Session.missions); trades = @($Session.trades)
+        parserVersion = (Get-PantheonEeField $Session 'parserVersion'); checks = (Get-PantheonEeField $Session 'checks') }
+    # ConvertTo-Json, not the .NET serializer: pipeline output here is wrapped in PSObject, which that one cannot write.
+    Write-PantheonJsonFile -Path (Join-Path $dir ([string]$Session.startedAt + '.json')) -Json ($record | ConvertTo-Json -Depth 8 -Compress)
+    $evDir = Get-PantheonEeEvidenceDir -Settings $Settings
+    if ($Evidence) {
+        if (-not (Test-Path -LiteralPath $evDir)) { New-Item -ItemType Directory -Path $evDir -Force | Out-Null }
+        $evPath = Join-Path $evDir ([string]$Session.startedAt + '.txt')
+        $part = $evPath + '.part'
+        [IO.File]::WriteAllText($part, $Evidence, $script:EeUtf8)
+        if (Test-Path -LiteralPath $evPath) { Remove-Item -LiteralPath $evPath -Force }
+        Move-Item -LiteralPath $part -Destination $evPath
+    }
+    @(Get-ChildItem -LiteralPath $dir -Filter '*.json' | Where-Object { $_.BaseName -match '^\d+$' } | Sort-Object { [long]$_.BaseName } -Descending | Select-Object -Skip $script:EeKeepSessions) | Remove-Item -Force
+    @(Get-ChildItem -LiteralPath $dir -Filter '*.prev' -ErrorAction SilentlyContinue) | Remove-Item -Force
+    # An extract is kept exactly as long as its session.
+    if (Test-Path -LiteralPath $evDir) {
+        @(Get-ChildItem -LiteralPath $evDir -Filter '*.txt' | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dir ($_.BaseName + '.json'))) }) | Remove-Item -Force
+    }
+}
+
+function Update-PantheonEeReread {
+    # Layer 4: every kept session read by an older parser is read again from its evidence extract with today's
+    # rules (the game overwrites EE.log at each start, so the extract is all that is left of it). What the extract
+    # does not hold is carried over: the login name, trades, when it was read. Returns how many were read again.
+    param($Settings)
+    $dir = Get-PantheonEeSessionsDir -Settings $Settings; $evDir = Get-PantheonEeEvidenceDir -Settings $Settings
+    if (-not (Test-Path -LiteralPath $dir) -or -not (Test-Path -LiteralPath $evDir)) { return 0 }
+    $n = 0
+    foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.json' | Where-Object { $_.BaseName -match '^\d+$' })) {
+        $old = Read-PantheonJsonFile -Path $f.FullName
+        if (-not $old) { continue }
+        $ver = 1; $v = Get-PantheonEeField $old 'parserVersion'; if ($null -ne $v) { $ver = [int]$v }
+        if ($ver -ge $script:EeParserVersion) { continue }
+        $evPath = Join-Path $evDir ($f.BaseName + '.txt')
+        if (-not (Test-Path -LiteralPath $evPath)) { continue }
+        $s = ConvertFrom-PantheonEeLog -Text ([IO.File]::ReadAllText($evPath, $script:EeUtf8))
+        if (-not $s -or [string]$s.startedAt -ne $f.BaseName) { continue }
+        $s.displayName = Get-PantheonEeField $old 'displayName'
+        $s.trades = @(Get-PantheonEeField $old 'trades' | Where-Object { $_ })
+        $readAt = [long]0; $r = Get-PantheonEeField $old 'readAt'; if ($null -ne $r) { $readAt = [long]$r }
+        Save-PantheonEeSession -Settings $Settings -Session $s -ReadAt $readAt
+        $n++
+    }
+    return $n
+}
+
+function Get-PantheonEeSessions {
+    param($Settings, [int]$Limit = 50)
+    $dir = Get-PantheonEeSessionsDir -Settings $Settings
+    if (-not (Test-Path -LiteralPath $dir)) { return @() }
+    return @(Get-ChildItem -LiteralPath $dir -Filter '*.json' | Where-Object { $_.BaseName -match '^\d+$' } | Sort-Object { [long]$_.BaseName } -Descending | Select-Object -First $Limit |
+        ForEach-Object { Read-PantheonJsonFile -Path $_.FullName } | Where-Object { $_ })
+}
+
+function Get-PantheonAccountDisplayName {
+    # The display name Pantheon knows for an account (from its DE profile), or $null.
+    param($Settings, [string]$Key)
+    if ($Key -notmatch '^[0-9a-f]{64}$') { return $null }
+    $p = Read-PantheonJsonFile -Path (Join-Path (Join-Path (Get-PantheonAccountsRoot -Settings $Settings) $Key) 'source-de-profile.json')
+    if ($p -and ($p.PSObject.Properties.Name -contains 'displayName') -and $p.displayName) { return [string]$p.displayName }
+    return $null
+}
+
+function Get-PantheonEeSessionsForAccount {
+    # Sessions whose login name is this account's display name. With a single account and no display name
+    # known, every session belongs to it.
+    param($Settings, [string]$Key, [int]$Limit = 50)
+    $all = @(Get-PantheonEeSessions -Settings $Settings -Limit $Limit)
+    $name = Get-PantheonAccountDisplayName -Settings $Settings -Key $Key
+    if ($name) { return @($all | Where-Object { $_.displayName -and ([string]$_.displayName).ToLowerInvariant() -eq $name.ToLowerInvariant() }) }
+    if (@(Get-PantheonAccounts -Settings $Settings).Count -eq 1) { return $all }
+    return @()
+}
+
+function Update-PantheonEeLogRead {
+    # Reads EE.log now and stores its session. Returns @{ ok; startedAt; missions; trades; problem }.
+    param($Settings, [long]$NowMs = 0)
+    $now = $(if ($NowMs -gt 0) { $NowMs } else { Get-PantheonNowMsA })
+    $path = Get-PantheonEeLogPath
+    $text = Read-PantheonEeLogText -Path $path
+    if ($null -eq $text) { return [pscustomobject]@{ ok = $false; startedAt = $null; missions = 0; trades = 0; problem = 'EE.log was not found or could not be read' } }
+    $session = ConvertFrom-PantheonEeLog -Text $text
+    if (-not $session) { return [pscustomobject]@{ ok = $false; startedAt = $null; missions = 0; trades = 0; problem = 'EE.log has no session start yet' } }
+    Save-PantheonEeSession -Settings $Settings -Session $session -ReadAt $now -Evidence (Get-PantheonEeEvidence -Text $text)
+    $reread = Update-PantheonEeReread -Settings $Settings
+    $ledger = Update-PantheonMissionLedger -Settings $Settings
+    return [pscustomobject]@{ ok = $true; startedAt = $session.startedAt; missions = @($session.missions).Count; trades = @($session.trades).Count; ledgerMissions = $ledger; problem = ''
+        checks = $session.checks; reread = $reread }
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Mission ledger (P1, docs/planning/18-play-analytics.md): every mission ever read, kept forever per account in
+# accounts/<key>/missions.jsonl (one JSON line per mission, oldest first). Sessions are kept only 50 deep; the
+# ledger is how missions outlive them. Written from the account's sessions after each EE.log read; a mission
+# still running when the log was read is replaced when it finishes (the id is the session start + its start).
+
+$script:EeWeaponSlots = @('LONG_GUN_SLOT', 'PISTOL_SLOT', 'MELEE_SLOT', 'HEAVY_GUN_SLOT')
+
+function Get-PantheonMissionUsage {
+    # Splits a mission's per-slot XP into its sources (Warframe affinity rules, plan §2.2): the even-split pool
+    # each weapon got, each weapon's own-kill XP, the Warframe's ability-only XP, and the shared pool. Exalted
+    # weapons (SPECIAL_A/B) mirror the Warframe and are never counted as their own usage.
+    param($Used)
+    $u = @($Used)
+    $frame = @($u | Where-Object { $_.slot -eq 'SUIT_SLOT' }) | Select-Object -First 1
+    $exalted = @($u | Where-Object { $_.slot -match '^SPECIAL_' })
+    $weapons = @($u | Where-Object { $script:EeWeaponSlots -contains $_.slot })
+    $other = @($u | Where-Object { $_.slot -ne 'SUIT_SLOT' -and $_.slot -notmatch '^SPECIAL_' -and $script:EeWeaponSlots -notcontains $_.slot })
+    $frameXp = $(if ($frame) { [long]$frame.xp } else { $null })
+    $n = $weapons.Count
+    $pool = $null; $poolExact = $false; $weaponKills = [ordered]@{}; $frameGeneral = [long]0; $sharedPool = [long]0
+    if ($n -gt 0) {
+        $pool = [long](($weapons | ForEach-Object { [long]$_.xp } | Measure-Object -Minimum).Minimum)
+        $poolExact = (@($weapons | Where-Object { [long]$_.xp -eq $pool }).Count -ge 2)
+        foreach ($w in $weapons) { $weaponKills[[string]$w.itemId] = [long]$w.xp - $pool }
+        $frameGeneral = [long][Math]::Round($pool * $n / 3.0)
+        $sharedPool = $frameGeneral + $pool * $n
+    }
+    $killSum = [long](($weaponKills.Values | Measure-Object -Sum).Sum)
+    $abilityOnly = $(if ($null -ne $frameXp) { $frameXp - $frameGeneral - $killSum } else { $null })
+    $evenSplit = $(if ($n -ge 2) { $poolExact } else { $null })
+    $mirror = $(if ($exalted.Count -gt 0 -and $null -ne $frameXp) { [bool](@($exalted | Where-Object { [long]$_.xp -ne $frameXp }).Count -eq 0) } else { $null })
+    return [ordered]@{
+        frameItemId = $(if ($frame) { [string]$frame.itemId } else { $null })
+        weapons     = $n
+        pool        = $pool
+        poolExact   = $poolExact
+        weaponKills = $weaponKills
+        abilityOnly = $abilityOnly
+        sharedPool  = $sharedPool
+        otherSlots  = @($other | ForEach-Object { [string]$_.slot })
+        checks      = [ordered]@{ evenSplit = $evenSplit; exaltedMirror = $mirror; abilityNotNegative = $(if ($null -ne $abilityOnly) { $abilityOnly -ge 0 } else { $null }) }
+    }
+}
+
+function Get-PantheonEeField {
+    # A field of an activity that may be missing: sessions saved before a field existed are read back without it.
+    param($Object, [string]$Name)
+    if ($null -eq $Object) { return $null }
+    if ($Object -is [System.Collections.IDictionary]) { if ($Object.Contains($Name)) { return $Object[$Name] }; return $null }
+    $p = $Object.PSObject.Properties[$Name]
+    if ($p) { return $p.Value }
+    return $null
+}
+
+function Get-PantheonEeInvasionRewards {
+    # R146 4a: every invasion in the cached world state (open or completed) by id ->
+    # @{ node; attacker = @(@{ itemType; count }); defender = @(...) }. Empty when there is no readable copy.
+    param([string]$Path)
+    $out = @{}
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return $out }
+    try { $ws = [IO.File]::ReadAllText($Path, $script:EeUtf8) | ConvertFrom-Json } catch { return $out }
+    if (-not $ws -or -not $ws.PSObject.Properties['Invasions']) { return $out }
+    $rows = {
+        param($r)
+        $list = @()
+        if ($null -eq $r) { return ,$list }
+        if ($r.PSObject.Properties['countedItems']) {
+            foreach ($c in @($r.countedItems)) {
+                if ($c -and $c.PSObject.Properties['ItemType'] -and [string]$c.ItemType -match '^/Lotus/[A-Za-z0-9_/]{1,200}$') {
+                    $n = 1L; if ($c.PSObject.Properties['ItemCount']) { [void][long]::TryParse([string]$c.ItemCount, [ref]$n) }
+                    if ($n -lt 1 -or $n -gt 1000000) { $n = 1L }
+                    $list += [ordered]@{ itemType = [string]$c.ItemType; count = $n }
+                }
+            }
+        }
+        if ($r.PSObject.Properties['items']) {
+            foreach ($i in @($r.items)) { if ($i -is [string] -and $i -match '^/Lotus/[A-Za-z0-9_/]{1,200}$') { $list += [ordered]@{ itemType = $i; count = 1L } } }
+        }
+        return ,$list
+    }
+    foreach ($inv in @($ws.Invasions | Where-Object { $_ } | Select-Object -First 200)) {
+        $id = $null
+        if ($inv.PSObject.Properties['_id']) { $o = $inv._id; $id = $(if ($o -is [string]) { $o } elseif ($o -and $o.PSObject.Properties['$oid']) { [string]$o.'$oid' } else { $null }) }
+        if (-not $id -or $id -notmatch '^[0-9a-fA-F]{24}$') { continue }
+        $att = $(if ($inv.PSObject.Properties['AttackerReward']) { $inv.AttackerReward } else { $null })
+        $def = $(if ($inv.PSObject.Properties['DefenderReward']) { $inv.DefenderReward } else { $null })
+        # An attacker side with no reward is written as an empty list.
+        if ($att -is [array]) { $att = $null }
+        $out[$id.ToLowerInvariant()] = @{ node = $(if ($inv.PSObject.Properties['Node']) { [string]$inv.Node } else { $null }); attacker = (& $rows $att); defender = (& $rows $def) }
+    }
+    return $out
+}
+
+function Set-PantheonMissionInvasionReward {
+    # R146 4a: the reward of the side the player fought for, from the world state, on an invasion mission that
+    # has none yet. Kept once found (the invasion leaves the world state when it ends).
+    param($Mission, $Invasions, [long]$NowMs)
+    $inv = Get-PantheonEeField $Mission 'invasion'
+    if (-not $inv -or (Get-PantheonEeField $inv 'reward')) { return }
+    $id = [string](Get-PantheonEeField $inv 'id'); $side = [string](Get-PantheonEeField $inv 'side')
+    if (-not $id -or -not $Invasions.ContainsKey($id) -or @('attacker', 'defender') -notcontains $side) { return }
+    $items = @($Invasions[$id][$side])
+    if ($items.Count -eq 0) { return }
+    $inv | Add-Member -NotePropertyName reward -NotePropertyValue ([pscustomobject]@{ items = @($items | ForEach-Object { [pscustomobject]$_ }); readAt = $NowMs }) -Force
+}
+
+function ConvertTo-PantheonMissionRecord {
+    param($Session, $Activity)
+    $variant = $(if ($Activity.gameRules) { Split-Path ([string]$Activity.gameRules) -Leaf } elseif ($Activity.alert) { 'alert' } elseif ($Activity.mode -and $Activity.mode -ne 'THE STEEL PATH') { ([string]$Activity.mode).ToLowerInvariant() } else { 'normal' })
+    return [ordered]@{
+        id = ([string]$Session.startedAt + '-' + [string]$Activity.startedAt)
+        source = 'eelog'; build = $Session.build; sessionStartedAt = $Session.startedAt
+        startedAt = $Activity.startedAt; endedAt = $Activity.endedAt; durationMs = $Activity.durationMs; inMissionMs = $Activity.inMissionMs
+        kind = $Activity.kind; name = $Activity.name; planet = $Activity.planet; node = $Activity.node; missionType = $Activity.missionType
+        faction = $Activity.faction; variant = $variant; rewardDeck = $Activity.rewardDeck; tier = $Activity.tier
+        enemyLevels = [ordered]@{ min = $Activity.minEnemyLevel; max = $Activity.maxEnemyLevel }
+        steelPath = $Activity.steelPath; steelPathEvidence = @($Activity.steelPathEvidence)
+        alert = $Activity.alert; fixedReward = $Activity.fixedReward; maxWaves = $Activity.maxWaves; mode = $Activity.mode
+        invasion = (Get-PantheonEeField $Activity 'invasion'); quest = (Get-PantheonEeField $Activity 'quest')
+        checks = @(Get-PantheonEeField $Activity 'checks' | Where-Object { $_ })   # layer 2 (and 3, 4 at the ledger)
+        squadMax = $Activity.squadMax; outcome = $Activity.outcome; outcomeAt = $Activity.outcomeAt; creditsReward = $Activity.creditsReward; standingXp = $Activity.standingXp
+        used = @($Activity.used); usage = (Get-PantheonMissionUsage -Used $Activity.used)
+    }
+}
+
+function Get-PantheonMissionLedgerPath {
+    param($Settings, [string]$Key)
+    return (Join-Path (Join-Path (Get-PantheonAccountsRoot -Settings $Settings) $Key) 'missions.jsonl')
+}
+
+function Get-PantheonMissions {
+    # The account's ledger, newest first. -Limit 0 = all.
+    param($Settings, [string]$Key, [int]$Limit = 0)
+    if ($Key -notmatch '^[0-9a-f]{64}$') { return @() }
+    $path = Get-PantheonMissionLedgerPath -Settings $Settings -Key $Key
+    if (-not (Test-Path -LiteralPath $path)) { return @() }
+    $rows = @([IO.File]::ReadAllLines($path, $script:EeUtf8) | Where-Object { $_.Trim() } | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_ })
+    $rows = @($rows | Sort-Object { [long]$_.startedAt } -Descending)
+    if ($Limit -gt 0) { $rows = @($rows | Select-Object -First $Limit) }
+    return $rows
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# P2: what a mission gave, and the loadout it was played with, from the inventory snapshots around it
+# (plan 18 §3). AlecaFrame writes its snapshot within seconds of "Mission Succeeded" (owner's runs, 2026-11-23),
+# and each history record carries the game's own sync time (sourceTime). "Before" = the newest snapshot at or
+# before the mission's start; "after" = the first one from its outcome on (10 s early allowed), before the next
+# mission starts. When other missions fall in the same before..after window the gains belong to the window
+# (confidence 'shared-window', never split or counted twice); with no snapshot on either side, 'no-snapshot'.
+
+$script:AttributeRecentMs = 3 * 86400000   # missions newer than this are worked out again on every write
+$script:AfterSlackMs = 10000
+
+function Get-PantheonSnapshotTimeline {
+    # History records as { t, first, changes, loadout }, oldest first: those imported since -SinceMs, plus the
+    # newest one before it (the "before" of the oldest mission).
+    param($Settings, [string]$Key, [long]$SinceMs)
+    $dir = Join-Path (Join-Path (Get-PantheonAccountsRoot -Settings $Settings) $Key) 'history'
+    if (-not (Test-Path -LiteralPath $dir)) { return @() }
+    $files = @(Get-ChildItem -LiteralPath $dir -Filter '*.json' | Where-Object { $_.BaseName -match '^\d+$' } | Sort-Object { [long]$_.BaseName })
+    $from = 0
+    for ($i = 0; $i -lt $files.Count; $i++) { if ([long]$files[$i].BaseName -lt $SinceMs) { $from = $i } else { break } }
+    $out = New-Object System.Collections.ArrayList
+    for ($i = $from; $i -lt $files.Count; $i++) {
+        $r = Read-PantheonJsonFile -Path $files[$i].FullName
+        if (-not $r) { continue }
+        $t = $(if ($r.PSObject.Properties['sourceTime'] -and [long]$r.sourceTime -gt 0) { [long]$r.sourceTime } else { [long]$r.at })
+        [void]$out.Add([pscustomobject]@{ t = $t; first = [bool]($r.PSObject.Properties['first'] -and $r.first); changes = $r.changes; loadout = $(if ($r.PSObject.Properties['loadout']) { $r.loadout } else { $null }) })
+    }
+    return @($out | Sort-Object t)
+}
+
+function Set-PantheonMissionAttribution {
+    # Adds snapshots, confidence, windowMissions, changes ({ key: [before, after] } as in history, gear XP left
+    # out), xpGained ({ itemId: xp }) and loadout (the active preset at the mission's end, and whether its
+    # Warframe is the one EE.log says was used) to recent missions, in place.
+    param($Settings, [string]$Key, $Missions, [long]$NowMs = 0)
+    if (-not $NowMs) { $NowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+    $all = @($Missions | Sort-Object { [long]$_.startedAt })
+    # Worked out (again): new missions, recent ones, and ones still waiting for a snapshot (up to 30 days).
+    $todo = @($all | Where-Object { -not $_.PSObject.Properties['confidence'] -or [long]$_.startedAt -ge ($NowMs - $script:AttributeRecentMs) -or
+        ($_.confidence -eq 'no-snapshot' -and [long]$_.startedAt -ge ($NowMs - 30 * 86400000)) })
+    if ($todo.Count -eq 0) { return }
+    $since = [long](($todo | ForEach-Object { [long]$_.startedAt } | Measure-Object -Minimum).Minimum)
+    $snaps = @(Get-PantheonSnapshotTimeline -Settings $Settings -Key $Key -SinceMs $since)
+    $endOf = { param($m) $(if ($m.outcomeAt) { [long]$m.outcomeAt } elseif ($m.endedAt) { [long]$m.endedAt } else { [long]$m.startedAt }) }
+    foreach ($m in $todo) {
+        $start = [long]$m.startedAt; $end = & $endOf $m
+        $before = @($snaps | Where-Object { $_.t -le $start } | Select-Object -Last 1)
+        # No cut at the next mission's start: when AlecaFrame missed the gap, both missions share the window
+        # and are marked so (owner's two Mantle runs and the Kuva alert, 00:15 -> 04:55, 2026-11-23).
+        $after = @($snaps | Where-Object { $_.t -ge [Math]::Max($start, $end - $script:AfterSlackMs) } | Select-Object -First 1)
+        $set = { param($n, $v) $m | Add-Member -NotePropertyName $n -NotePropertyValue $v -Force }
+        & $set 'snapshots' ([ordered]@{ before = $(if ($before.Count) { $before[0].t } else { $null }); after = $(if ($after.Count) { $after[0].t } else { $null }) })
+        if (-not $before.Count -or -not $after.Count) {
+            & $set 'confidence' 'no-snapshot'; & $set 'windowMissions' 0; & $set 'changes' ([ordered]@{}); & $set 'xpGained' ([ordered]@{})
+        } else {
+            $b = $before[0].t; $e = $after[0].t
+            $inWindow = @($all | Where-Object { [long]$_.startedAt -lt $e -and (& $endOf $_) -gt $b }).Count
+            & $set 'confidence' $(if ($inWindow -gt 1) { 'shared-window' } else { 'full' })
+            & $set 'windowMissions' $inWindow
+            $first = @{}; $last = @{}
+            foreach ($s in @($snaps | Where-Object { $_.t -gt $b -and $_.t -le $e -and -not $_.first })) {
+                if (-not $s.changes) { continue }
+                foreach ($p in $s.changes.PSObject.Properties) {
+                    $pair = @($p.Value)
+                    if (-not $first.ContainsKey($p.Name)) { $first[$p.Name] = $pair[0] }
+                    $last[$p.Name] = $pair[1]
+                }
+            }
+            $changes = [ordered]@{}; $xp = [ordered]@{}
+            foreach ($k in @($first.Keys | Sort-Object)) {
+                $o = $first[$k]; $n = $last[$k]
+                if ($k -like 'xp|*') { if ($null -ne $o -and [long]$n -ne [long]$o) { $xp[$k.Substring(3)] = [long]$n - [long]$o } ; continue }
+                if (($null -eq $o -and [long]$n -eq 0) -or ($null -ne $o -and [long]$o -eq [long]$n)) { continue }
+                $changes[$k] = @($o, $n)
+            }
+            & $set 'changes' $changes; & $set 'xpGained' $xp
+        }
+        # The loadout in effect at the mission's end (presets can't change mid-mission), from the newest
+        # snapshot that recorded one; matched against the Warframe EE.log says was used.
+        $limit = $(if ($after.Count) { $after[0].t } else { $end + $script:AfterSlackMs })
+        $lo = @($snaps | Where-Object { $_.loadout -and $_.t -le $limit } | Select-Object -Last 1)
+        if ($lo.Count -and $lo[0].loadout.PSObject.Properties['normal']) {
+            $normal = $lo[0].loadout.normal
+            $frameUsed = @(@($m.used) | Where-Object { $_.slot -eq 'SUIT_SLOT' } | ForEach-Object { [string]$_.itemId }) | Select-Object -First 1
+            $presetFrame = $(if ($normal.PSObject.Properties['items'] -and $normal.items.PSObject.Properties['frame']) { [string]$normal.items.frame } else { $null })
+            & $set 'loadout' ([ordered]@{
+                preset    = [ordered]@{ id = $normal.id; name = $normal.name }
+                items     = $(if ($normal.PSObject.Properties['items']) { $normal.items } else { $null })
+                configs   = $(if ($normal.PSObject.Properties['configs']) { $normal.configs } else { $null })
+                companion = $(if ($lo[0].loadout.PSObject.Properties['companion']) { $lo[0].loadout.companion.name } else { $null })
+                archwing  = $(if ($lo[0].loadout.PSObject.Properties['archwing']) { $lo[0].loadout.archwing.name } else { $null })
+                snapshotAt = $lo[0].t
+                matchesUsed = $(if ($frameUsed -and $presetFrame) { $frameUsed -eq $presetFrame } else { $null })
+            })
+        } else { & $set 'loadout' $null }
+    }
+}
+
+function Update-PantheonMissionLedger {
+    # Writes every account's missions from its EE.log sessions into its ledger (adding new ones, replacing ones
+    # that changed). Returns how many missions the ledgers hold in all.
+    param($Settings)
+    $total = 0
+    $invasions = $null   # the world state's invasions, read once when an invasion mission needs its reward
+    foreach ($acc in @(Get-PantheonAccounts -Settings $Settings)) {
+        $key = [string]$acc.key
+        if ($key -notmatch '^[0-9a-f]{64}$') { continue }
+        $sessions = @(Get-PantheonEeSessionsForAccount -Settings $Settings -Key $key -Limit 50)
+        if ($sessions.Count -eq 0) { continue }
+        $path = Get-PantheonMissionLedgerPath -Settings $Settings -Key $key
+        $byId = [ordered]@{}
+        if (Test-Path -LiteralPath $path) {
+            foreach ($line in [IO.File]::ReadAllLines($path, $script:EeUtf8)) { if ($line.Trim()) { try { $o = $line | ConvertFrom-Json; $byId[[string]$o.id] = $line } catch { } } }
+        }
+        $changed = $false
+        # Every mission as an object: what was stored, with this read's EE.log fields laid over it (a mission's
+        # attribution is kept until it is worked out again below).
+        $objs = [ordered]@{}
+        foreach ($id in @($byId.Keys)) { try { $objs[$id] = $byId[$id] | ConvertFrom-Json } catch { } }
+        foreach ($s in $sessions) {
+            foreach ($a in @($s.missions)) {
+                $rec = ConvertTo-PantheonMissionRecord -Session $s -Activity $a
+                $fresh = ($rec | ConvertTo-Json -Depth 8 -Compress) | ConvertFrom-Json
+                if ($objs.Contains($rec.id)) {
+                    foreach ($f in 'snapshots', 'confidence', 'windowMissions', 'changes', 'xpGained', 'loadout') {
+                        if ($objs[$rec.id].PSObject.Properties[$f]) { $fresh | Add-Member -NotePropertyName $f -NotePropertyValue $objs[$rec.id].$f -Force }
+                    }
+                    $oldReward = Get-PantheonEeField (Get-PantheonEeField $objs[$rec.id] 'invasion') 'reward'
+                    if ($oldReward -and $fresh.invasion) { $fresh.invasion | Add-Member -NotePropertyName reward -NotePropertyValue $oldReward -Force }
+                }
+                if ($fresh.invasion -and -not $fresh.invasion.reward) {
+                    if ($null -eq $invasions) { $invasions = Get-PantheonEeInvasionRewards -Path (Join-Path (Join-Path $Settings.DataRoot 'cache') 'worldstate.json') }
+                    Set-PantheonMissionInvasionReward -Mission $fresh -Invasions $invasions -NowMs ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
+                }
+                $objs[$rec.id] = $fresh
+            }
+        }
+        # Layer 4: a stored mission its own (kept) session no longer lists is kept, and flagged until a read
+        # finds it again (a parser fix, read again from the extract, brings it back and clears the flag).
+        $inSession = @{}
+        foreach ($s in $sessions) { $inSession[[string]$s.startedAt] = @(@($s.missions) | ForEach-Object { [string]$s.startedAt + '-' + [string]$_.startedAt }) }
+        foreach ($id in @($objs.Keys)) {
+            $o = $objs[$id]; $sk = [string](Get-PantheonEeField $o 'sessionStartedAt')
+            if ($sk -and $inSession.ContainsKey($sk) -and $inSession[$sk] -notcontains $id) { Set-PantheonMissionCheck -Mission $o -Rule 'orphan' -Action 'doubt' -Text 'Its play session, read again, no longer shows this mission; kept as it was first read.' }
+            else { Set-PantheonMissionCheck -Mission $o -Rule 'orphan' }
+        }
+        Set-PantheonMissionAttribution -Settings $Settings -Key $key -Missions @($objs.Values)
+        Test-PantheonMissionCredits -Missions @($objs.Values)
+        foreach ($id in @($objs.Keys)) {
+            $json = $objs[$id] | ConvertTo-Json -Depth 8 -Compress
+            if (-not $byId.Contains($id) -or $byId[$id] -ne $json) { $byId[$id] = $json; $changed = $true }
+        }
+        if ($changed) {
+            $lines = @($byId.Values | Sort-Object { [long](($_ | ConvertFrom-Json).startedAt) })
+            $dir = Split-Path $path
+            if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+            $part = $path + '.' + [guid]::NewGuid().ToString('N') + '.part'   # the EE.log and AlecaFrame jobs both write it
+            [IO.File]::WriteAllText($part, (($lines -join "`n") + "`n"), $script:EeUtf8)
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+            Move-Item -LiteralPath $part -Destination $path
+        }
+        $total += $byId.Count
+    }
+    return $total
+}
+
+Export-ModuleMember -Function ConvertFrom-PantheonEeLog, Update-PantheonEeLogRead, Get-PantheonEeSessions, Get-PantheonEeSessionsForAccount, Get-PantheonEeLogPath, Get-PantheonAccountDisplayName, Get-PantheonMissionUsage, Get-PantheonMissions, Update-PantheonMissionLedger, Set-PantheonMissionAttribution, Get-PantheonSnapshotTimeline, Get-PantheonEeInvasionRewards, Set-PantheonMissionInvasionReward, Get-PantheonEeEvidence, Update-PantheonEeReread, Repair-PantheonEeActivities, Test-PantheonMissionCredits, Get-PantheonEePlaceFamily, Set-PantheonMissionCheck

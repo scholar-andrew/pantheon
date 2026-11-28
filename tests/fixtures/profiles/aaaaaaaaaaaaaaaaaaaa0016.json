@@ -1,0 +1,34 @@
+{
+  "Results": [
+    {
+      "AccountId": { "$oid": "aaaaaaaaaaaaaaaaaaaa0016" },
+      "DisplayName": "MadeUpTenno",
+      "PlatformNames": ["MadeUpConsoleName"],
+      "GuildName": "Made Up Clan",
+      "GuildTier": 2,
+      "GuildId": { "$oid": "cccccccccccccccccccccccc" },
+      "AllianceId": { "$oid": "dddddddddddddddddddddddd" },
+      "PlayerLevel": 16,
+      "Created": { "$date": { "$numberLong": "1700000000000" } },
+      "Affiliations": [ { "Tag": "SteelMeridianSyndicate", "Standing": 54321, "Title": 3 } ],
+      "Missions": [ { "Tag": "SolNode1", "Completes": 7, "Tier": 1 }, { "Tag": "SolNode2", "Completes": 2 } ],
+      "Wishlist": ["/Test/Private/Wish"],
+      "LoadOutInventory": {
+        "Suits": [ { "ItemType": "/Test/Powersuits/Alpha" } ],
+        "LongGuns": [ { "ItemType": "/Test/Weapons/TestRifle" } ],
+        "Pistols": [ { "ItemType": "/Test/Weapons/TestPistol" } ],
+        "Melee": [ { "ItemType": "/Test/Weapons/TestSword" } ],
+        "XPInfo": [ { "ItemType": "/Test/Powersuits/Alpha", "XP": 900000 }, { "ItemType": "/Test/Weapons/TestRifle", "XP": 450000 } ]
+      }
+    }
+  ],
+  "Stats": {
+    "PlayerLevel": 16,
+    "MissionsCompleted": 4321,
+    "TimePlayedSec": 6543210,
+    "Deaths": 210,
+    "MeleeKills": 98765,
+    "GuildName": "Made Up Clan",
+    "Weapons": [ { "type": "/Test/Weapons/TestRifle", "kills": 5 } ]
+  }
+}

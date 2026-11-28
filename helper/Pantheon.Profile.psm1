@@ -1,0 +1,336 @@
+# Pantheon DE public-profile source (Hermes, account-id lookup). Windows PowerShell 5.1.
+#
+# What it is: an account source that needs neither AlecaFrame nor any game-memory read (research R21,
+# plan 17-account-sources.md S4). It asks Digital Extremes' public "profile viewing data" endpoint for one
+# account by its 24-character account id and keeps what Pantheon uses: mastery rank, the equipped loadout,
+# every mastered item with its XP, syndicate standing, mission completions and the lifetime number stats.
+# It is not the full inventory (no resource counts, mod ranks or parts), so it is stored as its own source
+# record (accounts/<key>/source-de-profile.json) and combined with other sources by Pantheon.Merge.psm1.
+#
+# Reads:  https://<host>/cdn/getProfileViewingData.php?playerId=<id>, host by platform (pc api.warframe.com,
+#         playstation api-ps4, xbox api-xb1, switch api-swi, ios api-mob, android api-and), or
+#         PANTHEON_PROFILE_SOURCE (a URL template containing {id}, or a local folder of <id>.json for tests).
+# Sends:  only the account id, to DE's public endpoint. Nothing else leaves the PC.
+# Writes, per account (accounts/<key>/):
+#         raw/de-profile-<unix ms>.json   the full pull exactly as DE sent it (newest 3 kept); the source
+#                                         for everything not in the main record, e.g. the per-weapon,
+#                                         per-enemy and per-ability lists under Stats;
+#         source-de-profile.json          the main profile for quick reference (the merge reads it; the
+#                                         account id is kept there so a refresh needs no re-entry);
+#         plus an entry in accounts.json, and cache/profile-rate.json (when lookups happened).
+#         The display name, platform names and clan (name, tier, class) are kept; alliance and wishlist
+#         are not. The endpoint URL is logged without the id.
+# Refuses: an id that is not 24 hex characters; an unknown platform; an answer for a different account;
+#          an empty answer (DE does not know the id on that platform, or it is limiting requests).
+# Limits (DE limits this endpoint hard and can briefly block a network from logging in, per community
+#          tools): at most one network lookup per account per hour (failed ones count; within the hour the
+#          stored copy is returned), at least 2 minutes between any two lookups, and a 6-hour pause for the
+#          whole PC after DE answers 403 or 429. Test overrides: PANTHEON_PROFILE_MIN_AGE_MS,
+#          PANTHEON_PROFILE_GAP_MS.
+#
+# Sources [S]: endpoint, playerId parameter and platform hosts from the FrameHub sync guide (gist, July 2026)
+# and Tennoform (Oct 2026); confirmed live on PC 2026-11-23 (HTTP 200, same account key as AlecaFrame's file).
+# The old content.warframe.com/dynamic/...?n=<name> form answers 404 and the cdn form with ?n= answers empty.
+
+Set-StrictMode -Version 2.0
+
+# Shared helpers (same account key, same safe write). Imported here because nested sibling modules under
+# the helper cannot see each other's exports.
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Account.psm1') -Force
+
+$script:ProfileUtf8 = New-Object System.Text.UTF8Encoding($false)
+$script:ProfilePath = '/cdn/getProfileViewingData.php'
+$script:ProfileHosts = [ordered]@{ pc = 'api.warframe.com'; playstation = 'api-ps4.warframe.com'; xbox = 'api-xb1.warframe.com'; switch = 'api-swi.warframe.com'; ios = 'api-mob.warframe.com'; android = 'api-and.warframe.com' }
+$script:MaxProfileBytes = 16MB
+$script:ProfileBackoffMs = 6 * 3600 * 1000
+$script:ProfileRawKeep = 3
+
+function Get-PantheonProfilePlatforms { return @($script:ProfileHosts.Keys) }
+
+function Get-PantheonProfileMinAgeMs {
+    if ($env:PANTHEON_PROFILE_MIN_AGE_MS -match '^\d+$') { return [long]$env:PANTHEON_PROFILE_MIN_AGE_MS }
+    return [long]3600000
+}
+
+function Get-PantheonProfileGapMs {
+    if ($env:PANTHEON_PROFILE_GAP_MS -match '^\d+$') { return [long]$env:PANTHEON_PROFILE_GAP_MS }
+    return [long]120000
+}
+
+function Test-PantheonAccountId {
+    param([string]$Id)
+    return [bool]($Id -match '^[0-9a-f]{24}$')
+}
+
+function Get-PantheonProfileEndpoint {
+    # The endpoint without the id (safe to log and store).
+    param([string]$Platform)
+    return 'https://' + $script:ProfileHosts[$Platform] + $script:ProfilePath
+}
+
+function Invoke-PantheonProfileFetch {
+    # Returns @{ status; text; url (no id); problem }. Status 0 means no answer at all.
+    param([string]$Id, [string]$Platform)
+    $source = $env:PANTHEON_PROFILE_SOURCE
+    if ($source -and $source -notmatch '^https?://') {
+        # Test folder: <id>.json is the answer; <id>.status holds a refusal code; a missing file answers 404.
+        $statusFile = Join-Path $source ($Id + '.status')
+        $file = Join-Path $source ($Id + '.json')
+        if (Test-Path -LiteralPath $statusFile) { return [pscustomobject]@{ status = [int]([IO.File]::ReadAllText($statusFile).Trim()); text = ''; url = 'file'; problem = 'refused' } }
+        if (-not (Test-Path -LiteralPath $file)) { return [pscustomobject]@{ status = 404; text = ''; url = 'file'; problem = 'not found' } }
+        return [pscustomobject]@{ status = 200; text = [IO.File]::ReadAllText($file, $script:ProfileUtf8); url = 'file'; problem = '' }
+    }
+    if ($source) {
+        if ($source -match '\{id\}') { $target = $source -replace '\{id\}', $Id } else { $target = $source.TrimEnd('?', '&') + '?playerId=' + $Id }
+    } else {
+        $target = (Get-PantheonProfileEndpoint -Platform $Platform) + '?playerId=' + $Id
+    }
+    $url = ($target -split '\?', 2)[0]
+    try {
+        $answer = Invoke-WebRequest -Uri $target -UseBasicParsing -TimeoutSec 20
+        $text = [string]$answer.Content
+        if ($script:ProfileUtf8.GetByteCount($text) -gt $script:MaxProfileBytes) { return [pscustomobject]@{ status = 200; text = ''; url = $url; problem = 'The profile answer was unexpectedly large' } }
+        return [pscustomobject]@{ status = [int]$answer.StatusCode; text = $text; url = $url; problem = '' }
+    } catch {
+        $status = 0
+        if ($_.Exception.Response) { try { $status = [int]$_.Exception.Response.StatusCode } catch { } }
+        return [pscustomobject]@{ status = $status; text = ''; url = $url; problem = $_.Exception.Message }
+    }
+}
+
+function ConvertFrom-PantheonProfile {
+    # Normalizes DE's answer, or throws. Keeps only what Pantheon uses; drops alliance, wishlist, accolades.
+    param([string]$Text, [string]$ExpectedId)
+    $serializer = New-PantheonSerializer
+    $root = $serializer.DeserializeObject($Text.TrimStart([char]0xFEFF))
+    if (-not ($root -is [System.Collections.IDictionary]) -or -not $root.ContainsKey('Results')) { throw 'not a profile answer (no Results)' }
+    $results = $root['Results']
+    if (-not ($results -is [System.Collections.ICollection]) -or $results.Count -lt 1) { throw 'the profile has no Results' }
+    $p = @($results)[0]
+    if (-not ($p -is [System.Collections.IDictionary]) -or -not $p.ContainsKey('Created')) { throw 'the profile has no account creation date' }
+    if ($ExpectedId -and $p.ContainsKey('AccountId')) {
+        $got = $p['AccountId']
+        if ($got -is [System.Collections.IDictionary] -and $got.ContainsKey('$oid')) { $got = $got['$oid'] }
+        if ($got -and ([string]$got).ToLowerInvariant() -ne $ExpectedId) { throw 'the answer is for a different account' }
+    }
+
+    $key = Get-PantheonAccountKey -Inventory $p
+
+    $loadout = [ordered]@{}
+    $mastered = @()
+    if ($p.ContainsKey('LoadOutInventory') -and $p['LoadOutInventory'] -is [System.Collections.IDictionary]) {
+        $lo = $p['LoadOutInventory']
+        $map = [ordered]@{ Suits = 'suits'; LongGuns = 'primary'; Pistols = 'secondary'; Melee = 'melee' }
+        foreach ($src in $map.Keys) {
+            if ($lo.ContainsKey($src) -and $lo[$src] -is [System.Collections.ICollection]) {
+                $loadout[$map[$src]] = @(foreach ($it in $lo[$src]) { if ($it -is [System.Collections.IDictionary] -and $it.ContainsKey('ItemType')) { [string]$it['ItemType'] } })
+            }
+        }
+        if ($lo.ContainsKey('XPInfo') -and $lo['XPInfo'] -is [System.Collections.ICollection]) {
+            $mastered = @(foreach ($x in $lo['XPInfo']) { if ($x -is [System.Collections.IDictionary] -and $x.ContainsKey('ItemType')) { [ordered]@{ item = [string]$x['ItemType']; xp = $(if ($x.ContainsKey('XP')) { [long]$x['XP'] } else { 0 }) } } })
+        }
+    }
+
+    $standing = @()
+    if ($p.ContainsKey('Affiliations') -and $p['Affiliations'] -is [System.Collections.ICollection]) {
+        $standing = @(foreach ($a in $p['Affiliations']) { if ($a -is [System.Collections.IDictionary] -and $a.ContainsKey('Tag')) { [ordered]@{ tag = [string]$a['Tag']; standing = $(if ($a.ContainsKey('Standing')) { [long]$a['Standing'] } else { 0 }); title = $(if ($a.ContainsKey('Title')) { [int]$a['Title'] } else { 0 }) } } })
+    }
+
+    $missions = @()
+    if ($p.ContainsKey('Missions') -and $p['Missions'] -is [System.Collections.ICollection]) {
+        $missions = @(foreach ($m in $p['Missions']) { if ($m -is [System.Collections.IDictionary] -and $m.ContainsKey('Tag')) { [ordered]@{ tag = [string]$m['Tag']; completes = $(if ($m.ContainsKey('Completes')) { [long]$m['Completes'] } else { 0 }); tier = $(if ($m.ContainsKey('Tier')) { [int]$m['Tier'] } else { 0 }) } } })
+    }
+
+    # Lifetime stats: every top-level number goes in the main record. The lists (per weapon, enemy, ability,
+    # scan, mission high score, race, PvP item) stay only in the raw pull, where later features read them.
+    $stats = [ordered]@{}
+    if ($root.ContainsKey('Stats') -and $root['Stats'] -is [System.Collections.IDictionary]) {
+        $st = $root['Stats']
+        foreach ($k in ($st.Keys | Sort-Object)) {
+            $v = $st[$k]
+            if ($v -is [int] -or $v -is [long] -or $v -is [double] -or $v -is [decimal]) { $stats[$k] = $v }
+        }
+    }
+
+    $mr = $null
+    if ($p.ContainsKey('PlayerLevel')) { try { $mr = [int]$p['PlayerLevel'] } catch { } }
+
+    # Display name, platform names and clan are kept (owner, 2026-11-23); alliance and wishlist are not.
+    $displayName = $(if ($p.ContainsKey('DisplayName') -and $p['DisplayName']) { [string]$p['DisplayName'] } else { $null })
+    $platformNames = @()
+    if ($p.ContainsKey('PlatformNames') -and $p['PlatformNames'] -is [System.Collections.ICollection]) { $platformNames = @(foreach ($n in $p['PlatformNames']) { if ($n) { [string]$n } }) }
+    $clan = $null
+    if ($p.ContainsKey('GuildName') -and $p['GuildName']) {
+        $clan = [ordered]@{ name = [string]$p['GuildName'] }
+        if ($p.ContainsKey('GuildTier')) { try { $clan.tier = [int]$p['GuildTier'] } catch { } }
+        if ($p.ContainsKey('GuildClass')) { try { $clan.class = [int]$p['GuildClass'] } catch { } }
+    }
+
+    return [pscustomobject]@{ key = $key; masteryRank = $mr; displayName = $displayName; platformNames = $platformNames; clan = $clan; loadout = $loadout; mastered = $mastered; standing = $standing; missions = $missions; stats = $stats }
+}
+
+function Get-PantheonProfileRateState {
+    param($Settings)
+    $path = Join-Path (Join-Path $Settings.DataRoot 'cache') 'profile-rate.json'
+    $state = Read-PantheonJsonFile -Path $path
+    $out = @{ lastAnyAt = [long]0; backoffUntil = [long]0; ids = @{} }
+    if ($state) {
+        if ($state.PSObject.Properties.Name -contains 'lastAnyAt') { $out.lastAnyAt = [long]$state.lastAnyAt }
+        if ($state.PSObject.Properties.Name -contains 'backoffUntil') { $out.backoffUntil = [long]$state.backoffUntil }
+        if ($state.PSObject.Properties.Name -contains 'ids' -and $state.ids) { foreach ($p in $state.ids.PSObject.Properties) { $out.ids[$p.Name] = [long]$p.Value } }
+    }
+    return $out
+}
+
+function Save-PantheonProfileRateState {
+    param($Settings, $State)
+    $dir = Join-Path $Settings.DataRoot 'cache'
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    Write-PantheonJsonFile -Path (Join-Path $dir 'profile-rate.json') -Json (([ordered]@{ lastAnyAt = $State.lastAnyAt; backoffUntil = $State.backoffUntil; ids = $State.ids }) | ConvertTo-Json -Depth 4)
+}
+
+function Get-PantheonProfileIdHash {
+    param([string]$Id)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { return (($sha.ComputeHash($script:ProfileUtf8.GetBytes('pantheon-profile|' + $Id)) | ForEach-Object { $_.ToString('x2') }) -join '') } finally { $sha.Dispose() }
+}
+
+function Find-PantheonProfileSource {
+    # The stored profile record for an account id or an account key, with its key; $null when none.
+    param($Settings, [string]$Id, [string]$Key)
+    $root = Get-PantheonAccountsRoot -Settings $Settings
+    if (-not (Test-Path -LiteralPath $root)) { return $null }
+    $dirs = @()
+    if ($Key) { if ($Key -match '^[0-9a-f]{64}$') { $dirs = @(Join-Path $root $Key) } }
+    else { $dirs = @(Get-ChildItem -LiteralPath $root -Directory | ForEach-Object { $_.FullName }) }
+    foreach ($d in $dirs) {
+        $rec = Read-PantheonJsonFile -Path (Join-Path $d 'source-de-profile.json')
+        if (-not $rec) { continue }
+        if ($Id -and (-not ($rec.PSObject.Properties.Name -contains 'playerId') -or $rec.playerId -ne $Id)) { continue }
+        return [pscustomobject]@{ key = (Split-Path $d -Leaf); record = $rec }
+    }
+    return $null
+}
+
+function New-PantheonProfileResult {
+    param([bool]$Ok, [string]$Problem, $Key = $null, $MasteryRank = $null, [bool]$Cached = $false, [long]$FetchedAt = 0, [long]$NextAllowedAt = 0, [string]$Url = $null, [long]$Bytes = 0, [int]$Status = 0, [bool]$Network = $false)
+    return [pscustomobject]@{ ok = $Ok; problem = $Problem; key = $Key; masteryRank = $MasteryRank; cached = $Cached; fetchedAt = $FetchedAt; nextAllowedAt = $NextAllowedAt; url = $Url; bytes = $Bytes; status = $Status; network = $Network }
+}
+
+function Import-PantheonProfile {
+    # Looks an account up by id (or refreshes the account with -Key) and stores the public profile as its
+    # own source. Never throws for bad input; the result says why. Within the limits the stored copy is
+    # returned (cached = true) instead of asking DE again.
+    param($Settings, [string]$AccountId, [string]$Platform = 'pc', [string]$Key, [long]$NowMs = 0)
+    $now = $(if ($NowMs -gt 0) { $NowMs } else { Get-PantheonNowMsA })
+
+    if ($Key) {
+        $known = Find-PantheonProfileSource -Settings $Settings -Key $Key
+        if (-not $known -or -not ($known.record.PSObject.Properties.Name -contains 'playerId')) { return (New-PantheonProfileResult -Ok $false -Problem 'This account has no public profile linked yet; look it up by account id first') }
+        $AccountId = [string]$known.record.playerId
+        if ($known.record.PSObject.Properties.Name -contains 'platform' -and $known.record.platform) { $Platform = [string]$known.record.platform }
+    }
+    $AccountId = ([string]$AccountId).Trim().ToLowerInvariant()
+    $Platform = ([string]$Platform).Trim().ToLowerInvariant()
+    if (-not (Test-PantheonAccountId -Id $AccountId)) { return (New-PantheonProfileResult -Ok $false -Problem 'An account id is 24 characters, digits 0-9 and letters a-f') }
+    if (-not $script:ProfileHosts.Contains($Platform)) { return (New-PantheonProfileResult -Ok $false -Problem ('Unknown platform; use one of: ' + ((Get-PantheonProfilePlatforms) -join ', '))) }
+
+    $stored = Find-PantheonProfileSource -Settings $Settings -Id $AccountId
+    $storedResult = {
+        param([string]$Why, [long]$Next)
+        $mrStored = $(if ($stored.record.PSObject.Properties.Name -contains 'masteryRank') { $stored.record.masteryRank } else { $null })
+        return (New-PantheonProfileResult -Ok $true -Problem $Why -Key $stored.key -MasteryRank $mrStored -Cached $true -FetchedAt ([long]$stored.record.fetchedAt) -NextAllowedAt $Next)
+    }
+
+    # Limits: the PC-wide pause, the per-account hour, the gap between lookups.
+    $rate = Get-PantheonProfileRateState -Settings $Settings
+    $idHash = Get-PantheonProfileIdHash -Id $AccountId
+    if ($rate.backoffUntil -gt $now) {
+        if ($stored) { return (& $storedResult 'DE is limiting requests from this network; showing the stored copy' $rate.backoffUntil) }
+        return (New-PantheonProfileResult -Ok $false -Problem 'DE recently refused a lookup from this network; Pantheon waits before asking again' -NextAllowedAt $rate.backoffUntil)
+    }
+    $lastForId = $(if ($rate.ids.ContainsKey($idHash)) { $rate.ids[$idHash] } else { [long]0 })
+    $minAge = Get-PantheonProfileMinAgeMs
+    if ($lastForId -gt 0 -and ($now - $lastForId) -lt $minAge) {
+        if ($stored) { return (& $storedResult '' ($lastForId + $minAge)) }
+        return (New-PantheonProfileResult -Ok $false -Problem 'This account was looked up less than an hour ago; try again later' -NextAllowedAt ($lastForId + $minAge))
+    }
+    $gap = Get-PantheonProfileGapMs
+    if ($rate.lastAnyAt -gt 0 -and ($now - $rate.lastAnyAt) -lt $gap) {
+        if ($stored) { return (& $storedResult '' ($rate.lastAnyAt + $gap)) }
+        return (New-PantheonProfileResult -Ok $false -Problem 'Pantheon spaces lookups out; try again in a couple of minutes' -NextAllowedAt ($rate.lastAnyAt + $gap))
+    }
+
+    # The attempt counts whether or not it succeeds.
+    $rate.ids[$idHash] = $now
+    $rate.lastAnyAt = $now
+    Save-PantheonProfileRateState -Settings $Settings -State $rate
+
+    $fetched = Invoke-PantheonProfileFetch -Id $AccountId -Platform $Platform
+    $bytes = $(if ($fetched.text) { [long]$script:ProfileUtf8.GetByteCount($fetched.text) } else { [long]0 })
+    $network = ($fetched.url -ne 'file')
+    if ($fetched.status -eq 403 -or $fetched.status -eq 429) {
+        $rate.backoffUntil = $now + $script:ProfileBackoffMs
+        Save-PantheonProfileRateState -Settings $Settings -State $rate
+        return (New-PantheonProfileResult -Ok $false -Problem ('DE is limiting requests from this network (HTTP ' + $fetched.status + '); Pantheon will not ask again for 6 hours') -NextAllowedAt $rate.backoffUntil -Url $fetched.url -Status $fetched.status -Network $network)
+    }
+    if ($fetched.status -ne 200) {
+        return (New-PantheonProfileResult -Ok $false -Problem ('Could not get the profile (HTTP ' + $fetched.status + '): ' + $fetched.problem) -NextAllowedAt ($now + $minAge) -Url $fetched.url -Status $fetched.status -Network $network)
+    }
+    if (-not $fetched.text -or -not $fetched.text.Trim()) {
+        return (New-PantheonProfileResult -Ok $false -Problem 'DE sent back nothing: the id is not known on that platform, or DE is limiting requests. Check the platform and try again in an hour' -NextAllowedAt ($now + $minAge) -Url $fetched.url -Status 200 -Network $network)
+    }
+
+    try { $norm = ConvertFrom-PantheonProfile -Text $fetched.text -ExpectedId $AccountId }
+    catch { return (New-PantheonProfileResult -Ok $false -Problem ('No usable profile: ' + $_.Exception.Message) -Url $fetched.url -Bytes $bytes -Status 200 -Network $network) }
+
+    $key = $norm.key
+    $dir = Join-Path (Get-PantheonAccountsRoot -Settings $Settings) $key
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    $record = [ordered]@{
+        source      = 'de-profile'
+        endpoint    = (Get-PantheonProfileEndpoint -Platform $Platform)
+        platform    = $Platform
+        playerId    = $AccountId
+        fetchedAt   = $now
+        masteryRank = $norm.masteryRank
+        displayName   = $norm.displayName
+        platformNames = @($norm.platformNames)
+        clan        = $norm.clan
+        loadout     = $norm.loadout
+        mastered    = @($norm.mastered)
+        standing    = @($norm.standing)
+        missions    = @($norm.missions)
+        stats       = $norm.stats
+    }
+    $serializer = New-PantheonSerializer
+
+    # 1) The full pull, exactly as DE sent it (raw/de-profile-<unix ms>.json; the newest 3 are kept).
+    $rawDir = Join-Path $dir 'raw'
+    if (-not (Test-Path -LiteralPath $rawDir)) { New-Item -ItemType Directory -Path $rawDir -Force | Out-Null }
+    [IO.File]::WriteAllText((Join-Path $rawDir ('de-profile-' + $now + '.json')), $fetched.text, $script:ProfileUtf8)
+    @(Get-ChildItem -LiteralPath $rawDir -Filter 'de-profile-*.json' | Where-Object { $_.BaseName -match '^de-profile-\d+$' } |
+        Sort-Object { [long]($_.BaseName.Substring(11)) } -Descending | Select-Object -Skip $script:ProfileRawKeep) | Remove-Item -Force
+
+    # 2) The main profile for quick reference (source-de-profile.json; the merge reads this one).
+    Write-PantheonJsonFile -Path (Join-Path $dir 'source-de-profile.json') -Json ($serializer.Serialize($record))
+
+    # List the account even with no AlecaFrame snapshot.
+    $accounts = @(Get-PantheonAccounts -Settings $Settings)
+    $hit = @($accounts | Where-Object { $_.key -eq $key })
+    if ($hit.Count -gt 0) {
+        $entry = $hit[0]
+        $entry | Add-Member -NotePropertyName profileAt -NotePropertyValue $now -Force
+        $hasMr = $entry.PSObject.Properties.Name -contains 'mr'
+        if (($null -ne $norm.masteryRank) -and (-not $hasMr -or $null -eq $entry.mr)) { $entry | Add-Member -NotePropertyName mr -NotePropertyValue $norm.masteryRank -Force }
+        Save-PantheonAccountList -Settings $Settings -Accounts $accounts
+    } else {
+        $name = 'Account (MR ' + $(if ($null -ne $norm.masteryRank) { $norm.masteryRank } else { '?' }) + ')'
+        $meta = [ordered]@{ key = $key; name = $name; source = 'de-profile'; importedAt = $now; profileAt = $now; mr = $norm.masteryRank }
+        Save-PantheonAccountList -Settings $Settings -Accounts (@($accounts) + @([pscustomobject]$meta))
+    }
+
+    return (New-PantheonProfileResult -Ok $true -Problem '' -Key $key -MasteryRank $norm.masteryRank -FetchedAt $now -NextAllowedAt ($now + $minAge) -Url $fetched.url -Bytes $bytes -Status 200 -Network $network)
+}
+
+Export-ModuleMember -Function Import-PantheonProfile, ConvertFrom-PantheonProfile, Invoke-PantheonProfileFetch, Test-PantheonAccountId, Get-PantheonProfilePlatforms, Find-PantheonProfileSource

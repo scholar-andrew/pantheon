@@ -1,0 +1,1866 @@
+# Pantheon local helper (Windows PowerShell 5.1).
+#
+# What it does: serves the Pantheon page from the app folder and a small JSON API,
+# listening on 127.0.0.1 only.
+# What it sends: a world-state request to Digital Extremes (or the PANTHEON_WORLDSTATE
+# stand-in), at most every 20 minutes (every 5 while phone alerts are on, R143), also while the page is closed; with news on (Huginn, Pantheon.News.psm1), DE's three forum
+# feeds and, once, the Wayback Machine for older posts; the arbitration and Steel Path incursion schedule files from
+# browse.wf, once a week (Pantheon.Schedules.psm1); and, only with the invigoration lookup switched on (off by default),
+# the player's in-game name and three Warframe ids to browse.wf's server (Pantheon.Invigorations.psm1); and, only with
+# "live extras" switched on (off by default), two plain requests to browse.wf's live service for invasion mission
+# types and bounties (Pantheon.Oracle.psm1). Every outside request is logged.
+# What it refuses: /api/ requests without the session token, requests from other web
+# origins or other host names, paths outside the app folder, and bodies over 1 MB.
+
+Set-StrictMode -Version 2.0
+
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Data.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Pictures.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Account.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Profile.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Merge.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Connect.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.EeLog.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Builds.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Arsenal.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Views.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.News.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Goals.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Kairos.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Schedules.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Invigorations.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Oracle.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Market.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Wiki.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Ebisu.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Cephalon.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Shops.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Watch.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Tray.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Shortcuts.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Window.psm1') -Force
+
+$script:PantheonVersion = '0.0.1'
+$script:MaxBodyBytes = 1048576
+$script:WorldStateMaxAgeMs = 20 * 60 * 1000
+$script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+function Get-PantheonNowMs {
+    return [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+}
+
+function Get-PantheonSettings {
+    # Reads every location from environment overrides first (tests use them), then defaults.
+    $repoRoot = Split-Path -Parent $PSScriptRoot
+    $dataRoot = $env:PANTHEON_HOME
+    if (-not $dataRoot) { $dataRoot = Join-Path $env:LOCALAPPDATA 'Pantheon' }
+    $configRoot = $env:PANTHEON_CONFIG
+    if (-not $configRoot) { $configRoot = Join-Path $env:APPDATA 'Pantheon' }
+    $worldSource = $env:PANTHEON_WORLDSTATE
+    if (-not $worldSource) { $worldSource = 'https://api.warframe.com/cdn/worldState.php' }
+    $portNumber = 47811
+    if ($env:PANTHEON_PORT) { $portNumber = [int]$env:PANTHEON_PORT }
+    return [pscustomobject]@{
+        RepoRoot    = $repoRoot
+        AppRoot     = Join-Path $repoRoot 'app'
+        DataRoot    = $dataRoot
+        ConfigRoot  = $configRoot
+        WorldSource = $worldSource
+        Port        = $portNumber
+        NoBrowser   = ($env:PANTHEON_NO_BROWSER -eq '1')
+        DryRun      = ($env:PANTHEON_DRYRUN -eq '1')
+        PhoneTarget = $(if ($env:PANTHEON_NTFY) { $env:PANTHEON_NTFY } else { 'https://ntfy.sh' })
+    }
+}
+
+function New-PantheonToken {
+    $bytes = New-Object byte[] 32
+    $rng = New-Object System.Security.Cryptography.RNGCryptoServiceProvider
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    return (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
+}
+
+function Write-PantheonRequestLog {
+    # One JSON line per outside request: when, what, ok or failed, bytes.
+    param($Settings, [string]$Url, [bool]$Ok, [long]$Bytes, [string]$Problem)
+    $logDir = Join-Path $Settings.DataRoot 'logs'
+    if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir | Out-Null }
+    $entry = [ordered]@{ at = (Get-PantheonNowMs); url = $Url; ok = $Ok; bytes = $Bytes; problem = $Problem }
+    $line = ($entry | ConvertTo-Json -Compress) + "`n"
+    [System.IO.File]::AppendAllText((Join-Path $logDir 'requests.jsonl'), $line, $script:Utf8NoBom)
+}
+
+function Send-PantheonPhoneAlert {
+    # Sends one line of text to the user's ntfy topic (opt-in; see docs/security.md). Returns '' when it went out,
+    # otherwise why not. The topic is never written to the request log. Tests point PANTHEON_NTFY at a file.
+    param($Settings, [string]$Topic, [string]$Text)
+    $target = [string]$Settings.PhoneTarget
+    $problem = ''
+    try {
+        if ($target -match '^https://') {
+            if ($Settings.DryRun) { return 'Dry run: nothing is sent' }
+            $bytes = $script:Utf8NoBom.GetBytes($Text)
+            [void](Invoke-WebRequest -Uri ($target.TrimEnd('/') + '/' + $Topic) -Method Post -Body $bytes -Headers @{ Title = 'Pantheon' } -UseBasicParsing -TimeoutSec 10)
+        } else {
+            [System.IO.File]::AppendAllText($target, ($Topic + "`t" + $Text + "`n"), $script:Utf8NoBom)
+        }
+    } catch { $problem = $_.Exception.Message }
+    Write-PantheonRequestLog -Settings $Settings -Url ($(if ($target -match '^https://') { $target.TrimEnd('/') } else { 'file' }) + '/(your topic)') -Ok ($problem -eq '') -Bytes $Text.Length -Problem $problem
+    return $problem
+}
+
+function Get-PantheonWorldStateMeta {
+    param($Settings)
+    $metaPath = Join-Path $Settings.DataRoot 'cache\worldstate.meta.json'
+    if (Test-Path -LiteralPath $metaPath) {
+        try { return ([System.IO.File]::ReadAllText($metaPath, $script:Utf8NoBom) | ConvertFrom-Json) } catch { return $null }
+    }
+    return $null
+}
+
+function Update-PantheonWorldState {
+    # Fetches the world state when the cached copy is missing or older than 20 minutes.
+    # A failed or unrecognised answer never replaces a good cached copy.
+    # MaxAgeMs: a shorter age for the background watch while phone alerts are on (R143).
+    param($Settings, [switch]$Force, [long]$MaxAgeMs = 0)
+    $maxAge = $(if ($MaxAgeMs -gt 0) { $MaxAgeMs } else { $script:WorldStateMaxAgeMs })
+    $cacheDir = Join-Path $Settings.DataRoot 'cache'
+    if (-not (Test-Path -LiteralPath $cacheDir)) { New-Item -ItemType Directory -Path $cacheDir | Out-Null }
+    $meta = Get-PantheonWorldStateMeta -Settings $Settings
+    $nowMs = Get-PantheonNowMs
+    if (-not $Force -and $meta -and $meta.ok -and (($nowMs - [long]$meta.fetchedAt) -lt $maxAge)) { return $meta }
+
+    $source = $Settings.WorldSource
+    $text = $null
+    $problem = ''
+    try {
+        if ($source -match '^https?://') {
+            $answer = Invoke-WebRequest -Uri $source -UseBasicParsing -TimeoutSec 15
+            $text = $answer.Content
+        } else {
+            $text = [System.IO.File]::ReadAllText($source, $script:Utf8NoBom)
+        }
+    } catch {
+        $problem = $_.Exception.Message
+    }
+    $bytes = 0
+    if ($text) { $bytes = $script:Utf8NoBom.GetByteCount($text) }
+    $label = $null
+    if ($text) {
+        $match = [regex]::Match($text, '"BuildLabel"\s*:\s*"([^"]{1,200})"')
+        if ($match.Success) { $label = $match.Groups[1].Value } elseif (-not $problem) { $problem = 'No BuildLabel in the answer' }
+    }
+    $ok = [bool]$label
+    Write-PantheonRequestLog -Settings $Settings -Url $source -Ok $ok -Bytes $bytes -Problem $problem
+
+    if ($ok) {
+        [System.IO.File]::WriteAllText((Join-Path $cacheDir 'worldstate.json'), $text, $script:Utf8NoBom)
+        $meta = [pscustomobject]@{ ok = $true; fetchedAt = $nowMs; buildLabel = $label; source = $source; bytes = $bytes; problem = '' }
+        [System.IO.File]::WriteAllText((Join-Path $cacheDir 'worldstate.meta.json'), ($meta | ConvertTo-Json -Compress), $script:Utf8NoBom)
+        return $meta
+    }
+    if ($meta -and $meta.ok) {
+        # Keep the last good copy; report the failed attempt beside it.
+        $meta | Add-Member -NotePropertyName lastProblem -NotePropertyValue $problem -Force
+        return $meta
+    }
+    return [pscustomobject]@{ ok = $false; fetchedAt = $nowMs; buildLabel = $null; source = $source; bytes = $bytes; problem = $problem }
+}
+
+function Send-PantheonResponse {
+    # -CacheSeconds: only for game pictures (/picture), which never change under one address.
+    param($Response, [int]$Status, [string]$ContentType, [byte[]]$Body, [int]$CacheSeconds = 0)
+    $Response.StatusCode = $Status
+    $Response.ContentType = $ContentType
+    $Response.Headers['X-Content-Type-Options'] = 'nosniff'
+    $Response.Headers['Cache-Control'] = $(if ($CacheSeconds -gt 0) { "private, max-age=$CacheSeconds" } else { 'no-store' })
+    $Response.Headers['Referrer-Policy'] = 'no-referrer'
+    $Response.Headers['Content-Security-Policy'] = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"
+    if ($null -eq $Body) { $Body = [byte[]]@() }
+    $Response.ContentLength64 = $Body.Length
+    if ($Body.Length -gt 0) { $Response.OutputStream.Write($Body, 0, $Body.Length) }
+    $Response.Close()
+}
+
+function Send-PantheonJson {
+    param($Response, [int]$Status, $Data)
+    $json = $Data | ConvertTo-Json -Compress -Depth 10
+    Send-PantheonResponse -Response $Response -Status $Status -ContentType 'application/json; charset=utf-8' -Body ($script:Utf8NoBom.GetBytes($json))
+}
+
+function Get-PantheonContentType {
+    param([string]$Extension)
+    switch ($Extension.ToLowerInvariant()) {
+        '.html' { return 'text/html; charset=utf-8' }
+        '.css'  { return 'text/css; charset=utf-8' }
+        '.js'   { return 'text/javascript; charset=utf-8' }
+        '.json' { return 'application/json; charset=utf-8' }
+        '.svg'  { return 'image/svg+xml' }
+        '.png'  { return 'image/png' }
+        '.jpg'  { return 'image/jpeg' }
+        '.webp' { return 'image/webp' }
+        '.ico'  { return 'image/x-icon' }
+        default { return $null }
+    }
+}
+
+function Test-PantheonRequestAllowed {
+    # Returns $null when the request may proceed, else @(status, reason).
+    param($Request, $State)
+    $hostHeader = $Request.Headers['Host']
+    $allowedHosts = @("127.0.0.1:$($State.Settings.Port)", "localhost:$($State.Settings.Port)")
+    if ($allowedHosts -notcontains $hostHeader) { return @(403, 'Unexpected host name') }
+    $origin = $Request.Headers['Origin']
+    if ($origin -and ($origin -ne $State.Origin) -and ($origin -ne "http://localhost:$($State.Settings.Port)")) { return @(403, 'Requests from other websites are refused') }
+    $fetchSite = $Request.Headers['Sec-Fetch-Site']
+    if ($fetchSite -and @('same-origin', 'none') -notcontains $fetchSite) { return @(403, 'Requests from other websites are refused') }
+    $rawPath = ($Request.RawUrl -split '\?', 2)[0]
+    $limit = $script:MaxBodyBytes
+    if ($rawPath -eq '/api/account/import') { $limit = 64MB }  # a whole inventory JSON
+    if ($Request.ContentLength64 -gt $limit) { return @(413, 'Request body too large') }
+    if ($rawPath -notmatch '^/[A-Za-z0-9_\-./]*$' -or $rawPath -match '\.\.') { return @(400, 'Bad path') }
+    $rawQuery = ($Request.RawUrl -split '\?', 2)
+    if ($rawQuery.Count -gt 1 -and $rawQuery[1] -notmatch '^[A-Za-z0-9_\-.=&%]*$') { return @(400, 'Bad query') }
+    return $null
+}
+
+function Get-PantheonPackageInfo {
+    # A packaged copy has manifest.json beside Start-Pantheon.cmd; a development copy has none.
+    param($Settings)
+    $path = Join-Path $Settings.RepoRoot 'manifest.json'
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    try { return ([System.IO.File]::ReadAllText($path, $script:Utf8NoBom) | ConvertFrom-Json) } catch { return $null }
+}
+
+function Test-PantheonIntegrity {
+    # Compares every installed file with the package manifest: missing or changed files are listed.
+    param($Settings)
+    $manifest = Get-PantheonPackageInfo -Settings $Settings
+    if (-not $manifest) { return [ordered]@{ packaged = $false; ok = $null; checked = 0; problems = @() } }
+    $problems = New-Object System.Collections.ArrayList
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($f in $manifest.files) {
+            if ($f.path -notmatch '^[A-Za-z0-9_\-./]+$' -or $f.path -match '\.\.') { [void]$problems.Add("$($f.path): bad name in manifest"); continue }
+            $full = Join-Path $Settings.RepoRoot ($f.path.Replace('/', '\'))
+            if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { [void]$problems.Add("$($f.path): missing"); continue }
+            $hash = (($sha.ComputeHash([System.IO.File]::ReadAllBytes($full)) | ForEach-Object { $_.ToString('x2') }) -join '')
+            if ($hash -ne $f.sha256) { [void]$problems.Add("$($f.path): changed or damaged") }
+        }
+    } finally { $sha.Dispose() }
+    return [ordered]@{ packaged = $true; ok = ($problems.Count -eq 0); checked = @($manifest.files).Count; problems = @($problems) }
+}
+
+function Get-PantheonQuery {
+    param([string]$RawUrl)
+    $query = @{}
+    $parts = $RawUrl -split '\?', 2
+    if ($parts.Count -lt 2) { return $query }
+    foreach ($pair in ($parts[1] -split '&')) {
+        $kv = $pair -split '=', 2
+        if ($kv[0]) { $query[[Uri]::UnescapeDataString($kv[0])] = $(if ($kv.Count -gt 1) { [Uri]::UnescapeDataString($kv[1].Replace('+', ' ')) } else { '' }) }
+    }
+    return $query
+}
+
+function Start-PantheonDataJob {
+    # Runs Update-PantheonGameData in a background runspace (no child process). One job at a time.
+    # -DeDropsOnly: read DE's drop tables page again into the current build (Huginn N-D), nothing else.
+    param($State, [string]$BuildLabel, [switch]$DeDropsOnly)
+    if ($State.DataJob -and -not $State.DataJob.Handle.IsCompleted) { return $false }
+    if ($State.DataJob) { try { $State.DataJob.Shell.Dispose() } catch { } }
+    $progress = [hashtable]::Synchronized(@{ state = 'starting'; step = 'Starting'; done = 0; total = 0; startedAt = (Get-PantheonNowMs); finishedAt = $null; kind = $(if ($DeDropsOnly) { 'dedrops' } else { 'gamedata' }) })
+    $shell = [powershell]::Create()
+    $job = {
+        param($ModulePath, $Settings, $Build, $Progress)
+        try {
+            Import-Module $ModulePath -Force
+            if ($Progress.kind -eq 'dedrops') { Update-PantheonDeDrops -Settings $Settings -Progress $Progress | Out-Null }
+            else { Update-PantheonGameData -Settings $Settings -BuildLabel $Build -Progress $Progress | Out-Null }
+        } catch {
+            $Progress.state = 'failed'; $Progress.step = $_.Exception.Message
+            $Progress.finishedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+        }
+    }
+    [void]$shell.AddScript($job.ToString()).AddArgument((Join-Path $PSScriptRoot 'Pantheon.Data.psm1')).AddArgument($State.Settings).AddArgument($BuildLabel).AddArgument($progress)
+    $State.DataJob = [pscustomobject]@{ Shell = $shell; Handle = $shell.BeginInvoke(); Progress = $progress }
+    return $true
+}
+
+function Start-PantheonShopJob {
+    # Plan 24 step 5: builds the shop table on this PC in a background runspace (helper\Pantheon.Shops.psm1): about 75
+    # paced requests to the wiki, then the second check, the drop guard and the change list. The table goes to
+    # <data>\shops\shops.json and is used only when the build passed. One job at a time. Returns 'started', 'running',
+    # 'off' (the wiki setting, or a test with no made-up pages) or 'nodata' (no game data to check the links against).
+    param($State)
+    if ($State.ShopJob -and -not $State.ShopJob.Handle.IsCompleted) { return 'running' }
+    if ($State.ShopJob) { try { $State.ShopJob.Shell.Dispose() } catch { }; $State.ShopJob = $null }
+    $source = Get-PantheonWikiSource
+    if ($null -eq $source -or (Get-PantheonUserSettings -Settings $State.Settings).wikiData -ne 'on') { return 'off' }
+    $current = Get-PantheonCurrentData -Settings $State.Settings
+    if (-not $current) { return 'nodata' }
+    $root = Join-Path $State.Settings.DataRoot 'shops'
+    if (-not (Test-Path -LiteralPath $root)) { New-Item -ItemType Directory -Path $root -Force | Out-Null }
+    $own = Join-Path $root 'shops.json'
+    $build = @{ HelperRoot = $PSScriptRoot; ExportFolder = (Join-Path (Join-Path (Join-Path $State.Settings.DataRoot 'gamedata') ([string]$current.build)) 'raw')
+        BeforeTable = $(if (Test-Path -LiteralPath $own) { $own } else { Join-Path $State.Settings.AppRoot 'data\wiki\shops.json' }); OutTable = $own; OutReport = (Join-Path $root 'report.json')
+        WorkFolder = (Join-Path $root 'work'); ProgressFile = (Join-Path $root 'progress.json'); PictureList = (Join-Path (Join-Path $State.Settings.DataRoot 'pictures') 'list.tsv') }
+    if ($source) { $build['WikiSource'] = (Join-Path $source 'shoppages') }   # tests: made-up pages, nothing online
+    if ($env:PANTHEON_SHOP_ITEMS) { $build['ItemLists'] = [string]$env:PANTHEON_SHOP_ITEMS }
+    try { Remove-Item -LiteralPath $build.ProgressFile -Force -ErrorAction SilentlyContinue } catch { }
+    $shell = [powershell]::Create()
+    $job = { param($ModulePath, $Build) Import-Module $ModulePath -Force; $Build['NowMs'] = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); [void](Invoke-PantheonShopBuild @Build) }
+    [void]$shell.AddScript($job.ToString()).AddArgument((Join-Path $PSScriptRoot 'Pantheon.Shops.psm1')).AddArgument($build)
+    $State.ShopJob = [pscustomobject]@{ Shell = $shell; Handle = $shell.BeginInvoke(); StartedAt = (Get-PantheonNowMs) }
+    return 'started'
+}
+
+function Get-PantheonShopStatus {
+    # For the page: whether a table built on this PC is in use, whether a build runs and how far it is, and the last
+    # build's report (counts, what the second check did not agree with, what changed), cut to what the page shows.
+    param($State)
+    $root = Join-Path $State.Settings.DataRoot 'shops'
+    $running = [bool]($State.ShopJob -and -not $State.ShopJob.Handle.IsCompleted)
+    $progress = $null; $report = $null
+    $read = { param($p) if (Test-Path -LiteralPath $p) { try { [System.IO.File]::ReadAllText($p, $script:Utf8NoBom) | ConvertFrom-Json } catch { $null } } else { $null } }
+    if ($running) { $p = & $read (Join-Path $root 'progress.json'); if ($p) { $progress = [ordered]@{ done = [int]$p.done; total = [int]$p.total; phase = ([string]$p.phase -replace '[^A-Za-z0-9 .,:()\x27&-]', ''); requests = [int]$p.requests } } }
+    $r = & $read (Join-Path $root 'report.json')
+    if ($r) {
+        $bad = @($r.disagreements | Where-Object { $_ })
+        $report = [ordered]@{ ok = [bool]$r.ok; problem = [string]$r.problem; builtAt = [long]$r.builtAt; requests = [int]$r.requests
+            counts = $(if ($r.counts) { [ordered]@{ shops = [int]$r.counts.shops; wares = [int]$r.counts.wares; linked = [int]$r.counts.linked } } else { $null })
+            unknownIds = @($bad | Where-Object { $_.kind -eq 'unknownId' }).Count; nameDiffers = @($bad | Where-Object { $_.kind -eq 'nameDiffers' }).Count
+            disagreements = @($bad | Select-Object -First 40 | ForEach-Object { [ordered]@{ shop = [string]$_.shop; ware = [string]$_.ware; kind = [string]$_.kind; note = [string]$_.note } })
+            changes = @($(if ($r.changes) { @($r.changes.shops) } else { @() }) | Where-Object { $_ } | Select-Object -First 40 | ForEach-Object { [ordered]@{ name = [string]$_.name; before = [int]$_.before; after = [int]$_.after; added = [int]$_.added; removed = [int]$_.removed; changed = [int]$_.changed } })
+            repaired = @($r.repaired | Where-Object { $_ } | ForEach-Object { [string]$_ }) }
+    }
+    return [ordered]@{ own = (Test-Path -LiteralPath (Join-Path $root 'shops.json')); running = $running; progress = $progress; report = $report
+        setting = [string](Get-PantheonUserSettings -Settings $State.Settings).wikiData }
+}
+
+function Get-PantheonDataStatus {
+    param($State)
+    $world = Get-PantheonWorldStateMeta -Settings $State.Settings
+    $current = Get-PantheonCurrentData -Settings $State.Settings
+    $report = $null
+    if ($current) { $report = Get-PantheonDataReport -Settings $State.Settings -Build $current.build }
+    $worldBuild = $null
+    if ($world -and $world.ok) { $worldBuild = ConvertTo-PantheonSafeBuild -BuildLabel $world.buildLabel }
+    $progress = $null
+    if ($State.DataJob) { $progress = @{} + $State.DataJob.Progress }
+    return [ordered]@{
+        current     = $current
+        # (@(...) around the choice: with no game data yet an empty list must stay a list, not turn into nothing.)
+        files       = @(if ($report) { @($report.files | ForEach-Object { [ordered]@{ key = $_.key; ok = $_.ok; entries = $_.entries; bytes = $_.bytes; sourceModifiedAt = $(if ($_.PSObject.Properties.Name -contains 'sourceModifiedAt') { $_.sourceModifiedAt } else { $null }); lastUpdate = $(if ($_.PSObject.Properties.Name -contains 'lastUpdate') { $_.lastUpdate } else { $null }) } }) } else { @() })
+        warnings    = @(if ($report -and $report.PSObject.Properties.Name -contains 'warnings') { @($report.warnings) } else { @() })
+        worldBuild  = $worldBuild
+        needsUpdate = [bool]($worldBuild -and (-not $current -or $current.build -ne $worldBuild -or ($env:PANTHEON_DROPS_BASE -ne 'off' -and $report -and -not @($report.files | Where-Object { $_.key -eq 'Drops' -and $_.ok }).Count) -or
+            ($env:PANTHEON_DE_DROPS -ne 'off' -and $report -and -not @($report.files | Where-Object { $_.key -eq 'DeDrops' }).Count)))   # data from before P2.5
+        running     = [bool]($State.DataJob -and -not $State.DataJob.Handle.IsCompleted)
+        progress    = $progress
+        # Huginn N-D: DE's drop tables as kept for the current build, and whether a re-read kept the copy it replaced.
+        deDrops     = $(if ($report) { $e = @($report.files | Where-Object { $_.key -eq 'DeDrops' }) | Select-Object -First 1
+            if ($e) { [ordered]@{ ok = [bool]$e.ok; lastUpdate = $(if ($e.PSObject.Properties['lastUpdate']) { $e.lastUpdate } else { $null })
+                previousLastUpdate = $(if ($e.PSObject.Properties['previousLastUpdate']) { $e.previousLastUpdate } else { $null })
+                checkedAt = $(if ($e.PSObject.Properties['checkedAt']) { $e.checkedAt } else { $report.finishedAt })
+                replacedAt = $(if ($e.PSObject.Properties['replacedAt']) { $e.replacedAt } else { $null })
+                hasPrevious = [bool](Get-PantheonExportFilePath -Settings $State.Settings -Build $current.build -Key 'DeDropsPrev') } } else { $null } } else { $null })
+    }
+}
+
+function Update-PantheonDeDropsWatch {
+    # Huginn N-D: DE edits its drop tables between game builds, so the current build's copy is read again once a day
+    # while Pantheon runs (checked every 10 minutes). Off with PANTHEON_DE_DROPS=off or PANTHEON_NO_AUTODATA=1.
+    param($State)
+    $now = Get-PantheonNowMs
+    if (($now - $State.DeDropsCheckedAt) -lt 600000) { return }
+    $State.DeDropsCheckedAt = $now
+    if ($env:PANTHEON_NO_AUTODATA -eq '1' -or $env:PANTHEON_DE_DROPS -eq 'off') { return }
+    if ($State.DataJob -and -not $State.DataJob.Handle.IsCompleted) { return }
+    $status = Get-PantheonDataStatus -State $State
+    if (-not $status.current -or -not $status.deDrops -or $status.needsUpdate) { return }
+    if (($now - [long]$status.deDrops.checkedAt) -lt 86400000) { return }
+    [void](Start-PantheonDataJob -State $State -DeDropsOnly)
+}
+
+$script:Themes = @('vitruvian', 'pantheon', 'nocturne', 'dune', 'tide', 'wash', 'quiet')
+$script:MotionModes = @('auto', 'reduced', 'full')
+
+# s47: the player's own boosters, entered by hand in the page's header (they cannot be read from anywhere): which kind,
+# when it was started and when it ends (unix ms). The kinds are the page's (app/js/engine/boosters.js, KINDS).
+$script:BoosterKinds = @('affinity', 'credit', 'resource', 'resourceChance', 'modChance')
+$script:BoosterMax = 10
+$script:BoosterMaxMs = 400L * 86400000
+
+function ConvertTo-PantheonBoosters {
+    # A stored or sent list of boosters, checked: @{ ok; list } with every entry as @{ kind; from; to }, or ok = $false
+    # when the value is not a list of at most ten boosters. Whether one has run out is the page's to say (it drops
+    # those and saves the list again).
+    param($Value)
+    if ($null -eq $Value) { return @{ ok = $true; list = @() } }
+    if ($Value -isnot [array]) { return @{ ok = $false; list = @() } }
+    if ($Value.Count -gt $script:BoosterMax) { return @{ ok = $false; list = @() } }
+    $list = @()
+    foreach ($b in $Value) {
+        if ($null -eq $b -or $b -is [string] -or $b -is [ValueType] -or $b -is [array]) { return @{ ok = $false; list = @() } }
+        $names = @($b.PSObject.Properties.Name)
+        if ($names -notcontains 'kind' -or $names -notcontains 'from' -or $names -notcontains 'to') { return @{ ok = $false; list = @() } }
+        if ($b.kind -isnot [string] -or $script:BoosterKinds -cnotcontains $b.kind) { return @{ ok = $false; list = @() } }
+        if ([string]$b.from -notmatch '^\d{1,14}$' -or [string]$b.to -notmatch '^\d{1,14}$') { return @{ ok = $false; list = @() } }
+        $from = [long][string]$b.from; $to = [long][string]$b.to
+        if ($to -le $from -or ($to - $from) -gt $script:BoosterMaxMs) { return @{ ok = $false; list = @() } }
+        $list += [ordered]@{ kind = [string]$b.kind; from = $from; to = $to }
+    }
+    return @{ ok = $true; list = @($list) }
+}
+
+function Get-PantheonUserSettings {
+    # Defaults merged with %APPDATA%\Pantheon\settings.json (or PANTHEON_CONFIG). Unknown or bad values fall back to defaults.
+    param($Settings)
+    $result = [ordered]@{ theme = 'vitruvian'; motion = 'auto'; account = $null; alecaframe = 'on'; eelog = 'off'   # EE.log is opt-in (planning Q10)
+        news = 'on'; newsBackfillMonths = 12; newsRegularHours = 6; newsAnticipationMinutes = 10; newsAlerts = 'off'
+        icon = 'tile'; shortcutsAt = $null   # Session 6: icon style; when the shortcuts were made (once, then by the Settings button)
+        boosters = @()
+        invigorationLookup = 'off'; invigorationName = ''   # s47: asking browse.wf for the next invigorations is opt-in
+        liveExtras = 'off'   # s48: invasion mission types and bounties from browse.wf's live service are opt-in
+        # Plan 25: Pantheon in its own window (the browser where that cannot be had); closing the window quits
+        # Pantheon unless keepRunning is on (the owner's rule: off by default); the window's text size in percent.
+        ownWindow = 'on'; keepRunning = 'off'; textSize = 100
+        # Plan 24 (the owner, 2026-11-27): what Ebisu needs from the WARFRAME Wiki is read by default (Acrithis's
+        # weekly stock, pictures the game's own list lacks); this switch turns it off.
+        wikiData = 'on'
+        # Plan 26 (the owner, 2026-11-27): the local AI is opt-in: off until switched on; the model chosen for it.
+        cephalon = 'off'; cephalonModel = ''
+        # s52 (the owner, 2026-11-27): the things the player has marked to keep (names: Pantheon never calls them safe
+        # to use up or sell); platinum prices from a market-price service and build pages read from Overframe are
+        # allowed, each with a switch.
+        keep = @(); marketPrices = 'on' }
+    $path = Join-Path $Settings.ConfigRoot 'settings.json'
+    if (Test-Path -LiteralPath $path) {
+        try {
+            $saved = [System.IO.File]::ReadAllText($path, $script:Utf8NoBom) | ConvertFrom-Json
+            if ($saved.PSObject.Properties.Name -contains 'theme' -and $script:Themes -contains $saved.theme) { $result.theme = [string]$saved.theme }
+            if ($saved.PSObject.Properties.Name -contains 'motion' -and $script:MotionModes -contains $saved.motion) { $result.motion = [string]$saved.motion }
+            if ($saved.PSObject.Properties.Name -contains 'account' -and [string]$saved.account -match '^[0-9a-f]{64}$') { $result.account = [string]$saved.account }
+            if ($saved.PSObject.Properties.Name -contains 'alecaframe' -and @('on', 'off') -contains $saved.alecaframe) { $result.alecaframe = [string]$saved.alecaframe }
+            if ($saved.PSObject.Properties.Name -contains 'eelog' -and @('on', 'off') -contains $saved.eelog) { $result.eelog = [string]$saved.eelog }
+            # Huginn (plan 19): on by default; back-fill months, regular hours, anticipation minutes; alerts off for now.
+            foreach ($k in @('news', 'newsAlerts')) { if ($saved.PSObject.Properties.Name -contains $k -and @('on', 'off') -contains $saved.$k) { $result[$k] = [string]$saved.$k } }
+            foreach ($k in @('newsBackfillMonths', 'newsRegularHours', 'newsAnticipationMinutes')) { if ($saved.PSObject.Properties.Name -contains $k -and [string]$saved.$k -match '^\d{1,3}$') { $result[$k] = [int]$saved.$k } }
+            if ($saved.PSObject.Properties.Name -contains 'icon' -and (Get-PantheonIconStyles) -contains $saved.icon) { $result.icon = [string]$saved.icon }
+            if ($saved.PSObject.Properties.Name -contains 'shortcutsAt' -and [string]$saved.shortcutsAt -match '^\d{1,15}$') { $result.shortcutsAt = [long]$saved.shortcutsAt }
+            if ($saved.PSObject.Properties.Name -contains 'invigorationLookup' -and @('on', 'off') -contains $saved.invigorationLookup) { $result.invigorationLookup = [string]$saved.invigorationLookup }
+            if ($saved.PSObject.Properties.Name -contains 'liveExtras' -and @('on', 'off') -contains $saved.liveExtras) { $result.liveExtras = [string]$saved.liveExtras }
+            if ($saved.PSObject.Properties.Name -contains 'keep') { $result.keep = @(@($saved.keep) | Where-Object { $_ -is [string] -and $_.Length -ge 1 -and $_.Length -le 80 -and $_ -notmatch '[<>]' } | Select-Object -First 300) }
+            foreach ($k in @('ownWindow', 'keepRunning', 'wikiData', 'cephalon', 'marketPrices')) { if ($saved.PSObject.Properties.Name -contains $k -and @('on', 'off') -contains $saved.$k) { $result[$k] = [string]$saved.$k } }
+            if ($saved.PSObject.Properties.Name -contains 'cephalonModel' -and $saved.cephalonModel -is [string] -and ($saved.cephalonModel -eq '' -or (Test-PantheonCephalonModelName $saved.cephalonModel))) { $result.cephalonModel = [string]$saved.cephalonModel }
+            if ($saved.PSObject.Properties.Name -contains 'textSize' -and [string]$saved.textSize -match '^\d{2,3}$' -and [int]$saved.textSize -ge 50 -and [int]$saved.textSize -le 300) { $result.textSize = [int]$saved.textSize }
+            if ($saved.PSObject.Properties.Name -contains 'invigorationName' -and $saved.invigorationName -is [string]) { $result.invigorationName = (ConvertTo-PantheonInvigorationName -Value $saved.invigorationName) }
+            if ($saved.PSObject.Properties.Name -contains 'boosters') { $own = ConvertTo-PantheonBoosters -Value $saved.boosters; if ($own.ok) { $result.boosters = @($own.list) } }
+        } catch { }
+    }
+    return $result
+}
+
+function Save-PantheonUserSettings {
+    # Merges key by key into settings.json, keeping other keys and a .prev backup.
+    param($Settings, $Changes)
+    $path = Join-Path $Settings.ConfigRoot 'settings.json'
+    $existing = [ordered]@{}
+    if (Test-Path -LiteralPath $path) {
+        try {
+            $old = [System.IO.File]::ReadAllText($path, $script:Utf8NoBom) | ConvertFrom-Json
+            foreach ($p in $old.PSObject.Properties) { $existing[$p.Name] = $p.Value }
+            Copy-Item -LiteralPath $path -Destination ($path + '.prev') -Force
+        } catch { }
+    }
+    foreach ($key in $Changes.Keys) { $existing[$key] = $Changes[$key] }
+    $existing['savedAt'] = Get-PantheonNowMs
+    [System.IO.File]::WriteAllText($path, ($existing | ConvertTo-Json -Depth 4), $script:Utf8NoBom)
+}
+
+function Read-PantheonJsonBody {
+    param($Request, [int]$MaxBytes = 65536)
+    if ($Request.ContentLength64 -gt $MaxBytes) { throw 'Request body too large' }
+    $reader = New-Object System.IO.StreamReader($Request.InputStream, $script:Utf8NoBom)
+    try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    if ($text.Length -gt $MaxBytes) { throw 'Request body too large' }
+    return ($text | ConvertFrom-Json)
+}
+
+function Start-PantheonAccountJob {
+    # Imports AlecaFrame's file in a background runspace (decrypting and parsing takes a moment).
+    param($State)
+    if ($State.AccountJob -and -not $State.AccountJob.Handle.IsCompleted) { return $false }
+    if ($State.AccountJob) { try { $State.AccountJob.Shell.Dispose() } catch { } }
+    $box = [hashtable]::Synchronized(@{ state = 'running'; startedAt = (Get-PantheonNowMs); result = $null })
+    $shell = [powershell]::Create()
+    $job = {
+        param($ModulePath, $Settings, $Box, $EeLogPath)
+        try {
+            Import-Module $ModulePath -Force
+            $Box.result = Import-PantheonAlecaFile -Settings $Settings
+            $Box.state = $(if ($Box.result.ok) { 'done' } else { 'refused' })
+            # P2: a new snapshot can be a mission's "after"; work the ledger out again (rewards, loadout).
+            if ($Box.result.ok -and $EeLogPath) {
+                try { Import-Module $EeLogPath -Force; [void](Update-PantheonMissionLedger -Settings $Settings) } catch { $Box.ledgerProblem = $_.Exception.Message }
+            }
+        } catch { $Box.state = 'failed'; $Box.result = [pscustomobject]@{ ok = $false; problem = $_.Exception.Message } }
+        $Box.finishedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    }
+    [void]$shell.AddScript($job.ToString()).AddArgument((Join-Path $PSScriptRoot 'Pantheon.Account.psm1')).AddArgument($State.Settings).AddArgument($box).AddArgument((Join-Path $PSScriptRoot 'Pantheon.EeLog.psm1'))
+    $State.AccountJob = [pscustomobject]@{ Shell = $shell; Handle = $shell.BeginInvoke(); Box = $box }
+    return $true
+}
+
+function Update-PantheonAlecaWatch {
+    # Called from the request loop every couple of seconds: when AlecaFrame's file changes and then
+    # stays the same for 1.5 s, import it. Also picks the imported account if none is chosen yet.
+    param($State)
+    $now = Get-PantheonNowMs
+    if (($now - $State.AlecaWatch.checkedAt) -lt 2000) { return }
+    $State.AlecaWatch.checkedAt = $now
+    if ($State.AccountJob -and $State.AccountJob.Handle.IsCompleted -and -not $State.AlecaWatch.handled) {
+        $State.AlecaWatch.handled = $true
+        $res = $State.AccountJob.Box.result
+        $State.AlecaWatch.lastResult = $res
+        if ($res -and $res.ok) {
+            $user = Get-PantheonUserSettings -Settings $State.Settings
+            if (-not $user.account) { Save-PantheonUserSettings -Settings $State.Settings -Changes @{ account = $res.key } }
+        }
+    }
+    if ((Get-PantheonUserSettings -Settings $State.Settings).alecaframe -ne 'on') { return }
+    $path = Get-PantheonAlecaPath
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $State.AlecaWatch.found = $false; return }
+    $State.AlecaWatch.found = $true
+    $info = Get-Item -LiteralPath $path
+    $stamp = '{0}|{1}' -f $info.LastWriteTimeUtc.Ticks, $info.Length
+    if ($stamp -ne $State.AlecaWatch.stamp) { $State.AlecaWatch.stamp = $stamp; $State.AlecaWatch.changedAt = $now; return }
+    if ($State.AlecaWatch.importedStamp -ne $stamp -and ($now - $State.AlecaWatch.changedAt) -ge 1500) {
+        if (Start-PantheonAccountJob -State $State) { $State.AlecaWatch.importedStamp = $stamp; $State.AlecaWatch.handled = $false }
+    }
+}
+
+function Start-PantheonEeJob {
+    # Reads EE.log in a background runspace (a long log takes seconds to parse). One read at a time.
+    param($State)
+    if ($State.EeJob -and -not $State.EeJob.Handle.IsCompleted) { return $false }
+    if ($State.EeJob) { try { $State.EeJob.Shell.Dispose() } catch { } }
+    $box = [hashtable]::Synchronized(@{ state = 'running'; startedAt = (Get-PantheonNowMs); result = $null })
+    $shell = [powershell]::Create()
+    $job = {
+        param($ModulePath, $Settings, $Box)
+        try {
+            Import-Module $ModulePath -Force
+            $Box.result = Update-PantheonEeLogRead -Settings $Settings
+            $Box.state = $(if ($Box.result.ok) { 'done' } else { 'refused' })
+        } catch { $Box.state = 'failed'; $Box.result = [pscustomobject]@{ ok = $false; problem = $_.Exception.Message } }
+    }
+    [void]$shell.AddScript($job.ToString()).AddArgument((Join-Path $PSScriptRoot 'Pantheon.EeLog.psm1')).AddArgument($State.Settings).AddArgument($box)
+    $State.EeJob = [pscustomobject]@{ Shell = $shell; Handle = $shell.BeginInvoke(); Box = $box }
+    return $true
+}
+
+function Update-PantheonEeLogWatch {
+    # When EE.log reading is on and the log changed, re-read it at most every 30 s (PANTHEON_EELOG_EVERY_MS).
+    param($State)
+    $now = Get-PantheonNowMs
+    $w = $State.EeWatch
+    if (($now - $w.checkedAt) -lt 2000) { return }
+    $w.checkedAt = $now
+    if ($State.EeJob -and $State.EeJob.Handle.IsCompleted -and -not $w.handled) { $w.handled = $true; $w.lastResult = $State.EeJob.Box.result }
+    if ((Get-PantheonUserSettings -Settings $State.Settings).eelog -ne 'on') { return }
+    $path = Get-PantheonEeLogPath
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $w.found = $false; return }
+    $w.found = $true
+    $info = Get-Item -LiteralPath $path
+    $stamp = '{0}|{1}' -f $info.LastWriteTimeUtc.Ticks, $info.Length
+    if ($stamp -eq $w.readStamp) { return }
+    $every = $(if ($env:PANTHEON_EELOG_EVERY_MS -match '^\d+$') { [long]$env:PANTHEON_EELOG_EVERY_MS } else { [long]30000 })
+    if ($w.readAt -gt 0 -and ($now - $w.readAt) -lt $every) { return }
+    if (Start-PantheonEeJob -State $State) { $w.readStamp = $stamp; $w.readAt = $now; $w.handled = $false }
+}
+
+function Start-PantheonNewsJob {
+    # Huginn: reads DE's feeds, the in-game news and a slice of the back-fill in a background runspace (requests to
+    # the forums and the Wayback Machine take seconds). One run at a time. Force = "Check now".
+    param($State, [switch]$Force)
+    if ($State.NewsJob -and -not $State.NewsJob.Handle.IsCompleted) { return $false }
+    if ($State.NewsJob) { try { $State.NewsJob.Shell.Dispose() } catch { } }
+    $box = [hashtable]::Synchronized(@{ state = 'running'; step = 'Starting'; startedAt = (Get-PantheonNowMs); result = $null; problem = '' })
+    $shell = [powershell]::Create()
+    $job = {
+        param($ModulePath, $Settings, $User, $Box, $Force)
+        try {
+            Import-Module $ModulePath -Force
+            $Box.result = Invoke-PantheonNewsStep -Settings $Settings -User $User -Force:$Force -Progress $Box
+            $Box.state = 'done'
+        } catch { $Box.state = 'failed'; $Box.problem = $_.Exception.Message }
+        $Box.finishedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    }
+    $user = Get-PantheonUserSettings -Settings $State.Settings
+    [void]$shell.AddScript($job.ToString()).AddArgument((Join-Path $PSScriptRoot 'Pantheon.News.psm1')).AddArgument($State.Settings).AddArgument($user).AddArgument($box).AddArgument([bool]$Force)
+    $State.NewsJob = [pscustomobject]@{ Shell = $shell; Handle = $shell.BeginInvoke(); Box = $box }
+    return $true
+}
+
+function Update-PantheonNewsWatch {
+    # Every 30 s: when a feed or the back-fill is due (plan 19 section 7: regular hours, anticipation minutes while
+    # a window is open, never twice in 10 minutes), refresh the world state (its own 20-minute cache; a new game
+    # build opens a window) and start a run. PANTHEON_NEWS_AUTO=0 turns the automatic runs off (tests).
+    param($State)
+    $now = Get-PantheonNowMs
+    $w = $State.NewsWatch
+    if (($now - $w.checkedAt) -lt 30000) { return }
+    $w.checkedAt = $now
+    if ($State.NewsJob -and $State.NewsJob.Handle.IsCompleted -and -not $w.handled) { $w.handled = $true; $w.lastRun = @{} + $State.NewsJob.Box }
+    if ($State.NewsJob -and -not $State.NewsJob.Handle.IsCompleted) { return }
+    if ($env:PANTHEON_NEWS_AUTO -eq '0') { return }
+    $user = Get-PantheonUserSettings -Settings $State.Settings
+    if ($user.news -ne 'on') { return }
+    $status = Get-PantheonNewsStatus -Settings $State.Settings -User $user -NowMs $now
+    if (-not (@($status.feeds | Where-Object { $_.due }).Count -or $status.backfillDue)) { return }
+    try { [void](Update-PantheonWorldState -Settings $State.Settings) } catch { }
+    if (Start-PantheonNewsJob -State $State) { $w.handled = $false }
+}
+
+# ---------- The background watch (R143) ----------
+# While Pantheon runs, with the page open or closed: the world state is read every 5 minutes while phone alerts are
+# on (else every 20), a new game build brings its game data down, and, with phone alerts on, Kairos's matches for
+# the goals are worked out by the page's own rules (Pantheon.Watch.psm1, app/js/engine/watch.js) and each new one is
+# sent to the phone once. PANTHEON_WATCH=off turns the watch off (tests drive it by hand).
+$script:WatchEveryMs = 30000
+$script:WatchRoundMs = 5 * 60000
+$script:WatchWorldOnMs = 5 * 60000
+$script:WatchDataRetryMs = 60 * 60000
+
+function Get-PantheonWatchSignature {
+    # What the watch list depends on: the game build, the current account's last import, the saved goals.
+    param($State)
+    $current = Get-PantheonCurrentData -Settings $State.Settings
+    if (-not $current) { return $null }
+    $user = Get-PantheonUserSettings -Settings $State.Settings
+    $acct = ''
+    if ($user.account) {
+        $a = @(Get-PantheonAccounts -Settings $State.Settings | Where-Object { $_.key -eq $user.account }) | Select-Object -First 1
+        if ($a) { $acct = [string]$a.key + '@' + [string]$a.importedAt }
+    }
+    $goalsPath = Get-PantheonGoalsPath -Settings $State.Settings
+    $goalsStamp = 0L
+    if (Test-Path -LiteralPath $goalsPath -PathType Leaf) { $goalsStamp = (Get-Item -LiteralPath $goalsPath).LastWriteTimeUtc.Ticks }
+    $raw = Join-Path (Join-Path (Join-Path $State.Settings.DataRoot 'gamedata') $current.build) 'raw'
+    return [pscustomobject]@{ text = "1|$($current.build)|$acct|$goalsStamp"; raw = $raw; account = $(if ($acct) { $user.account } else { $null }) }
+}
+
+function Start-PantheonWatchListJob {
+    # Works out the watch list in a background runspace (the game data takes a few seconds). One at a time.
+    param($State, $Signature)
+    if ($State.WatchJob -and -not $State.WatchJob.Handle.IsCompleted) { return $false }
+    if ($State.WatchJob) { try { $State.WatchJob.Shell.Dispose() } catch { } }
+    $inventory = ''
+    if ($Signature.account) { $p = Get-PantheonAccountFile -Settings $State.Settings -Key $Signature.account -Name 'inventory.json'; if ($p) { $inventory = $p } }
+    $goalsJson = ConvertTo-Json -InputObject @(Get-PantheonGoals -Settings $State.Settings) -Depth 6 -Compress
+    $box = [hashtable]::Synchronized(@{ state = 'running'; startedAt = (Get-PantheonNowMs); result = $null; problem = ''; signature = $Signature.text })
+    $shell = [powershell]::Create()
+    $job = {
+        param($ModulePath, $AppRoot, $RawDir, $Inventory, $GoalsJson, $OutPath, $Signature, $Box)
+        try {
+            Import-Module $ModulePath -Force
+            $Box.result = Update-PantheonWatchList -AppRoot $AppRoot -RawDir $RawDir -InventoryPath $Inventory -GoalsJson $GoalsJson -OutPath $OutPath -Signature $Signature -NowMs ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
+            $Box.state = $(if ($Box.result.ok) { 'done' } else { 'failed' })
+            if (-not $Box.result.ok) { $Box.problem = $Box.result.problem }
+        } catch { $Box.state = 'failed'; $Box.problem = $_.Exception.Message }
+        $Box.finishedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+        [GC]::Collect()
+    }
+    [void]$shell.AddScript($job.ToString()).AddArgument((Join-Path $PSScriptRoot 'Pantheon.Watch.psm1')).AddArgument($State.Settings.AppRoot).AddArgument($Signature.raw).AddArgument($inventory).AddArgument($goalsJson).AddArgument((Get-PantheonWatchPath -Settings $State.Settings)).AddArgument($Signature.text).AddArgument($box)
+    $State.WatchJob = [pscustomobject]@{ Shell = $shell; Handle = $shell.BeginInvoke(); Box = $box }
+    $State.Watch.jobHandled = $false
+    return $true
+}
+
+function Invoke-PantheonWatchRound {
+    # Matches the world view against the stored watch list and sends each new line to the phone once.
+    # Returns @{ found; sent; problem }.
+    param($State, [long]$NowMs)
+    $w = $State.Watch
+    $listPath = Get-PantheonWatchPath -Settings $State.Settings
+    if (-not (Test-Path -LiteralPath $listPath -PathType Leaf)) { return @{ found = 0; sent = 0; problem = 'Your goals'' needs are not worked out yet' } }
+    $kairos = Get-PantheonKairos -Settings $State.Settings
+    $view = Get-PantheonWorldView -Path (Join-Path $State.Settings.DataRoot 'cache\worldstate.json')
+    if (-not $view) { return @{ found = 0; sent = 0; problem = 'The world state could not be read' } }
+    $r = Get-PantheonWatchLines -AppRoot $State.Settings.AppRoot -WorldJson (ConvertTo-Json -InputObject $view -Depth 10 -Compress) -ListJson ([System.IO.File]::ReadAllText($listPath, $script:Utf8NoBom)) -NowMs $NowMs
+    $sent = 0; $problem = ''
+    foreach ($line in $r.lines) {
+        $key = [string]$line.key; $text = ([string]$line.text -replace '[\x00-\x1f]', ' ').Trim()
+        if (-not (Test-PantheonKairosAlertKey $key) -or $text.Length -lt 1) { continue }
+        if (Test-PantheonKairosSent -Settings $State.Settings -Key $key -NowMs $NowMs) { continue }
+        if (-not $kairos.phone.on -or -not $kairos.phone.topic) { break }
+        $why = Send-PantheonPhoneAlert -Settings $State.Settings -Topic $kairos.phone.topic -Text $text
+        if ($why) { $problem = "An alert was not sent ($why)"; break }   # not marked sent: the next round tries again
+        Add-PantheonKairosSent -Settings $State.Settings -Key $key -NowMs $NowMs
+        $sent++; $w.lastSentAt = $NowMs
+    }
+    return @{ found = $r.found; sent = $sent; problem = $problem }
+}
+
+function Update-PantheonBackgroundWatch {
+    # Every 30 s from the helper's loop. Cheap unless something is due.
+    param($State)
+    $now = Get-PantheonNowMs
+    $w = $State.Watch
+    if (($now - $w.checkedAt) -lt $script:WatchEveryMs) { return }
+    $w.checkedAt = $now
+    if ($State.WatchJob -and $State.WatchJob.Handle.IsCompleted -and -not $w.jobHandled) {
+        $w.jobHandled = $true
+        $box = $State.WatchJob.Box
+        if ($box.state -eq 'done') { $w.problem = ''; $w.failedSignature = '' }
+        else { $w.problem = 'Working out your goals'' needs failed: ' + $box.problem; $w.failedSignature = $box.signature; Write-Host "Background watch: $($w.problem)" }
+        try { $State.WatchJob.Shell.Dispose() } catch { }
+        $State.WatchJob = $null
+    }
+    if ($env:PANTHEON_WATCH -eq 'off') { return }
+    $kairos = Get-PantheonKairos -Settings $State.Settings
+    $on = [bool]($kairos.phone.on -and $kairos.phone.topic)
+    $w.on = $on
+    # 1. The world state: every 5 minutes while phone alerts are on, else the usual 20.
+    $meta = Update-PantheonWorldState -Settings $State.Settings -MaxAgeMs $(if ($on) { $script:WatchWorldOnMs } else { 0 })
+    $fetchedAt = 0L; if ($meta -and $meta.PSObject.Properties['fetchedAt']) { $fetchedAt = [long]$meta.fetchedAt }
+    $worldChanged = ($fetchedAt -ne $w.worldAt)
+    $w.worldAt = $fetchedAt
+    # 2. A new game build (or data that failed before, once an hour): its game data comes down in the background.
+    if ($meta -and $meta.ok -and $worldChanged -and $env:PANTHEON_NO_AUTODATA -ne '1' -and ($now - $w.dataTriedAt) -ge $script:WatchDataRetryMs) {
+        if (-not ($State.DataJob -and -not $State.DataJob.Handle.IsCompleted)) {
+            $status = Get-PantheonDataStatus -State $State
+            if ($status.needsUpdate) {
+                $w.dataTriedAt = $now
+                Write-Host 'Game data is older than the game: downloading in the background.'
+                [void](Start-PantheonDataJob -State $State -BuildLabel $meta.buildLabel)
+            }
+        }
+    }
+    if (-not $on) { return }
+    # 3. The watch list, worked out again when the game data, the account or the goals changed.
+    $sig = Get-PantheonWatchSignature -State $State
+    if (-not $sig) { $w.problem = 'No game data yet'; return }
+    $stored = Get-PantheonWatchList -Settings $State.Settings
+    $storedSig = ''; $storedAt = 0L
+    if ($stored -and $stored.PSObject.Properties['signature']) { $storedSig = [string]$stored.signature; $storedAt = [long]$stored.at }
+    if ($storedSig -ne $sig.text -and $w.failedSignature -ne $sig.text) { [void](Start-PantheonWatchListJob -State $State -Signature $sig) }
+    if (-not $stored) { return }
+    # 4. The round: on a new world state or watch list, else every 5 minutes.
+    if (-not $worldChanged -and $storedAt -eq $w.roundListAt -and ($now - $w.lastRound) -lt $script:WatchRoundMs) { return }
+    try {
+        $r = Invoke-PantheonWatchRound -State $State -NowMs $now
+        $w.lastRound = $now; $w.lastFound = $r.found; $w.roundListAt = $storedAt
+        if ($r.sent) { Write-Host "Background watch: $($r.sent) phone alert(s) sent." }
+        if ($r.problem) { $w.problem = $r.problem } elseif ($w.problem -notlike 'Working out*') { $w.problem = '' }
+    } catch { $w.lastRound = $now; $w.problem = 'The check failed: ' + $_.Exception.Message; Write-Host "Background watch: $($w.problem)" }
+}
+
+function Update-PantheonTrayState {
+    # From the helper's loop: acts on what was chosen in the tray (Quit, Phone alerts) and keeps its tip current.
+    param($State)
+    $box = $State.Tray.Box
+    if ($box.Ended) { if ($box.Error) { Write-Host "Tray icon stopped: $($box.Error)" }; if ($State.Tray.Hidden) { [void][Pantheon.HelperWindow]::Set($true) }; $State.Tray = $null; return }
+    if ($box.Quit) { Write-Host 'Quit was chosen in the tray: stopping.'; $State.Running = $false; return }
+    $now = Get-PantheonNowMs
+    $toggle = [bool]$box.ToggleAlerts
+    if (-not $toggle -and ($now - $State.Watch.trayAt) -lt 5000) { return }
+    $State.Watch.trayAt = $now
+    $phone = (Get-PantheonKairos -Settings $State.Settings).phone
+    if ($toggle) {
+        $box.ToggleAlerts = $false
+        if ($phone.topic) {
+            $r = Set-PantheonKairosPhone -Settings $State.Settings -On (-not $phone.on) -Topic $phone.topic
+            if ($r.ok) { $phone = $r.state.phone; $State.Watch.checkedAt = 0L; Write-Host "Phone alerts switched $(if ($phone.on) { 'on' } else { 'off' }) from the tray." }
+        }
+    }
+    $box.AlertsReady = [bool]$phone.topic
+    $box.AlertsOn = [bool]($phone.on -and $phone.topic)
+    $w = $State.Watch
+    $tip = 'Pantheon: phone alerts ' + $(if ($box.AlertsOn) { 'on' } else { 'off' })
+    if ($box.AlertsOn -and $w.lastRound) { $tip += ', checked ' + [int][Math]::Floor(($now - $w.lastRound) / 60000) + ' min ago' }
+    $box.Tip = $tip
+}
+
+function Get-PantheonWindowStatus {
+    # Plan 25, for the Settings page: how Pantheon opened on this start, and why when it is not its own window.
+    param($State)
+    return [ordered]@{
+        mode  = [string]$State.WindowPlan.mode
+        why   = [string]$State.WindowPlan.why
+        open  = [bool]($State.Window -and -not $State.Window.Box.Hidden)
+        shows = [int]$State.WindowShows
+    }
+}
+
+function Open-PantheonPage {
+    # "Open Pantheon" (the tray, or Pantheon started again while it runs): the own window comes to the front; without
+    # one, the page opens in the browser. A test or stand-in (NoBrowser) opens nothing and only counts the ask.
+    param($State)
+    $State.WindowShows = [int]$State.WindowShows + 1
+    if ($State.Window) { $State.Window.Box.Show = $true; return 'window' }
+    if (-not $State.Settings.NoBrowser) { Start-Process "$($State.Origin)/"; return 'browser' }
+    return 'none'
+}
+
+function Update-PantheonWindowState {
+    # From the helper's loop (plan 25): acts on the window being closed, keeps its place and text size on file, and
+    # passes on an "open" asked from the tray or from a second start.
+    param($State)
+    if ($State.ShowEvent) { try { if ($State.ShowEvent.WaitOne(0)) { [void](Open-PantheonPage -State $State) } } catch { } }
+    if ($State.Tray -and $State.Tray.Box.OpenWindow) { $State.Tray.Box.OpenWindow = $false; [void](Open-PantheonPage -State $State) }
+    if (-not $State.Window) { return }
+    $box = $State.Window.Box
+    if ($box.PlaceChanged) {
+        $box.PlaceChanged = $false
+        try { [void](Save-PantheonWindowPlace -Settings $State.Settings -Place $box.Place) } catch { Write-Host "Window place: $($_.Exception.Message)" }
+    }
+    $zoomUser = [int]$box.ZoomUser
+    if ($zoomUser -ge 50 -and $zoomUser -le 300) {
+        # The text size was changed in the window itself (Ctrl and the mouse wheel): keep it.
+        $box.ZoomUser = 0
+        try { Save-PantheonUserSettings -Settings $State.Settings -Changes @{ textSize = $zoomUser } } catch { }
+    }
+    if ($box.Closed) {
+        Write-Host 'Pantheon''s window was closed: stopping. (Settings has "Keep Pantheon running in the background".)'
+        $State.Running = $false
+        return
+    }
+    if ($box.Ended) {
+        # The window ended by itself (an error): Pantheon goes on in the browser rather than leaving nothing to see.
+        $why = $(if ($box.Error) { [string]$box.Error } else { 'it stopped' })
+        Write-Host "Pantheon's window stopped: $why"
+        try { Stop-PantheonWindow -Window $State.Window } catch { }
+        $State.Window = $null
+        if ($State.Tray) { $State.Tray.Box.WindowMode = $false }
+        $State.WindowPlan = [ordered]@{ mode = 'browser'; why = "Pantheon's own window stopped ($why), so it went on in your browser." }
+        if (-not $State.Settings.NoBrowser) { Start-Process "$($State.Origin)/" }
+    }
+}
+
+function Get-PantheonWatchStatus {
+    param($State)
+    $w = $State.Watch
+    $stored = Get-PantheonWatchList -Settings $State.Settings
+    return [ordered]@{
+        on         = [bool]$w.on
+        lastRound  = $(if ($w.lastRound) { $w.lastRound } else { $null })
+        lastFound  = $w.lastFound
+        lastSentAt = $(if ($w.lastSentAt) { $w.lastSentAt } else { $null })
+        listAt     = $(if ($stored -and $stored.PSObject.Properties['at']) { [long]$stored.at } else { $null })
+        listWanted = $(if ($stored -and $stored.PSObject.Properties['list']) { @($stored.list.wanted).Count } else { $null })
+        account    = $(if ($stored -and $stored.PSObject.Properties['account']) { [bool]$stored.account } else { $null })
+        working    = [bool]($State.WatchJob -and -not $State.WatchJob.Handle.IsCompleted)
+        tray       = [bool]$State.Tray
+        problem    = $w.problem
+    }
+}
+
+function Set-PantheonIconEverywhere {
+    # Session 6: a new icon style goes to the tray at once and to every existing Pantheon shortcut.
+    param($State, [string]$Style)
+    if ($State.Tray) { $State.Tray.Box.IconPath = Get-PantheonIconPath -Settings $State.Settings -Style $Style }
+    if ($State.Window) { $State.Window.Box.IconPath = Get-PantheonIconPath -Settings $State.Settings -Style $Style }
+    try { [void](Set-PantheonShortcutIcons -Settings $State.Settings -Style $Style) } catch { Write-Host "Shortcut icons: $($_.Exception.Message)" }
+}
+
+function Invoke-PantheonMakeShortcuts {
+    # Makes the Desktop and Start menu shortcuts with the chosen icon and notes when (the first-start step reads it).
+    param($State)
+    $user = Get-PantheonUserSettings -Settings $State.Settings
+    $made = New-PantheonShortcuts -Settings $State.Settings -Style $user.icon
+    Save-PantheonUserSettings -Settings $State.Settings -Changes @{ shortcutsAt = (Get-PantheonNowMs) }
+    return $made
+}
+
+function Test-PantheonFirstShortcutsAllowed {
+    # A player's own Pantheon (no PANTHEON_HOME) may; a test or stand-in only with both shortcut folders overridden.
+    if (-not $env:PANTHEON_HOME) { return $true }
+    return [bool]($env:PANTHEON_SHORTCUT_DESKTOP -and $env:PANTHEON_SHORTCUT_STARTMENU)
+}
+
+function Invoke-PantheonFirstShortcuts {
+    # On a start with no shortcuts made yet, make them once. A helper with its data elsewhere (a test or a stand-in,
+    # PANTHEON_HOME set) only does this when its shortcut folders are overridden too, so it never touches the real ones.
+    param($State)
+    if ($State.Settings.DryRun -or -not (Test-PantheonFirstShortcutsAllowed)) { return $null }
+    if ((Get-PantheonUserSettings -Settings $State.Settings).shortcutsAt) { return $null }
+    $made = Invoke-PantheonMakeShortcuts -State $State
+    if (@($made.made).Count) { Write-Host "Made Pantheon shortcuts: $(@($made.made) -join ', ') (Settings > Icon and shortcuts)." }
+    foreach ($p in @($made.problems)) { Write-Host "Shortcut not made: $p" }
+    return $made
+}
+
+function Test-PantheonAlreadyRunning {
+    # True when a Pantheon page already answers at this address (a shortcut clicked while Pantheon runs).
+    param([string]$Url)
+    try {
+        $request = [System.Net.WebRequest]::Create($Url)
+        $request.Timeout = 3000
+        $request.Proxy = $null
+        $answer = $request.GetResponse()
+        try { $reader = New-Object System.IO.StreamReader($answer.GetResponseStream()); $page = $reader.ReadToEnd() } finally { $answer.Close() }
+        return ($page -match '<title>Pantheon</title>')
+    } catch { return $false }
+}
+
+function Invoke-PantheonApi {
+    param($Context, $State, [string]$Path)
+    $request = $Context.Request
+    $response = $Context.Response
+    if ($request.Headers['X-Pantheon-Token'] -ne $State.Token) {
+        Send-PantheonJson -Response $response -Status 401 -Data @{ error = 'Missing or wrong session token' }
+        return
+    }
+    switch ($Path) {
+        '/api/status' {
+            $world = Update-PantheonWorldState -Settings $State.Settings
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{
+                version     = $script:PantheonVersion
+                startedAt   = $State.StartedAt
+                now         = (Get-PantheonNowMs)
+                gameBuild   = $world.buildLabel
+                worldOk     = [bool]$world.ok
+                worldAt     = $world.fetchedAt
+                worldSource = $(if ($world.source -match '^https?://') { 'online' } else { 'file' })
+                problem     = $world.problem
+                package     = $(if ($pkg = Get-PantheonPackageInfo -Settings $State.Settings) { [ordered]@{ version = $pkg.version; needs = $pkg.needs; builtAt = $pkg.builtAt; testedChecks = $pkg.testedChecks } } else { $null })
+            })
+        }
+        '/api/integrity' {
+            Send-PantheonJson -Response $response -Status 200 -Data (Test-PantheonIntegrity -Settings $State.Settings)
+        }
+        '/api/settings' {
+            if ($request.HttpMethod -eq 'GET') {
+                Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ settings = (Get-PantheonUserSettings -Settings $State.Settings); themes = $script:Themes; motionModes = $script:MotionModes; icons = @(Get-PantheonIconStyles); window = (Get-PantheonWindowStatus -State $State) })
+                return
+            }
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET or POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $changes = @{}
+            foreach ($p in $body.PSObject.Properties) {
+                switch ($p.Name) {
+                    'theme' { if ($script:Themes -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown theme' }; return }; $changes.theme = [string]$p.Value }
+                    'motion' { if ($script:MotionModes -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown motion setting' }; return }; $changes.motion = [string]$p.Value }
+                    'alecaframe' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.alecaframe = [string]$p.Value }
+                    'eelog' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.eelog = [string]$p.Value }
+                    'icon' { if ((Get-PantheonIconStyles) -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown icon' }; return }; $changes.icon = [string]$p.Value }
+                    { $_ -eq 'news' -or $_ -eq 'newsAlerts' } { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes[$p.Name] = [string]$p.Value }
+                    { $_ -eq 'newsBackfillMonths' -or $_ -eq 'newsRegularHours' -or $_ -eq 'newsAnticipationMinutes' } {
+                        $limits = @{ newsBackfillMonths = @(0, 60); newsRegularHours = @(1, 48); newsAnticipationMinutes = @(10, 60) }[$p.Name]
+                        if ([string]$p.Value -notmatch '^\d{1,3}$' -or [int]$p.Value -lt $limits[0] -or [int]$p.Value -gt $limits[1]) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = "Use a whole number from $($limits[0]) to $($limits[1])" }; return }
+                        $changes[$p.Name] = [int]$p.Value
+                    }
+                    'account' {
+                        if (-not (@(Get-PantheonAccounts -Settings $State.Settings) | Where-Object { $_.key -eq [string]$p.Value })) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown account' }; return }
+                        $changes.account = [string]$p.Value
+                    }
+                    'invigorationLookup' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.invigorationLookup = [string]$p.Value }
+                    'liveExtras' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.liveExtras = [string]$p.Value }
+                    'cephalonModel' {
+                        if ($p.Value -isnot [string] -or ($p.Value -ne '' -and -not (Test-PantheonCephalonModelName $p.Value))) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Not a model name' }; return }
+                        $changes.cephalonModel = [string]$p.Value
+                    }
+                    'keep' {
+                        $list = @($p.Value)
+                        if ($list.Count -gt 300 -or @($list | Where-Object { $_ -isnot [string] -or $_.Length -lt 1 -or $_.Length -gt 80 -or $_ -match '[<>]' }).Count) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Keep-rules are up to 300 plain names' }; return }
+                        $changes.keep = @($list | Select-Object -Unique)
+                    }
+                    { $_ -eq 'ownWindow' -or $_ -eq 'keepRunning' -or $_ -eq 'wikiData' -or $_ -eq 'cephalon' -or $_ -eq 'marketPrices' } { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes[$p.Name] = [string]$p.Value }
+                    'textSize' {
+                        if ([string]$p.Value -notmatch '^\d{2,3}$' -or [int]$p.Value -lt 50 -or [int]$p.Value -gt 300) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use a whole number from 50 to 300' }; return }
+                        $changes.textSize = [int]$p.Value
+                    }
+                    'invigorationName' {
+                        # The in-game name to ask browse.wf with ('' = take it from the public profile). Letters, digits, dot, underscore, dash.
+                        if ($p.Value -isnot [string] -or ($p.Value -ne '' -and -not (ConvertTo-PantheonInvigorationName -Value $p.Value))) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'A name is 4 to 24 letters, digits, dots, underscores or dashes' }; return }
+                        $changes.invigorationName = (ConvertTo-PantheonInvigorationName -Value $p.Value)
+                    }
+                    'boosters' {
+                        # s47: the player's own boosters, the whole list each time (the page drops the ones that ran out).
+                        $own = ConvertTo-PantheonBoosters -Value $p.Value
+                        if (-not $own.ok) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Boosters are a list of at most ten, each with a known kind, a start and an end' }; return }
+                        $changes.boosters = @($own.list)
+                    }
+                    default { Send-PantheonJson -Response $response -Status 400 -Data @{ error = "Unknown setting '$($p.Name)'" }; return }
+                }
+            }
+            Save-PantheonUserSettings -Settings $State.Settings -Changes $changes
+            if ($changes.ContainsKey('icon')) { Set-PantheonIconEverywhere -State $State -Style $changes.icon }
+            if ($State.Window) {
+                # Plan 25: the open window follows the close rule and the text size at once.
+                $after = Get-PantheonUserSettings -Settings $State.Settings
+                $State.Window.Box.KeepRunning = ((Get-PantheonCloseAction -User $after -HasTray ([bool]$State.Tray)) -eq 'hide')
+                $State.Window.Box.Zoom = [int]$after.textSize
+            }
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ settings = (Get-PantheonUserSettings -Settings $State.Settings); window = (Get-PantheonWindowStatus -State $State) })
+        }
+        '/api/shortcuts' {
+            # Session 6: GET says which shortcuts exist; POST makes the Desktop and Start menu ones (again).
+            if ($request.HttpMethod -eq 'POST') {
+                $made = Invoke-PantheonMakeShortcuts -State $State
+                Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ made = $made.made; problems = $made.problems; status = (Get-PantheonShortcutStatus -Settings $State.Settings); settings = (Get-PantheonUserSettings -Settings $State.Settings) })
+                return
+            }
+            if ($request.HttpMethod -ne 'GET') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET or POST' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ status = (Get-PantheonShortcutStatus -Settings $State.Settings); madeAt = (Get-PantheonUserSettings -Settings $State.Settings).shortcutsAt })
+        }
+        '/api/accounts' {
+            $user = Get-PantheonUserSettings -Settings $State.Settings
+            $job = $null
+            if ($State.AccountJob) { $job = [ordered]@{ state = $State.AccountJob.Box.state; startedAt = $State.AccountJob.Box.startedAt; result = $State.AccountJob.Box.result } }
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{
+                current    = $user.account
+                accounts   = @(Get-PantheonAccounts -Settings $State.Settings)
+                alecaframe = [ordered]@{ setting = $user.alecaframe; found = [bool]$State.AlecaWatch.found; lastResult = $State.AlecaWatch.lastResult }
+                job        = $job
+            })
+        }
+        '/api/account/file' {
+            $query = Get-PantheonQuery -RawUrl $request.RawUrl
+            $path = Get-PantheonAccountFile -Settings $State.Settings -Key ([string]$query['key']) -Name ([string]$query['name'])
+            if (-not $path) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such account file' }; return }
+            Send-PantheonResponse -Response $response -Status 200 -ContentType 'application/json; charset=utf-8' -Body ([System.IO.File]::ReadAllBytes($path))
+        }
+        '/api/account/history' {
+            $query = Get-PantheonQuery -RawUrl $request.RawUrl
+            # limit: how many records, newest first (default 50; Seshat asks for more to add up income).
+            $limit = 50
+            if ($query.ContainsKey('limit') -and [string]$query['limit'] -match '^[0-9]{1,4}$') { $limit = [Math]::Max(1, [Math]::Min(2000, [int]$query['limit'])) }
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ history = @(Get-PantheonAccountHistory -Settings $State.Settings -Key ([string]$query['key']) -Limit $limit) })
+        }
+        '/api/account/baseline' {
+            # The cross-source baseline: each value chosen by the merge rule (newest wins, shorter chain
+            # breaks ties), with its source, time and any conflicts. Lets a profile-only account show, and
+            # labels where each value came from.
+            $query = Get-PantheonQuery -RawUrl $request.RawUrl
+            $base = Get-PantheonAccountBaseline -Settings $State.Settings -Key ([string]$query['key'])
+            if (-not $base) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such account' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data $base
+        }
+        '/api/account/refresh' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            $State.AlecaWatch.importedStamp = $null; $State.AlecaWatch.changedAt = 0; $State.AlecaWatch.checkedAt = 0
+            $started = Start-PantheonAccountJob -State $State
+            if ($started) { $State.AlecaWatch.handled = $false }
+            Send-PantheonJson -Response $response -Status 202 -Data @{ started = $started }
+        }
+        '/api/account/import' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            $reader = New-Object System.IO.StreamReader($request.InputStream, $script:Utf8NoBom)
+            try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            $result = Import-PantheonInventory -Settings $State.Settings -Text $text -Source 'json'
+            if ($result.ok) {
+                $user = Get-PantheonUserSettings -Settings $State.Settings
+                if (-not $user.account) { Save-PantheonUserSettings -Settings $State.Settings -Changes @{ account = $result.key } }
+            }
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/account/profile' {
+            # S4: DE's public profile for one account, by account id ({accountId, platform}) or a refresh of a
+            # linked account ({key}). Needs no AlecaFrame and no game-memory read. Rate-limited in the module;
+            # within the limits the stored copy comes back with cached = true.
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $names = @($body.PSObject.Properties.Name)
+            $acctId = $(if ($names -contains 'accountId') { [string]$body.accountId } else { '' })
+            $plat = $(if ($names -contains 'platform' -and $body.platform) { [string]$body.platform } else { 'pc' })
+            $refKey = $(if ($names -contains 'key') { [string]$body.key } else { '' })
+            if ($refKey) { $result = Import-PantheonProfile -Settings $State.Settings -Key $refKey }
+            else { $result = Import-PantheonProfile -Settings $State.Settings -AccountId $acctId -Platform $plat }
+            if ($result.network -and $result.url) { Write-PantheonRequestLog -Settings $State.Settings -Url $result.url -Ok $result.ok -Bytes $result.bytes -Problem $result.problem }
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/eelog' {
+            # S3: play sessions read from EE.log (opt-in), for one account (?key=) or all.
+            $query = Get-PantheonQuery -RawUrl $request.RawUrl
+            $user = Get-PantheonUserSettings -Settings $State.Settings
+            $k = [string]$query['key']
+            $sessions = $(if ($k) { @(Get-PantheonEeSessionsForAccount -Settings $State.Settings -Key $k -Limit 20) } else { @(Get-PantheonEeSessions -Settings $State.Settings -Limit 20) })
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{
+                setting    = $user.eelog
+                found      = [bool]$State.EeWatch.found
+                reading    = [bool]($State.EeJob -and -not $State.EeJob.Handle.IsCompleted)
+                lastResult = $State.EeWatch.lastResult
+                sessions   = @($sessions)
+            })
+        }
+        '/api/missions' {
+            # P1: the account's mission ledger (kept forever), newest first. ?limit= caps it (0 = all).
+            $query = Get-PantheonQuery -RawUrl $request.RawUrl
+            $lim = 0; [void][int]::TryParse([string]$query['limit'], [ref]$lim)
+            $rows = @(Get-PantheonMissions -Settings $State.Settings -Key ([string]$query['key']) -Limit $lim)
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ missions = @($rows) })
+        }
+        '/api/eelog/read' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            if ((Get-PantheonUserSettings -Settings $State.Settings).eelog -ne 'on') { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Turn EE.log reading on first' }; return }
+            $State.EeWatch.readStamp = $null; $State.EeWatch.readAt = 0; $State.EeWatch.checkedAt = 0
+            $started = Start-PantheonEeJob -State $State
+            if ($started) { $State.EeWatch.handled = $false }
+            Send-PantheonJson -Response $response -Status 202 -Data @{ started = $started }
+        }
+        '/api/connect/start' {
+            # Opens the throwaway browser at warframe.com so the user can sign in; the id is read on /finish.
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            $r = Start-PantheonConnect -Settings $State.Settings -State $State
+            Send-PantheonJson -Response $response -Status $(if ($r.ok) { 200 } else { 400 }) -Data $r
+        }
+        '/api/connect/finish' {
+            # Reads the account id from the open session, closes the browser, deletes the throwaway profile.
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            $r = Complete-PantheonConnect -Settings $State.Settings -State $State
+            Send-PantheonJson -Response $response -Status $(if ($r.ok) { 200 } else { 400 }) -Data $r
+        }
+        '/api/connect/cancel' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data (Stop-PantheonConnect -Settings $State.Settings -State $State)
+        }
+        '/api/account/rename' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $newName = ([string]$body.name).Trim()
+            if ($newName.Length -lt 1 -or $newName.Length -gt 40) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Names are 1 to 40 characters' }; return }
+            if (-not (Set-PantheonAccountName -Settings $State.Settings -Key ([string]$body.key) -Name $newName)) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'Unknown account' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data @{ ok = $true }
+        }
+        '/api/rewardcalls' {
+            # R146 option 3: the player's calls on where a gain came from (?key=<account>).
+            $query = Get-PantheonQuery -RawUrl $request.RawUrl
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ calls = (Get-PantheonRewardCalls -Settings $State.Settings -Key ([string]$query['key'])) })
+        }
+        '/api/rewardcalls/set' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $call = $(if ($body.PSObject.Properties.Name -contains 'call' -and $null -ne $body.call) { [string]$body.call } else { $null })
+            $result = Set-PantheonRewardCall -Settings $State.Settings -Key ([string]$body.key) -Window ([string]$body.window) -Item ([string]$body.item) -Call $call
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } elseif ($result.error -eq 'Unknown account') { 404 } else { 400 }) -Data $result
+        }
+        '/api/missionchecks' {
+            # Layer 5: the mission checks the player marked as looking right (?key=<account>).
+            $query = Get-PantheonQuery -RawUrl $request.RawUrl
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ ok = (Get-PantheonMissionChecksOk -Settings $State.Settings -Key ([string]$query['key'])) })
+        }
+        '/api/missionchecks/set' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $result = Set-PantheonMissionCheckOk -Settings $State.Settings -Key ([string]$body.key) -Id ([string]$body.id) -Rule ([string]$body.rule) -Ok ($body.PSObject.Properties.Name -contains 'ok' -and $body.ok -eq $true) -NowMs (Get-PantheonNowMs)
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } elseif ($result.error -eq 'Unknown account') { 404 } else { 400 }) -Data $result
+        }
+        '/api/views' {
+            # P3: the Lachesis explorer's saved views (views.json beside builds.json).
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ views = @(Get-PantheonViews -Settings $State.Settings) })
+        }
+        '/api/views/save' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $result = Save-PantheonView -Settings $State.Settings -Value $body -NowMs (Get-PantheonNowMs)
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/views/delete' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            if (-not (Remove-PantheonView -Settings $State.Settings -Id ([string]$body.id))) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such view' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data @{ ok = $true }
+        }
+        '/api/builds' {
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ builds = @(Get-PantheonBuilds -Settings $State.Settings) })
+        }
+        '/api/builds/save' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $result = Save-PantheonBuild -Settings $State.Settings -Value $body -NowMs (Get-PantheonNowMs)
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/builds/delete' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            if (-not (Remove-PantheonBuild -Settings $State.Settings -Id ([string]$body.id))) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such build' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data @{ ok = $true }
+        }
+        '/api/framebuilds' {
+            # Saved Warframe builds (Hephaestus's Warframe tab): frame-builds.json in the config folder.
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ builds = @(Get-PantheonFrameBuilds -Settings $State.Settings) })
+        }
+        '/api/framebuilds/save' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $result = Save-PantheonFrameBuild -Settings $State.Settings -Value $body -NowMs (Get-PantheonNowMs)
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/framebuilds/delete' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            if (-not (Remove-PantheonFrameBuild -Settings $State.Settings -Id ([string]$body.id))) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such build' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data @{ ok = $true }
+        }
+        '/api/loadouts' {
+            # Loadouts made in Pantheon (plan 28): loadouts.json in the config folder.
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ loadouts = @(Get-PantheonLoadouts -Settings $State.Settings) })
+        }
+        '/api/loadouts/save' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $result = Save-PantheonLoadout -Settings $State.Settings -Value $body -NowMs (Get-PantheonNowMs)
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/loadouts/delete' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            if (-not (Remove-PantheonLoadout -Settings $State.Settings -Id ([string]$body.id))) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such loadout' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data @{ ok = $true }
+        }
+        '/api/gearbuilds' {
+            # Saved companion, Archwing and Necramech builds (plan 28 step 4): gear-builds.json in the config folder.
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ builds = @(Get-PantheonGearBuilds -Settings $State.Settings) })
+        }
+        '/api/gearbuilds/save' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $result = Save-PantheonGearBuild -Settings $State.Settings -Value $body -NowMs (Get-PantheonNowMs)
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/gearbuilds/delete' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            if (-not (Remove-PantheonGearBuild -Settings $State.Settings -Id ([string]$body.id))) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such build' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data @{ ok = $true }
+        }
+        '/api/benches' {
+            # (s53) What is set on the Operator and Amp tab and the Railjack tab: benches.json in the config folder.
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ benches = (Get-PantheonBenches -Settings $State.Settings) })
+        }
+        '/api/benches/save' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            # (A body with no bench or no value is a bad request, not a fault: the fields are asked for by name.)
+            $benchName = if ($body -and $body.PSObject.Properties['bench']) { [string]$body.bench } else { '' }
+            $benchValue = if ($body -and $body.PSObject.Properties['value']) { $body.value } else { $null }
+            $result = Save-PantheonBench -Settings $State.Settings -Bench $benchName -Value $benchValue -NowMs (Get-PantheonNowMs)
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/traders' {
+            # Ganesha: Baro Ki'Teer's visit from the cached world state (when he is here, and what he brought).
+            $traders = @()
+            $wsPath = Join-Path $State.Settings.DataRoot 'cache\worldstate.json'
+            if (Test-Path -LiteralPath $wsPath) {
+                try {
+                    $ws = [System.IO.File]::ReadAllText($wsPath, $script:Utf8NoBom) | ConvertFrom-Json
+                    $msOf = { param($d) $v = 0L; if ($d -and $d.PSObject.Properties['$date']) { $inner = $d.'$date'; if ($inner -and $inner.PSObject.Properties['$numberLong']) { [void][long]::TryParse([string]$inner.'$numberLong', [ref]$v) } }; $v }
+                    foreach ($vt in @($ws.VoidTraders)) {
+                        if (-not $vt) { continue }
+                        $items = @(@($vt.Manifest) | Where-Object { $_ -and $_.ItemType -is [string] -and $_.ItemType -match '^/Lotus/[A-Za-z0-9_/]{1,200}$' } | ForEach-Object { [string]$_.ItemType } | Select-Object -First 400)
+                        $traders += [ordered]@{ node = ([string]$vt.Node -replace '[^A-Za-z0-9_ ]', ''); from = (& $msOf $vt.Activation); to = (& $msOf $vt.Expiry); items = @($items) }
+                    }
+                } catch { $traders = @() }
+            }
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ traders = @($traders) })
+        }
+        '/api/goals' {
+            # Ganesha: the saved goals, in their order.
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ goals = @(Get-PantheonGoals -Settings $State.Settings) })
+        }
+        '/api/goals/save' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $result = Save-PantheonGoal -Settings $State.Settings -Value $body -NowMs (Get-PantheonNowMs)
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/goals/order' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $ids = @(@($body.ids) | Where-Object { $_ -is [string] -and $_ -match '^[a-z0-9]{8,32}$' })
+            if ($ids.Count -gt 500) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Too many ids' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ ok = $true; goals = @(Set-PantheonGoalOrder -Settings $State.Settings -Ids $ids) })
+        }
+        '/api/goals/delete' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            if (-not (Remove-PantheonGoal -Settings $State.Settings -Id ([string]$body.id))) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such goal' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data @{ ok = $true }
+        }
+        '/api/world' {
+            # Kairos: a checked view of the world state (refreshed when the cached copy is older than 20 minutes).
+            $meta = Update-PantheonWorldState -Settings $State.Settings
+            $view = Get-PantheonWorldView -Path (Join-Path $State.Settings.DataRoot 'cache\worldstate.json')
+            $fetchedAt = 0L; if ($meta -and $meta.PSObject.Properties['fetchedAt']) { $fetchedAt = [long]$meta.fetchedAt }
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ world = $view; fetchedAt = $fetchedAt; now = (Get-PantheonNowMs) })
+        }
+        { $_ -eq '/api/invigorations' -or $_ -eq '/api/invigorations/lookup' } {
+            # s47: what the account's invigoration offers were each week and what browse.wf predicted; '/lookup' asks
+            # browse.wf (only with the setting on). The page sends the account's week and three offers as it read them.
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $get = { param($n) if ($body -and $body.PSObject.Properties[$n]) { $body.PSObject.Properties[$n].Value } else { $null } }
+            $user = Get-PantheonUserSettings -Settings $State.Settings
+            $args2 = @{ Settings = $State.Settings; Key = [string](& $get 'key'); Week = (& $get 'week'); Offers = (& $get 'offers'); Setting = [string]$user.invigorationLookup; TypedName = [string]$user.invigorationName; NowMs = (Get-PantheonNowMs) }
+            $result = $(if ($path -eq '/api/invigorations/lookup') { Invoke-PantheonInvigorationLookup @args2 } else { Get-PantheonInvigorations @args2 })
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/oracle' {
+            # s48: invasion mission types and the Zariman, Cavia and Hex bounties from browse.wf's live service; asked
+            # only with the "live extras" setting on (off by default), at most every ten minutes.
+            $user = Get-PantheonUserSettings -Settings $State.Settings
+            Send-PantheonJson -Response $response -Status 200 -Data (Get-PantheonOracle -Settings $State.Settings -NowMs (Get-PantheonNowMs) -Setting ([string]$user.liveExtras))
+        }
+        '/api/market/price' {
+            # s52: what players pay for one item, from warframe.market's public figures; asked only when the page
+            # asks (the player pressed "Get prices") and the "trade prices" setting is on. One item a request.
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $itemName = $(if ($body -and $body.PSObject.Properties['name']) { [string]$body.name } else { '' })
+            $user = Get-PantheonUserSettings -Settings $State.Settings
+            $result = Get-PantheonMarketPrice -Settings $State.Settings -Name $itemName -NowMs (Get-PantheonNowMs) -Setting ([string]$user.marketPrices)
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/cephalon' {
+            # Plan 26: the local AI's set-up state for Settings. With the setting off nothing is asked and nothing read.
+            if ($request.HttpMethod -ne 'GET') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET' }; return }
+            $user = Get-PantheonUserSettings -Settings $State.Settings
+            Send-PantheonJson -Response $response -Status 200 -Data (Get-PantheonCephalonStatus -State $State -Setting ([string]$user.cephalon) -Model ([string]$user.cephalonModel))
+        }
+        '/api/cephalon/test' {
+            # Asks the chosen model one fixed test question, in the background. Refused while the setting is off.
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            $user = Get-PantheonUserSettings -Settings $State.Settings
+            if ($user.cephalon -ne 'on') { Send-PantheonJson -Response $response -Status 403 -Data @{ error = 'The local AI is switched off in Settings' }; return }
+            $started = Start-PantheonCephalonTest -State $State -Model ([string]$user.cephalonModel)
+            $code = @{ started = 202; running = 409; badmodel = 400; off = 403 }[$started]
+            Send-PantheonJson -Response $response -Status $code -Data ([ordered]@{ result = $started; test = (Get-PantheonCephalonTest -State $State) })
+        }
+        '/api/cephalon/pull' {
+            # s52: has the local AI program fetch one of the models the guide offers, when the player typed the
+            # confirmation words. GET gives the download's state. Refused while the setting is off.
+            $user = Get-PantheonUserSettings -Settings $State.Settings
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ pull = (Get-PantheonCephalonPull -State $State) }); return }
+            if ($user.cephalon -ne 'on') { Send-PantheonJson -Response $response -Status 403 -Data @{ error = 'The local AI is switched off in Settings' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $model = $(if ($body.PSObject.Properties['model']) { [string]$body.model } else { '' }); $typed = $(if ($body.PSObject.Properties['confirm']) { [string]$body.confirm } else { '' })
+            $started = Start-PantheonCephalonPull -State $State -Model $model -Typed $typed
+            $code = @{ started = 202; running = 409; badmodel = 400; confirm = 400; off = 403 }[$started]
+            Send-PantheonJson -Response $response -Status $code -Data ([ordered]@{ result = $started; pull = (Get-PantheonCephalonPull -State $State) })
+        }
+        '/api/cephalon/ask' {
+            # Plan 26 step 2: one turn of a conversation passed to the local AI (the page holds the conversation and
+            # runs the lookups). Refused while the setting is off.
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            $user = Get-PantheonUserSettings -Settings $State.Settings
+            if ($user.cephalon -ne 'on') { Send-PantheonJson -Response $response -Status 403 -Data @{ error = 'The local AI is switched off in Settings' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request -MaxBytes 262144 } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a JSON object' }; return }
+            # (s52: 507 when the model is not loaded and the graphics card has too little free memory for it; the page
+            # may send the same question again with force = true.)
+            $started = Start-PantheonCephalonTurn -State $State -Model ([string]$user.cephalonModel) -Messages ([string]$body.messages) -Tools ([string]$body.tools) -Force:([bool]($body.PSObject.Properties['force'] -and $body.force -eq $true))
+            $code = @{ started = 202; running = 409; badmodel = 400; bad = 400; off = 403; noroom = 507 }[$started]
+            Send-PantheonJson -Response $response -Status $code -Data ([ordered]@{ result = $started })
+        }
+        '/api/cephalon/trail' {
+            # The conversation trail: GET reads it (newest first); POST keeps one exchange (only while the local AI is on).
+            if ($request.HttpMethod -eq 'GET') { Send-PantheonJson -Response $response -Status 200 -Data (Get-PantheonCephalonTrail -Settings $State.Settings); return }
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET or POST' }; return }
+            if ((Get-PantheonUserSettings -Settings $State.Settings).cephalon -ne 'on') { Send-PantheonJson -Response $response -Status 403 -Data @{ error = 'The local AI is switched off in Settings' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request -MaxBytes 131072 } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a JSON object' }; return }
+            $id = Add-PantheonCephalonTrail -Settings $State.Settings -Entry $body -NowMs (Get-PantheonNowMs)
+            if (-not $id) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'No question in it' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ id = $id })
+        }
+        '/api/cephalon/trail/mark' {
+            # The player's verdict on an answer: right, wrong or taken back, with a note.
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            if (-not (Set-PantheonCephalonTrailMark -Settings $State.Settings -Id ([string]$body.id) -Mark ([string]$body.mark) -Note ([string]$body.note) -NowMs (Get-PantheonNowMs))) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown exchange or mark' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data @{ ok = $true }
+        }
+        '/api/cephalon/trail/clear' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ cleared = (Clear-PantheonCephalonTrail -Settings $State.Settings) })
+        }
+        '/api/cephalon/stop' {
+            # Ends the question that is out (the Stop button).
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ stopped = [bool](Stop-PantheonCephalonTurn -State $State) })
+        }
+        '/api/cephalon/unload' {
+            # Asks the local AI program to let go of the chosen model now, which frees the graphics memory.
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            $user = Get-PantheonUserSettings -Settings $State.Settings
+            if ($user.cephalon -ne 'on') { Send-PantheonJson -Response $response -Status 403 -Data @{ error = 'The local AI is switched off in Settings' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data (Clear-PantheonCephalonModel -State $State -Model ([string]$user.cephalonModel))
+        }
+        '/api/cephalon/reply' {
+            # The turn's state: running, or the model's reply (given once).
+            if ($request.HttpMethod -ne 'GET') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET' }; return }
+            if ((Get-PantheonUserSettings -Settings $State.Settings).cephalon -ne 'on') { Send-PantheonJson -Response $response -Status 403 -Data @{ error = 'The local AI is switched off in Settings' }; return }
+            $turn = Get-PantheonCephalonTurn -State $State
+            Send-PantheonJson -Response $response -Status 200 -Data $(if ($turn) { $turn } else { [ordered]@{ running = $false; none = $true } })
+        }
+        '/api/ebisu/stock' {
+            # Plan 24 step 3: stock nobody else publishes, from the WARFRAME Wiki (Acrithis's picks of the week), read
+            # by default and at most every three hours; with the setting off only the kept copy is given.
+            if ($request.HttpMethod -ne 'GET') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET' }; return }
+            $user = Get-PantheonUserSettings -Settings $State.Settings
+            $stock = Get-PantheonWikiStock -Settings $State.Settings -NowMs (Get-PantheonNowMs) -NoFetch:($user.wikiData -ne 'on')
+            $stock['setting'] = [string]$user.wikiData
+            Send-PantheonJson -Response $response -Status 200 -Data $stock
+        }
+        '/api/ebisu/seen' {
+            # Plan 24 step 3: the "new syndicate items" mark of an account (counts by game id), read and set.
+            if ($request.HttpMethod -eq 'GET') {
+                $q = Get-PantheonQuery -RawUrl $request.RawUrl
+                $seen = Get-PantheonEbisuSeen -Settings $State.Settings -Key ([string]$q['key'])
+                if ($null -eq $seen) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'Unknown account' }; return }
+                Send-PantheonJson -Response $response -Status 200 -Data $seen
+                return
+            }
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET or POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request -MaxBytes 524288 } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $key = $(if ($body.PSObject.Properties['key']) { [string]$body.key } else { '' })
+            $table = $(if ($body.PSObject.Properties['seen']) { $body.seen } else { $null })
+            if (-not (Save-PantheonEbisuSeen -Settings $State.Settings -Key $key -Seen $table -NowMs (Get-PantheonNowMs))) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send an account and its seen counts' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data (Get-PantheonEbisuSeen -Settings $State.Settings -Key $key)
+        }
+        '/api/ebisu/shops' {
+            # Plan 24 step 5: the state of the shop table (the shipped one, or one built on this PC) and of a build.
+            if ($request.HttpMethod -ne 'GET') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data (Get-PantheonShopStatus -State $State)
+        }
+        '/api/ebisu/shops/build' {
+            # Starts a build of the shop table from the wiki on this PC (a background job; one at a time).
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            $started = Start-PantheonShopJob -State $State
+            $code = @{ started = 202; running = 409; off = 403; nodata = 409 }[$started]
+            Send-PantheonJson -Response $response -Status $code -Data ([ordered]@{ result = $started; status = (Get-PantheonShopStatus -State $State) })
+        }
+        '/api/ebisu/shops/table' {
+            # The table built on this PC, when there is one (the page falls back to the shipped table on a 404).
+            if ($request.HttpMethod -ne 'GET') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET' }; return }
+            $ownTable = Join-Path (Join-Path $State.Settings.DataRoot 'shops') 'shops.json'
+            if (-not (Test-Path -LiteralPath $ownTable -PathType Leaf)) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No table built on this PC' }; return }
+            Send-PantheonResponse -Response $response -Status 200 -ContentType 'application/json; charset=utf-8' -Body ([System.IO.File]::ReadAllBytes($ownTable))
+        }
+        '/api/ebisu/list' {
+            # Plan 24 step 4: the shopping list of an account (wares marked in the shops), read and replaced whole.
+            if ($request.HttpMethod -eq 'GET') {
+                $q = Get-PantheonQuery -RawUrl $request.RawUrl
+                $list = Get-PantheonEbisuList -Settings $State.Settings -Key ([string]$q['key'])
+                if ($null -eq $list) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'Unknown account' }; return }
+                Send-PantheonJson -Response $response -Status 200 -Data $list
+                return
+            }
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET or POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request -MaxBytes 524288 } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $key = $(if ($body.PSObject.Properties['key']) { [string]$body.key } else { '' })
+            if (-not $body.PSObject.Properties['items'] -or -not (Save-PantheonEbisuList -Settings $State.Settings -Key $key -Items $body.items -NowMs (Get-PantheonNowMs))) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send an account and its list (at most 500 wares)' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data (Get-PantheonEbisuList -Settings $State.Settings -Key $key)
+        }
+        '/api/schedules' {
+            # s47: this hour's arbitration (and the next two) and today's Steel Path incursions, from browse.wf's
+            # schedule files (kept for a week).
+            Send-PantheonJson -Response $response -Status 200 -Data (Get-PantheonSchedules -Settings $State.Settings -NowMs (Get-PantheonNowMs))
+        }
+        '/api/kairos' {
+            # Kairos: the checklist's stored part (ticks, the user's own tasks, hidden tasks).
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ state = (Get-PantheonKairos -Settings $State.Settings) })
+        }
+        '/api/kairos/tick' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $result = Set-PantheonKairosTick -Settings $State.Settings -Id $(if ($body -and $body.PSObject.Properties['id']) { [string]$body.id } else { '' }) -Done $(if ($body -and $body.PSObject.Properties['done']) { $body.done } else { $null }) -NowMs (Get-PantheonNowMs)
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/kairos/hide' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $result = Set-PantheonKairosHidden -Settings $State.Settings -Id $(if ($body -and $body.PSObject.Properties['id']) { [string]$body.id } else { '' }) -Hidden $(if ($body -and $body.PSObject.Properties['hidden']) { $body.hidden } else { $null })
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/kairos/phone' {
+            # Kairos: phone alerts on or off, and the ntfy topic (opt-in).
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $get = { param($name) if ($body -and $body.PSObject.Properties[$name]) { $body.$name } else { $null } }
+            $result = Set-PantheonKairosPhone -Settings $State.Settings -On (& $get 'on') -Topic (& $get 'topic')
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/kairos/notify' {
+            # Kairos: send one alert (or a test line) to the phone, once per alert key. Only when phone alerts are on.
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $get = { param($name) if ($body -and $body.PSObject.Properties[$name]) { $body.$name } else { $null } }
+            $phone = (Get-PantheonKairos -Settings $State.Settings).phone
+            if (-not $phone.on -or -not $phone.topic) { Send-PantheonJson -Response $response -Status 409 -Data @{ error = 'Phone alerts are off' }; return }
+            $nowMs = Get-PantheonNowMs
+            if ((& $get 'test') -eq $true) {
+                $problem = Send-PantheonPhoneAlert -Settings $State.Settings -Topic $phone.topic -Text 'Pantheon: this is a test alert.'
+                if ($problem) { Send-PantheonJson -Response $response -Status 502 -Data @{ error = $problem } } else { Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ ok = $true; sent = $true }) }
+                return
+            }
+            $key = & $get 'key'; $text = & $get 'text'
+            if (-not (Test-PantheonKairosAlertKey $key)) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Bad alert key' }; return }
+            if ($text -isnot [string]) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'The alert is text' }; return }
+            $text = ($text -replace '[\x00-\x1f]', ' ').Trim()
+            if ($text.Length -lt 1 -or $text.Length -gt 300) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'An alert is 1 to 300 characters' }; return }
+            if (Test-PantheonKairosSent -Settings $State.Settings -Key $key -NowMs $nowMs) { Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ ok = $true; sent = $false }); return }
+            $problem = Send-PantheonPhoneAlert -Settings $State.Settings -Topic $phone.topic -Text $text
+            if ($problem) { Send-PantheonJson -Response $response -Status 502 -Data @{ error = $problem }; return }
+            Add-PantheonKairosSent -Settings $State.Settings -Key $key -NowMs $nowMs
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ ok = $true; sent = $true })
+        }
+        '/api/kairos/watch' {
+            # R143: how the background watch's last round went (it sends the phone alerts, page open or closed).
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ watch = (Get-PantheonWatchStatus -State $State) })
+        }
+        '/api/kairos/task/save' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $result = Save-PantheonKairosTask -Settings $State.Settings -Value $body
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/kairos/task/delete' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $state = Remove-PantheonKairosTask -Settings $State.Settings -Id $(if ($body -and $body.PSObject.Properties['id']) { [string]$body.id } else { '' })
+            if ($null -eq $state) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such task' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ ok = $true; state = $state })
+        }
+        '/api/checks' {
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ checks = @(Get-PantheonChecks -Settings $State.Settings) })
+        }
+        '/api/checks/save' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $result = Save-PantheonCheck -Settings $State.Settings -Value $body -NowMs (Get-PantheonNowMs)
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/checks/delete' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            if (-not (Remove-PantheonCheck -Settings $State.Settings -Id ([string]$body.id))) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such check' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data @{ ok = $true }
+        }
+        '/api/arsenal' {
+            # Numbers read from the trainer's labelled Arsenal pictures (labels only), for the Kata check.
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ readings = @(Get-PantheonArsenalReadings -Settings $State.Settings) })
+        }
+        '/api/hits' {
+            # Damage numbers from the trainer's labelled Simulacrum pictures (labels only), for the hit check.
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ readings = @(Get-PantheonHitReadings -Settings $State.Settings) })
+        }
+        '/api/samples' {
+            Send-PantheonResponse -Response $response -Status 200 -ContentType 'application/json; charset=utf-8' -Body ($script:Utf8NoBom.GetBytes((Get-PantheonSamplesJson -Settings $State.Settings)))
+        }
+        '/api/samples/save' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            # Batches of up to 100 measured builds: allowed up to 1 MB (other requests stay at 64 KB).
+            try { $body = Read-PantheonJsonBody -Request $request -MaxBytes 1048576 } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a JSON object of at most 1 MB' }; return }
+            $result = Save-PantheonSamples -Settings $State.Settings -Values @($body.samples) -NowMs (Get-PantheonNowMs)
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
+        }
+        '/api/samples/grade' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $result = Set-PantheonSampleGrade -Settings $State.Settings -Id ([string]$body.id) -Grade ([string]$body.grade) -NowMs (Get-PantheonNowMs)
+            Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } elseif ($result.missing) { 404 } else { 400 }) -Data $result
+        }
+        '/api/samples/delete' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            if (-not (Remove-PantheonSample -Settings $State.Settings -Id ([string]$body.id))) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such sample' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data @{ ok = $true }
+        }
+        '/api/news' {
+            # Huginn: every kept post's head line (newest first) and the state of the checks.
+            $query = Get-PantheonQuery -RawUrl $request.RawUrl
+            $limit = $(if ([string]$query['limit'] -match '^\d{1,4}$') { [int]$query['limit'] } else { 0 })
+            $posts = @(Get-PantheonNewsIndex -Settings $State.Settings)
+            if ($limit -gt 0) { $posts = @($posts | Select-Object -First $limit) }
+            $job = $null
+            if ($State.NewsJob) { $job = [ordered]@{ running = (-not $State.NewsJob.Handle.IsCompleted); state = $State.NewsJob.Box.state; step = $State.NewsJob.Box.step; startedAt = $State.NewsJob.Box.startedAt; problem = $State.NewsJob.Box.problem } }
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ posts = @($posts); status = (Get-PantheonNewsStatus -Settings $State.Settings -User (Get-PantheonUserSettings -Settings $State.Settings)); job = $job })
+        }
+        '/api/news/post' {
+            $query = Get-PantheonQuery -RawUrl $request.RawUrl
+            $postFile = Get-PantheonNewsPostFile -Settings $State.Settings -Id ([string]$query['id'])
+            if (-not $postFile) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such post' }; return }
+            Send-PantheonResponse -Response $response -Status 200 -ContentType 'application/json; charset=utf-8' -Body ([System.IO.File]::ReadAllBytes($postFile))
+        }
+        '/api/news/check' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            if ((Get-PantheonUserSettings -Settings $State.Settings).news -ne 'on') { Send-PantheonJson -Response $response -Status 409 -Data @{ error = 'News reading is off in Settings' }; return }
+            try { [void](Update-PantheonWorldState -Settings $State.Settings) } catch { }
+            $started = Start-PantheonNewsJob -State $State -Force
+            $State.NewsWatch.handled = -not $started
+            Send-PantheonJson -Response $response -Status 202 -Data @{ started = $started }
+        }
+        '/api/news/relevance' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $value = $null
+            if ($body.PSObject.Properties.Name -contains 'relevant' -and $null -ne $body.relevant) {
+                if ($body.relevant -isnot [bool]) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'relevant is true, false or null' }; return }
+                $value = [bool]$body.relevant
+            }
+            if (-not (Set-PantheonNewsRelevance -Settings $State.Settings -Id ([string]$body.id) -Relevant $value)) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such post' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data @{ ok = $true }
+        }
+        '/api/pictures' {
+            Send-PantheonJson -Response $response -Status 200 -Data (Get-PantheonPictureStatus -Settings $State.Settings)
+        }
+        '/api/gamedata' {
+            Send-PantheonJson -Response $response -Status 200 -Data (Get-PantheonDataStatus -State $State)
+        }
+        '/api/gamedata/update' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            $world = Update-PantheonWorldState -Settings $State.Settings
+            if (-not $world.ok) { Send-PantheonJson -Response $response -Status 409 -Data @{ error = 'The game build is unknown until the world state is reached' }; return }
+            $started = Start-PantheonDataJob -State $State -BuildLabel $world.buildLabel
+            Send-PantheonJson -Response $response -Status 202 -Data @{ started = $started }
+        }
+        '/api/gamedata/dedrops' {
+            # Huginn N-D: read DE's drop tables page again now (the old copy is kept when it changed).
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            if (-not (Get-PantheonCurrentData -Settings $State.Settings)) { Send-PantheonJson -Response $response -Status 409 -Data @{ error = 'Download the game data first' }; return }
+            $started = Start-PantheonDataJob -State $State -DeDropsOnly
+            Send-PantheonJson -Response $response -Status 202 -Data @{ started = $started }
+        }
+        '/api/gamedata/file' {
+            $query = Get-PantheonQuery -RawUrl $request.RawUrl
+            $path = Get-PantheonExportFilePath -Settings $State.Settings -Build ([string]$query['build']) -Key ([string]$query['key'])
+            if (-not $path) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such game data file' }; return }
+            Send-PantheonResponse -Response $response -Status 200 -ContentType 'application/json; charset=utf-8' -Body ([System.IO.File]::ReadAllBytes($path))
+        }
+        '/api/stop' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            $State.Running = $false
+            Send-PantheonJson -Response $response -Status 200 -Data @{ stopping = $true }
+        }
+        default { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'Unknown API path' } }
+    }
+}
+
+function Invoke-PantheonStatic {
+    param($Context, $State, [string]$Path)
+    $response = $Context.Response
+    if ($Context.Request.HttpMethod -ne 'GET') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET' }; return }
+    if ($Path -eq '/') { $Path = '/index.html' }
+    $relative = $Path.TrimStart('/').Replace('/', '\')
+    $full = [System.IO.Path]::GetFullPath((Join-Path $State.Settings.AppRoot $relative))
+    $appRootFull = [System.IO.Path]::GetFullPath($State.Settings.AppRoot).TrimEnd('\') + '\'
+    if (-not $full.StartsWith($appRootFull, [System.StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $full -PathType Leaf)) {
+        Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'Not found' }
+        return
+    }
+    $type = Get-PantheonContentType -Extension ([System.IO.Path]::GetExtension($full))
+    if (-not $type) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'Not found' }; return }
+    if ($full.EndsWith('index.html', [System.StringComparison]::OrdinalIgnoreCase)) {
+        $html = [System.IO.File]::ReadAllText($full, $script:Utf8NoBom).Replace('{{PANTHEON_TOKEN}}', $State.Token)
+        Send-PantheonResponse -Response $response -Status 200 -ContentType $type -Body ($script:Utf8NoBom.GetBytes($html))
+    } else {
+        Send-PantheonResponse -Response $response -Status 200 -ContentType $type -Body ([System.IO.File]::ReadAllBytes($full))
+    }
+}
+
+function Invoke-PantheonPicture {
+    # GET /picture?id=<game id>: the game's own picture of that thing, kept on this PC after its first use
+    # (Pantheon.Pictures.psm1). Not under /api/ because an <img> cannot send the session token; it answers only
+    # pictures DE's image list names, to this page (the host, origin and fetch-site checks still apply).
+    param($Context, $State)
+    $response = $Context.Response
+    if ($Context.Request.HttpMethod -ne 'GET') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET' }; return }
+    $query = Get-PantheonQuery -RawUrl $Context.Request.RawUrl
+    $current = Get-PantheonCurrentData -Settings $State.Settings
+    $picture = $null
+    if ($current) { try { $picture = Get-PantheonPicture -Settings $State.Settings -Id ([string]$query['id']) -Build ([string]$current.build) } catch { $picture = $null } }
+    if (-not $picture) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No picture' }; return }
+    Send-PantheonResponse -Response $response -Status 200 -ContentType $picture.ContentType -Body ([System.IO.File]::ReadAllBytes($picture.Path)) -CacheSeconds 604800
+}
+
+function Invoke-PantheonWikiPicture {
+    # GET /wikipic?file=<name>: a picture the game's own list lacks (a ware with no game item, a rank insignia), from
+    # the WARFRAME Wiki, fetched once and kept on this PC (Pantheon.Wiki.psm1). Only files the shipped shop table
+    # names; to this page only; never asked while the "wiki data" setting is off (the kept copy is still given).
+    param($Context, $State)
+    $response = $Context.Response
+    if ($Context.Request.HttpMethod -ne 'GET') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET' }; return }
+    $query = Get-PantheonQuery -RawUrl $Context.Request.RawUrl
+    $picture = $null
+    $was = $env:PANTHEON_WIKI
+    try {
+        if ((Get-PantheonUserSettings -Settings $State.Settings).wikiData -ne 'on') { $env:PANTHEON_WIKI = 'off' }
+        $picture = Get-PantheonWikiPicture -Settings $State.Settings -File ([string]$query['file'])
+    } catch { $picture = $null } finally { $env:PANTHEON_WIKI = $was }
+    if (-not $picture) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No picture' }; return }
+    Send-PantheonResponse -Response $response -Status 200 -ContentType $picture.ContentType -Body ([System.IO.File]::ReadAllBytes($picture.Path)) -CacheSeconds 604800
+}
+
+function Invoke-PantheonWikiIcon {
+    # GET /wikiicon?file=<name>: an Incarnon evolution's icon, fetched once from the WARFRAME Wiki, where it is
+    # hosted, and kept on this PC (Pantheon.Pictures.psm1). Only files the shipped table lists; to this page only.
+    param($Context, $State)
+    $response = $Context.Response
+    if ($Context.Request.HttpMethod -ne 'GET') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET' }; return }
+    $query = Get-PantheonQuery -RawUrl $Context.Request.RawUrl
+    $icon = $null
+    try { $icon = Get-PantheonWikiIcon -Settings $State.Settings -File ([string]$query['file']) } catch { $icon = $null }
+    if (-not $icon) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No picture' }; return }
+    Send-PantheonResponse -Response $response -Status 200 -ContentType $icon.ContentType -Body ([System.IO.File]::ReadAllBytes($icon.Path)) -CacheSeconds 604800
+}
+
+function Invoke-PantheonRequest {
+    param($Context, $State)
+    $refusal = Test-PantheonRequestAllowed -Request $Context.Request -State $State
+    if ($refusal) {
+        Send-PantheonJson -Response $Context.Response -Status $refusal[0] -Data @{ error = $refusal[1] }
+        return
+    }
+    $path = ($Context.Request.RawUrl -split '\?', 2)[0]
+    if ($path.StartsWith('/api/')) { Invoke-PantheonApi -Context $Context -State $State -Path $path }
+    elseif ($path -eq '/picture') { Invoke-PantheonPicture -Context $Context -State $State }
+    elseif ($path -eq '/wikiicon') { Invoke-PantheonWikiIcon -Context $Context -State $State }
+    elseif ($path -eq '/wikipic') { Invoke-PantheonWikiPicture -Context $Context -State $State }
+    else { Invoke-PantheonStatic -Context $Context -State $State -Path $path }
+}
+
+function Start-PantheonHelper {
+    # Runs until the console window closes, POST /api/stop arrives or Quit is chosen in the tray. Returns an exit code.
+    $settings = Get-PantheonSettings
+    foreach ($dir in @($settings.DataRoot, $settings.ConfigRoot)) {
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+    }
+    $state = [pscustomobject]@{
+        Settings  = $settings
+        Token     = (New-PantheonToken)
+        Origin    = "http://127.0.0.1:$($settings.Port)"
+        StartedAt = (Get-PantheonNowMs)
+        Running   = $true
+        DataJob   = $null
+        AccountJob = $null
+        Connect    = $null
+        EeJob      = $null
+        EeWatch    = [pscustomobject]@{ checkedAt = 0; readStamp = $null; readAt = 0; handled = $true; found = $false; lastResult = $null }
+        AlecaWatch = [pscustomobject]@{ checkedAt = 0; stamp = $null; changedAt = 0; importedStamp = $null; handled = $true; found = $false; lastResult = $null }
+        NewsJob    = $null
+        NewsWatch  = [pscustomobject]@{ checkedAt = 0; handled = $true; lastRun = $null }
+        DeDropsCheckedAt = [long](Get-PantheonNowMs)   # first daily check 10 minutes after start (Huginn N-D)
+        # R143: the background watch (world state, new game builds, phone alerts) and the tray icon.
+        Watch      = [pscustomobject]@{ checkedAt = 0L; trayAt = 0L; on = $false; worldAt = 0L; dataTriedAt = 0L; lastRound = 0L; lastFound = 0; lastSentAt = 0L; roundListAt = 0L; jobHandled = $true; failedSignature = ''; problem = '' }
+        WatchJob   = $null
+        Tray       = $null
+        ShopJob    = $null   # plan 24 step 5: a build of the shop table on this PC, in the background
+        CephalonTest = $null # plan 26: the local AI's test question, in the background
+        CephalonTurn = $null # plan 26 step 2: one turn of a question to the local AI, in the background
+        # Plan 25: Pantheon's own window; how this start opened ('window', 'browser', 'none') and why; a named
+        # Windows event a second start sets to bring the running Pantheon to the front; how often that was asked.
+        Window      = $null
+        WindowPlan  = [ordered]@{ mode = 'none'; why = '' }
+        WindowShows = 0
+        ShowEvent   = $null
+    }
+    $showEventName = "Local\Pantheon.Open.$($settings.Port)"
+    $listener = New-Object System.Net.HttpListener
+    $listener.Prefixes.Add("http://127.0.0.1:$($settings.Port)/")
+    try {
+        $listener.Start()
+    } catch {
+        # Session 6: started again (a shortcut) while Pantheon runs: open the running one instead.
+        if (Test-PantheonAlreadyRunning -Url "$($state.Origin)/") {
+            Write-Host "Pantheon is already running at $($state.Origin)/ : opening it."
+            # Plan 25: the running Pantheon is asked to show itself (its own window comes to the front, or it opens
+            # the browser). A Pantheon from before plan 25 has no such event: the browser is opened from here.
+            $asked = $false
+            try { $running = [System.Threading.EventWaitHandle]::OpenExisting($showEventName); [void]$running.Set(); $running.Close(); $asked = $true } catch { }
+            if (-not $asked -and -not $settings.NoBrowser) { Start-Process "$($state.Origin)/" }
+            return 0
+        }
+        Write-Host "Pantheon could not start: port $($settings.Port) is in use or blocked. ($($_.Exception.Message))"
+        return 1
+    }
+    $url = "$($state.Origin)/"
+    Write-Host "Pantheon $($script:PantheonVersion) is running at $url"
+    Write-Host 'Pantheon keeps running with an icon near the clock (Quit Pantheon there stops it). Closing this window also stops it.'
+    try {
+        if ($settings.DryRun) { return 0 }
+        # Refresh game data in the background when the game has been updated since the last download.
+        $startWorld = $null
+        if ($env:PANTHEON_NO_AUTODATA -ne '1') {
+            $startWorld = Update-PantheonWorldState -Settings $settings
+            if ($startWorld.ok) {
+                $currentData = Get-PantheonCurrentData -Settings $settings
+                $startStatus = Get-PantheonDataStatus -State $state
+                if ($startStatus.needsUpdate) {
+                    Write-Host 'Game data is older than the game: downloading in the background.'
+                    [void](Start-PantheonDataJob -State $state -BuildLabel $startWorld.buildLabel)
+                }
+            }
+        }
+        if ($startWorld -and $startWorld.ok) { $state.Watch.worldAt = [long]$startWorld.fetchedAt; $state.Watch.dataTriedAt = Get-PantheonNowMs }
+        try { $state.ShowEvent = New-Object System.Threading.EventWaitHandle($false, [System.Threading.EventResetMode]::AutoReset, $showEventName) } catch { Write-Host "Open-again signal: $($_.Exception.Message)" }
+        # R143: a tray icon (Open, phone alerts, the helper window, Quit); the helper window hides once it is up.
+        $startUser = Get-PantheonUserSettings -Settings $settings
+        $trayIcon = Get-PantheonIconPath -Settings $settings -Style $startUser.icon
+        if ($env:PANTHEON_NO_TRAY -ne '1') {
+            try { $state.Tray = Start-PantheonTray -Url $url -IconPath $trayIcon -HideConsole:($env:PANTHEON_TRAY_HIDE -ne '0') } catch { Write-Host "No tray icon: $($_.Exception.Message)" }
+        }
+        # Plan 25: Pantheon's own window; the browser where that cannot be had (and it says why in Settings).
+        $state.WindowPlan = Get-PantheonWindowPlan -Settings $settings -User $startUser
+        if ($state.WindowPlan.mode -eq 'window') {
+            try {
+                $state.Window = Start-PantheonWindow -Url $url -Origin $state.Origin -DataFolder (Join-Path $settings.DataRoot 'window') -IconPath $trayIcon `
+                    -Place (Get-PantheonWindowPlace -Settings $settings) -Zoom ([int]$startUser.textSize) `
+                    -KeepRunning ((Get-PantheonCloseAction -User $startUser -HasTray ([bool]$state.Tray)) -eq 'hide')
+                if ($state.Tray) { $state.Tray.Box.WindowMode = $true }
+                Write-Host 'Pantheon is open in its own window.'
+            } catch {
+                Write-Host $_.Exception.Message
+                $state.WindowPlan = [ordered]@{ mode = 'browser'; why = [string]$_.Exception.Message }
+            }
+        } elseif ($state.WindowPlan.why) { Write-Host "Opening in the browser: $($state.WindowPlan.why)" }
+        if ($state.WindowPlan.mode -eq 'browser') { Start-Process $url }
+        # Session 6: the Desktop and Start menu shortcuts, once (Settings has a button to make them again).
+        try { [void](Invoke-PantheonFirstShortcuts -State $state) } catch { Write-Host "Shortcuts: $($_.Exception.Message)" }
+        while ($state.Running) {
+            # Wait in short steps so a stop request or a closing runspace ends the loop promptly.
+            $pending = $listener.BeginGetContext($null, $null)
+            while (-not $pending.AsyncWaitHandle.WaitOne(500)) {
+                if (-not $state.Running) { break }
+                try { Update-PantheonAlecaWatch -State $state } catch { Write-Host "AlecaFrame watch: $($_.Exception.Message)" }
+                try { Update-PantheonEeLogWatch -State $state } catch { Write-Host "EE.log watch: $($_.Exception.Message)" }
+                try { Update-PantheonNewsWatch -State $state } catch { Write-Host "News watch: $($_.Exception.Message)" }
+                try { Update-PantheonDeDropsWatch -State $state } catch { Write-Host "Drop tables watch: $($_.Exception.Message)" }
+                try { Update-PantheonBackgroundWatch -State $state } catch { Write-Host "Background watch: $($_.Exception.Message)" }
+                if ($state.Tray) { try { Update-PantheonTrayState -State $state } catch { Write-Host "Tray: $($_.Exception.Message)" } }
+                try { Update-PantheonWindowState -State $state } catch { Write-Host "Window: $($_.Exception.Message)" }
+            }
+            if (-not $pending.IsCompleted) { break }
+            # Busy periods must not starve the watches (each limits itself to one check per 2 s).
+            try { Update-PantheonAlecaWatch -State $state } catch { Write-Host "AlecaFrame watch: $($_.Exception.Message)" }
+            try { Update-PantheonEeLogWatch -State $state } catch { Write-Host "EE.log watch: $($_.Exception.Message)" }
+            try { Update-PantheonWindowState -State $state } catch { Write-Host "Window: $($_.Exception.Message)" }   # a closed window or an "open" ask must not wait for a quiet moment
+            $context = $listener.EndGetContext($pending)
+            try {
+                Invoke-PantheonRequest -Context $context -State $state
+            } catch {
+                try { Send-PantheonJson -Response $context.Response -Status 500 -Data @{ error = 'Internal error' } } catch { }
+                Write-Host "Request failed: $($_.Exception.Message)"
+            }
+        }
+        return 0
+    } finally {
+        $listener.Close()
+        if ($state.DataJob) { try { if (-not $state.DataJob.Handle.IsCompleted) { $state.DataJob.Shell.Stop() }; $state.DataJob.Shell.Dispose() } catch { } }
+        if ($state.AccountJob) { try { if (-not $state.AccountJob.Handle.IsCompleted) { $state.AccountJob.Shell.Stop() }; $state.AccountJob.Shell.Dispose() } catch { } }
+        if ($state.Connect) { try { Stop-PantheonConnect -Settings $state.Settings -State $state } catch { } }  # close an open login, wipe its throwaway profile
+        if ($state.EeJob) { try { if (-not $state.EeJob.Handle.IsCompleted) { $state.EeJob.Shell.Stop() }; $state.EeJob.Shell.Dispose() } catch { } }
+        if ($state.NewsJob) { try { if (-not $state.NewsJob.Handle.IsCompleted) { $state.NewsJob.Shell.Stop() }; $state.NewsJob.Shell.Dispose() } catch { } }
+        if ($state.WatchJob) { try { if (-not $state.WatchJob.Handle.IsCompleted) { $state.WatchJob.Shell.Stop() }; $state.WatchJob.Shell.Dispose() } catch { } }
+        if ($state.ShopJob) { try { if (-not $state.ShopJob.Handle.IsCompleted) { $state.ShopJob.Shell.Stop() }; $state.ShopJob.Shell.Dispose() } catch { } }
+        if ($state.CephalonTurn) { try { if (-not $state.CephalonTurn.Handle.IsCompleted) { $state.CephalonTurn.Shell.Stop() }; $state.CephalonTurn.Shell.Dispose() } catch { } }
+        if ($state.CephalonTest) { try { if (-not $state.CephalonTest.Handle.IsCompleted) { $state.CephalonTest.Shell.Stop() }; $state.CephalonTest.Shell.Dispose() } catch { } }
+        if ($state.Window) { try { Stop-PantheonWindow -Window $state.Window } catch { }; try { [void](Save-PantheonWindowPlace -Settings $state.Settings -Place $state.Window.Box.Place) } catch { } }
+        if ($state.ShowEvent) { try { $state.ShowEvent.Close() } catch { } }
+        if ($state.Tray) { try { Stop-PantheonTray -Tray $state.Tray } catch { } }
+    }
+}
+
+Export-ModuleMember -Function Start-PantheonHelper, Get-PantheonSettings, Update-PantheonWorldState, Update-PantheonBackgroundWatch, Invoke-PantheonWatchRound, Update-PantheonTrayState, Update-PantheonWindowState, Open-PantheonPage, Get-PantheonWindowStatus, Get-PantheonUserSettings, Save-PantheonUserSettings, Invoke-PantheonFirstShortcuts, Test-PantheonFirstShortcutsAllowed, Test-PantheonAlreadyRunning
