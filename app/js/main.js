@@ -432,6 +432,7 @@ function formatLocal(ms) {
 // and the box they were typing in. What a page's settings and searches hold is the page's own state, drawn again from
 // it (Mímir's search is kept by swapping only its game-data section). Moving to another page starts it fresh.
 function swapMain(main, nodes, view) {
+  nodes = pageNodes(nodes);   // (s54) an empty entry is left out, not written as the word "null"
   const same = main.dataset.view === view && main.childNodes.length > 0;
   main.dataset.view = view;
   if (!same) { main.replaceChildren(...nodes); return; }

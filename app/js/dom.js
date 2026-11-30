@@ -18,6 +18,13 @@ function el(tag, attrs, ...children) {
   return node;
 }
 
+// What a page's render function returns, ready to be put on the page: null, undefined and false mean "nothing here",
+// as they do for el()'s children. replaceChildren() would write them out as the words "null" or "undefined" (s54:
+// Home showed "null" under its heading whenever an account was loaded).
+function pageNodes(nodes) {
+  return (Array.isArray(nodes) ? nodes : [nodes]).filter(n => n != null && n !== false);
+}
+
 // One request at a time per key (s48 audit): callers that ask while an answer is on its way share it, so a page drawn
 // several times while it starts does not send the same request several times. fn returns a promise.
 const sharedInFlight = new Map();

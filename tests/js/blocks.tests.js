@@ -432,4 +432,10 @@
     frameForge.frameId = keepFrame; frameForge.mods = keepMods;
     return ok && ids.includes('heph-frame') && framePicked && frameEmpty;
   });
+  // (s54) Home, with an account loaded, showed the word "null" under its heading: its "no account" line was null.
+  T('A page: an empty entry in what a page returns is left out, never written as the word "null"', () => {
+    const box = document.createElement('div'), kept = pageNodes([el('h1', {}, 'Page'), null, undefined, false, 'text', el('p', {}, 'line')]);
+    box.replaceChildren(...kept);
+    return kept.length === 3 && box.textContent === 'Pagetextline' && pageNodes(el('p', {}, 'one')).length === 1 && pageNodes([]).length === 0 && pageNodes(null).length === 0;
+  });
 })(window.PantheonTest);
