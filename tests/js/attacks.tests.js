@@ -77,6 +77,19 @@
       !m.stats.some(r => r.key === 'heavyDamage') && both.length === 2 && inc.incarnon && inc.index === 1 && near(inc.attacks[0].total, 300) && near(inc.attacks[1].total, 1500) &&
       !inc.attacks[0].types.some(t => t.type === 'Impact') && /6x combo/.test(inc.note) && /rapiers/.test(inc.note) && /180 s/.test(inc.note);
   });
+  // (s54) Read in the game on a Braton Vandal and Lato Vandal, 2026-11-29.
+  T('Incarnon evolutions: the Arsenal counts a waiting evolution in the form (channelled ability, reload from empty) and "just switched" in both', () => {
+    const I = window.PantheonIncarnon, AW = A.ARSENAL_WHEN, near = (a, b) => Math.abs(a - b) < 1e-6;
+    const pick = (weapon, name) => [].concat(...I.tiersFor(weapon)).find(p => p.name === name);
+    const braton = { name: 'Braton Vandal', uniqueName: '/t/BratonVandal', productCategory: 'LongGuns', damagePerShot: [12.25, 1.75, 21].concat(new Array(17).fill(0)), totalDamage: 35, criticalChance: 0.16, criticalMultiplier: 2, procChance: 0.16, fireRate: 7.5 };
+    const b = A.withPerks(I, { weapon: braton, mods: [], conditions: {} }, null, [pick('Braton Vandal', 'Daring Reverie')], AW.normal, AW.form);
+    const plain = A.withPerks(I, { weapon: braton, mods: [], conditions: {} }, null, [pick('Braton Vandal', 'Daring Reverie')], {});
+    const lato = { name: 'Lato Vandal', uniqueName: '/t/LatoVandal', productCategory: 'Pistols', damagePerShot: [6.9, 11.5, 27.6].concat(new Array(17).fill(0)), totalDamage: 46, criticalChance: 0.26, criticalMultiplier: 2.4, procChance: 0.1, fireRate: 5 };
+    const l = A.withPerks(I, { weapon: lato, mods: [], conditions: {} }, null, [pick('Lato Vandal', 'Reified Bane'), pick('Lato Vandal', 'Deathtrap Trigger')], AW.normal, AW.form);
+    return near(b.build.weapon.totalDamage, 47) && near(b.formBuild.weapon.totalDamage, 81) && near(plain.formBuild.weapon.totalDamage, 47) &&
+      near(l.build.weapon.totalDamage, 58) && near(l.formBuild.weapon.totalDamage, 88) && near(l.build.weapon.criticalChance, 0.26 + 0.38) && near(l.build.weapon.criticalMultiplier, 2.4 + 2.6) &&
+      !AW.normal.channel && !AW.normal.reloadEmpty && !AW.form.energy700 && !AW.form.armor450;
+  });
   T('Incarnon evolutions: counted on the normal attack and on the Incarnon form, each by its own side; base damage goes to a mode\'s main hit only', () => {
     const I = window.PantheonIncarnon;
     const gun = { name: 'Testgun', uniqueName: '/T/Gun', damagePerShot: [10, 20, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], totalDamage: 60, criticalChance: 0.2, criticalMultiplier: 2, procChance: 0.1, fireRate: 5, productCategory: 'LongGuns', magazineSize: 30, reloadTime: 2, multishot: 1 };

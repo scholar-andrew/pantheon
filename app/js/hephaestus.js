@@ -170,6 +170,13 @@ function forgeChosenPerks(w, ids) { return forgePerkTiers(w).map((choices, i) =>
 function forgeWithPerks(w, build, split, ids) {
   return PantheonAttacks.withPerks(typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon : null, build, split, forgeChosenPerks(w, ids), {});
 }
+// (s54) The same as the game's Arsenal shows it: the Arsenal counts some evolutions that wait for a condition
+// (PantheonAttacks.ARSENAL_WHEN), most of them in the Incarnon form only. For the bench's numbers and the checks
+// against the game; the damage a second and the fight keep forgeWithPerks.
+function forgeArsenalPerks(w, build, split, ids) {
+  const A = PantheonAttacks.ARSENAL_WHEN || { normal: {}, form: {} };
+  return PantheonAttacks.withPerks(typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon : null, build, split, forgeChosenPerks(w, ids), A.normal, A.form);
+}
 
 // The address of an Incarnon evolution's own icon for this weapon, or null. The icons are hosted on the WARFRAME
 // Wiki; the helper fetches one the first time it is wanted (/wikiicon) and keeps it. name: the evolution's name
@@ -344,7 +351,7 @@ function forgeRerunChecks(idx) {
     const made = forgeEngineBuild(idx, w, c.build);
     if (made.missing) return { check: c, weapon: w, why: made.missing + ' of its mods are not in this game data' };
     const rawSplit = (typeof PantheonAttacks !== 'undefined' && wiki && wiki.weaponAttacks) ? PantheonAttacks.splitAttacks(w, wiki.weaponAttacks[w.uniqueName]) : null;
-    const evolved = forgeWithPerks(w, made.build, rawSplit, c.build.perks), split = evolved.split;
+    const evolved = forgeArsenalPerks(w, made.build, rawSplit, c.build.perks), split = evolved.split;
     const mode = split && split.modes.length ? split.modes[Math.min((c.context && c.context.mode) || 0, split.modes.length - 1)] : null;
     const now = {}; for (const r of forgeKataRows(evolved.build, mode)) now[r.key] = r.value;
     return { check: c, weapon: w, result: PantheonWeapon.kataRerun(c.rows, now) };
@@ -1875,7 +1882,9 @@ function renderHephaestus() {
     const build = evolved.build, split = evolved.split;
     const mode = split && split.modes.length ? split.modes[Math.min(forgeMode, split.modes.length - 1)] : null;
     const r = mode ? PantheonAttacks.computeMode(PantheonWeapon.computeWeapon, build, mode) : PantheonWeapon.computeWeapon(build);
-    drawKata(w, build, mode);
+    // (s54) The bench and the check against the game show what the Arsenal shows: forgeArsenalPerks.
+    const seen = forgeArsenalPerks(w, bare, rawSplit, livePerks);
+    drawKata(w, seen.build, seen.split && seen.split.modes.length ? seen.split.modes[Math.min(forgeMode, seen.split.modes.length - 1)] : null);
     drawHits(w, r);
     // For the cards' "what adds to it": the same modes worked out without the Archon shards, and without the Incarnon
     // evolutions (each only when the build has some; worked out the first time a card asks).
@@ -1883,10 +1892,10 @@ function renderHephaestus() {
     const modesOf = e => PantheonAttacks.arsenalModes(PantheonWeapon, e.build, { split: e.split, formBuild: e.formBuild, meleeForm: meleeForm0, formRecord: typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.formRecord : null });
     const once = f => { let v; return () => (v === undefined ? (v = f()) : v); };
     const alt = {
-      noShards: (liveShards || []).some(Boolean) ? once(() => modesOf(forgeWithPerks(w, Object.assign({}, bare, { extraSum: {} }), rawSplit, livePerks))) : null,
-      noPerks: (livePerks || []).some(Boolean) ? once(() => modesOf(forgeWithPerks(w, bare, rawSplit, []))) : null
+      noShards: (liveShards || []).some(Boolean) ? once(() => modesOf(forgeArsenalPerks(w, Object.assign({}, bare, { extraSum: {} }), rawSplit, livePerks))) : null,
+      noPerks: (livePerks || []).some(Boolean) ? once(() => modesOf(forgeArsenalPerks(w, bare, rawSplit, []))) : null
     };
-    drawBench(w, build, split, evolved.formBuild, alt);
+    drawBench(w, seen.build, seen.split, seen.formBuild, alt);
     const card = (t, v, n) => el('section', { class: 'card' }, el('h2', {}, t), el('div', { class: 'value' }, v), el('div', { class: 'note' }, n || ''));
     // Plain pages (s37): a headline first, cards with one fact each, and every formula, source and caveat in
     // "How we worked it out" (maths) at the end of the results.

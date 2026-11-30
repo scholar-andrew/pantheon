@@ -162,16 +162,19 @@
   // Incarnon form; a melee form's own bonus is added by arsenalModes), split (each fire mode's attacks with the perks
   // on their records and the mode's own extraSum; an Incarnon mode takes the form's side of each perk) }.
   // A perk's base damage goes to a mode's main hit only (the first Incarnon attack for the form), dmgAll to all.
-  function withPerks(I, build, split, perks, when) {
+  // formWhen (optional): the conditions for the Incarnon form's side, when they differ from the normal attack's
+  // (ARSENAL_WHEN: what the game's Arsenal counts).
+  function withPerks(I, build, split, perks, whenNormal, formWhen) {
     const list = (perks || []).filter(Boolean);
     if (!I || !list.length) return { build, formBuild: build, split };
     const w = build.weapon;
-    const sumOf = inForm => { const out = Object.assign({}, build.extraSum || {}); for (const [k, v] of Object.entries(I.perksSum(list, inForm, [], when))) out[k] = (out[k] || 0) + v; return out; };
+    const whenOf = inForm => (inForm && formWhen ? formWhen : whenNormal);
+    const sumOf = inForm => { const out = Object.assign({}, build.extraSum || {}); for (const [k, v] of Object.entries(I.perksSum(list, inForm, [], whenOf(inForm)))) out[k] = (out[k] || 0) + v; return out; };
     // An evolution that is worked out from the build's own stats and is always on goes on the record too, so the
     // arsenal's numbers have it (High Ground: critical chance from status chance; its mirror: status from critical).
-    const normalStatus = Number(I.applyPerks(w, list, false, true, [], when).procChance) || 0;
+    const normalStatus = Number(I.applyPerks(w, list, false, true, [], whenNormal).procChance) || 0;
     const grown = (rec, inForm) => {
-      const out = Object.assign({}, rec);
+      const out = Object.assign({}, rec), when = whenOf(inForm);
       if (inForm) out.incarnonForm = true;
       for (const perk of list) {
         const d = perk.derive;
@@ -183,18 +186,28 @@
       }
       return out;
     };
-    const side = inForm => Object.assign({}, build, { weapon: grown(I.applyPerks(w, list, inForm, true, [], when), inForm), extraSum: sumOf(inForm) });
+    const side = inForm => Object.assign({}, build, { weapon: grown(I.applyPerks(w, list, inForm, true, [], whenOf(inForm)), inForm), extraSum: sumOf(inForm) });
     let formMain = true;
     const modes = split && Array.isArray(split.modes) ? split.modes.map(m => {
       const inForm = /incarnon/i.test(m.name);
       return Object.assign({}, m, { extraSum: sumOf(inForm), attacks: m.attacks.map((a, i) => {
         const main = inForm ? formMain : i === 0;
         if (inForm) formMain = false;
-        return Object.assign({}, a, { weapon: grown(I.applyPerks(a.weapon, list, inForm, main, [], when, a.name), inForm) });
+        return Object.assign({}, a, { weapon: grown(I.applyPerks(a.weapon, list, inForm, main, [], whenOf(inForm), a.name), inForm) });
       }) });
     }) : null;
     return { build: side(false), formBuild: side(true), split: modes ? Object.assign({}, split, { modes }) : split };
   }
+
+  // (s54) What the game's Arsenal counts of an evolution that waits for a condition, read off a player's own
+  // weapons in the game, 2026-11-29:
+  //   Braton Vandal, Daring Reverie (+12 damage, +34 more while a channelled ability is active): the normal attack
+  //     shows +12 (Slash 24, total 219.7), the Incarnon form shows +46 (Slash 52.8, total 554.2, radial 264.2).
+  //   Lato Vandal, Reified Bane (+10 damage, +14 more after a reload from empty): the normal attack shows +10 (total
+  //     2,156.2), the form +24 (Slash 188.8, total 9,273.5). Deathtrap Trigger (critical chance and damage for a few
+  //     seconds after switching to the weapon): counted in both (147.2% and 14.5x; 165.6% and 16.2x in the form).
+  // Only these three conditions were seen. The others stay off until one is read in the game.
+  const ARSENAL_WHEN = { normal: { justSwitched: true }, form: { justSwitched: true, channel: true, reloadEmpty: true } };
 
   // The upgrade screen's numbers for every way a weapon attacks, with nothing triggered (as the arsenal shows them).
   // W: PantheonWeapon; build: the engine's build; o: { split (splitAttacks' answer for a gun, or null; withPerks' when
@@ -324,7 +337,7 @@
     return out;
   }
 
-  const api = { splitAttacks, computeMode, versusMode, applyCorrections, correctBase, applyBaseCorrections, withPerks, arsenalModes, statValue, contributions, stanceForm, STANCE_FORMS };
+  const api = { splitAttacks, computeMode, versusMode, applyCorrections, correctBase, applyBaseCorrections, withPerks, ARSENAL_WHEN, arsenalModes, statValue, contributions, stanceForm, STANCE_FORMS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonAttacks = api;
 })(typeof window !== 'undefined' ? window : globalThis);
