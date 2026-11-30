@@ -184,6 +184,30 @@
     W.useMeleeFacts({});
     return shows(e, 3.85 * 220 * (5 + 4 * 2.85), 1) && Math.abs(e - 13891) < 12 && shows(a, 2.65 * 220 * (5 + 4 * 2.1), 1) && Math.abs(a - 7812) < 8 && shows(plain, 1100, 0.5) && shows(fight, 2800, 0.5);
   });
+  // (s54) A Paris in the game's Arsenal, 2026-11-30 (Deadly Pace +40 damage, Ardent Trigger, Critical Delay, +120%
+  // elements, multishot 1.8): Quick Shot Impact 10, Puncture 150, Slash 40, Blast 240, Total 864; Charged Shot Impact 18,
+  // Puncture 288, Slash 54, Blast 432, Total 1,497.6; Charge Time 0.36 s.
+  T('Upgrade screen stats: a bow\'s uncharged shot has its own numbers, and a charged weapon lists its charge time as the game does', () => {
+    const I = window.PantheonIncarnon, shows = (v, want, step) => Math.abs(v - want) <= (step || 0.06);
+    const paris = { name: 'Paris', uniqueName: '/t/ParisBow', productCategory: 'LongGuns', trigger: 'CHARGE', damagePerShot: [16, 256, 48].concat(new Array(17).fill(0)), totalDamage: 320, criticalChance: 0.3, criticalMultiplier: 2, procChance: 0.1, fireRate: 1, multishot: 1, magazineSize: 1, reloadTime: 0.65 };
+    const at = (name, index, damage) => ({ name, index, damage, critChance: 0.3, critMultiplier: 2, statusChance: 0.1, fireRate: 1, multishot: 1, shotType: 'Projectile' });
+    const entry = { name: 'Paris', attacks: [at('Uncharged Shot', 1, { Impact: 8, Puncture: 120, Slash: 32 }), at('Charged Shot', 2, { Impact: 16, Puncture: 256, Slash: 48 })] };
+    const sp = A.splitAttacks(paris, entry);
+    const m = (name, stats) => ({ mod: { name, uniqueName: '/t/' + name, compatName: 'Bow', levelStats: [{ stats }] }, rank: 0 });
+    const perks = [{ id: 'evo2:Deadly Pace', name: 'Deadly Pace', fx: { dmg: 40 }, mode: 'both' }, { id: 'evo3:Ardent Trigger', name: 'Ardent Trigger', fx: {}, derive: { kind: 'punchHit', sum: { fireRate: 0.4 } }, mode: 'both' }];
+    const bare = { weapon: paris, mods: [m('Split', ['+80% Multishot']), m('Heat', ['+60% <DT_FIRE_COLOR>Heat']), m('Cold', ['+60% <DT_FREEZE_COLOR>Cold']), m('Delay', ['-40% Fire Rate'])], conditions: {} };
+    W.useRateFacts({ data: { '/t/ParisBow': { name: 'Paris', chargeTime: 0.5, chargeAttack: 'Charged Shot' } } });
+    let ok = false;
+    try {
+      const e = A.withPerks(I, bare, sp, perks, A.ARSENAL_WHEN.normal, A.ARSENAL_WHEN.form), modes = A.arsenalModes(W, e.build, { split: e.split });
+      const quick = modes.find(x => x.name === 'Uncharged Shot'), charged = modes.find(x => x.name === 'Charged Shot'), type = (x, t) => (x.attacks[0].types.find(y => y.type === t) || {}).value;
+      const plain = A.arsenalModes(W, A.withPerks(I, bare, sp, perks, {}).build, { split: A.withPerks(I, bare, sp, perks, {}).split });
+      ok = sp.modes[0].name === 'Charged Shot' && sp.modes[0].fromDe && shows(type(quick, 'Puncture'), 150) && shows(type(quick, 'Blast'), 240) && shows(quick.attacks[0].total, 864) &&
+        shows(type(charged, 'Puncture'), 288) && shows(charged.attacks[0].total, 1497.6) && get(charged.stats, 'fireRate') === undefined &&
+        shows(get(charged.stats, 'chargeTime'), 0.5 / 1.4, 0.001) && shows(get(plain[0].stats, 'chargeTime'), 0.5 / 0.6, 0.001);
+    } finally { W.useRateFacts({}); }
+    return ok;
+  });
   // (s54) An Ack & Brunt as the game's Arsenal showed it, 2026-11-29: Templar's Wrath (+150 base damage),
   // Steel Charge from the Warframe (+60% melee damage), Voltaic Strike (+60% Electricity), Berserker Fury and two
   // Galvanized mods. Normal: Slash 382.7, Puncture 47.8, Impact 47.8, Electricity 287, Total 765.4, heavy attack

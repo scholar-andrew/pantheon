@@ -1145,7 +1145,7 @@ function renderHephaestus() {
       }
       return list;
     };
-    const stat = (row, a) => line(row.label, row.value, '', () => weaponStatInfo(row.key, row, { attack: cardOf(a || shown.attacks[0]), melee, sources: sourcesOf(a || shown.attacks[0], row.key) }), row.full, v => shownAs(v, row.unit === 'x' || row.key === 'fireRate' ? 2 : 1) + unitText(row.unit));
+    const stat = (row, a) => line(row.label, row.value, '', () => weaponStatInfo(row.key, row, { attack: cardOf(a || shown.attacks[0]), melee, sources: sourcesOf(a || shown.attacks[0], row.key) }), row.full, v => shownAs(v, row.unit === 'x' || row.key === 'fireRate' || row.key === 'chargeTime' ? 2 : 1) + unitText(row.unit));
     // A gun's Incarnon form has no magazine or reload of its own: it runs on its charges (the game's screen lists
     // Punch Through and Max Charges there instead).
     const formGun = shown.incarnon && !melee;

@@ -35,7 +35,12 @@
     const de = (weapon.damagePerShot || []).map(Number);
     const deTypes = typesOf(de).join();
     // The group DE's numbers describe: the one with the same damage types (first such group).
-    const deIndex = groups.findIndex(g => typesOf(g.reduce((acc, a) => acc.map((v, i) => v + a.dmg[i]), new Array(20).fill(0))).join() === deTypes);
+    // (s54) When several groups have those types (a bow's uncharged and charged shot), the one whose damage is
+    // nearest the game data's. It was the first, so a Paris's uncharged shot took the charged shot's numbers: 1,497.6
+    // where the game's Arsenal lists 864 for the Quick Shot (read in the game, 2026-11-30).
+    const groupSum = g => g.reduce((acc, a) => acc.map((v, i) => v + a.dmg[i]), new Array(20).fill(0)), deTotal = total(de);
+    let deIndex = -1;
+    groups.forEach((g, i) => { const s = groupSum(g); if (typesOf(s).join() !== deTypes) return; if (deIndex < 0 || Math.abs(total(s) - deTotal) < Math.abs(total(groupSum(groups[deIndex])) - deTotal) - 1e-9) deIndex = i; });
     if (deIndex < 0) notes.push('The wiki\'s attacks for ' + weapon.name + ' do not match DE\'s damage types; Pantheon shows DE\'s numbers as one attack.');
     const rootSame = deIndex >= 0 && ['critChance', 'statusChance'].every(k => groups[deIndex][0].src[k] == null ||
       Math.abs(Number(groups[deIndex][0].src[k]) - Number(k === 'critChance' ? weapon.criticalChance : weapon.procChance)) < 0.005);
@@ -181,7 +186,15 @@
     if (!I || !list.length) return { build, formBuild: build, split };
     const w = build.weapon;
     const whenOf = inForm => (inForm && formWhen ? formWhen : whenNormal);
-    const sumOf = inForm => { const out = Object.assign({}, build.extraSum || {}); for (const [k, v] of Object.entries(I.perksSum(list, inForm, [], whenOf(inForm)))) out[k] = (out[k] || 0) + v; return out; };
+    // (s54) An evolution that gives fire rate after a hit through an enemy (Ardent Trigger) is counted where the
+    // Arsenal counts it (ARSENAL_WHEN.punchHit), and twice on a bow, as fire rate mods are.
+    const bow = typeof globalThis !== 'undefined' && globalThis.PantheonWeapon && globalThis.PantheonWeapon.weaponClass ? globalThis.PantheonWeapon.weaponClass(w) === 'Bow' : false;
+    const sumOf = inForm => {
+      const out = Object.assign({}, build.extraSum || {}), wh = whenOf(inForm);
+      for (const [k, v] of Object.entries(I.perksSum(list, inForm, [], wh))) out[k] = (out[k] || 0) + v;
+      if (wh && wh.punchHit) for (const perk of list) { const d = perk.derive; if (d && d.kind === 'punchHit' && d.sum && !(perk.mode === 'normal' && inForm) && !(perk.mode === 'form' && !inForm)) for (const [k, v] of Object.entries(d.sum)) out[k] = (out[k] || 0) + (Number(v) || 0) * (k === 'fireRate' && bow ? 2 : 1); }
+      return out;
+    };
     // An evolution that is worked out from the build's own stats and is always on goes on the record too, so the
     // arsenal's numbers have it (High Ground: critical chance from status chance; its mirror: status from critical).
     const normalStatus = Number(I.applyPerks(w, list, false, true, [], whenNormal).procChance) || 0;
@@ -229,7 +242,9 @@
   //   Atomos, Hoplite Virtue (+24 damage, +30 more after your shields break): the form shows +54 (Impact 154, Heat
   //     277.2, Total 1,323.3; the blast Heat 907.2, Blast 504).
   const EMBEDDED_BLAST = /\bGorgon\b/i;
-  const ARSENAL_WHEN = { normal: { justSwitched: true }, form: { justSwitched: true, channel: true, reloadEmpty: true, shieldBreak: true, oneStack: true } };
+  //   Paris, Ardent Trigger (+40% fire rate after a hit through an enemy), with Critical Delay (-20%, twice on a bow):
+  //     charge time 0.36 s = 0.5 / (1 - 0.4 + 0.8), in both blocks (read 2026-11-30): counted, and doubled on the bow.
+  const ARSENAL_WHEN = { normal: { justSwitched: true, punchHit: true }, form: { justSwitched: true, punchHit: true, channel: true, reloadEmpty: true, shieldBreak: true, oneStack: true } };
 
   // The upgrade screen's numbers for every way a weapon attacks, with nothing triggered (as the arsenal shows them).
   // W: PantheonWeapon; build: the engine's build; o: { split (splitAttacks' answer for a gun, or null; withPerks' when
@@ -255,6 +270,8 @@
       // Beside each arsenal number, the same with every conditional of the build on (`full`; W.fullBuild).
       const rowsF = W.kataExpected(b, true), totalF = rowsF.find(x => x.key === 'damage'), typesF = W.arsenalDamage(b, true), rF = W.computeWeapon(W.fullBuild(b));
       more0.full = { statusChance: rF.statusChance, statusWeights: rF.statusWeights, critChance: rF.critChance, critMultiplier: rF.critMultiplier, avgCrit: rF.avgCrit, fireRate: rF.fireRate, magazine: rF.magazine, vigilante: rF.vigilante || 0 };
+      // (s54) A charged weapon: the game's Arsenal lists its charge time, not a fire rate (a Paris: "Charge Time 0.36s").
+      if (r.chargeTime > 0) for (const [list, x] of [[rows, r], [rowsF, rF]]) { const at = list.findIndex(y => y.key === 'fireRate'); if (at >= 0) list[at] = { key: 'chargeTime', label: 'Charge time', unit: 's', value: x.chargeTime }; }
       const types = W.arsenalDamage(b).map(t => Object.assign({}, t, { full: (typesF.find(x => x.type === t.type) || {}).value }));
       for (const t of typesF) if (!types.some(x => x.type === t.type)) types.push({ type: t.type, value: 0, full: t.value });
       return Object.assign({ name, area: false, radius: null, edge: null, types, total: total ? total.value : 0, totalFull: totalF ? totalF.value : 0, own: [], card: more0, build: b, kind: 'normal',
