@@ -49,7 +49,9 @@
     // The owner's screen (R127): Cold 41.3, Impact 68.9, Corrosive 82.7 on the hit, Total 347.3.
     return modes.length === 1 && m.attacks.length === 2 && hit.name === 'Rocket Impact' && !hit.area && boom.area && boom.radius === 4 && near(boom.edge, 0.5) &&
       near(by(hit, 'Cold'), 41.34, 1e-3) && near(by(hit, 'Impact'), 68.9, 1e-3) && near(by(hit, 'Corrosive'), 82.68, 1e-3) && near(hit.total, 347.26, 1e-4) &&
-      near(boom.total, boom.types.reduce((a, t) => a + t.value, 0) * 1.8, 1e-6) && boom.own.length === 0 &&
+      // (s54) The explosion's Total is the sum of its rows, without multishot: an Acceltra in the game,
+      // 2026-11-29, Slash 23.3 + Puncture 93.3 + Viral 139.9 shown as 256.5.
+      near(boom.total, boom.types.reduce((a, t) => a + t.value, 0), 1e-6) && boom.own.length === 0 &&
       near(get(m.stats, 'critChance'), 96, 1e-3) && near(get(m.stats, 'multishot'), 1.8) && !m.stats.some(r => r.key === 'damage');
   });
   T('Upgrade screen stats: every fire mode is listed (normal, alt fire, Incarnon form); a mode that is only the area part of the one before joins it', () => {

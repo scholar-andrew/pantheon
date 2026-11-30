@@ -307,15 +307,18 @@
       // its Total counts multishot: a Prisma Gorgon, 719.1 + 599.2 shown as 2,409 = 1,318.3 x (1.8 + 0.3 / 11).
       // The wiki table Pantheon keeps does not say which blasts are of that kind, so it is told by the weapon's name.
       // (In neither kind does the blast's Total count an evolution's base damage a second time.)
-      if (/incarnon/i.test(m.name)) {
-        const carried = EMBEDDED_BLAST.test(String((build.weapon || {}).name || '')), shots = blocks[0] && (blocks[0].rows || []).find(r => r.key === 'multishot');
+      // The same holds outside an Incarnon form: an Acceltra (23.3 + 93.3 + 139.9 shown as 256.5, with
+      // multishot 1.8) and Akarius (942.8 + 419 + 1,194.1 shown as 2,555.9, with multishot 2.7).
+      {
+        const carried = /incarnon/i.test(m.name) && EMBEDDED_BLAST.test(String((build.weapon || {}).name || '')), shots = blocks[0] && (blocks[0].rows || []).find(r => r.key === 'multishot');
         const ms = carried && shots ? Number(shots.value) || 1 : 1, msFull = carried && shots ? Number(shots.full) || ms : 1;
         for (const b of blocks) if (b.area) { b.total = b.types.reduce((s, t) => s + (Number(t.value) || 0), 0) * ms; if (b.totalFull != null) b.totalFull = b.types.reduce((s, t) => s + (Number(t.full) || 0), 0) * msFull; }
       }
       // (s54) An Incarnon form whose projectile carries its blast shows no punch through (the game shows a locked 0):
       // Prisma Gorgon with Rifle Elementalist's +0.6, Strun Wraith and Atomos, where a Braton Vandal's and a Lato
       // Vandal's forms (no carried blast) show theirs.
-      if (/incarnon/i.test(m.name) && m.attacks.some(a => a.shotType === 'AoE' && a.parent != null)) for (const b of blocks) b.rows = (b.rows || []).filter(r => r.key !== 'punchThrough');
+      // The same outside a form: an Acceltra (Rifle Elementalist's +0.6) and Akarius show a locked 0.
+      if (m.attacks.some(a => a.shotType === 'AoE' && a.parent != null)) for (const b of blocks) b.rows = (b.rows || []).filter(r => r.key !== 'punchThrough');
       const host = modes.find(x => m.name.indexOf(x.name + ' ') === 0);
       if (host && blocks.every(b => b.area)) { host.blocks.push(...blocks); return; }
       modes.push({ name: m.name, index, fromDe: !!m.fromDe, incarnon: /incarnon/i.test(m.name), note: '', blocks });
