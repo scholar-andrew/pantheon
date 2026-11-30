@@ -214,7 +214,9 @@
   // Only these three conditions were seen. The others stay off until one is read in the game.
   //   Strun Wraith, Blazing Barrel (+24 damage; multishot builds by +5% a shot): the form shows one step of it,
   //     multishot 2.9 = 1.05 x (1 + 1.7 + 0.3 / 11) and Total 849.9 = (124 + 148.8 + 24) x that (`oneStack`).
-  const ARSENAL_WHEN = { normal: { justSwitched: true }, form: { justSwitched: true, channel: true, reloadEmpty: true, oneStack: true } };
+  //   Atomos, Hoplite Virtue (+24 damage, +30 more after your shields break): the form shows +54 (Impact 154, Heat
+  //     277.2, Total 1,323.3; the blast Heat 907.2, Blast 504).
+  const ARSENAL_WHEN = { normal: { justSwitched: true }, form: { justSwitched: true, channel: true, reloadEmpty: true, shieldBreak: true, oneStack: true } };
 
   // The upgrade screen's numbers for every way a weapon attacks, with nothing triggered (as the arsenal shows them).
   // W: PantheonWeapon; build: the engine's build; o: { split (splitAttacks' answer for a gun, or null; withPerks' when
@@ -297,6 +299,9 @@
           edge: a.falloff && a.falloff.Reduction != null ? 1 - Number(a.falloff.Reduction) : null }));
       // (s54) The Incarnon form's blast: the game's "Radial Attack" Total is the sum of its rows, with no multishot
       // (Strun Wraith 100.8 + 44.8 + 268.8 + 78.4 = 492.8 shown; Braton Vandal 151 + 113.2 = 264.2 shown).
+      // (s54) A blast is as wide as its mods make it: Primed Fulmination (+44% blast radius) on an Atomos,
+      // 2026-11-29: the game shows 11.38 m for the form's 7.9 m blast.
+      for (const b of blocks) if (b.area && b.radius && b.build) { const wide = Number(W.computeWeapon(W.arsenalBuild(b.build)).blastRadius) || 0; if (wide) b.radius = b.radius * (1 + wide); }
       if (/incarnon/i.test(m.name)) for (const b of blocks) if (b.area) { b.total = b.types.reduce((s, t) => s + (Number(t.value) || 0), 0); if (b.totalFull != null) b.totalFull = b.types.reduce((s, t) => s + (Number(t.full) || 0), 0); }
       const host = modes.find(x => m.name.indexOf(x.name + ' ') === 0);
       if (host && blocks.every(b => b.area)) { host.blocks.push(...blocks); return; }

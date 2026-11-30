@@ -134,6 +134,19 @@
       shows(type(blast, 'Slash'), 100.8) && shows(type(blast, 'Puncture'), 44.8) && shows(type(blast, 'Blast'), 78.4) && shows(blast.total, 224) &&
       shows(get(plainModes.find(x => x.incarnon).stats, 'multishot'), 2.7, 0.001) && shows(get(modes[0].stats, 'multishot'), 27, 0.001);
   });
+  // (s54) An Atomos in the game, 2026-11-29 (Hoplite Virtue +24, +30 more after shields break; Primed
+  // Fulmination +44% blast radius): the form's Impact 154, its blast Blast 504 over 11.38 m (7.9 m without the mod).
+  T('Incarnon evolutions: the Arsenal counts "after your shields break" in the form, and a blast is as wide as its mods make it', () => {
+    const I = window.PantheonIncarnon, shows = (v, want, step) => Math.abs(v - want) <= (step || 0.06);
+    const atomos = { name: 'Atomos', uniqueName: '/t/Atomos', productCategory: 'Pistols', damagePerShot: [0, 0, 0, 29].concat(new Array(16).fill(0)), totalDamage: 29, criticalChance: 0.15, criticalMultiplier: 1.7, procChance: 0.21, fireRate: 8, multishot: 1, magazineSize: 70, reloadTime: 2 };
+    const at = (name, index, damage, more) => Object.assign({ name, index, damage, critChance: 0.15, critMultiplier: 1.7, statusChance: 0.21, fireRate: 8, multishot: 1, shotType: 'Hit-Scan' }, more || {});
+    const entry = { name: 'Atomos', attacks: [at('Normal Attack', 1, { Heat: 29 }), at('Incarnon Form', 2, { Impact: 100 }), at('Incarnon Form Radial Attack', 3, { Blast: 450 }, { shotType: 'AoE', falloff: { StartRange: 0, EndRange: 7.9, Reduction: 0.8 } })] };
+    const perk = [].concat(...I.tiersFor('Atomos')).find(x => x.name === 'Hoplite Virtue');
+    const bare = { weapon: atomos, mods: [{ mod: { name: 'Fulm', uniqueName: '/t/Fulm', compatName: 'Pistol', levelStats: [{ stats: ['+44% Blast Radius'] }] }, rank: 0 }], conditions: {} };
+    const e = A.withPerks(I, bare, A.splitAttacks(atomos, entry), [perk], A.ARSENAL_WHEN.normal, A.ARSENAL_WHEN.form), form = A.arsenalModes(W, e.build, { split: e.split }).find(x => x.incarnon);
+    const blast = form.attacks.find(x => x.area), type = (x, t) => (x.types.find(y => y.type === t) || {}).value;
+    return shows(type(form.attacks[0], 'Impact'), 154) && shows(type(blast, 'Blast'), 504) && shows(blast.total, 504) && shows(blast.radius, 7.9 * 1.44, 0.001);
+  });
   // (s54) An Ack & Brunt as the game's Arsenal showed it, 2026-11-29: Templar's Wrath (+150 base damage),
   // Steel Charge from the Warframe (+60% melee damage), Voltaic Strike (+60% Electricity), Berserker Fury and two
   // Galvanized mods. Normal: Slash 382.7, Puncture 47.8, Impact 47.8, Electricity 287, Total 765.4, heavy attack
