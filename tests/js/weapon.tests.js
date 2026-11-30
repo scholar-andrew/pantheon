@@ -471,6 +471,13 @@
     const n = window.PantheonAttacks.burstRates([burston, auto, bare], { '/t/Burston': { attacks: [{ name: 'Incarnon Form', fireRate: 20 }, { name: 'Normal Attack', fireRate: 5 }] }, '/t/Auto': { attacks: [{ name: 'Normal Attack', fireRate: 5 }] } });
     const delay = [{ mod: { name: 'CD', uniqueName: '/t/CD', compatName: 'Rifle', levelStats: [{ stats: ['-20% Fire Rate'] }] }, rank: 0 }];
     const r = W.computeWeapon({ weapon: burston, mods: delay, conditions: {} }), a = W.computeWeapon({ weapon: auto, mods: delay, conditions: {} }), b = W.computeWeapon({ weapon: bare, mods: delay, conditions: {} });
+    // (s54) A burst weapon with one attack takes the rate from the wiki's rates table: a Perigale 2.
+    const peri = Object.assign({}, burston, { name: 'Perigale', uniqueName: '/t/Perigale', fireRate: 6.06 }), held = Object.assign({}, auto, { uniqueName: '/t/Held' });
+    W.useRateFacts({ data: { '/t/Perigale': { name: 'Perigale', burst: { count: 4, delay: 0.04, rate: 2 } }, '/t/Held': { name: 'Held', burst: { count: 2, delay: 0, rate: 3 } }, '/t/Charge': { name: 'C', chargeTime: 1 } } });
+    const batt = Object.assign({}, burston, { name: 'Battacor', uniqueName: '/t/Battacor', trigger: 'Auto Burst', fireRate: 3.57 });
+    const facts = W.burstFacts(), n2 = window.PantheonAttacks.burstRates([peri, held], {}, facts) + (window.PantheonAttacks.burstRates([batt], { '/t/Battacor': { attacks: [{ name: 'Auto Burst', fireRate: 2.5 }, { name: 'Charge', fireRate: 5 }] } }, facts) === 1 && near(W.computeWeapon({ weapon: batt, mods: [], conditions: {} }).arsenalFireRate, 2.5) ? 0 : 5);
+    W.useRateFacts({});
+    if (!(n2 === 1 && peri.burstRate === 2 && held.burstRate === undefined && facts['/t/Charge'] === undefined && near(W.computeWeapon({ weapon: peri, mods: [], conditions: {} }).arsenalFireRate, 2))) return false;
     return n === 1 && burston.burstRate === 5 && auto.burstRate === undefined && near(r.arsenalFireRate, 4) && near(r.fireRate, 7.8328986 * 0.8) && near(a.arsenalFireRate, 7.8328986 * 0.8) && near(b.arsenalFireRate, 7.8328986 * 0.8);
   });
   // (s54) A Vectis in the game, 2026-11-30: Semi-Rifle Cannonade with Critical Delay, fire rate 1.5 with a lock.

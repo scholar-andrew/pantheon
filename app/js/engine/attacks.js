@@ -184,12 +184,15 @@
   // (s54) Burst weapons take the wiki's Fire Rate of their first attack as `burstRate` (bursts a second, what the
   // game's Arsenal lists; see computeWeapon). weapons: ExportWeapons records, changed in place; table: the wiki's
   // weapon attacks by game id. Returns how many were given one.
-  function burstRates(weapons, table) {
+  // A burst weapon with one attack is not in that table: it takes the rate from `rates` ({ game id: bursts a second },
+  // the wiki's rates table; a Perigale 2 where the game data has 6.06 shots a second, read in the game, 2026-11-30).
+  function burstRates(weapons, table, rates) {
     let n = 0;
     for (const w of weapons || []) {
-      if (!w || !/^burst$/i.test(String(w.trigger || ''))) continue;
+      if (!w || !/^(auto )?burst$/i.test(String(w.trigger || ''))) continue;   // ("Auto Burst": a Battacor, 2.5 in the game's Arsenal)
       const row = table && table[w.uniqueName], first = row && Array.isArray(row.attacks) ? row.attacks.find(a => a && a.parent == null && !/incarnon/i.test(String(a.name || ''))) : null;
       if (first && Number(first.fireRate) > 0) { w.burstRate = Number(first.fireRate); n++; }
+      else if (!row && rates && Number(rates[w.uniqueName]) > 0) { w.burstRate = Number(rates[w.uniqueName]); n++; }
     }
     return n;
   }

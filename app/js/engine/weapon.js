@@ -781,7 +781,7 @@
     // Critical Delay (-20% fire rate): 1.5, and 1.33 in its Incarnon form, each the weapon's own rate.
     const fireRateLocked = (build.mods || []).concat([build.exilus]).some(s => s && s.mod && / Cannonade$/.test(String(s.mod.name || '')));
     if (fireRateLocked) sum.fireRate = 0;
-    const burst = /^burst$/i.test(String(w.trigger || '')) && Number(w.burstRate) > 0 ? Number(w.burstRate) : 0;
+    const burst = /^(auto )?burst$/i.test(String(w.trigger || '')) && Number(w.burstRate) > 0 ? Number(w.burstRate) : 0;
     const arsenalFireRate = (burst || Number(w.fireRate) || 1) * (1 + sum.fireRate);
     const rateFacts = RATE_FACTS.get(w.uniqueName) || null;
     const chargeTime = rateFacts && Number(rateFacts.chargeTime) > 0 && /^charge$/i.test(String(w.trigger || '')) ? Number(rateFacts.chargeTime) : 0;
@@ -1174,12 +1174,18 @@
   // (app/data/wiki/weapon-rates.json): chargeTime for a charged shot, ammoCost when a shot or tick uses more or less
   // than one round. The wiki: effective fire rate of a charge weapon = 1 / (charge time + 1 / fire rate), fire rate
   // mods shortening both; shots in a magazine = magazine / ammo cost.
-  let RATE_FACTS = new Map();
+  let RATE_FACTS = new Map(), BURST_FACTS = {};
   function useRateFacts(table) {
-    const t = table && (table.data || table), m = new Map();
-    for (const [id, row] of Object.entries(t && typeof t === 'object' ? t : {})) if (row && (Number(row.chargeTime) > 0 || Number(row.ammoCost) > 0)) m.set(id, row);
-    RATE_FACTS = m;
+    const t = table && (table.data || table), m = new Map(), bursts = {};
+    for (const [id, row] of Object.entries(t && typeof t === 'object' ? t : {})) {
+      if (row && (Number(row.chargeTime) > 0 || Number(row.ammoCost) > 0)) m.set(id, row);
+      if (row && row.burst && Number(row.burst.rate) > 0) bursts[id] = Number(row.burst.rate);
+    }
+    RATE_FACTS = m; BURST_FACTS = bursts;
   }
+  // (s54) Bursts a second of each burst weapon in that table, by game id (PantheonAttacks.burstRates takes them for a
+  // weapon with one attack, which the attacks table does not hold).
+  function burstFacts() { return BURST_FACTS; }
   let MELEE_FACTS = new Map();
   function useMeleeFacts(table) {
     const t = table && (table.data || table), m = new Map();
@@ -1601,7 +1607,7 @@
     return { same: !onlyPicture.length && !onlyBuild.length, onlyPicture, onlyBuild, complete };
   }
 
-  const api = { TYPES, DT_TAG, SUM_ZERO, SHELL_RELOAD, WEAPON_SHARDS, gearGifts, giftSum, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts };
+  const api = { TYPES, DT_TAG, SUM_ZERO, SHELL_RELOAD, WEAPON_SHARDS, gearGifts, giftSum, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts, burstFacts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonWeapon = api;
 })(typeof window !== 'undefined' ? window : globalThis);
