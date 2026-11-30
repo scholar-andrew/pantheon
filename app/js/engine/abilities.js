@@ -392,6 +392,9 @@
     for (const s of invs) {
       add({ id: 'invigoration:' + s, name: 'Helminth invigoration', kind: 'invigoration', stat: s, value: INVIGORATIONS[s], conditional: false, counted: true, onlyKey: null, text: '+' + INVIGORATIONS[s] * 100 + '% Ability ' + s[0].toUpperCase() + s.slice(1) });
     }
+    // (s54) The sum of tenths and hundredths lands a hair under the number meant (1 + 0.55 - 0.275 + 0.15 =
+    // 1.4249999...), and the page then showed 142% where the game shows 143% (an Oberon, 2026-11-29).
+    for (const k of Object.keys(stats)) stats[k] = Math.round(stats[k] * 1e9) / 1e9;
     return { stats, byKey, sources, unread };
   }
   // (s52) The kinds of status effect a Warframe's abilities can inflict, for Arcane Impetus ("Unique Status Effects

@@ -831,6 +831,11 @@
       close(r2.stats.strength, 5.07) && r.sources.filter(s => s.kind === 'shard').length === 1 && close(B.buildStats({ invigoration: 'efficiency' }).stats.efficiency, 1.75);
   });
   T('build stats: two invigorations at once (offense +200% Strength, utility +75% Efficiency) give 300% and 175%; the same one twice counts once', () => {
+    // (s54) An Oberon: Primed Continuity +55%, Transient Fortitude -27.5%, a Tauforged Crimson shard +15%:
+    // the game shows 143%. The plain sum is 1.4249999999999998, which showed as 142%.
+    const m3 = (name, line) => ({ mod: { name, uniqueName: '/Test/Mods/' + name, levelStats: [{ stats: [line] }] }, rank: 0 });
+    const ob = B.buildStats({ mods: [m3('PC', '+55% Ability Duration'), m3('TF', '-27.5% Ability Duration')], shards: [{ colour: 'Crimson', stat: 'Ability Duration', tauforged: true }] });
+    if (!(ob.stats.duration === 1.425 && Math.round(ob.stats.duration * 100) === 143)) return false;
     const r = B.buildStats({ invigorations: ['strength', 'efficiency'] }), d = B.buildStats({ invigorations: ['duration', 'duration'] });
     return close(r.stats.strength, 3) && close(r.stats.efficiency, 1.75) && r.sources.length === 2 && close(d.stats.duration, 2) && d.sources.length === 1;
   });
