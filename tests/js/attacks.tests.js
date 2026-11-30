@@ -106,6 +106,21 @@
       boom.area && boom.radius === 4.8 && near(boom.edge, 0.6) && near(boom.total, 296) && near(boom.types.find(t => t.type === 'Blast').value, 296) && near(thr2.total, 360) &&
       near(A.statValue(W, { weapon: skana, mods: [], conditions: {} }, 'slide', 'damage', false), 120) && gun.length === 0 && none.length === 0;
   });
+  // (s54) Read in the game's Arsenal, 2026-11-30: a Fulmin lists Magazine 60 on its Auto block; the game data's 6 is
+  // its Semi-Auto shots.
+  T('A fire mode with a magazine of its own: a correction\'s magazine goes to that mode alone, and its damage with reloads counts that many shots', () => {
+    const gun = { name: 'Testfulmin', uniqueName: '/t/Fulmin', productCategory: 'LongGuns', trigger: 'SEMI', damagePerShot: [100, 0, 0, 0, 0, 400], totalDamage: 500, criticalChance: 0.3, criticalMultiplier: 2.2, procChance: 0.16, fireRate: 2.17, magazineSize: 6, reloadTime: 3 };
+    const table = { '/t/Fulmin': { name: 'Testfulmin', attacks: [
+      { name: 'Full Auto Mode', index: 1, damage: { Electricity: 25, Puncture: 8 }, critChance: 0.28, critMultiplier: 2.4, statusChance: 0.1, fireRate: 9.33, multishot: 1 },
+      { name: 'Semi-Auto Mode', index: 2, damage: { Electricity: 400, Impact: 100 }, critChance: 0.3, critMultiplier: 2.2, statusChance: 0.16, fireRate: 2.17, multishot: 1 }] } };
+    const fixed = A.applyCorrections(table, { weapons: { '/t/Fulmin': { attacks: { 'Full Auto Mode': { set: { magazine: 60 }, was: { magazine: 6 }, source: 'the game' } } } } });
+    const plain = A.splitAttacks(gun, table['/t/Fulmin']), sp = A.splitAttacks(gun, fixed['/t/Fulmin']);
+    const mode = (s, n) => s.modes.find(m => m.name === n).attacks[0].weapon;
+    const run = w => W.computeWeapon({ weapon: w, mods: [], conditions: {} });
+    const auto = run(mode(sp, 'Full Auto Mode')), autoBefore = run(mode(plain, 'Full Auto Mode')), semi = run(mode(sp, 'Semi-Auto Mode'));
+    return mode(plain, 'Full Auto Mode').magazineSize === 6 && mode(sp, 'Full Auto Mode').magazineSize === 60 && mode(sp, 'Semi-Auto Mode').magazineSize === 6 &&
+      auto.magazine === 60 && semi.magazine === 6 && auto.sustainedDps > 2 * autoBefore.sustainedDps && near(auto.sustainedDps / auto.burstDps, (60 / 9.33) / (60 / 9.33 + 3));
+  });
   // (s54) Read in the game on a Braton Vandal and Lato Vandal, 2026-11-29.
   T('Incarnon evolutions: the Arsenal counts a waiting evolution in the form (channelled ability, reload from empty) and "just switched" in both', () => {
     const I = window.PantheonIncarnon, AW = A.ARSENAL_WHEN, near = (a, b) => Math.abs(a - b) < 1e-6;

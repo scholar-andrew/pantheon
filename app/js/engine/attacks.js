@@ -61,6 +61,10 @@
     // a Kuva Grattler 2.5 s for 4 s (read in the game, 2026-11-30, with its ground numbers). In a Necramech's hands
     // the game's Arsenal lists the space figure's wait instead (a Mausolon 4 s), which Pantheon does not show.
     const groundFacts = src => { const f = src && src.ground && entry.ground; const o = {}; if (f && Number(f.reload) > 0) o.reloadTime = Number(f.reload); if (f && Number(f.magazine) > 0) o.magazineSize = Number(f.magazine); return o; };
+    // (s54) A fire mode with a magazine of its own (a wiki row's `magazine`, set through corrections.json): a Fulmin's
+    // battery holds 60, which is 6 Semi-Auto shots (the game data's magazine) and 60 Full Auto ones. The game's
+    // Arsenal lists Magazine 60 on its Auto block (read 2026-11-30; a Fulmin Prime 80).
+    const ownFacts = src => (src && Number(src.magazine) > 0 ? { magazineSize: Number(src.magazine) } : {});
     const modes = groups.map((g, gi) => {
       const fromDe = gi === deIndex;
       const out = g.map((a, ai) => {
@@ -89,7 +93,7 @@
             criticalChance: pick('critChance', weapon.criticalChance), criticalMultiplier: pick('critMultiplier', weapon.criticalMultiplier),
             procChance: pick('statusChance', weapon.procChance), multishot: pick('multishot', weapon.multishot || 1),
             fireRate: fromDe ? weapon.fireRate : (g[0].src.fireRate != null ? Number(g[0].src.fireRate) : weapon.fireRate)
-          }, groundFacts(a.src))
+          }, groundFacts(a.src), ownFacts(a.src))
         };
       });
       return { name: g[0].src.name || ('Mode ' + (gi + 1)), fromDe, attacks: out };

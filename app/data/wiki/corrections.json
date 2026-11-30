@@ -96,6 +96,30 @@
      "readAt": 1795653961800
     }
    }
+  },
+  "/Lotus/Weapons/Tenno/LongGuns/TnWispRifle/TnWispRifle": {
+   "name": "Fulmin",
+   "attacks": {
+    "Full Auto Mode": {
+     "set": { "magazine": 60 },
+     "was": { "magazine": 6 },
+     "conflict": "The game data gives one magazine for the weapon, in Semi-Auto shots; the Full Auto mode fires ten times as many from the same battery.",
+     "source": "Warframe's Arsenal, 2026-11-30: the Fulmin lists Magazine 60 for both fire modes and the Fulmin Prime 80. The game data's magazine (6 and 8) counts Semi-Auto shots, which use 10 of the battery each (WARFRAME Wiki, Fulmin); a Full Auto shot uses 1.",
+     "readAt": 1796047189576
+    }
+   }
+  },
+  "/Lotus/Weapons/Tenno/LongGuns/PrimeFulmin/PrimeFulmin": {
+   "name": "Fulmin Prime",
+   "attacks": {
+    "Full Auto Mode": {
+     "set": { "magazine": 80 },
+     "was": { "magazine": 8 },
+     "conflict": "As the Fulmin.",
+     "source": "Warframe's Arsenal, 2026-11-30: the Fulmin lists Magazine 60 for both fire modes and the Fulmin Prime 80. The game data's magazine (6 and 8) counts Semi-Auto shots, which use 10 of the battery each (WARFRAME Wiki, Fulmin); a Full Auto shot uses 1.",
+     "readAt": 1796047189576
+    }
+   }
   }
  },
  "_aboutBases": "bases: by DE id; set replaces the base record's damage by type, critical chance and multiplier, status chance and attack speed when DE's export holds a placeholder. Read 2026-11-27 (session s50).",
