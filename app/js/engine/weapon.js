@@ -358,7 +358,7 @@
     comboDuration: 'handling', arcaneRevive: 'handling',
     accuracy: 'handling', sprintSpeed: 'handling', mobility: 'handling', movementSpeed: 'handling', dodgeSpeed: 'handling', blastRadius: 'handling', beamRange: 'handling',
     utility: 'handling', syndicateBurst: 'handling', lifeSteal: 'handling', energyRate: 'handling', energy: 'handling', bounce: 'handling', channelingDamage: 'handling',
-    chargeRate: 'not worked out', comboGainChance: 'not worked out', notModelled: 'not worked out'
+    comboGainChance: 'not worked out', notModelled: 'not worked out'
   };
   const SPECIAL_STATS = ['element', 'physical', 'faction', 'damagePerStatusType', 'procOnCrit', 'procOnProc', 'firstShotDamage', 'lastShotDamage', 'damageOnProc', 'procRandom', 'damageOnHit'];
   // One mod (or arcane: kind 'arcane') at its top rank, line by line. Each line: { how, stat, text, trigger } with how =
@@ -479,7 +479,7 @@
     critChanceFlat: 0, critChanceHeavyExtra: 0, critChancePerCombo: 0, statusChancePerCombo: 0, heavyDamage: 0, windUp: 0, heavyEfficiency: 0, initialCombo: 0, slamDamage: 0, bleedDamage: 0, bleedDuration: 0,
     // (From Warframe passives: a multiplier on the whole hit, an extra one on damage over time, a multiplier on the final
     // status chance, an extra hit of Cold as a share of the hit, flat Electricity on the next attack only.)
-    punchThrough: 0, blastRadius: 0, finalDamage: 0, dotExtra: 0, statusChanceFinal: 0, extraCold: 0, forcedCold: 0, nextHitElectricity: 0,
+    punchThrough: 0, blastRadius: 0, chargeRate: 0, finalDamage: 0, dotExtra: 0, statusChanceFinal: 0, extraCold: 0, forcedCold: 0, nextHitElectricity: 0,
     // (s52, ability buffs one at a time: a second hit of one type as a share of the whole hit (extra...), and more
     // damage of one type as a share of the base damage like an elemental mod, kept apart (elem...).)
     extraVoid: 0, extraToxin: 0, extraViral: 0, extraHeat: 0, extraElectricity: 0, extraRadiation: 0, extraCorrosive: 0,
@@ -785,7 +785,9 @@
     const arsenalFireRate = (burst || Number(w.fireRate) || 1) * (1 + sum.fireRate);
     const rateFacts = RATE_FACTS.get(w.uniqueName) || null;
     const chargeTime = rateFacts && Number(rateFacts.chargeTime) > 0 && /^charge$/i.test(String(w.trigger || '')) ? Number(rateFacts.chargeTime) : 0;
-    const chargeFactor = chargeTime ? 1 / (1 + chargeTime * (Number(w.fireRate) || 1)) : 1;
+    // (s54) A charge rate mod shortens the charge only (Shell Rush +50%: a Velocitus in the game, 2026-11-30, charge
+    // time 0.67 s = 1 / 1.5). With none fitted this is the line it was.
+    const chargeFactor = !chargeTime ? 1 : sum.chargeRate ? (1 / (chargeTime / Math.max(0.05, 1 + sum.fireRate + sum.chargeRate) + 1 / ((Number(w.fireRate) || 1) * Math.max(0.05, 1 + sum.fireRate)))) / ((Number(w.fireRate) || 1) * Math.max(0.05, 1 + sum.fireRate)) : 1 / (1 + chargeTime * (Number(w.fireRate) || 1));
     const fireRate = (Number(w.fireRate) || 1) * (1 + sum.fireRate) * chargeFactor;
     const ammoCost = rateFacts && Number(rateFacts.ammoCost) > 0 && w.productCategory !== 'SpecialItems' ? Number(rateFacts.ammoCost) : 1;
     const magazine = w.magazineSize ? Math.round(Number(w.magazineSize) * (1 + sum.magazine)) + sum.magazineFlat : null;
@@ -863,7 +865,7 @@
     for (const [t, v] of Object.entries(perType)) statusWeights[t] = perShot ? v / perShot : 0;
 
     return {
-      baseTotal, preTotal, preTypes: types, perType, perShot, multishot, critChance, critMultiplier, avgCrit, statusChance, fireRate, arsenalFireRate, chargeTime: chargeTime ? chargeTime / (1 + sum.fireRate) : 0, ammoCost,
+      baseTotal, preTotal, preTypes: types, perType, perShot, multishot, critChance, critMultiplier, avgCrit, statusChance, fireRate, arsenalFireRate, chargeTime: chargeTime ? chargeTime / Math.max(0.05, 1 + sum.fireRate + sum.chargeRate) : 0, ammoCost,
       magazine, reload, statusWeights, factions, damageBonus: sum.damage, statusDuration: sum.statusDuration, statusDamage: sum.statusDamage, bleedDamage: sum.bleedDamage, bleedDuration: sum.bleedDuration, finalMultiplier: 1 + sum.finalDamage, dotExtra: sum.dotExtra, punchThroughAdded: sum.punchThrough, blastRadius: sum.blastRadius, fireRateLocked,
       // (The weapon's own punch through comes from the wiki table when the page has it: build.weaponPunchThrough.)
       punchThrough: (Number(build.weaponPunchThrough) || 0) + sum.punchThrough, punchThroughKnown: build.weaponPunchThrough != null,

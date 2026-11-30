@@ -133,17 +133,17 @@
     W.auditMod(am('A', ['+165% Damage'])).verdict === 'counted' && W.auditMod(am('B', ['-60% Weapon Recoil'])).verdict === 'handling' && W.auditMod(am('B2', ['-55% Accuracy'])).verdict === 'handling' &&
     W.auditMod(am('C', ['Reveals target on Minimap for 6s.'])).verdict === 'not counted' && W.auditMod(am('D', [])).verdict === 'empty' && W.auditMod(null).verdict === 'empty');
   T('audit: a damage line beside a handling line is counted; beside unknown text it is partly counted; a stat not modelled is said so', () => {
-    const h = W.auditMod(am('Heavy', ['+165% Damage', '-55% Accuracy'])), p = W.auditMod(am('P', ['+165% Damage', 'Reveals target on Minimap for 6s.'])), r = W.auditMod(am('Charge', ['+60% Charge Rate']));
-    return h.verdict === 'counted' && h.lines.map(l => l.how).join() === 'counted,handling' && p.verdict === 'partly' && r.verdict === 'not counted' && r.lines[0].how === 'not worked out' && r.lines[0].stat === 'chargeRate';
+    const h = W.auditMod(am('Heavy', ['+165% Damage', '-55% Accuracy'])), p = W.auditMod(am('P', ['+165% Damage', 'Reveals target on Minimap for 6s.'])), r = W.auditMod(am('Combo', ['+60% Chance to Gain Combo Count']));
+    return h.verdict === 'counted' && h.lines.map(l => l.how).join() === 'counted,handling' && p.verdict === 'partly' && r.verdict === 'not counted' && r.lines[0].how === 'not worked out' && r.lines[0].stat === 'comboGainChance';
   });
   T('audit: every trigger has a setting now, and the first shot of a magazine too', () => {
     const kill = am('G', ['+80% Multishot', 'On Kill:\r\n+30% Multishot for 20s. Stacks up to 5x.']), reload = am('E', ['On Reload From Empty:\r\n+40% Reload Speed for 9s']);
     return W.auditMod(kill).verdict === 'set' && W.auditMod(reload).verdict === 'set' && W.auditMod(reload).lines[0].trigger === 'On Reload From Empty' && W.auditMod(am('F', ['+40% Damage on first shot in Magazine'])).verdict === 'set';
   });
   T('audit: many mods are grouped by verdict, kind of unknown text and unused stat; copies of one name count once', () => {
-    const a = W.auditMods([am('A', ['+165% Damage']), am('A', ['+90% Damage', 'Reveals target on Minimap for 6s.']), am('X', ['Reveals target on Minimap for 9s.']), am('R', ['+60% Charge Rate']), am('Z', ['+20% Zoom'])]);
+    const a = W.auditMods([am('A', ['+165% Damage']), am('A', ['+90% Damage', 'Reveals target on Minimap for 6s.']), am('X', ['Reveals target on Minimap for 9s.']), am('R', ['+60% Chance to Gain Combo Count']), am('Z', ['+20% Zoom'])]);
     return a.total === 4 && a.verdicts.partly === 1 && a.verdicts['not counted'] === 2 && a.verdicts.handling === 1 && a.unknown[0].key === 'Reveals target on Minimap for Ns.' && a.unknown[0].count === 2 &&
-      a.notWorkedOut[0].key === 'chargeRate' && a.handling[0].key === 'zoom' && a.mods.map(m => m.name).join('') === 'ARXZ' && W.auditPattern('+12.5% <DT_FIRE_COLOR>Heat for 9s') === 'N% <type>Heat for Ns';
+      a.notWorkedOut[0].key === 'comboGainChance' && a.handling[0].key === 'zoom' && a.mods.map(m => m.name).join('') === 'ARXZ' && W.auditPattern('+12.5% <DT_FIRE_COLOR>Heat for 9s') === 'N% <type>Heat for Ns';
   });
   T('audit: text the reader does not understand is listed with the build\'s unread lines, also under a trigger', () => {
     const r = W.computeWeapon({ weapon: rifle, mods: [{ mod: am('H', ['On Headshot:\r\nReveals target on Minimap for 6s.']), rank: 0 }, { mod: am('I', ['Enemies glow.']), rank: 0 }] });

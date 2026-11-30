@@ -208,6 +208,25 @@
     } finally { W.useRateFacts({}); }
     return ok;
   });
+  // (s54) A Velocitus in the game's Arsenal, 2026-11-30 (Parallax Scope +100% critical chance, Hollowed Bullets +80%
+  // critical damage, Shell Rush +50% charge rate): quick shot 60% and 3.6x, charged shot 120% and 6.48x (the game adds
+  // a companion's +1.2 to both), charge time 0.67 s.
+  T('Upgrade screen stats: a charged shot takes its own critical numbers when the game data\'s are the uncharged shot\'s; a charge rate mod shortens the charge', () => {
+    const shows = (v, want, step) => Math.abs(v - want) <= (step || 0.06);
+    const gun = { name: 'Velocitus', uniqueName: '/t/VelocitusGun', productCategory: 'SpaceGuns', trigger: 'CHARGE', damagePerShot: [400, 400, 400].concat(new Array(17).fill(0)), totalDamage: 1200, criticalChance: 0.3, criticalMultiplier: 2, procChance: 0.25, fireRate: 5, multishot: 1, magazineSize: 10, reloadTime: 1.4 };
+    const at = (name, index, d, cc, cm) => ({ name, index, damage: { Impact: d, Puncture: d, Slash: d }, critChance: cc, critMultiplier: cm, statusChance: 0.25, fireRate: 5, multishot: 1, shotType: 'Hit-Scan' });
+    const sp = A.splitAttacks(gun, { name: 'Velocitus', attacks: [at('Uncharged Shot', 1, 150, 0.3, 2), at('Charged Shot', 2, 400, 0.6, 3.6)] });
+    const m = (name, stats) => ({ mod: { name, uniqueName: '/t/' + name, compatName: 'Archgun', levelStats: [{ stats }] }, rank: 0 });
+    W.useRateFacts({ data: { '/t/VelocitusGun': { name: 'Velocitus', chargeTime: 1, chargeAttack: 'Charged Shot' } } });
+    let ok = false;
+    try {
+      const modes = A.arsenalModes(W, { weapon: gun, mods: [m('Scope', ['+100% Critical Chance']), m('Hollow', ['+80% Critical Damage']), m('Rush', ['+50% Charge Rate'])], conditions: {} }, { split: sp });
+      const quick = modes.find(x => x.name === 'Uncharged Shot'), charged = modes.find(x => x.name === 'Charged Shot'), plain = A.arsenalModes(W, { weapon: gun, mods: [], conditions: {} }, { split: sp }).find(x => x.name === 'Charged Shot');
+      ok = shows(get(quick.stats, 'critChance'), 60) && shows(get(quick.stats, 'critMultiplier'), 3.6, 0.001) && shows(get(charged.stats, 'critChance'), 120) && shows(get(charged.stats, 'critMultiplier'), 6.48, 0.001) &&
+        shows(get(charged.stats, 'chargeTime'), 1 / 1.5, 0.001) && shows(get(plain.stats, 'chargeTime'), 1, 0.001) && shows(charged.attacks[0].total, 1200);
+    } finally { W.useRateFacts({}); }
+    return ok;
+  });
   // (s54) An Ack & Brunt as the game's Arsenal showed it, 2026-11-29: Templar's Wrath (+150 base damage),
   // Steel Charge from the Warframe (+60% melee damage), Voltaic Strike (+60% Electricity), Berserker Fury and two
   // Galvanized mods. Normal: Slash 382.7, Puncture 47.8, Impact 47.8, Electricity 287, Total 765.4, heavy attack

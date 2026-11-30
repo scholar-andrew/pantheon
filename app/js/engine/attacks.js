@@ -56,7 +56,13 @@
           const wikiTotal = total(a.dmg), deTotal = total(dmg);
           if (Math.abs(wikiTotal - deTotal) > 0.01 * Math.max(1, deTotal)) notes.push(a.src.name + ': the wiki lists ' + +wikiTotal.toFixed(2) + ' damage, DE ' + +deTotal.toFixed(2) + '; DE\'s number is used.');
         }
-        const pick = (k, deValue) => (fromDe && (ai === 0 || !rootSame)) ? deValue : (a.src[k] != null ? Number(a.src[k]) : deValue);
+        // (s54) The game data gives one critical chance and multiplier for the weapon. When they are another attack's
+        // by the wiki, and the wiki has other ones for this attack, the wiki's are used: a Velocitus's charged shot in
+        // the game, 2026-11-30, 120% and 7.7x (the wiki's 0.6 and 3.6 with its mods), where the game data's 0.3 and 2
+        // are its uncharged shot's.
+        const elsewhere = (k, deValue) => fromDe && ai === 0 && a.src[k] != null && Math.abs(Number(a.src[k]) - Number(deValue)) >= 0.005 &&
+          groups.some((g2, i2) => i2 !== gi && g2[0].src[k] != null && Math.abs(Number(g2[0].src[k]) - Number(deValue)) < 0.005);
+        const pick = (k, deValue) => elsewhere(k, deValue) ? Number(a.src[k]) : (fromDe && (ai === 0 || !rootSame)) ? deValue : (a.src[k] != null ? Number(a.src[k]) : deValue);
         return {
           name: a.src.name || ('Attack ' + (ai + 1)), shotType: a.src.shotType || null, falloff: a.src.falloff || null, parent: a.src.parent != null,
           punchThrough: a.src.punchThrough != null ? Number(a.src.punchThrough) : null,
