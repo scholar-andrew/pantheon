@@ -183,6 +183,8 @@
         // no mods, form 37.5% = 30% + 25% x 30%, the form's own status being 22%; three 60/60 mods: 51% = 30% + 25% x 84%).
         if (d.kind === 'ccFromSc') out.critFromStatus = inForm ? { k: d.k, max: d.max, from: normalStatus } : { k: d.k, max: d.max };
         else if (d.kind === 'scFromCc') out.statusFromCrit = { k: d.k, max: d.max };
+        // (s54) Multishot that builds while firing, at its first step, where the Arsenal shows it (ARSENAL_WHEN).
+        else if (d.kind === 'barrel' && inForm && when && when.oneStack) out.multishot = (Number(out.multishot) || 1) + (d.flat ? d.per : (Number(out.multishot) || 1) * d.per);
       }
       return out;
     };
@@ -191,7 +193,10 @@
     const modes = split && Array.isArray(split.modes) ? split.modes.map(m => {
       const inForm = /incarnon/i.test(m.name);
       return Object.assign({}, m, { extraSum: sumOf(inForm), attacks: m.attacks.map((a, i) => {
-        const main = inForm ? formMain : i === 0;
+        // (s54) In the Incarnon form the blast gains the evolution's base damage too. Read in the game, 2026-11-29:
+        // Strun Wraith, +24: the form's hit 100 -> 124 and its blast 200 -> 224 (Slash 100.8, Puncture 44.8, Blast 78.4,
+        // Viral 268.8); Braton Vandal, +46: the blast's Radiation 151 and Viral 113.2.
+        const main = inForm ? (formMain || a.shotType === 'AoE') : i === 0;
         if (inForm) formMain = false;
         return Object.assign({}, a, { weapon: grown(I.applyPerks(a.weapon, list, inForm, main, [], whenOf(inForm), a.name), inForm) });
       }) });
@@ -207,7 +212,9 @@
   //     2,156.2), the form +24 (Slash 188.8, total 9,273.5). Deathtrap Trigger (critical chance and damage for a few
   //     seconds after switching to the weapon): counted in both (147.2% and 14.5x; 165.6% and 16.2x in the form).
   // Only these three conditions were seen. The others stay off until one is read in the game.
-  const ARSENAL_WHEN = { normal: { justSwitched: true }, form: { justSwitched: true, channel: true, reloadEmpty: true } };
+  //   Strun Wraith, Blazing Barrel (+24 damage; multishot builds by +5% a shot): the form shows one step of it,
+  //     multishot 2.9 = 1.05 x (1 + 1.7 + 0.3 / 11) and Total 849.9 = (124 + 148.8 + 24) x that (`oneStack`).
+  const ARSENAL_WHEN = { normal: { justSwitched: true }, form: { justSwitched: true, channel: true, reloadEmpty: true, oneStack: true } };
 
   // The upgrade screen's numbers for every way a weapon attacks, with nothing triggered (as the arsenal shows them).
   // W: PantheonWeapon; build: the engine's build; o: { split (splitAttacks' answer for a gun, or null; withPerks' when
@@ -288,6 +295,9 @@
       const blocks = m.attacks.map(a => block(a.name, Object.assign({}, build, m.extraSum ? { extraSum: m.extraSum } : null, { weapon: a.weapon }),
         { area: a.shotType === 'AoE', radius: a.falloff && Number(a.falloff.EndRange) > 0 ? Number(a.falloff.EndRange) : null,
           edge: a.falloff && a.falloff.Reduction != null ? 1 - Number(a.falloff.Reduction) : null }));
+      // (s54) The Incarnon form's blast: the game's "Radial Attack" Total is the sum of its rows, with no multishot
+      // (Strun Wraith 100.8 + 44.8 + 268.8 + 78.4 = 492.8 shown; Braton Vandal 151 + 113.2 = 264.2 shown).
+      if (/incarnon/i.test(m.name)) for (const b of blocks) if (b.area) { b.total = b.types.reduce((s, t) => s + (Number(t.value) || 0), 0); if (b.totalFull != null) b.totalFull = b.types.reduce((s, t) => s + (Number(t.full) || 0), 0); }
       const host = modes.find(x => m.name.indexOf(x.name + ' ') === 0);
       if (host && blocks.every(b => b.area)) { host.blocks.push(...blocks); return; }
       modes.push({ name: m.name, index, fromDe: !!m.fromDe, incarnon: /incarnon/i.test(m.name), note: '', blocks });

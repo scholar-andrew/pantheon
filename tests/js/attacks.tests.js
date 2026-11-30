@@ -90,7 +90,7 @@
       near(l.build.weapon.totalDamage, 58) && near(l.formBuild.weapon.totalDamage, 88) && near(l.build.weapon.criticalChance, 0.26 + 0.38) && near(l.build.weapon.criticalMultiplier, 2.4 + 2.6) &&
       !AW.normal.channel && !AW.normal.reloadEmpty && !AW.form.energy700 && !AW.form.armor450;
   });
-  T('Incarnon evolutions: counted on the normal attack and on the Incarnon form, each by its own side; base damage goes to a mode\'s main hit only', () => {
+  T('Incarnon evolutions: counted on the normal attack and on the Incarnon form, each by its own side; base damage goes to a normal mode\'s main hit only, and in the form to its blast too', () => {
     const I = window.PantheonIncarnon;
     const gun = { name: 'Testgun', uniqueName: '/T/Gun', damagePerShot: [10, 20, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], totalDamage: 60, criticalChance: 0.2, criticalMultiplier: 2, procChance: 0.1, fireRate: 5, productCategory: 'LongGuns', magazineSize: 30, reloadTime: 2, multishot: 1 };
     const at = (name, index, damage, more) => Object.assign({ name, index, damage, critChance: 0.2, critMultiplier: 2, statusChance: 0.1, fireRate: 5, multishot: 1, shotType: 'Hit-Scan' }, more || {});
@@ -102,9 +102,9 @@
     const normal = modes[0], form = modes[1], none = A.withPerks(I, bare, sp, [null, null], {});
     // (The Total counts the evolution's added base damage once more, as the game's screen does; the rows do not.)
     // Normal: 60 + 20 = 80 base, reload halved, crit unchanged. Form: hit 80 + 20 = 100 base, doubled by the form-only
-    // damage sum; its area part keeps 40 base (doubled), crit 20% + 10%.
+    // damage sum; its area part gains the 20 too (s54, read in the game): (40 + 20) doubled; crit 20% + 10%.
     return none.build === bare && none.split === sp && near(normal.attacks[0].total, 80 + 20) && near(normal.attacks[0].types.reduce((t, x) => t + x.value, 0), 80) && near(get(normal.stats, 'reload'), 1) && near(get(normal.stats, 'critChance'), 20) &&
-      form.incarnon && near(form.attacks[0].total, 200 + 40) && near(form.attacks[0].types.reduce((t, x) => t + x.value, 0), 200) && near(form.attacks[1].total, 80) && near(get(form.stats, 'critChance'), 30) && near(get(form.stats, 'reload'), 2) &&
+      form.incarnon && near(form.attacks[0].total, 200 + 40) && near(form.attacks[0].types.reduce((t, x) => t + x.value, 0), 200) && near(form.attacks[1].total, 120) && near(get(form.stats, 'critChance'), 30) && near(get(form.stats, 'reload'), 2) &&
       near(A.computeMode(W.computeWeapon, e.build, e.split.modes[1]).attacks[0].result.damageBonus, 1) && near(A.computeMode(W.computeWeapon, e.build, e.split.modes[0]).attacks[0].result.damageBonus, 0) &&
       near(e.build.weapon.totalDamage, 80) && near(e.formBuild.weapon.criticalChance, 0.3) && gun.totalDamage === 60;
   });
@@ -116,6 +116,23 @@
     const modes = A.arsenalModes(W, e.build, { formBuild: e.formBuild, meleeForm: { sum: { damage: 1 }, entry: 'x' }, formRecord: I.formRecord });
     // (s54) A melee Total is the rows' sum, and a heavy attack gains the evolution's damage flat: (500 + 50) x 2 in the form.
     return near(modes[0].attacks[0].total, 150) && near(get(modes[0].stats, 'critChance'), 20) && near(modes[1].attacks[0].total, 300) && near(get(modes[1].stats, 'critChance'), 40) && near(modes[1].attacks[1].total, 1100);
+  });
+  // (s54) A Strun Wraith as the game's Arsenal showed its Incarnon form, 2026-11-29 (Blazing Barrel +24):
+  // multishot 2.9, Impact 124, Total 849.9 with its mods; the blast Slash 100.8, Puncture 44.8, Blast 78.4 and a Total
+  // that is the sum of its rows. Here with one made-up +170% Multishot mod and no elements.
+  T('Incarnon evolutions: in the form the Arsenal shows building multishot at its first step, the blast gains the evolution\'s damage, and the blast\'s Total is the sum of its rows', () => {
+    const I = window.PantheonIncarnon, shows = (v, want, step) => Math.abs(v - want) <= (step || 0.06);
+    const strun = { name: 'Strun Wraith', uniqueName: '/t/StrunWraith', productCategory: 'LongGuns', damagePerShot: [26, 6, 8].concat(new Array(17).fill(0)), totalDamage: 40, criticalChance: 0.18, criticalMultiplier: 2.2, procChance: 0.04, fireRate: 2.5, multishot: 10, magazineSize: 10, reloadTime: 5 };
+    const at = (name, index, damage, more) => Object.assign({ name, index, damage, critChance: 0.18, critMultiplier: 2.2, statusChance: 0.04, fireRate: 2.5, multishot: 1, shotType: 'Hit-Scan' }, more || {});
+    const entry = { name: 'Strun Wraith', attacks: [at('Normal Attack', 1, { Impact: 26, Puncture: 6, Slash: 8 }, { multishot: 10 }), at('Incarnon Form', 2, { Impact: 100 }), at('Incarnon Form AoE', 3, { Blast: 70, Puncture: 40, Slash: 90 }, { shotType: 'AoE' })] };
+    const perk = [].concat(...I.tiersFor('Strun Wraith')).find(x => x.name === 'Blazing Barrel');
+    const bare = { weapon: strun, mods: [{ mod: { name: 'Shells', uniqueName: '/t/Shells', compatName: 'Shotgun', levelStats: [{ stats: ['+170% Multishot'] }] }, rank: 0 }], conditions: {} };
+    const e = A.withPerks(I, bare, A.splitAttacks(strun, entry), [perk], A.ARSENAL_WHEN.normal, A.ARSENAL_WHEN.form), modes = A.arsenalModes(W, e.build, { split: e.split });
+    const plain = A.withPerks(I, bare, A.splitAttacks(strun, entry), [perk], {}), plainModes = A.arsenalModes(W, plain.build, { split: plain.split });
+    const form = modes.find(x => x.incarnon), hit = form.attacks[0], blast = form.attacks.find(x => x.area), type = (x, t) => (x.types.find(y => y.type === t) || {}).value;
+    return shows(get(form.stats, 'multishot'), 1.05 * 2.7, 0.001) && shows(type(hit, 'Impact'), 124) && shows(hit.total, (124 + 24) * 1.05 * 2.7) &&
+      shows(type(blast, 'Slash'), 100.8) && shows(type(blast, 'Puncture'), 44.8) && shows(type(blast, 'Blast'), 78.4) && shows(blast.total, 224) &&
+      shows(get(plainModes.find(x => x.incarnon).stats, 'multishot'), 2.7, 0.001) && shows(get(modes[0].stats, 'multishot'), 27, 0.001);
   });
   // (s54) An Ack & Brunt as the game's Arsenal showed it, 2026-11-29: Templar's Wrath (+150 base damage),
   // Steel Charge from the Warframe (+60% melee damage), Voltaic Strike (+60% Electricity), Berserker Fury and two
