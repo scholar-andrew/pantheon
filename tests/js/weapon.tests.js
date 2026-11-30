@@ -451,6 +451,15 @@
       names(rifle) === 'Tenacious Bond,Reinforced Bond' && near(sum(rifle).fireRate, 0.6) && names(blade) === 'Tenacious Bond' && sum(blade).fireRate === undefined &&
       /over 50%/.test(tb.needs) && W.gearGifts(pistol, sources)[0].needs === '' && near(crit.critMultiplier, 2 * 2.2 + 1.2) && W.gearGifts(pistol, []).length === 0 && W.gearGifts(pistol, null).length === 0;
   });
+  // (s54) A Strun Wraith in the game: 4.8 s with a magazine of 16 and +60% reload speed.
+  T('reload: a weapon that loads one shell at a time takes longer with a larger magazine; its own magazine gives the game data\'s time', () => {
+    const strun = { name: 'Strun Wraith', uniqueName: '/t/StrunWraith', productCategory: 'LongGuns', damagePerShot: [26, 6, 8].concat(new Array(17).fill(0)), totalDamage: 40, criticalChance: 0.18, criticalMultiplier: 2.2, procChance: 0.04, fireRate: 2.5, magazineSize: 10, reloadTime: 5 };
+    const m = (name, stats) => ({ mod: { name, uniqueName: '/t/' + name, compatName: 'Shotgun', levelStats: [{ stats }] }, rank: 0 });
+    const r = W.computeWeapon({ weapon: strun, mods: [m('Mag', ['+60% Magazine Capacity']), m('Hands', ['+60% Reload Speed'])], conditions: {} }), plain = W.computeWeapon({ weapon: strun, mods: [], conditions: {} });
+    const other = W.computeWeapon({ weapon: Object.assign({}, strun, { name: 'Other Gun' }), mods: [m('Mag', ['+60% Magazine Capacity']), m('Hands', ['+60% Reload Speed'])], conditions: {} });
+    return r.magazine === 16 && near(r.reload, (0.5 + 0.45 * 16) / 1.6) && Math.abs(r.reload - 4.8) < 0.05 && near(plain.reload, 5) && near(other.reload, 5 / 1.6) &&
+      Object.entries(W.SHELL_RELOAD).length === 8 && near(W.SHELL_RELOAD.Felarx.delay + 6 * W.SHELL_RELOAD.Felarx.each, 3.7) && near(W.SHELL_RELOAD['Kuva Zarr'].delay + 5 * W.SHELL_RELOAD['Kuva Zarr'].each, 4.8);
+  });
   T('bonus element: a Kuva, Tenet or Coda weapon\'s bonus element is part of the base damage its elemental mods work on', () => {
     const slots = window.PantheonDamage.SLOTS, dps = new Array(20).fill(0); dps[slots.indexOf('Radiation')] = 21;
     const nukor = { name: 'Kuva Nukor', uniqueName: '/t/KuvaNukor', productCategory: 'Pistols', damagePerShot: dps, totalDamage: 21, criticalChance: 0.07, criticalMultiplier: 5, procChance: 0.5, fireRate: 10 };

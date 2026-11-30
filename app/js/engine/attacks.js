@@ -318,7 +318,7 @@
       // Prisma Gorgon with Rifle Elementalist's +0.6, Strun Wraith and Atomos, where a Braton Vandal's and a Lato
       // Vandal's forms (no carried blast) show theirs.
       // The same outside a form: an Acceltra (Rifle Elementalist's +0.6) and Akarius show a locked 0.
-      if (m.attacks.some(a => a.shotType === 'AoE' && a.parent != null)) for (const b of blocks) b.rows = (b.rows || []).filter(r => r.key !== 'punchThrough');
+      if (m.attacks.some(a => a.shotType === 'AoE' && a.parent === true)) for (const b of blocks) b.rows = (b.rows || []).filter(r => r.key !== 'punchThrough');
       const host = modes.find(x => m.name.indexOf(x.name + ' ') === 0);
       if (host && blocks.every(b => b.area)) { host.blocks.push(...blocks); return; }
       modes.push({ name: m.name, index, fromDe: !!m.fromDe, incarnon: /incarnon/i.test(m.name), note: '', blocks });

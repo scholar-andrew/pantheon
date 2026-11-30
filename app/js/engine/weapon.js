@@ -441,6 +441,15 @@
   // Toxin mod after Toxin and Cold have made Viral adds to the Viral. A Stropha in the game, 2026-11-29
   // (Virulent Scourge, Vicious Frost, then Primed Fever Strike): Viral 1,661.5 = 285% of the base and no Toxin, where
   // Pantheon showed Viral 699.6 and Toxin 961.9.
+  // (s54) Weapons that load one shell at a time (the wiki's ReloadStyle "ByRound"): the seconds for each shell and the
+  // seconds to begin and end, from each weapon's wiki page, read 2026-11-29. Reload time = (delay + each x magazine) /
+  // (1 + reload speed) (wiki Reload), so magazine mods lengthen it. A Strun Wraith in the game: magazine 16,
+  // +60% reload speed: (0.5 + 0.45 x 16) / 1.6 = 4.8 s shown (Pantheon had 5 / 1.6 = 3.1 s). Each row gives the game
+  // data's own reload time at the weapon's own magazine (Strun 0.75 + 0.5 x 6 = 3.75).
+  const SHELL_RELOAD = {
+    'Strun': { each: 0.5, delay: 0.75 }, 'MK1-Strun': { each: 0.5, delay: 0.75 }, 'Strun Wraith': { each: 0.45, delay: 0.5 }, 'Strun Prime': { each: 0.4, delay: 0.6 },
+    'Corinth': { each: 0.22, delay: 1.2 }, 'Felarx': { each: 0.4, delay: 1.3 }, 'Zarr': { each: 0.5, delay: 0.75 }, 'Kuva Zarr': { each: 0.75, delay: 1.05 }
+  };
   function combineElements(list) {
     const out = [], ordered = [];
     for (const item of list) {
@@ -769,7 +778,9 @@
     // Ammo efficiency (wiki Ammo): each shot uses 1 - efficiency of a round, sources add, capped at 75%.
     const ammoEfficiency = Math.max(0, Math.min(0.75, sum.ammoEfficiency));
     const magazineShots = magazine ? magazine / ammoCost / (1 - ammoEfficiency) : null;
-    const reload = w.reloadTime ? Number(w.reloadTime) / (1 + sum.reloadSpeed) : null;
+    // (s54) A weapon that loads one shell at a time takes longer with a larger magazine (SHELL_RELOAD).
+    const shell = SHELL_RELOAD[w.name] || null;
+    const reload = !w.reloadTime ? null : shell && magazine ? (shell.delay + shell.each * magazine) / (1 + sum.reloadSpeed) : Number(w.reloadTime) / (1 + sum.reloadSpeed);
     // Vigilante: on a crit, p chance of one tier more ("X% chance for +100% flat crit chance on crits", wiki Vigilante Set),
     // so the expected tier is CC + p x min(CC, 1).
     const avgCrit = 1 + (critChance + vigilante * Math.min(critChance, 1)) * (critMultiplier - 1);
@@ -1572,7 +1583,7 @@
     return { same: !onlyPicture.length && !onlyBuild.length, onlyPicture, onlyBuild, complete };
   }
 
-  const api = { TYPES, DT_TAG, SUM_ZERO, WEAPON_SHARDS, gearGifts, giftSum, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts };
+  const api = { TYPES, DT_TAG, SUM_ZERO, SHELL_RELOAD, WEAPON_SHARDS, gearGifts, giftSum, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonWeapon = api;
 })(typeof window !== 'undefined' ? window : globalThis);
