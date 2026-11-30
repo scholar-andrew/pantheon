@@ -114,7 +114,8 @@ function buildForgeIndex() {
   for (const w of forgeList('ExportWeapons')) if (w && typeof w.name === 'string' && /^<ARCHWING> /.test(w.name)) w.name = w.name.replace(/^<ARCHWING> /, '');
   const weapons = forgeList('ExportWeapons').filter(w => forgeIsBenchWeapon(w) && Array.isArray(w.damagePerShot) && w.totalDamage > 0 && (!/Doppelganger/.test(w.uniqueName || '') || held.has(w.uniqueName)))
     .sort((a, b) => a.name.localeCompare(b.name));
-  let mods = forgeList('ExportUpgrades').filter(m => m.compatName && Array.isArray(m.levelStats) && !/\/Randomized\//.test(m.uniqueName || ''));
+  // (s54) With the mods the game data leaves out (PantheonGameData.MISSING_MODS: Quick Thinking).
+  let mods = (typeof PantheonGameData !== 'undefined' && PantheonGameData.withMissingMods ? PantheonGameData.withMissingMods(forgeList('ExportUpgrades')) : forgeList('ExportUpgrades')).filter(m => m.compatName && Array.isArray(m.levelStats) && !/\/Randomized\//.test(m.uniqueName || ''));
   // DE's export also lists "Intermediate"/"Expert" copies that share a normal mod's name (most hidden from
   // the Codex; Primed mods have their own names). Hide those copies unless the account owns one.
   const normalNames = new Set(mods.filter(m => !/\/(Beginner|Intermediate|Expert)\//.test(m.uniqueName)).map(m => m.name));

@@ -43,6 +43,12 @@
     B.factionEmblem('Narmer') === null && B.factionEmblem('Sentient') === null && B.factionEmblem('') === null && B.factionEmblem(undefined) === null &&
     B.factionEmblemId('Corpus') === '/Lotus/Types/StoreItems/AvatarImages/Factions/GlyphFactionCorpus' && B.factionEmblemId('Tenno') === null &&
     B.FACTION_EMBLEM.every(f => B.factionEmblem(f) === f && /^\/picture\?id=/.test(P.pictureUrl(B.factionEmblemId(f)) || '')));
+  T('Game data: a mod the list leaves out (Quick Thinking) is added once, and not when the list has it', () => {
+    const qt = G.MISSING_MODS[0], flawed = { uniqueName: '/Lotus/Upgrades/Mods/Warframe/Beginner/AvatarPowerToHealthOnDeathModBeginner', name: 'Quick Thinking' };
+    const added = G.withMissingMods([flawed]), kept = G.withMissingMods([flawed, { uniqueName: qt.uniqueName, name: 'From The Game' }]);
+    return added.length === 2 && added[1].name === 'Quick Thinking' && added[1].levelStats.length === 6 && /\+240% Efficiency/.test(added[1].levelStats[5].stats[0]) && added[1].baseDrain + added[1].fusionLimit === 11 &&
+      kept.length === 2 && kept[1].name === 'From The Game' && G.withMissingMods(null).length === 1;
+  });
   T('Emblems: the six syndicates and Cephalon Simaris have theirs, with or without "The"', () =>
     B.syndicateEmblemId('Steel Meridian') === '/Lotus/Upgrades/Skins/Sigils/SyndicateSigilSteelMeridianA' && B.syndicateEmblemId('Perrin Sequence') === '/Lotus/Upgrades/Skins/Sigils/SyndicateSigilPerrinSequenceA' &&
     B.syndicateEmblemId('The Perrin Sequence') === B.syndicateEmblemId('perrin sequence') && B.syndicateEmblemId('Cephalon Simaris') === '/Lotus/Types/StoreItems/AvatarImages/ImageCephalonSimaris' &&

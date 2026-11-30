@@ -170,7 +170,17 @@
     return { added, removed, changed };
   }
 
-  const api = { buildCatalogue, search, countByCategory, diffFile, numberFields, categoryOf, GROUPS, groupOf, groupCounts, relicRefinement };
+  // (s54) Mods players hold that Digital Extremes' list leaves out. Quick Thinking: the list has only its flawed
+  // copy (three ranks, to +80%), so every config with the real one opened without it.
+  // The real mod, from the WARFRAME Wiki: six ranks, +40% to +240%, drain 6 to 11, Vazarin polarity, rare.
+  const MISSING_MODS = [{
+    uniqueName: '/Lotus/Upgrades/Mods/Warframe/AvatarPowerToHealthOnDeathMod', name: 'Quick Thinking', polarity: 'AP_DEFENSE', rarity: 'RARE', codexSecret: false, baseDrain: 6, fusionLimit: 5,
+    compatName: 'WARFRAME', type: 'WARFRAME', addedByPantheon: true,
+    levelStats: [40, 80, 120, 160, 200, 240].map(n => ({ stats: ['Drains Energy to stop Lethal Damage with +' + n + '% Efficiency.'] }))
+  }];
+  // The list with the missing ones added (each only when the list does not have it).
+  function withMissingMods(list) { const have = new Set((list || []).map(m => m && m.uniqueName)); return (list || []).concat(MISSING_MODS.filter(m => !have.has(m.uniqueName))); }
+  const api = { MISSING_MODS, withMissingMods, buildCatalogue, search, countByCategory, diffFile, numberFields, categoryOf, GROUPS, groupOf, groupCounts, relicRefinement };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonGameData = api;
 })(typeof window !== 'undefined' ? window : globalThis);
