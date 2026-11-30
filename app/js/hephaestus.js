@@ -1106,6 +1106,8 @@ function renderHephaestus() {
     // The capacity bar sits on top of the build grid (plan 22); it is drawn here so it follows every change.
     benchCap.replaceChildren(capacityBar(cap));
     const unitText = u => u === '%' ? '%' : u === 'x' ? '×' : u === 's' ? 's' : '';
+    // (s54) The bench's numbers are rounded as the game's Arsenal rounds them (PantheonInfo.gameRound).
+    const shownAs = (v, d) => fmt(PantheonInfo.gameRound(v, d), d);
     // As the game's upgrade screen lists them: the stats, then every damage type, then the total; for each way the
     // weapon attacks. Fire modes (alt fire, charged, Incarnon form) are picked with the buttons on top, the same
     // choice as "Fire mode" on the Damage tab; a mode's hit and its explosion, or a melee weapon's heavy attack and
@@ -1141,7 +1143,7 @@ function renderHephaestus() {
       }
       return list;
     };
-    const stat = (row, a) => line(row.label, row.value, '', () => weaponStatInfo(row.key, row, { attack: cardOf(a || shown.attacks[0]), melee, sources: sourcesOf(a || shown.attacks[0], row.key) }), row.full, v => fmt(v, row.unit === 'x' || row.key === 'fireRate' ? 2 : 1) + unitText(row.unit));
+    const stat = (row, a) => line(row.label, row.value, '', () => weaponStatInfo(row.key, row, { attack: cardOf(a || shown.attacks[0]), melee, sources: sourcesOf(a || shown.attacks[0], row.key) }), row.full, v => shownAs(v, row.unit === 'x' || row.key === 'fireRate' ? 2 : 1) + unitText(row.unit));
     // A gun's Incarnon form has no magazine or reload of its own: it runs on its charges (the game's screen lists
     // Punch Through and Max Charges there instead).
     const formGun = shown.incarnon && !melee;
@@ -1159,7 +1161,9 @@ function renderHephaestus() {
         table.append(el('tr', { class: 'bench-attack' }, el('th', { colspan: '3', scope: 'colgroup' }, a.name, where ? el('span', {}, where) : null)));
       }
       a.own.forEach(r => stat(r, a));
-      a.types.forEach((d, i) => line(damageChip(d.type), d.value, i || several ? 'bench-dmg' : 'bench-dmg bench-dmg-first', () => damageTypeInfo(d.type, { value: d.value, full: d.full, sources: sourcesOf(a, 'type:' + d.type) }), d.full, v => fmt(v, 1)));
+      a.types.forEach((d, i) => line(damageChip(d.type), d.value, i || several ? 'bench-dmg' : 'bench-dmg bench-dmg-first', () => damageTypeInfo(d.type, { value: d.value, full: d.full, sources: sourcesOf(a, 'type:' + d.type) }), d.full,
+        // (s54) A type the attack deals only with everything on (an arcane's element) has no Arsenal number: a dash, not "0".
+        v => (v === 0 && d.value === 0 && d.full > 0 ? '—' : shownAs(v, 1))));
       line('Total damage', a.total, 'bench-total', () => weaponStatInfo('damage', { label: 'Total damage', value: a.total, full: a.totalFull }, { attack: cardOf(a), melee, sources: sourcesOf(a, 'damage'), evolutionBase: a.build && a.build.weapon ? Number(a.build.weapon.evolutionBaseDamage) || 0 : 0 }), a.totalFull, v => fmt(v, 1));
     }
     const picks = modes.length > 1 ? el('div', { class: 'bench-modes', role: 'group', 'aria-label': melee ? 'Attack mode' : 'Fire mode' },
@@ -1994,7 +1998,8 @@ function renderHephaestus() {
     for (const [, k, v] of typeRows) byType[k] = (byType[k] || 0) + v;
     const typeBars = PantheonCharts.bars(Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: k, value: Math.round(v * 100) / 100,
       colour: PantheonCharts.damageColour(k) || undefined, icon: typeof damageIcon === 'function' ? damageIcon(k) : null })), { label: 'Damage by type, per shot' });
-    out.push(el('h2', {}, 'Damage by type'), typeBars, forgeDetails('types', 'Per attack, and the chance a status is each type', el('div', { class: 'table-wrap' }, t)));
+    // (s54) Why these differ a little from the bench: said on the page.
+    out.push(el('h2', {}, 'Damage by type'), el('p', { class: 'dim', 'data-rounded-note': '1' }, 'As a hit deals it: the game rounds each damage type to steps of 1/32 of the base damage. The bench above lists each type as the Arsenal shows it, before that rounding, so the two can differ a little.'), typeBars, forgeDetails('types', 'Per attack, and the chance a status is each type', el('div', { class: 'table-wrap' }, t)));
 
     const enemy = wiki && wiki.enemies && wiki.enemies[forge.target.name];
     let versus = null, fight = null, shownLevel = forge.target.level; // for the headline (the level the game shows)

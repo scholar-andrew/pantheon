@@ -100,6 +100,17 @@
     const shown = String(Math.round((Number(multishot) || 1) * 100) / 100);
     return { hit: ['Damage per shot', 'before critical hits · ' + shown + (shown === '1' ? ' projectile a shot' : ' projectiles a shot')], second: 'while firing, critical hits averaged in', reloads: true };
   }
+  // (s54) A number rounded as the game's Arsenal rounds it: a number that stands exactly halfway between two digits
+  // goes to the even one. Read in the game, 2026-11-29: a 1.25 s reload shows as 1.2 s and a 16.25x multiplier as
+  // 16.2x. Only a number that is exactly a half counts (one a computer holds exactly: 1.25, 16.25, 0.375); any other
+  // is rounded the usual way, as the game's own arithmetic then decides and Pantheon cannot follow it digit for digit.
+  function gameRound(value, digits) {
+    const v = Number(value), p = Math.pow(10, Math.max(0, Math.floor(Number(digits) || 0)));
+    if (!Number.isFinite(v)) return v;
+    const s = Math.abs(v) * p, low = Math.floor(s), tie = s - low === 0.5 && Math.fround(v) === v;
+    const out = tie ? (low % 2 === 0 ? low : low + 1) / p : Number(Math.abs(v).toFixed(Math.max(0, Math.floor(Number(digits) || 0))));
+    return v < 0 ? -out : out;
+  }
   function costShare(efficiency) { return Math.min(1.75, Math.max(0.25, 2 - (Number(efficiency) || 0))); }
   // What a Warframe gains by rank 30, as the game's Rank Bonuses card lists it: ['+50 Base Energy', ...].
   function rankBonuses(gains) {
@@ -180,7 +191,7 @@
   // A number as the game's cards write it: cut to one decimal, not rounded (a 0.25 s delay shows as 0.2).
   function cut1(v) { return Math.floor((Number(v) || 0) * 10 + 1e-9) / 10; }
 
-  const api = { COMBOS, STATUS, PRIMARY, evolutionLines, scaleAugment, ehpLayers, adaptationOf, regenSources, regenTotal, cut1, efficacy, combinations, statusByType, critTiers, costShare, hitWords, rankBonuses, plain, abilityRow };
+  const api = { COMBOS, STATUS, PRIMARY, evolutionLines, scaleAugment, ehpLayers, adaptationOf, regenSources, regenTotal, cut1, efficacy, combinations, statusByType, critTiers, costShare, gameRound, hitWords, rankBonuses, plain, abilityRow };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PantheonInfo = api;
 })();

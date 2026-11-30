@@ -26,6 +26,9 @@
     return m.hit[0] === 'Damage per hit' && !/shot|projectile/.test(m.hit.join(' ')) && !/firing/.test(m.second) && m.reloads === false &&
       g.hit[0] === 'Damage per shot' && / 1 projectile a shot$/.test(g.hit[1]) && g.reloads === true && /2\.6 projectiles a shot$/.test(s.hit[1]) && /firing/.test(s.second);
   });
+  T('Info cards: a number is rounded as the game\'s Arsenal rounds it: an exact half goes to the even digit', () =>
+    I.gameRound(1.25, 1) === 1.2 && I.gameRound(16.25, 1) === 16.2 && I.gameRound(1.75, 1) === 1.8 && I.gameRound(17.85, 1) === 17.9 && I.gameRound(1661.55, 1) === 1661.5 && I.gameRound(142.5, 0) === 142 && I.gameRound(143.5, 0) === 144 &&
+    I.gameRound(4.8125, 1) === 4.8 && I.gameRound(7.36, 1) === 7.4 && I.gameRound(-1.25, 1) === -1.2 && I.gameRound(219.7, 1) === 219.7 && Number.isNaN(I.gameRound(NaN, 1)));
   T('Info cards: abilities cost 200% less the Efficiency, never under a quarter or over 175%', () =>
     near(I.costShare(1), 1) && near(I.costShare(0.45), 1.55) && near(I.costShare(1.9), 0.25) && near(I.costShare(0.1), 1.75));
   T('Info cards: rank bonuses are listed as the game lists them, without what the Warframe gains nothing of', () =>
