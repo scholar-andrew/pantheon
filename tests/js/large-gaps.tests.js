@@ -42,6 +42,36 @@
     return hits.length === 1 && hits[0].total === 90 && Math.abs(hits[0].average - 90 * 1.45) < 1e-9 && hits[0].types.length === 2 && none.length === 0
       && own.length === 1 && own[0].name === 'Cat\'s Eye' && own[0].top === 1 && own[0].lines[0] === 'Grants +60% Critical Chance';
   });
+  T('the Tektolyst Artifact\'s mods on an Amp, as the game\'s artifact screen lists them: with Ubri-Kaneph, Omn-Evi, Metem-Hakh, Empazu-Shol and Talsek-An (five schools) a 600 prism deals 1,260, its 58% critical chance becomes 92.8% and its 2.4x 2.64x; an explosion\'s 30% becomes 48%; the Operator has 717.5 health and shields and the Tauron Strike starts at 22%', () => {
+    const lv = (...top) => [{ stats: ['x'] }, { stats: top }], m = (name, ...top) => ({ mod: { name, uniqueName: '/Lotus/Upgrades/Mods/Antiques/' + name, levelStats: lv(...top) }, rank: 1 });
+    const mods = [m('Ubri-Kaneph', '+60% Damage to Amps', '+10% bonus for each Mod from a unique School'), m('Omn-Evi', '+60% Amp Critical Chance', '+10% Amp Critical Damage for each <ZENURIK_CLEAN>Zenurik School Mod'),
+      m('Metem-Hakh', '+30% Operator Health & Shields', '+15% bonus for each Mod from a unique School'), m('Empazu-Shol', '+12% Tauron Strike Initial Charge.', '+2% bonus for each Mod from a unique School'),
+      m('Talsek-An', 'Gain knockdown immunity. When knockdown is blocked, enter Void Mode for 3s (cooldown 7.5s)')];
+    const amps = { 'Klamora Prism': { part: 'prism', energy: 100, rechargeRate: 30, rechargeDelay: 2, attacks: [{ name: 'Normal Attack', damage: { Void: 600 }, critChance: 0.38, critMultiplier: 2.4, statusChance: 0.1, fireRate: 12, multishot: 1 }] },
+      'Propa Scaffold': { part: 'scaffold', energy: 100, rechargeRate: 30, rechargeDelay: 2, attacks: [{ name: 'Explosion', damage: { Void: 9000 }, critChance: 0.3, critMultiplier: 2, fireRate: 2, multishot: 1, shotType: 'AoE' }] } };
+    const O = A.operatorSum(mods, []), b = A.build(amps, { prism: 'Klamora Prism', scaffold: 'Propa Scaffold', brace: 'Certus Brace', sum: O.sum }), st = A.operatorStats(O.sum);
+    const near = (x, y) => Math.abs(x - y) < 1e-6, shot = b.main.attacks[0], boom = b.alt.attacks[0];
+    const fewer = A.operatorSum(mods.slice(0, 2), []), da = A.operatorSum([m('Da-Ren', '+300 Operator Shields', '+30 bonus for each <UNAIRU_CLEAN>Unairu School Mod'), mods[4], m('Vik-Anam', '+30% Maximum Amp Energy', '+5% Amp Energy Regen Rate for each <MADURAI_CLEAN>Madurai School Mod'), mods[0]], []);
+    return O.unique === 5 && near(O.sum.ampDamage, 1.1) && near(shot.perShot, 1260) && near(shot.critChance, 0.928) && near(shot.critMultiplier, 2.64) && near(boom.perShot, 18900) && near(boom.critChance, 0.48) && near(boom.critMultiplier, 2.2)
+      && near(st.health, 717.5) && near(st.shields, 717.5) && st.armor === 75 && near(st.initialCharge, 0.22) && O.words.length === 1 && O.words[0].from === 'Talsek-An' && O.counted.length === 8
+      && fewer.unique === 2 && near(fewer.sum.ampDamage, 0.8) && (fewer.sum.ampCritDamage || 0) === 0
+      && near(A.operatorStats(da.sum).shields, 350 + 330) && near(da.sum.ampEnergy, 0.3) && near(da.sum.ampRegen, 0.05) && near(A.operatorStats(null).health, 350)
+      && near(A.build(amps, { prism: 'Klamora Prism', brace: 'Certus Brace' }).main.attacks[0].perShot, 600);
+  });
+  T('Focus ways that are on: the unlocked ways of the chosen school and every waybound made universal, with the game data\'s words at the unlocked rank; Phoenix Talons adds to Amp damage, Inner Gaze to Amp energy, Enduring Tides to the Operator\'s health and armour; a way of another school that is not universal is left out', () => {
+    const way = (id, name, polarity, ...ranks) => ({ uniqueName: id, name, polarity, levelStats: ranks.map(r => ({ stats: [r] })) });
+    const table = [way('/F/A/Talons', 'Phoenix Talons', 'AP_ATTACK', 'Physical Damage and Operator Damage increased by 5%.', 'Physical Damage and Operator Damage increased by 30%.'),
+      way('/F/A/Gaze', 'Inner Gaze', 'AP_ATTACK', 'Increase Energy for Amps and Void Beam by 10%.', 'Increase Energy for Amps and Void Beam by 40%.'),
+      way('/F/D/Tides', 'Enduring Tides', 'AP_DEFENSE', 'Increases Operator Health and Armor by 200%.'), way('/F/D/Soul', 'Mending Soul', 'AP_DEFENSE', 'The first 4 revives are instantaneous.'),
+      way('/F/W/Skin', 'Stone Skin', 'AP_WARD', 'Increases Armor for Warframe and Operator by 200.')];
+    const mine = [{ id: '/F/A/Talons', level: 1, universal: false }, { id: '/F/A/Gaze', level: 0, universal: true }, { id: '/F/D/Tides', level: 0, universal: true }, { id: '/F/D/Soul', level: 0, universal: false }, { id: '/F/W/Skin', level: 0, universal: false }, { id: '/F/none', level: 0, universal: true }];
+    const mad = A.focusWays(table, mine, 'Madurai'), una = A.focusWays(table, mine, 'Unairu'), O = A.operatorSum([], mad), U = A.operatorSum([], una), near = (x, y) => Math.abs(x - y) < 1e-6;
+    const amps = { P: { part: 'prism', energy: 100, rechargeRate: 30, rechargeDelay: 2, attacks: [{ name: 'Shot', damage: { Void: 1000 }, critChance: 0.2, critMultiplier: 2, fireRate: 1 }] } };
+    const b = A.build(amps, { prism: 'P', brace: 'Clapkra Brace', sum: O.sum });
+    return mad.map(w => w.name).join() === 'Inner Gaze,Phoenix Talons,Enduring Tides' && mad[1].lines[0] === 'Physical Damage and Operator Damage increased by 30%.' && mad[0].universal === true
+      && una.map(w => w.name).join() === 'Stone Skin,Inner Gaze,Enduring Tides' && near(O.sum.ampDamage, 0.3) && near(O.sum.ampEnergy, 0.1) && near(A.operatorStats(O.sum).health, 1050) && near(A.operatorStats(O.sum).armor, 225)
+      && near(A.operatorStats(U.sum).armor, 75 * 3 + 200) && (U.sum.ampDamage || 0) === 0 && near(b.main.attacks[0].perShot, 1300) && near(b.main.energy, 140 * 1.1) && A.focusWays(table, mine, '').length === 2;
+  });
   T('amp: a part\'s attacks worked out (hit, average with critical hits, damage a second); an Amp from a prism and a scaffold or whole; your own Amp matched by its part names; arcanes by kind', () => {
     const amps = { 'Raplak Prism': { part: 'prism', energy: 100, rechargeRate: 30, rechargeDelay: 2, attacks: [{ name: 'Normal Attack', damage: { Void: 3000 }, critChance: 0.38, critMultiplier: 2.6, statusChance: 0, fireRate: 2, multishot: 1 }] },
       'Propa Scaffold': { part: 'scaffold', attacks: [{ name: 'Explosion', damage: { Void: 9000 }, critChance: 0.2, critMultiplier: 2.5, fireRate: 0.5, multishot: 1, shotType: 'AoE' }, { name: 'Shard', damage: { Void: 10 }, fireRate: 1, multishot: 3 }] },

@@ -419,7 +419,10 @@
       focus: {
         active: activeSchool ? activeSchool[1] : null,
         points: Object.entries(focusXp).map(([k, v]) => ({ school: FOCUS[k] || k, points: Number(v) || 0 })),
-        waysUnlocked: (inv.FocusUpgrades || []).length
+        waysUnlocked: (inv.FocusUpgrades || []).length,
+        // (s54) Each unlocked way: its game id, its rank (0 is the first) and whether it is a waybound made
+        // universal, which then counts under every school (PantheonAmp.focusWays).
+        ways: (inv.FocusUpgrades || []).filter(u => u && typeof u.ItemType === 'string').map(u => ({ id: u.ItemType, level: Number(u.Level) || 0, universal: u.IsUniversal === true }))
       },
       railjack: railjack(inv),
       intrinsics: Object.entries(inv.PlayerSkills || {}).filter(([k]) => INTRINSICS[k]).map(([k, v]) => ({ name: INTRINSICS[k], rank: Number(v) || 0 })),

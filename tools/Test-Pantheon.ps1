@@ -2488,13 +2488,14 @@ info={
     # (s53, audit N10) The Operator and Railjack tabs' state is kept by the helper (benches.json).
     Test-Check 'the Operator and Railjack benches: none at first; each is kept with only its checked fields and leaves the other alone; bad ones and a GET are refused' {
         $first = ((Invoke-TestRequest -Path '/api/benches' -Headers $auth).Body | ConvertFrom-Json).benches
-        $op = Invoke-TestRequest -Path '/api/benches/save' -Method 'POST' -Headers $auth -Body '{"bench":"operator","value":{"prism":"Raplak Prism","scaffold":"","whole":"","brace":"Certus Brace","ampArcanes":["Virtuos Shadow"],"opArcanes":["Magus Lockdown","Magus Repair"],"sneaky":1}}'
+        $op = Invoke-TestRequest -Path '/api/benches/save' -Method 'POST' -Headers $auth -Body '{"bench":"operator","value":{"prism":"Raplak Prism","scaffold":"","whole":"","brace":"Certus Brace","ampArcanes":["Virtuos Shadow"],"opArcanes":["Magus Lockdown","Magus Repair"],"school":"Madurai","artifactMods":["Ubri-Kaneph","Omn-Evi"],"artifactArcane":"Zid-An Uskos","focusOff":true,"sneaky":1}}'
         $rj = Invoke-TestRequest -Path '/api/benches/save' -Method 'POST' -Headers $auth -Body '{"bench":"railjack","value":{"aura":[{"id":"/Lotus/Upgrades/Mods/Railjack/Aura/OrgoneTuningMatrix","rank":5}],"integrated":[null,{"id":"/Lotus/Upgrades/Mods/Railjack/Hull","rank":10}],"battle":[],"tactical":[]}}'
         $both = ((Invoke-TestRequest -Path '/api/benches' -Headers $auth).Body | ConvertFrom-Json).benches
         $bad = @(
             '{"bench":"weapon","value":{}}', '{"bench":"operator"}',
             '{"bench":"operator","value":{"prism":"<b>x</b>"}}',
             '{"bench":"operator","value":{"prism":"Raplak Prism","ampArcanes":["a","b","c"]}}',
+            '{"bench":"operator","value":{"prism":"Raplak Prism","artifactMods":["a","b","c","d","e","f"]}}', '{"bench":"operator","value":{"prism":"Raplak Prism","school":"<i>"}}',
             '{"bench":"railjack","value":{"aura":[{"id":"../evil","rank":1}]}}',
             '{"bench":"railjack","value":{"aura":[{"id":"/Lotus/A","rank":99}]}}',
             '{"bench":"railjack","value":{"aura":[null,null]}}'
@@ -2503,6 +2504,7 @@ info={
         $after = ((Invoke-TestRequest -Path '/api/benches' -Headers $auth).Body | ConvertFrom-Json).benches
         $null -eq $first.operator -and $null -eq $first.railjack -and $op.Status -eq 200 -and $rj.Status -eq 200 -and
             $both.operator.prism -eq 'Raplak Prism' -and $both.operator.brace -eq 'Certus Brace' -and @($both.operator.ampArcanes).Count -eq 2 -and $both.operator.ampArcanes[1] -eq '' -and $both.operator.opArcanes[1] -eq 'Magus Repair' -and
+            $both.operator.school -eq 'Madurai' -and @($both.operator.artifactMods).Count -eq 5 -and $both.operator.artifactMods[1] -eq 'Omn-Evi' -and $both.operator.artifactMods[4] -eq '' -and $both.operator.artifactArcane -eq 'Zid-An Uskos' -and $both.operator.focusOff -eq $true -and
             -not $both.operator.PSObject.Properties['sneaky'] -and @($both.railjack.aura).Count -eq 1 -and $both.railjack.aura[0].rank -eq 5 -and @($both.railjack.integrated).Count -eq 8 -and $null -eq $both.railjack.integrated[0] -and
             $both.railjack.integrated[1].rank -eq 10 -and @($both.railjack.battle).Count -eq 3 -and $refused -and $after.operator.prism -eq 'Raplak Prism' -and $after.railjack.aura[0].rank -eq 5 -and
             (Invoke-TestRequest -Path '/api/benches/save' -Headers $auth).Status -eq 405 -and (Test-Path -LiteralPath (Join-Path $env:PANTHEON_CONFIG 'benches.json'))

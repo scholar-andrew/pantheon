@@ -24,6 +24,12 @@
       Configs: [{ Upgrades: ['f1', '', '', '', '', '', '', '', 'f2', 'f3', 'f4', 'f5'] }, { Upgrades: ['f1'], AbilityOverride: { Ability: '/Lotus/Powersuits/PowersuitAbilities/HelminthShieldsBlock', Index: 2 } }] }]
   };
   const acc = A.buildAccount(inv, []);
+  T('account: each unlocked Focus way is kept with its game id, its rank and whether it is a waybound made universal; the active school is read from the Focus ability', () => {
+    const f = A.buildAccount({ FocusAbility: '/Lotus/Upgrades/Focus/Attack/AttackFocusAbility', FocusUpgrades: [{ ItemType: '/Lotus/Upgrades/Focus/Attack/AttackFocusAbility' },
+      { ItemType: '/Lotus/Upgrades/Focus/Attack/Residual/PhysicalDamageFocusUpgrade', Level: 3 }, { ItemType: '/Lotus/Upgrades/Focus/Attack/Stats/MoreAmmoFocusUpgrade', Level: 2, IsUniversal: true }, { Level: 1 }] }, []).summary.focus;
+    return f.active === 'Madurai' && f.waysUnlocked === 4 && f.ways.length === 3 && f.ways[0].level === 0 && f.ways[0].universal === false && f.ways[1].level === 3 && f.ways[2].universal === true && f.ways[2].level === 2
+      && A.buildAccount({}, []).summary.focus.ways.length === 0;
+  });
   T('account: Invigoration offers carry their week, and are called old once the game week has moved on', () => {
     // Week 666 began Monday 16 November 2026 00:00 UTC; week 667 on the 23rd.
     const W666 = Date.UTC(2026, 10, 16), W667 = Date.UTC(2026, 10, 23), HOUR = 3600000;

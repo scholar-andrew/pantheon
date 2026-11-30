@@ -7,8 +7,10 @@
 
 const OPERATOR_KEY = 'pantheon.operator';
 const operatorForge = (() => {
-  const blank = { prism: '', scaffold: '', whole: '', brace: '', ampArcanes: ['', ''], opArcanes: ['', ''], from: '', wrap: null, wikiAsked: false };
-  try { const kept = JSON.parse(localStorage.getItem(OPERATOR_KEY) || 'null'); if (kept && typeof kept === 'object') for (const k of ['prism', 'scaffold', 'whole', 'brace']) if (typeof kept[k] === 'string') blank[k] = kept[k].slice(0, 60);
+  // (s54) school, artifactMods, artifactArcane: the Tektolyst Artifact; focusOff: leave the Focus ways out.
+  const blank = { prism: '', scaffold: '', whole: '', brace: '', ampArcanes: ['', ''], opArcanes: ['', ''], school: '', artifactMods: ['', '', '', '', ''], artifactArcane: '', focusOff: false, from: '', wrap: null, wikiAsked: false };
+  try { const kept = JSON.parse(localStorage.getItem(OPERATOR_KEY) || 'null'); if (kept && typeof kept === 'object') for (const k of ['prism', 'scaffold', 'whole', 'brace', 'school', 'artifactArcane']) if (typeof kept[k] === 'string') blank[k] = kept[k].slice(0, 60);
+    if (kept && Array.isArray(kept.artifactMods)) blank.artifactMods = [0, 1, 2, 3, 4].map(i => String(kept.artifactMods[i] || '').slice(0, 60)); if (kept) blank.focusOff = kept.focusOff === true;
     if (kept && Array.isArray(kept.ampArcanes)) blank.ampArcanes = [0, 1].map(i => String(kept.ampArcanes[i] || '').slice(0, 60)); if (kept && Array.isArray(kept.opArcanes)) blank.opArcanes = [0, 1].map(i => String(kept.opArcanes[i] || '').slice(0, 60)); } catch (e) { /* a fresh bench */ }
   return blank;
 })();
@@ -19,8 +21,8 @@ const operatorForge = (() => {
 let benchesAsked = null;
 function benchesLoad() { if (!benchesAsked) benchesAsked = api('/api/benches').then(r => (r && r.benches) || {}).catch(() => ({})); return benchesAsked; }
 function benchKeep(bench, value) { try { postJson('/api/benches/save', { bench, value }).catch(() => {}); } catch (e) { /* no helper: the browser's copy is all there is */ } }
-function operatorForgeValue() { const s = operatorForge; return { prism: s.prism, scaffold: s.scaffold, whole: s.whole, brace: s.brace, ampArcanes: s.ampArcanes, opArcanes: s.opArcanes }; }
-function operatorForgePicked() { const s = operatorForge; return !!(s.prism || s.scaffold || s.whole || s.ampArcanes.some(Boolean) || s.opArcanes.some(Boolean)); }
+function operatorForgeValue() { const s = operatorForge; return { prism: s.prism, scaffold: s.scaffold, whole: s.whole, brace: s.brace, ampArcanes: s.ampArcanes, opArcanes: s.opArcanes, school: s.school, artifactMods: s.artifactMods, artifactArcane: s.artifactArcane, focusOff: !!s.focusOff }; }
+function operatorForgePicked() { const s = operatorForge; return !!(s.prism || s.scaffold || s.whole || s.ampArcanes.some(Boolean) || s.opArcanes.some(Boolean) || s.artifactMods.some(Boolean) || s.artifactArcane); }
 function operatorForgeKeep() { operatorForge.touched = true; try { localStorage.setItem(OPERATOR_KEY, JSON.stringify(operatorForgeValue())); } catch (e) { /* this visit only */ } benchKeep('operator', operatorForgeValue()); }
 function operatorForgeFromHelper() {
   if (operatorForge.helperAsked) return;
@@ -29,14 +31,15 @@ function operatorForgeFromHelper() {
     const k = b && b.operator, s = operatorForge;
     if (!k) { if (operatorForgePicked()) benchKeep('operator', operatorForgeValue()); return; }
     if (s.touched) return;   // changed while the answer was on its way: what the player just set stays
-    for (const f of ['prism', 'scaffold', 'whole', 'brace']) s[f] = typeof k[f] === 'string' ? k[f].slice(0, 60) : '';
+    for (const f of ['prism', 'scaffold', 'whole', 'brace', 'school', 'artifactArcane']) s[f] = typeof k[f] === 'string' ? k[f].slice(0, 60) : '';
     for (const f of ['ampArcanes', 'opArcanes']) s[f] = [0, 1].map(i => String((Array.isArray(k[f]) && k[f][i]) || '').slice(0, 60));
+    s.artifactMods = [0, 1, 2, 3, 4].map(i => String((Array.isArray(k.artifactMods) && k.artifactMods[i]) || '').slice(0, 60)); s.focusOff = k.focusOff === true;
     try { localStorage.setItem(OPERATOR_KEY, JSON.stringify(operatorForgeValue())); } catch (e) { /* this visit only */ }
     operatorForgeRedraw();
   });
 }
 function operatorForgeRedraw() { if (operatorForge.wrap && operatorForge.wrap.isConnected) operatorForge.wrap.replaceWith(renderOperatorForge()); }
-function operatorForgeClear() { Object.assign(operatorForge, { prism: '', scaffold: '', whole: '', brace: '', ampArcanes: ['', ''], opArcanes: ['', ''], from: '' }); operatorForgeKeep(); operatorForgeRedraw(); }
+function operatorForgeClear() { Object.assign(operatorForge, { prism: '', scaffold: '', whole: '', brace: '', ampArcanes: ['', ''], opArcanes: ['', ''], school: '', artifactMods: ['', '', '', '', ''], artifactArcane: '', focusOff: false, from: '' }); operatorForgeKeep(); operatorForgeRedraw(); }
 
 function renderOperatorForge() {
   const S = operatorForge, A = typeof PantheonAmp !== 'undefined' ? PantheonAmp : null, parts = [];
@@ -62,16 +65,45 @@ function renderOperatorForge() {
     return el('button', { class: 'btn btn-quiet', type: 'button', 'data-own-amp': a.id || a.type, onclick: () => set({ prism: got.prism, scaffold: got.scaffold, whole: got.whole, brace: got.brace, from: 'Your Amp' + (a.customName ? ' "' + a.customName + '"' : '') + (got.brace ? ', with the ' + got.brace + '.' : '.') }) }, label);
   })));
   if (S.from) parts.push(el('p', { class: 'dim' }, S.from));
-  const b = A.build(amps, S);
+  // (s54) The Tektolyst Artifact (its five mods and its arcane) and the Focus ways that are on.
+  const up = (typeof gameFiles !== 'undefined' && gameFiles && gameFiles.ExportUpgrades) || {}, antiques = A.artifactMods(up.ExportUpgrades || []);
+  const fAcc = (account && account.summary && account.summary.focus) || null, school = A.SCHOOLS.includes(S.school) ? S.school : (fAcc && A.SCHOOLS.includes(fAcc.active) ? fAcc.active : '');
+  const fitted = S.artifactMods.map(n => antiques.find(x => x.name === n)).filter(Boolean).map(x => ({ mod: x.record, rank: x.maxRank }));
+  const hasWays = !!(fAcc && Array.isArray(fAcc.ways) && fAcc.ways.length), ways = hasWays && !S.focusOff && school ? A.focusWays(up.ExportFocusUpgrades || [], fAcc.ways, school) : [];
+  const O = A.operatorSum(fitted, ways), anySum = fitted.length > 0 || ways.length > 0;
+  const b = A.build(amps, Object.assign({}, S, { sum: anySum ? O.sum : null }));
   if (!b.main && !b.alt) { parts.push(el('p', { class: 'dim' }, 'Pick a prism, a scaffold or a whole Amp to see its numbers.')); }
   else {
     const card = (a, of) => el('div', { class: 'card' }, el('h2', {}, of + ': ' + a.name), el('div', { class: 'value' }, num(a.dps) + ' a second'),
-      el('div', { class: 'note' }, a.types.map(t => num(t.value) + ' ' + t.type).join(', ') + (a.multishot > 1 ? ' × ' + a.multishot + ' at once' : '') + ' · critical ' + Math.round(a.critChance * 100) + '% at ' + a.critMultiplier + '× · status ' + Math.round(a.statusChance * 100) + '% · '
+      el('div', { class: 'note' }, a.types.map(t => num(t.value) + ' ' + t.type).join(', ') + (a.multishot > 1 ? ' × ' + a.multishot + ' at once' : '') + ' · critical ' + (Math.round(a.critChance * 1000) / 10) + '% at ' + (Math.round(a.critMultiplier * 100) / 100) + '× · status ' + (Math.round(a.statusChance * 1000) / 10) + '% · '
         + (Math.round(a.fireRate * 100) / 100) + ' a second · about ' + num(a.average) + ' a hit with critical hits counted' + (a.area ? ' · an explosion' : '')));
     const cards = [].concat(b.main ? b.main.attacks.map(a => card(a, b.whole ? b.main.name : 'Main fire')) : [], b.alt ? b.alt.attacks.map(a => card(a, 'Alt fire')) : []);
     parts.push(el('div', { class: 'comp-cards', 'data-amp-cards': String(cards.length) }, ...cards));
     const e = b.main || b.alt;
-    if (e && e.energy != null) parts.push(el('p', { class: 'dim' }, 'Amp energy ' + num(e.energy) + (e.rechargeRate != null ? ', coming back at ' + num(e.rechargeRate) + ' a second' : '') + (e.rechargeDelay != null ? ' after ' + e.rechargeDelay + ' s without firing' : '') + '.' + (b.brace ? ' The ' + b.brace + ' is counted in these.' : '')));
+    if (e && e.energy != null) parts.push(el('p', { class: 'dim' }, 'Amp energy ' + num(e.energy) + (e.rechargeRate != null ? ', coming back at ' + num(e.rechargeRate) + ' a second' : '') + (e.rechargeDelay != null ? ' after ' + e.rechargeDelay + ' s without firing' : '') + '.' + (b.brace ? ' The ' + b.brace + ' is counted in these.' : '') + (anySum ? ' So are the artifact\'s mods and the Focus ways listed below.' : '')));
+  }
+  // ---- (s54) The Tektolyst Artifact ----
+  if (antiques.length) {
+    const schoolSel = sel('Focus school', A.SCHOOLS, school, v => set({ school: v }), '— school —');
+    const modSel = i => { const cur = S.artifactMods[i], list = antiques.filter(x => x.name === cur || !S.artifactMods.includes(x.name));
+      const box = el('select', { class: 'field', 'aria-label': 'Artifact mod ' + (i + 1) }, el('option', { value: '' }, '— mod ' + (i + 1) + ' —'), ...list.map(x => el('option', { value: x.name }, x.name + ' (' + x.school + ')')));
+      box.value = list.some(x => x.name === cur) ? cur : ''; box.addEventListener('change', () => set({ artifactMods: S.artifactMods.map((x, j) => (j === i ? box.value : x)) })); return box; };
+    const arcNames = Object.keys(A.ARTIFACT_ARCANES), arcSel = sel('Artifact arcane', arcNames, S.artifactArcane, v => set({ artifactArcane: v }), '— artifact arcane —');
+    const st = A.operatorStats(anySum ? O.sum : null), pctOf = v => (Math.round(v * 1000) / 10) + '%';
+    const opCard = (title, value, note) => el('div', { class: 'card' }, el('h2', {}, title), el('div', { class: 'value' }, value), el('div', { class: 'note' }, note));
+    const lineList = rows => el('ul', { class: 'needs-list' }, ...rows.map(r => el('li', {}, el('b', {}, r.from + ': '), r.words + (r.what ? ' — counted as ' + r.what : ''))));
+    parts.push(el('h3', {}, 'Tektolyst Artifact and Focus'),
+      el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'School:'), schoolSel, ...[0, 1, 2, 3, 4].map(modSel)),
+      el('div', { class: 'lo-own-row' }, arcSel, S.artifactArcane && A.ARTIFACT_ARCANES[S.artifactArcane] ? el('span', { class: 'dim' }, 'At rank 5: ' + A.ARTIFACT_ARCANES[S.artifactArcane] + ' It waits on something in a mission, so it is not in the numbers.') : null),
+      el('p', { class: 'dim' }, 'The artifact\'s mods take no capacity and are counted at their top rank. Each belongs to a school, shown in brackets; your five come from ' + O.unique + (O.unique === 1 ? ' school.' : ' schools.')));
+    if (hasWays) { const tick = el('input', { type: 'checkbox', id: 'op-focus-on' }); tick.checked = !S.focusOff; tick.addEventListener('change', () => set({ focusOff: !tick.checked }));
+      parts.push(el('p', {}, tick, el('label', { for: 'op-focus-on' }, ' Count the Focus ways you have unlocked: ' + (school ? school + '\'s, and every waybound you have made universal (' + ways.length + ' on).' : 'pick a school first.')))); }
+    else parts.push(el('p', { class: 'dim' }, 'Your Focus ways are read from your account data; there is none here yet, so no Focus way is counted.'));
+    parts.push(el('div', { class: 'comp-cards', 'data-operator-cards': '4' },
+      opCard('Operator health', num(st.health), 'its own ' + A.OPERATOR_BASE.health), opCard('Operator shields', num(st.shields), 'its own ' + A.OPERATOR_BASE.shields),
+      opCard('Operator armour', num(st.armor), 'its own ' + A.OPERATOR_BASE.armor), opCard('Tauron Strike', pctOf(st.initialCharge), 'charge it starts a mission with')));
+    if (O.counted.length) parts.push(plainDetails('operator.counted', 'In the numbers (' + O.counted.length + ')', lineList(O.counted)));
+    if (O.words.length) parts.push(plainDetails('operator.words', 'On, but not in the numbers (' + O.words.length + ')', el('p', { class: 'dim' }, 'These wait on something in a mission, or act on something that has no number here.'), lineList(O.words)));
   }
   // The arcanes: two on the Amp, two on the Operator. Their words at the top rank.
   const arcBox = (kind, key, title) => {
@@ -88,7 +120,9 @@ function renderOperatorForge() {
   parts.push(plainDetails('operator.how', 'How we worked it out',
     el('p', { class: 'dim' }, 'Each card is one attack of the part, as the WARFRAME Wiki lists it: its damage, times how many it fires at once, times one plus critical chance times (critical multiplier less one), times its fire rate. That is damage a second while it fires, against nothing in particular.'),
     el('p', { class: 'dim' }, 'The brace is counted: its energy and recharge on the Amp, and its critical and status chance on the attacks that are not an explosion, as the game lists them. Not counted: the arcanes you pick here (shown in their own words), Focus (Void Strike and the rest), the enemy\'s health and resistances, and the Amp running out of energy. An Amp takes no mods.'),
-    el('p', { class: 'dim' }, 'The Operator has no numbers here: the game data lists none. Your picks are kept with your saved builds.')));
+    el('p', { class: 'dim' }, 'The Tektolyst Artifact: Amp damage is the Amp\'s own times one plus the percents added together; critical chance and critical damage are each multiplied, after the brace. That much was read on the artifact\'s upgrade screen in the game. Status chance, multishot, fire rate, energy and recharge are taken the same way and were not read there, nor was where a flat amount of health, shields or armour goes.'),
+    el('p', { class: 'dim' }, 'Focus: a way is on when you have unlocked it and either its school is the one chosen here or it is a waybound you have made universal. Its words are the game data\'s at your rank. The game\'s own screens leave Focus out of these numbers, so this part is not checked against the game. The game\'s artifact screen also shows a quarter more Amp damage than the Amp\'s own with nothing fitted; where that comes from is not known, and it is not counted here.'),
+    el('p', { class: 'dim' }, 'The Operator\'s own health, shields and armour are the ones the game shows with nothing fitted (350, 350 and 75). Your picks are kept with your saved builds.')));
   return wrap(parts);
 }
 if (typeof clearPlace === 'function') clearPlace({

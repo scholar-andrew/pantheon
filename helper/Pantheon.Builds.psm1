@@ -625,6 +625,23 @@ function ConvertTo-PantheonBench {
             }
             $out[$k] = @($list)
         }
+        # (s54) The Tektolyst Artifact: its school, its five mods and its arcane, by name; and whether the Focus ways
+        # are counted. A bench kept before these existed has none of them.
+        foreach ($k in 'school', 'artifactArcane') {
+            $s = [string](Get-PantheonProperty $Value $k)
+            if ($s -notmatch $script:BenchNamePattern) { return (& $fail 'Names are plain words of up to 60 characters') }
+            $out[$k] = $s
+        }
+        $given = @(Get-PantheonProperty $Value 'artifactMods')
+        if ($given.Count -gt 5) { return (& $fail 'Five artifact mods at most') }
+        $list = @()
+        for ($i = 0; $i -lt 5; $i++) {
+            $s = if ($i -lt $given.Count) { [string]$given[$i] } else { '' }
+            if ($s -notmatch $script:BenchNamePattern) { return (& $fail 'Mod names are plain words of up to 60 characters') }
+            $list += $s
+        }
+        $out['artifactMods'] = @($list)
+        $out['focusOff'] = ((Get-PantheonProperty $Value 'focusOff') -eq $true)
         return $out
     }
     if ($Bench -eq 'railjack') {
