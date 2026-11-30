@@ -270,7 +270,15 @@
         // 2.55 after rounding. Only a rounding step is put back (under 2%).
         const back = (shown, hit) => { const k = hit > 0 && shown > 0 ? shown / hit : 1; return Math.abs(k - 1) < 0.02 ? k : 1; };
         const k = back(first.total, r.perShot), kF = back(first.totalFull, rF.perShot);
-        if (r.heavy) part('Heavy attack', r.heavy.perHit * k, rF.heavy ? rF.heavy.perHit * kF : 0);
+        // (s54) A gunblade: the game's Arsenal lists the heavy attack from the game data's own figure (the Stropha's
+        // 1,100, five normal hits) and lets elemental mods work on four fifths of it, though the shot really deals more
+        // (the wiki's 2,800, which the fight keeps). A Stropha, two configs, 2026-11-29: 13,891 = 3.85 x
+        // (1,100 + 880 x 2.85) and 7,812 = 2.65 x (1,100 + 880 x 2.1). `shown` says the row is the Arsenal's.
+        const facts = typeof W.meleeFacts === 'function' ? W.meleeFacts(b.weapon || {}) : null, own = Number((b.weapon || {}).heavyAttackDamage) || 0;
+        const gunblade = r.heavy && facts && facts.kind === 'Gunblade' && facts.heavy > 0 && own > 0 && r.baseTotal > 0;
+        const arsenalHeavy = (x) => { const e = Math.max(0, x.preTotal / x.baseTotal - 1); return x.heavy.perHit * (own * (1 + 0.8 * e)) / (facts.heavy * x.baseTotal * (1 + e)); };
+        if (gunblade) part('Heavy attack', arsenalHeavy(r) * k, rF.heavy ? arsenalHeavy(rF) * kF : 0, { shown: 'arsenal' });
+        else if (r.heavy) part('Heavy attack', r.heavy.perHit * k, rF.heavy ? rF.heavy.perHit * kF : 0);
         if (r.slam) {
           part('Slam', r.slam.hit * k, rF.slam ? rF.slam.hit * kF : 0, { area: true, radius: r.slam.radius, edge: r.slam.edge });
           part('Heavy slam', r.slam.heavyHit * k, rF.slam ? rF.slam.heavyHit * kF : 0, { area: true, radius: r.slam.heavyRadius, edge: r.slam.heavyEdge });

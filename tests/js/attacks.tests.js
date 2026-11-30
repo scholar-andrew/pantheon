@@ -164,6 +164,21 @@
     const form = modes.find(x => x.incarnon), blast = form.attacks.find(x => x.area);
     return shows(get(modes[0].stats, 'reload'), 3 / 1.8, 0.001) && shows(get(modes[0].stats, 'punchThrough'), 0.6, 0.001) && get(form.stats, 'punchThrough') === undefined && shows(blast.total, 700 * 1.8, 0.01);
   });
+  // (s54) A Stropha in the game, 2026-11-29, two configs: heavy attack 13,891 (Primed Pressure Point, Killing
+  // Blow, +285% elements) and 7,812 (Primed Pressure Point, +210% elements).
+  T('Upgrade screen stats: a gunblade\'s heavy attack is listed as the game\'s Arsenal lists it, from the game data\'s own figure', () => {
+    const shows = (v, want, step) => Math.abs(v - want) <= (step || 0.06);
+    const stropha = { name: 'Stropha', uniqueName: '/t/StrophaGunblade', productCategory: 'Melee', damagePerShot: [61.6, 74.8, 83.6].concat(new Array(17).fill(0)), totalDamage: 220, criticalChance: 0.3, criticalMultiplier: 2.4, procChance: 0.14, fireRate: 1,
+      heavyAttackDamage: 1100, slamRadialDamage: 440, heavySlamRadialDamage: 660, slideAttack: 440 };
+    W.useMeleeFacts({ data: { '/t/StrophaGunblade': { name: 'Stropha', class: 'Gunblade', base: 220, heavy: 2800, slam: 440, heavySlam: 660, slide: 440, windUp: 0.4, reach: 2 } } });
+    const m = (name, stats) => ({ mod: { name, uniqueName: '/t/' + name, compatName: 'Melee', levelStats: [{ stats }] }, rank: 0 });
+    const heavy = mods => (A.arsenalModes(W, { weapon: stropha, mods, conditions: {} }, {})[0].attacks.find(x => x.name === 'Heavy attack') || {}).total;
+    const e = heavy([m('PPP', ['+165% Melee Damage']), m('KB', ['+120% Melee Damage on Heavy Attack']), m('Tox', ['+225% <DT_POISON_COLOR>Toxin']), m('Cold', ['+60% <DT_FREEZE_COLOR>Cold'])]);
+    const a = heavy([m('PPP', ['+165% Melee Damage']), m('Heat', ['+60% <DT_FIRE_COLOR>Heat']), m('Cold', ['+60% <DT_FREEZE_COLOR>Cold']), m('El', ['+90% <DT_ELECTRICITY_COLOR>Electricity'])]);
+    const fight = W.computeWeapon({ weapon: stropha, mods: [], conditions: {} }).heavy.perHit, plain = heavy([]);
+    W.useMeleeFacts({});
+    return shows(e, 3.85 * (1100 + 880 * 2.85), 1) && Math.abs(e - 13891) < 12 && shows(a, 2.65 * (1100 + 880 * 2.1), 1) && Math.abs(a - 7812) < 8 && shows(plain, 1100, 0.5) && shows(fight, 2800, 0.5);
+  });
   // (s54) An Ack & Brunt as the game's Arsenal showed it, 2026-11-29: Templar's Wrath (+150 base damage),
   // Steel Charge from the Warframe (+60% melee damage), Voltaic Strike (+60% Electricity), Berserker Fury and two
   // Galvanized mods. Normal: Slash 382.7, Puncture 47.8, Impact 47.8, Electricity 287, Total 765.4, heavy attack

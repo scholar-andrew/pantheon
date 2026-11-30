@@ -1185,7 +1185,7 @@
     const wk = k => (Number(f[k]) > 0 ? flat(Number(f[k]) / Number(f.base)) : null);
     return { heavy: wk('heavy'), slide: wk('slide'), slam: wk('slam') || de('slamRadialDamage'), heavySlam: wk('heavySlam') || de('heavySlamRadialDamage'),
       slamRadius: Number(f.slamRadius) || Number(w.slamRadius) || null, heavySlamRadius: Number(f.heavySlamRadius) || Number(w.heavySlamRadius) || null,
-      windUp: Number(f.windUp) > 0 ? Number(f.windUp) : (w.windUp ? Number(w.windUp) : null), reach: Number(f.reach) > 0 ? Number(f.reach) : (w.range != null ? Number(w.range) : null), from: 'wiki' };
+      windUp: Number(f.windUp) > 0 ? Number(f.windUp) : (w.windUp ? Number(w.windUp) : null), reach: Number(f.reach) > 0 ? Number(f.reach) : (w.range != null ? Number(w.range) : null), from: 'wiki', kind: f.class || '' };
   }
   // (s53, audit finding N5) Finisher damage, by the wiki's Finisher page (app/data/wiki/finishers.json):
   //   the weapon's damage x the multiplier of its kind of weapon x (1 + stealth bonus) for a stealth, back or front
