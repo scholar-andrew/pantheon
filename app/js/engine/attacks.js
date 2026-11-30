@@ -216,6 +216,7 @@
   //     multishot 2.9 = 1.05 x (1 + 1.7 + 0.3 / 11) and Total 849.9 = (124 + 148.8 + 24) x that (`oneStack`).
   //   Atomos, Hoplite Virtue (+24 damage, +30 more after your shields break): the form shows +54 (Impact 154, Heat
   //     277.2, Total 1,323.3; the blast Heat 907.2, Blast 504).
+  const EMBEDDED_BLAST = /\bGorgon\b/i;
   const ARSENAL_WHEN = { normal: { justSwitched: true }, form: { justSwitched: true, channel: true, reloadEmpty: true, shieldBreak: true, oneStack: true } };
 
   // The upgrade screen's numbers for every way a weapon attacks, with nothing triggered (as the arsenal shows them).
@@ -302,7 +303,19 @@
       // (s54) A blast is as wide as its mods make it: Primed Fulmination (+44% blast radius) on an Atomos,
       // 2026-11-29: the game shows 11.38 m for the form's 7.9 m blast.
       for (const b of blocks) if (b.area && b.radius && b.build) { const wide = Number(W.computeWeapon(W.arsenalBuild(b.build)).blastRadius) || 0; if (wide) b.radius = b.radius * (1 + wide); }
-      if (/incarnon/i.test(m.name)) for (const b of blocks) if (b.area) { b.total = b.types.reduce((s, t) => s + (Number(t.value) || 0), 0); if (b.totalFull != null) b.totalFull = b.types.reduce((s, t) => s + (Number(t.full) || 0), 0); }
+      // Not on a Gorgon: its form's blast is a charge each projectile carries (the game lists an "Embed Delay"), and
+      // its Total counts multishot: a Prisma Gorgon, 719.1 + 599.2 shown as 2,409 = 1,318.3 x (1.8 + 0.3 / 11).
+      // The wiki table Pantheon keeps does not say which blasts are of that kind, so it is told by the weapon's name.
+      // (In neither kind does the blast's Total count an evolution's base damage a second time.)
+      if (/incarnon/i.test(m.name)) {
+        const carried = EMBEDDED_BLAST.test(String((build.weapon || {}).name || '')), shots = blocks[0] && (blocks[0].rows || []).find(r => r.key === 'multishot');
+        const ms = carried && shots ? Number(shots.value) || 1 : 1, msFull = carried && shots ? Number(shots.full) || ms : 1;
+        for (const b of blocks) if (b.area) { b.total = b.types.reduce((s, t) => s + (Number(t.value) || 0), 0) * ms; if (b.totalFull != null) b.totalFull = b.types.reduce((s, t) => s + (Number(t.full) || 0), 0) * msFull; }
+      }
+      // (s54) An Incarnon form whose projectile carries its blast shows no punch through (the game shows a locked 0):
+      // Prisma Gorgon with Rifle Elementalist's +0.6, Strun Wraith and Atomos, where a Braton Vandal's and a Lato
+      // Vandal's forms (no carried blast) show theirs.
+      if (/incarnon/i.test(m.name) && m.attacks.some(a => a.shotType === 'AoE' && a.parent != null)) for (const b of blocks) b.rows = (b.rows || []).filter(r => r.key !== 'punchThrough');
       const host = modes.find(x => m.name.indexOf(x.name + ' ') === 0);
       if (host && blocks.every(b => b.area)) { host.blocks.push(...blocks); return; }
       modes.push({ name: m.name, index, fromDe: !!m.fromDe, incarnon: /incarnon/i.test(m.name), note: '', blocks });

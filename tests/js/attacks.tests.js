@@ -147,6 +147,21 @@
     const blast = form.attacks.find(x => x.area), type = (x, t) => (x.types.find(y => y.type === t) || {}).value;
     return shows(type(form.attacks[0], 'Impact'), 154) && shows(type(blast, 'Blast'), 504) && shows(blast.total, 504) && shows(blast.radius, 7.9 * 1.44, 0.001);
   });
+  // (s54) A Prisma Gorgon in the game, 2026-11-29: reload 1.7 s (Rapid Reinforcement +50% and +30% from
+  // elsewhere on a 3 s reload); the form's blast Total counts multishot (each projectile carries its charge), and
+  // the form shows no punch through.
+  T('Incarnon evolutions: reload speed from an evolution adds to the mods\'; a Gorgon\'s form blast counts multishot in its Total and shows no punch through', () => {
+    const I = window.PantheonIncarnon, shows = (v, want, step) => Math.abs(v - want) <= (step || 0.06);
+    const gorgon = { name: 'Prisma Gorgon', uniqueName: '/t/PrismaGorgon', productCategory: 'LongGuns', damagePerShot: [18.75, 3.75, 2.5].concat(new Array(17).fill(0)), totalDamage: 25, criticalChance: 0.3, criticalMultiplier: 2.3, procChance: 0.15, fireRate: 14.17, multishot: 1, magazineSize: 120, reloadTime: 3 };
+    const at = (name, index, damage, more) => Object.assign({ name, index, damage, critChance: 0.27, critMultiplier: 2.3, statusChance: 0.21, fireRate: 1.167, multishot: 1, shotType: 'Projectile' }, more || {});
+    const entry = { name: 'Prisma Gorgon', attacks: [at('Fully Spooled', 1, { Impact: 18.75, Puncture: 3.75, Slash: 2.5 }, { shotType: 'Hit-Scan', fireRate: 14.17 }), at('Incarnon Form', 2, { Impact: 15, Puncture: 45, Slash: 15 }), at('Incarnon Form AoE', 3, { Heat: 700 }, { shotType: 'AoE', parent: 2, falloff: { StartRange: 0, EndRange: 5, Reduction: 0.1 } })] };
+    const perk = [].concat(...I.tiersFor('Prisma Gorgon')).find(x => x.name === 'Rapid Reinforcement');
+    const m = (name, stats) => ({ mod: { name, uniqueName: '/t/' + name, compatName: 'Rifle', levelStats: [{ stats }] }, rank: 0 });
+    const bare = { weapon: gorgon, mods: [m('Split', ['+80% Multishot']), m('Hands', ['+30% Reload Speed']), m('Shred', ['+0.6 Punch Through'])], weaponPunchThrough: 0, conditions: {} };
+    const e = A.withPerks(I, bare, A.splitAttacks(gorgon, entry), [perk], A.ARSENAL_WHEN.normal, A.ARSENAL_WHEN.form), modes = A.arsenalModes(W, e.build, { split: e.split });
+    const form = modes.find(x => x.incarnon), blast = form.attacks.find(x => x.area);
+    return shows(get(modes[0].stats, 'reload'), 3 / 1.8, 0.001) && shows(get(modes[0].stats, 'punchThrough'), 0.6, 0.001) && get(form.stats, 'punchThrough') === undefined && shows(blast.total, 700 * 1.8, 0.01);
+  });
   // (s54) An Ack & Brunt as the game's Arsenal showed it, 2026-11-29: Templar's Wrath (+150 base damage),
   // Steel Charge from the Warframe (+60% melee damage), Voltaic Strike (+60% Electricity), Berserker Fury and two
   // Galvanized mods. Normal: Slash 382.7, Puncture 47.8, Impact 47.8, Electricity 287, Total 765.4, heavy attack

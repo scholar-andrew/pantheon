@@ -454,7 +454,9 @@
         if (fx.ms) out.multishot = (Number(out.multishot) || 1) + fx.ms;
         if (fx.msPct) out.multishot = (Number(out.multishot) || 1) * (1 + fx.msPct);
         if (fx.fr) out.fireRate = (Number(out.fireRate) || 1) * (1 + fx.fr);
-        if (fx.reload && out.reloadTime) out.reloadTime = Number(out.reloadTime) / (1 + fx.reload);
+        // (s54) Reload speed is not put on the record: it adds to the mods' reload speed (perksSum). A
+        // Prisma Gorgon in the game, 2026-11-29: Rapid Reinforcement +50% with +30% from elsewhere: 3 / 1.8 = 1.67 s,
+        // shown 1.7 s (dividing twice gave 1.54 s). The wiki: it "stacks additively with mods such as Tactical Pump".
         if (!inForm && fx.mag && out.magazineSize) out.magazineSize = Number(out.magazineSize) + fx.mag;
         if (!inForm && fx.magPct && out.magazineSize) out.magazineSize = Math.round(Number(out.magazineSize) * (1 + fx.magPct));
         if (fx.followPct && out.followThrough != null) out.followThrough = Math.min(1, Number(out.followThrough) * (1 + fx.followPct));
@@ -470,7 +472,10 @@
       if (!perk || (skip && skip.includes(perk.id))) continue;
       if (perk.mode === 'normal' && inForm) continue;
       if (perk.mode === 'form' && !inForm) continue;
-      for (const fx of activeFx(perk, when)) for (const [k, v] of Object.entries(fx.sum || {})) out[k] = (out[k] || 0) + (Number(v) || 0);
+      for (const fx of activeFx(perk, when)) {
+        for (const [k, v] of Object.entries(fx.sum || {})) out[k] = (out[k] || 0) + (Number(v) || 0);
+        if (fx.reload) out.reloadSpeed = (out.reloadSpeed || 0) + Number(fx.reload);
+      }
     }
     return out;
   }
