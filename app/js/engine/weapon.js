@@ -768,11 +768,16 @@
     // Calculation): 1 / (charge time + 1 / fire rate), with fire rate mods shortening both, which is the arsenal's
     // rate times 1 / (1 + charge time x the weapon's own fire rate). Everything that counts shots uses `fireRate`;
     // the arsenal check and the fire rate shown use `arsenalFireRate`.
-    const arsenalFireRate = (Number(w.fireRate) || 1) * (1 + sum.fireRate);
+    // (s54) A burst weapon: the Arsenal lists bursts a second (the wiki's Fire Rate, put on the record as burstRate
+    // by PantheonAttacks.burstRates), where the game data's own figure is shots a second. A player's weapons in the
+    // game, 2026-11-29: Burston with Critical Delay 4 = 5 x 0.8 (the game data: 7.83, so 6.27); Akarius with Lethal
+    // Torrent 6.93 = 4.33 x 1.6 (the game data: 4.25, so 6.8). Shots are still counted at the game data's rate.
+    const burst = /^burst$/i.test(String(w.trigger || '')) && Number(w.burstRate) > 0 ? Number(w.burstRate) : 0;
+    const arsenalFireRate = (burst || Number(w.fireRate) || 1) * (1 + sum.fireRate);
     const rateFacts = RATE_FACTS.get(w.uniqueName) || null;
     const chargeTime = rateFacts && Number(rateFacts.chargeTime) > 0 && /^charge$/i.test(String(w.trigger || '')) ? Number(rateFacts.chargeTime) : 0;
     const chargeFactor = chargeTime ? 1 / (1 + chargeTime * (Number(w.fireRate) || 1)) : 1;
-    const fireRate = arsenalFireRate * chargeFactor;
+    const fireRate = (Number(w.fireRate) || 1) * (1 + sum.fireRate) * chargeFactor;
     const ammoCost = rateFacts && Number(rateFacts.ammoCost) > 0 && w.productCategory !== 'SpecialItems' ? Number(rateFacts.ammoCost) : 1;
     const magazine = w.magazineSize ? Math.round(Number(w.magazineSize) * (1 + sum.magazine)) + sum.magazineFlat : null;
     // Ammo efficiency (wiki Ammo): each shot uses 1 - efficiency of a round, sources add, capped at 75%.

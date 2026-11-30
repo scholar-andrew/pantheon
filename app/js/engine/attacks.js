@@ -156,6 +156,18 @@
     return out;
   }
 
+  // (s54) Burst weapons take the wiki's Fire Rate of their first attack as `burstRate` (bursts a second, what the
+  // game's Arsenal lists; see computeWeapon). weapons: ExportWeapons records, changed in place; table: the wiki's
+  // weapon attacks by game id. Returns how many were given one.
+  function burstRates(weapons, table) {
+    let n = 0;
+    for (const w of weapons || []) {
+      if (!w || !/^burst$/i.test(String(w.trigger || ''))) continue;
+      const row = table && table[w.uniqueName], first = row && Array.isArray(row.attacks) ? row.attacks.find(a => a && a.parent == null && !/incarnon/i.test(String(a.name || ''))) : null;
+      if (first && Number(first.fireRate) > 0) { w.burstRate = Number(first.fireRate); n++; }
+    }
+    return n;
+  }
   // A build with its chosen Incarnon evolutions counted. I: PantheonIncarnon; perks: the chosen perks (tiersFor's
   // entries; empty slots skipped); when: the player's conditions ({ key: true }; none: only what is always on).
   // Returns { build (the normal attack: the perks on the weapon record and in extraSum), formBuild (the same for the
@@ -381,7 +393,7 @@
     return out;
   }
 
-  const api = { splitAttacks, computeMode, versusMode, applyCorrections, correctBase, applyBaseCorrections, withPerks, ARSENAL_WHEN, arsenalModes, statValue, contributions, stanceForm, STANCE_FORMS };
+  const api = { splitAttacks, computeMode, versusMode, applyCorrections, correctBase, applyBaseCorrections, withPerks, burstRates, ARSENAL_WHEN, arsenalModes, statValue, contributions, stanceForm, STANCE_FORMS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonAttacks = api;
 })(typeof window !== 'undefined' ? window : globalThis);

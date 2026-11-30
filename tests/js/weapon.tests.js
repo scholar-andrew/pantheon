@@ -460,6 +460,15 @@
     return r.magazine === 16 && near(r.reload, (0.5 + 0.45 * 16) / 1.6) && Math.abs(r.reload - 4.8) < 0.05 && near(plain.reload, 5) && near(other.reload, 5 / 1.6) &&
       Object.entries(W.SHELL_RELOAD).length === 8 && near(W.SHELL_RELOAD.Felarx.delay + 6 * W.SHELL_RELOAD.Felarx.each, 3.7) && near(W.SHELL_RELOAD['Kuva Zarr'].delay + 5 * W.SHELL_RELOAD['Kuva Zarr'].each, 4.8);
   });
+  // (s54) A Burston (4) and Akarius (6.93) in the game's Arsenal.
+  T('fire rate: a burst weapon shows bursts a second, from the wiki, and counts shots at the game data\'s rate', () => {
+    const burston = { name: 'Burston', uniqueName: '/t/Burston', productCategory: 'LongGuns', trigger: 'BURST', damagePerShot: [10, 10, 10].concat(new Array(17).fill(0)), totalDamage: 30, criticalChance: 0.06, criticalMultiplier: 1.6, procChance: 0.18, fireRate: 7.8328986, magazineSize: 45, reloadTime: 2 };
+    const auto = Object.assign({}, burston, { name: 'Auto', uniqueName: '/t/Auto', trigger: 'AUTO' }), bare = Object.assign({}, burston, { name: 'Bare', uniqueName: '/t/Bare' });
+    const n = window.PantheonAttacks.burstRates([burston, auto, bare], { '/t/Burston': { attacks: [{ name: 'Incarnon Form', fireRate: 20 }, { name: 'Normal Attack', fireRate: 5 }] }, '/t/Auto': { attacks: [{ name: 'Normal Attack', fireRate: 5 }] } });
+    const delay = [{ mod: { name: 'CD', uniqueName: '/t/CD', compatName: 'Rifle', levelStats: [{ stats: ['-20% Fire Rate'] }] }, rank: 0 }];
+    const r = W.computeWeapon({ weapon: burston, mods: delay, conditions: {} }), a = W.computeWeapon({ weapon: auto, mods: delay, conditions: {} }), b = W.computeWeapon({ weapon: bare, mods: delay, conditions: {} });
+    return n === 1 && burston.burstRate === 5 && auto.burstRate === undefined && near(r.arsenalFireRate, 4) && near(r.fireRate, 7.8328986 * 0.8) && near(a.arsenalFireRate, 7.8328986 * 0.8) && near(b.arsenalFireRate, 7.8328986 * 0.8);
+  });
   T('bonus element: a Kuva, Tenet or Coda weapon\'s bonus element is part of the base damage its elemental mods work on', () => {
     const slots = window.PantheonDamage.SLOTS, dps = new Array(20).fill(0); dps[slots.indexOf('Radiation')] = 21;
     const nukor = { name: 'Kuva Nukor', uniqueName: '/t/KuvaNukor', productCategory: 'Pistols', damagePerShot: dps, totalDamage: 21, criticalChance: 0.07, criticalMultiplier: 5, procChance: 0.5, fireRate: 10 };

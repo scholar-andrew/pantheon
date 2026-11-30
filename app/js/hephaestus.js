@@ -89,6 +89,8 @@ function forgeList(file) {
 function forgeWikiAlias() {
   if (typeof wiki === 'undefined' || !wiki || wiki.failed || !gameFiles || wiki.aliasedFor === catalogueBuild) return 0;
   wiki.aliasedFor = catalogueBuild;
+  // (s54) Burst weapons: the fire rate the game's Arsenal lists (PantheonAttacks.burstRates).
+  try { if (typeof PantheonAttacks !== 'undefined' && PantheonAttacks.burstRates && wiki.weaponAttacks) PantheonAttacks.burstRates(forgeList('ExportWeapons'), wiki.weaponAttacks); } catch (e) { /* the game data's own rate stays */ }
   const tables = [wiki.weaponAttacks, wiki.weaponSlots, wiki.weaponExtras].filter(t => t && typeof t === 'object'), byName = new Map();
   for (const t of tables) for (const [k, v] of Object.entries(t)) { const n = (v && v.name) || (k[0] !== '/' ? k : ''); if (n && !byName.has(n)) byName.set(n, k); }
   // A base record that holds a placeholder in DE's export takes its sourced correction (corrections.json "bases").
