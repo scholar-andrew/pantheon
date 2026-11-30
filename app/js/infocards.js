@@ -92,6 +92,14 @@
     return out;
   }
   // The energy an ability costs at an Efficiency (1 = 100%): the game keeps the cost between 25% and 175%.
+  // (s54) The words on a weapon's first damage cards. A melee weapon has hits, with no shots, projectiles or
+  // reloads (its cards read "Damage per shot, 1 projectiles a shot", "while firing", "With reloads: no magazine").
+  // -> { hit: [title, note], second: note, reloads: whether a reload card belongs }.
+  function hitWords(melee, multishot) {
+    if (melee) return { hit: ['Damage per hit', 'before critical hits'], second: 'while attacking, critical hits averaged in', reloads: false };
+    const shown = String(Math.round((Number(multishot) || 1) * 100) / 100);
+    return { hit: ['Damage per shot', 'before critical hits · ' + shown + (shown === '1' ? ' projectile a shot' : ' projectiles a shot')], second: 'while firing, critical hits averaged in', reloads: true };
+  }
   function costShare(efficiency) { return Math.min(1.75, Math.max(0.25, 2 - (Number(efficiency) || 0))); }
   // What a Warframe gains by rank 30, as the game's Rank Bonuses card lists it: ['+50 Base Energy', ...].
   function rankBonuses(gains) {
@@ -172,7 +180,7 @@
   // A number as the game's cards write it: cut to one decimal, not rounded (a 0.25 s delay shows as 0.2).
   function cut1(v) { return Math.floor((Number(v) || 0) * 10 + 1e-9) / 10; }
 
-  const api = { COMBOS, STATUS, PRIMARY, evolutionLines, scaleAugment, ehpLayers, adaptationOf, regenSources, regenTotal, cut1, efficacy, combinations, statusByType, critTiers, costShare, rankBonuses, plain, abilityRow };
+  const api = { COMBOS, STATUS, PRIMARY, evolutionLines, scaleAugment, ehpLayers, adaptationOf, regenSources, regenTotal, cut1, efficacy, combinations, statusByType, critTiers, costShare, hitWords, rankBonuses, plain, abilityRow };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PantheonInfo = api;
 })();

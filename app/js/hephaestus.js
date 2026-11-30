@@ -1902,9 +1902,9 @@ function renderHephaestus() {
     const maths = [];
     const headline = el('p', { class: 'forge-headline' });
     const out = [headline, el('div', { class: 'cards' },
-      card('Damage per shot', fmt(r.perShot), 'before critical hits · ' + fmt(r.multishot, 2) + ' projectiles a shot'),
-      card('Damage per second', fmt(r.burstDps, 0), 'while firing, critical hits averaged in'),
-      card('With reloads', r.sustainedDps == null ? '—' : fmt(r.sustainedDps, 0), r.magazine ? 'damage a second · magazine ' + r.magazine + (r.ammoEfficiency ? ' (lasts ' + fmt(r.magazineShots, 0) + ' shots)' : '') + ', reload ' + fmt(r.reload, 2) + ' s' : 'no magazine'),
+      // (s54) A melee weapon has hits, no shots, projectiles or reloads: PantheonInfo.hitWords.
+      ...(words => [card(words.hit[0], fmt(r.perShot), words.hit[1]), card('Damage per second', fmt(r.burstDps, 0), words.second)].concat(words.reloads
+        ? [card('With reloads', r.sustainedDps == null ? '—' : fmt(r.sustainedDps, 0), r.magazine ? 'damage a second · magazine ' + r.magazine + (r.ammoEfficiency ? ' (lasts ' + fmt(r.magazineShots, 0) + ' shots)' : '') + ', reload ' + fmt(r.reload, 2) + ' s' : 'no magazine')] : []))(PantheonInfo.hitWords(PantheonWeapon.isMelee(w), r.multishot)),
       card('Critical hits', pct(r.critChance) + ' × ' + fmt(r.critMultiplier, 2), 'a hit does ×' + fmt(r.avgCrit, 3) + ' on average'),
       ...(r.weak && !r.attacks && (r.weak.share > 0 || r.weak.bodyFactor !== 1) ? [card('Weak point hit', fmt(r.weak.avgHit, 0), '×' + fmt(r.weak.multiplier, 2) + (r.weak.head ? ' head' : '') + ' · critical ' + pct(r.weak.critChance) + ' · ' + fmt(r.weak.share * 100, 0) + '% of hits' + (r.weak.bodyFactor !== 1 ? ' · other hits ×' + fmt(r.weak.bodyFactor, 2) : '') + (r.multishotLocked ? ' · multishot fixed by Acuity' : ''))] : []),
       card('Status chance', pct(r.statusChance), (PantheonWeapon.isMelee(w) ? 'attack speed ' : 'fire rate ') + fmt(r.arsenalFireRate != null ? r.arsenalFireRate : r.fireRate, 2) + ' a second' + (r.chargeTime ? ' in the Arsenal; ' + fmt(r.fireRate, 2) + ' shots a second with the ' + fmt(r.chargeTime, 2) + ' s charge' : '')),

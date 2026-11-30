@@ -21,6 +21,11 @@
     const e = I.efficacy({ Types: { Blast: { Positives: ['Infested Deimos'], Negatives: ['Corpus Amalgam', 'Tenno Shield'] } } }, 'Blast');
     return e.length === 2 && e[0].faction === 'Infested Deimos' && e[0].multiplier === 1.5 && e[1].multiplier === 0.5 && I.efficacy({}, 'Blast').length === 0 && I.efficacy(null, 'Heat').length === 0;
   });
+  T('Info cards: a melee weapon\'s damage cards speak of hits, a gun\'s of shots; one projectile is not "1 projectiles"', () => {
+    const m = I.hitWords(true, 1), g = I.hitWords(false, 1), s = I.hitWords(false, 2.6);
+    return m.hit[0] === 'Damage per hit' && !/shot|projectile/.test(m.hit.join(' ')) && !/firing/.test(m.second) && m.reloads === false &&
+      g.hit[0] === 'Damage per shot' && / 1 projectile a shot$/.test(g.hit[1]) && g.reloads === true && /2\.6 projectiles a shot$/.test(s.hit[1]) && /firing/.test(s.second);
+  });
   T('Info cards: abilities cost 200% less the Efficiency, never under a quarter or over 175%', () =>
     near(I.costShare(1), 1) && near(I.costShare(0.45), 1.55) && near(I.costShare(1.9), 0.25) && near(I.costShare(0.1), 1.75));
   T('Info cards: rank bonuses are listed as the game lists them, without what the Warframe gains nothing of', () =>
