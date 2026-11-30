@@ -267,6 +267,16 @@ const infoNum = (v, digits) => el('b', {}, typeof v === 'number' ? v.toLocaleStr
 // "🔥 Heat": a damage type with its icon.
 const infoType = type => el('span', { class: 'info-type dmg-c-' + type }, damageIcon(type), ' ' + type);
 
+// (s54) What a damage type's status does when the older table has no line for it: Tau and its combinations
+// (PantheonDamage.STATUS_WORDS), and a type the game added after this version of Pantheon ("Unknown damage N").
+function damageTypeWords(type) {
+  const DT = typeof PantheonDamage !== 'undefined' ? PantheonDamage : null;
+  if (!DT) return '';
+  if (DT.isUnknown(type)) return 'The game added this damage type after this version of Pantheon. It is counted in the hit. Its name, weaknesses and status effect are not known here yet.';
+  const w = DT.STATUS_WORDS[type];
+  return w ? w.text + (w.estimate ? ' (As announced for the Tau update; not checked in the game.)' : '') : '';
+}
+
 // A damage type's card: who it is strong and weak against and what its status effect does; then how it combines.
 // o (optional): { value, full (this build's damage of the type, arsenal and all on), sources() (what adds to it) }.
 function damageTypeInfo(type, o) {
@@ -274,7 +284,12 @@ function damageTypeInfo(type, o) {
   const first = [infoHead('Damage efficacy'),
     ...(eff.length ? eff.map(e => el('div', { class: 'info-line' }, el('b', { class: e.multiplier > 1 ? 'info-good' : 'info-bad' }, 'x' + e.multiplier), ' damage to ', el('span', { class: 'info-name' }, e.faction)))
       : [el('div', { class: 'info-line dim' }, 'The same damage to every faction.')]),
-    infoHead('Status effect'), infoP(damageIcon(type), ' ', I.STATUS[type] || 'No status effect of its own.')];
+    infoHead('Status effect'), infoP(damageIcon(type), ' ', I.STATUS[type] || damageTypeWords(type) || 'No status effect of its own.')];
+  // (s54) Tau's combinations: made by a Tau mod with a physical mod, as announced for the Tau update.
+  const DT = typeof PantheonDamage !== 'undefined' ? PantheonDamage : null;
+  const tauFrom = DT ? Object.keys(DT.TAU_COMBINE).find(p => DT.TAU_COMBINE[p] === type) : null;
+  if (tauFrom) first.push(infoHead('How it is made'), infoP('A Tau mod and ' + (tauFrom === 'Impact' ? 'an' : 'a') + ' ' + tauFrom + ' mod on the same weapon. The weapon\'s own ' + tauFrom + ' damage does not count.'),
+    el('div', { class: 'info-line dim' }, 'Estimate: written from the announcement of the Tau update, not checked in the game.'));
   const made = !I.PRIMARY.includes(type) && combos.length;
   const second = combos.length ? [infoP(made ? 'Made by fitting both of these elements; the two mods that sit closest to the first slot combine first.' : 'Two different primary elements on a weapon combine into a new damage type, in slot order.'),
     infoHead('Combinations'), ...combos.map(c => el('div', { class: 'info-line' }, infoType(c[0]), ' + ', infoType(c[1]), ' = ', infoType(c[2])))] : null;

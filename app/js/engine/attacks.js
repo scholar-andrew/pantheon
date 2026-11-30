@@ -10,8 +10,8 @@
 'use strict';
 
 (function (global) {
-  const TYPES = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Radiation', 'Gas',
-    'Magnetic', 'Viral', 'Corrosive', 'Void', 'Tau', 'Cinematic', 'ShieldDrain', 'HealthDrain', 'EnergyDrain', 'True'];
+  // DE's damagePerShot order, from engine/damage.js (loaded first).
+  const TYPES = global.PantheonDamage.SLOTS;
   const WIKI_TYPE = { Heat: 'Heat', Cold: 'Cold', Electricity: 'Electricity', Toxin: 'Toxin', Blast: 'Blast', Radiation: 'Radiation', Gas: 'Gas',
     Magnetic: 'Magnetic', Viral: 'Viral', Corrosive: 'Corrosive', Void: 'Void', Tau: 'Tau', Impact: 'Impact', Puncture: 'Puncture', Slash: 'Slash', True: 'True' };
   const GUNS = { LongGuns: true, Pistols: true, SpaceGuns: true };
@@ -45,7 +45,9 @@
         let dmg = a.dmg;
         if (fromDe) {
           // Each of DE's damage types goes to the attacks that have it, shared by the wiki's proportions.
-          dmg = de.map((v, i) => { const share = g.reduce((s, x) => s + x.dmg[i], 0); return share ? v * a.dmg[i] / share : 0; });
+          // (s54) A slot past the named ones (a damage type the game added later) is in no wiki row: it stays with the
+          // first attack, so it is never dropped.
+          dmg = de.map((v, i) => { if (i >= TYPES.length) return ai === 0 ? v : 0; const share = g.reduce((s, x) => s + x.dmg[i], 0); return share ? v * a.dmg[i] / share : 0; });
           const wikiTotal = total(a.dmg), deTotal = total(dmg);
           if (Math.abs(wikiTotal - deTotal) > 0.01 * Math.max(1, deTotal)) notes.push(a.src.name + ': the wiki lists ' + +wikiTotal.toFixed(2) + ' damage, DE ' + +deTotal.toFixed(2) + '; DE\'s number is used.');
         }

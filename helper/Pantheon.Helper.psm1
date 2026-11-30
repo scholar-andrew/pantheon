@@ -350,6 +350,8 @@ function Get-PantheonDataStatus {
     if ($State.DataJob) { $progress = @{} + $State.DataJob.Progress }
     return [ordered]@{
         current     = $current
+        # (s54) The version the player asked to keep, to compare later ones with ({ build, buildLabel, at }), or null.
+        kept        = (Get-PantheonKeptData -Settings $State.Settings)
         # (@(...) around the choice: with no game data yet an empty list must stay a list, not turn into nothing.)
         files       = @(if ($report) { @($report.files | ForEach-Object { [ordered]@{ key = $_.key; ok = $_.ok; entries = $_.entries; bytes = $_.bytes; sourceModifiedAt = $(if ($_.PSObject.Properties.Name -contains 'sourceModifiedAt') { $_.sourceModifiedAt } else { $null }); lastUpdate = $(if ($_.PSObject.Properties.Name -contains 'lastUpdate') { $_.lastUpdate } else { $null }) } }) } else { @() })
         warnings    = @(if ($report -and $report.PSObject.Properties.Name -contains 'warnings') { @($report.warnings) } else { @() })
@@ -1623,6 +1625,18 @@ function Invoke-PantheonApi {
             if (-not (Get-PantheonCurrentData -Settings $State.Settings)) { Send-PantheonJson -Response $response -Status 409 -Data @{ error = 'Download the game data first' }; return }
             $started = Start-PantheonDataJob -State $State -DeDropsOnly
             Send-PantheonJson -Response $response -Status 202 -Data @{ started = $started }
+        }
+        '/api/gamedata/keep' {
+            # (s54) Keep the current game version to compare later ones with, through any number of updates.
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            $keep = Set-PantheonKeptData -Settings $State.Settings
+            if (-not $keep.ok) { Send-PantheonJson -Response $response -Status 409 -Data @{ error = 'Download the game data first' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data @{ kept = $keep.kept }
+        }
+        '/api/gamedata/keep/clear' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            Set-PantheonKeptData -Settings $State.Settings -Clear | Out-Null
+            Send-PantheonJson -Response $response -Status 200 -Data @{ kept = $null }
         }
         '/api/gamedata/file' {
             $query = Get-PantheonQuery -RawUrl $request.RawUrl

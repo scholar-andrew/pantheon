@@ -7,7 +7,8 @@
 # downloaded to <name>.part, checked, then moved into place.
 # What it refuses: files that don't parse, lack their expected list, are empty, are over 64 MB,
 # or shrink below half of the previous build's entry count. A refused update never replaces the
-# current data; the previous build is kept for the patch almanac.
+# current data; the previous build is kept for the patch almanac, and so is one version the player
+# asked to keep to compare later ones with (kept.json).
 
 Set-StrictMode -Version 2.0
 
@@ -179,6 +180,38 @@ function Get-PantheonCurrentData {
     $pointer = Join-Path $root 'current.json'
     if (-not (Test-Path -LiteralPath $pointer)) { return $null }
     try { return ([System.IO.File]::ReadAllText($pointer, $script:DataUtf8) | ConvertFrom-Json) } catch { return $null }
+}
+
+function Get-PantheonKeptData {
+    # (s54) The game version the player asked to keep, to compare later ones with: { build, buildLabel, at }, from
+    # gamedata\kept.json, or $null when none is kept or its folder is gone. It is kept through any number of
+    # later updates (a hotfix a day after a big update would otherwise push out the version from before it).
+    param($Settings)
+    $root = Join-Path $Settings.DataRoot 'gamedata'
+    $file = Join-Path $root 'kept.json'
+    if (-not (Test-Path -LiteralPath $file)) { return $null }
+    try { $kept = [System.IO.File]::ReadAllText($file, $script:DataUtf8) | ConvertFrom-Json } catch { return $null }
+    if (-not $kept -or -not $kept.PSObject.Properties['build'] -or [string]$kept.build -notmatch '^[A-Za-z0-9._-]{1,80}$') { return $null }
+    if (-not (Test-Path -LiteralPath (Join-Path (Join-Path $root ([string]$kept.build)) 'raw') -PathType Container)) { return $null }
+    return $kept
+}
+
+function Set-PantheonKeptData {
+    # (s54) Keeps the current game version to compare with later (kept.json), or with -Clear stops keeping one. One
+    # version at a time. With -Clear the folder itself goes at the next game update, unless it is the current or the
+    # previous version. Returns { ok, kept, problem }.
+    param($Settings, [switch]$Clear)
+    $root = Join-Path $Settings.DataRoot 'gamedata'
+    $file = Join-Path $root 'kept.json'
+    if ($Clear) {
+        if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
+        return [pscustomobject]@{ ok = $true; kept = $null; problem = '' }
+    }
+    $current = Get-PantheonCurrentData -Settings $Settings
+    if (-not $current) { return [pscustomobject]@{ ok = $false; kept = $null; problem = 'No game data yet' } }
+    $kept = [ordered]@{ build = [string]$current.build; buildLabel = [string]$current.buildLabel; at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+    [System.IO.File]::WriteAllText($file, ($kept | ConvertTo-Json), $script:DataUtf8)
+    return [pscustomobject]@{ ok = $true; kept = (Get-PantheonKeptData -Settings $Settings); problem = '' }
 }
 
 function Get-PantheonDataReport {
@@ -409,9 +442,11 @@ function Update-PantheonGameData {
     if ($allOk) {
         $pointer = [ordered]@{ build = $build; buildLabel = $BuildLabel; at = $report.finishedAt; previousBuild = $report.previousBuild }
         [System.IO.File]::WriteAllText((Join-Path $dataSettings.Root 'current.json'), ($pointer | ConvertTo-Json), $script:DataUtf8)
-        # Keep only the current and the previous build folders.
+        # Keep only the current and the previous build folders, and (s54) the version the player asked to keep.
+        $keptNow = Get-PantheonKeptData -Settings $Settings
+        $keptBuild = $(if ($keptNow) { [string]$keptNow.build } else { '' })
         foreach ($dir in Get-ChildItem -LiteralPath $dataSettings.Root -Directory) {
-            if ($dir.Name -ne $build -and $dir.Name -ne $report.previousBuild) { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }
+            if ($dir.Name -ne $build -and $dir.Name -ne $report.previousBuild -and $dir.Name -ne $keptBuild) { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }
         }
     }
     $Progress.state = $(if ($allOk) { 'done' } else { 'failed' })
@@ -431,4 +466,4 @@ function Get-PantheonExportFilePath {
     return $null
 }
 
-Export-ModuleMember -Function Update-PantheonGameData, Update-PantheonDeDrops, Get-PantheonCurrentData, Get-PantheonDataReport, Get-PantheonExportFilePath, ConvertTo-PantheonSafeBuild, Initialize-PantheonLzma, ConvertFrom-PantheonDeDropTables
+Export-ModuleMember -Function Get-PantheonKeptData, Set-PantheonKeptData, Update-PantheonGameData, Update-PantheonDeDrops, Get-PantheonCurrentData, Get-PantheonDataReport, Get-PantheonExportFilePath, ConvertTo-PantheonSafeBuild, Initialize-PantheonLzma, ConvertFrom-PantheonDeDropTables

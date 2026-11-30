@@ -2010,6 +2010,9 @@ function renderHephaestus() {
     }
     if (r.conflicts && r.conflicts.length) out.push(el('p', { role: 'status' }, '⚠ The game won\'t let you fit these together: ' + r.conflicts.join('; ') + '. The numbers count both, so they are higher than you can reach.'));
     if (r.unknown.length) out.push(el('p', { class: 'dim' }, r.unknown.length + ' mod effect' + (r.unknown.length === 1 ? ' is' : 's are') + ' not counted yet (listed under "How we worked it out").'));
+    // (s54) A damage type newer than this version of Pantheon, and Tau's combinations while they are an estimate.
+    if (r.unknownTypes && r.unknownTypes.length) out.push(el('p', { role: 'status', 'data-unknown-damage': String(r.unknownTypes.length) }, '⚠ This weapon deals a kind of damage that is newer than this version of Pantheon. It is counted in the hit, but not its weaknesses or its status effect.'));
+    if (r.tauCombo) out.push(el('p', { class: 'dim', 'data-tau-combo': r.tauCombo.type }, 'Estimate: your Tau mod and ' + r.tauCombo.from + ' mod make ' + r.tauCombo.type + ' damage.' + (r.tauCombo.others.length ? ' With more than one physical mod fitted, the one in the earliest slot is taken.' : '') + ' Written from the announcement of the Tau update, not checked in the game.'));
     if (build.arcane && build.arcane.mod) {
       const means = PantheonWeapon.arcaneStacksMeaning(build.arcane.mod, build.arcane.rank);
       if (means) maths.push(el('p', { class: 'dim' }, build.arcane.mod.name + ': "Arcane stacks up" stands for ' + means.trigger.replace(/^On /, 'on ').replace(/^[A-Z]/, c => c.toLowerCase()) + ' (' + (means.stacks > 1 ? '0 to ' + means.stacks : '0 or 1') + '). It is set to ' + (Number((build.conditions || {}).arcaneStacks) || 0) + ' (under "Advanced settings").'));

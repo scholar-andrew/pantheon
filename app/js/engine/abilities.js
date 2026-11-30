@@ -649,8 +649,8 @@
   // range, slam numbers, follow-through). An exalted item no ability lists (Garuda's Talons: a passive) is DE's entry as
   // it is: Ability Strength does not act on it.
   const EX_CATEGORY = { Primary: 'LongGuns', Secondary: 'Pistols', Melee: 'Melee' };
-  // DE's damagePerShot order (as engine/weapon.js and engine/attacks.js).
-  const EX_TYPES = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Radiation', 'Gas',
+  // DE's damagePerShot order, from engine/damage.js (PantheonDamage) when it is loaded.
+  const EX_TYPES = global.PantheonDamage ? global.PantheonDamage.SLOTS : ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Radiation', 'Gas',
     'Magnetic', 'Viral', 'Corrosive', 'Void', 'Tau', 'Cinematic', 'ShieldDrain', 'HealthDrain', 'EnergyDrain', 'True'];
   const exaltedBaseName = name => String(name || '').split(' ').filter(w => w !== 'Prime' && w !== 'Umbra').join(' ');
   // The ability that gives an exalted weapon (its `exalted` list names the weapon, without Prime or Umbra), or null.

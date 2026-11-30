@@ -20,7 +20,10 @@
 'use strict';
 
 (function (global) {
-  const ELEMENTS = ['Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Corrosive', 'Gas', 'Magnetic', 'Radiation', 'Viral', 'Impact', 'Puncture', 'Slash'];
+  // (s54) Tau and its combinations (Bind, Marrow, Rend) join the list from engine/damage.js, so a mod or arcane that
+  // waits for one of those statuses is checked against the loadout like the rest.
+  const ELEMENTS = ['Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Corrosive', 'Gas', 'Magnetic', 'Radiation', 'Viral', 'Impact', 'Puncture', 'Slash']
+    .concat(global.PantheonDamage ? ['Tau'].concat(global.PantheonDamage.TAU_COMBINED) : []);
   const EL = '(' + ELEMENTS.join('|') + ')';
   // Warframes whose abilities can apply nearly any status: many status effects at once (Citrine, Koumei, Voruna) or an
   // element the player chooses (Lavos, Chroma). Wiki, Arcane Hot Shot and Primary Frostbite notes.

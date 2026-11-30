@@ -620,7 +620,11 @@ async function loadWiki() {
     try { if (typeof PantheonWeapon !== 'undefined' && PantheonWeapon.useFinishers) PantheonWeapon.useFinishers(await get('finishers.json')); } catch (e) { /* the finisher cards say so */ }
     // (s53) A gun's charge time and the rounds a shot uses, from the wiki's weapon table; optional.
     try { if (typeof PantheonWeapon !== 'undefined' && PantheonWeapon.useRateFacts) PantheonWeapon.useRateFacts(await get('weapon-rates.json')); } catch (e) { /* the arsenal's rate is used */ }
-    wiki = { weaponMelee, damage: damage.data, enemies: PantheonDrops.applyEnemyCorrections(enemies.data, corrections), weaponAttacks, weaponSlots, frameSlots, gear, weaponExtras, stances, corrections, sources, abilities, incarnonIcons, acquisition };
+    // (s54) What the wiki changed since Pantheon's hand-written maths was last gone over
+    // (tools/data/compare_wiki_tables.py writes it after the wiki tables are read again); optional.
+    let changes = null;
+    try { changes = await get('changes.json'); } catch (e) { changes = null; }
+    wiki = { changes, weaponMelee, damage: damage.data, enemies: PantheonDrops.applyEnemyCorrections(enemies.data, corrections), weaponAttacks, weaponSlots, frameSlots, gear, weaponExtras, stances, corrections, sources, abilities, incarnonIcons, acquisition };
   } catch (e) { wiki = { damage: {}, enemies: {}, sources: { sources: [], warnings: [] }, failed: true }; }
   // Weapons the wiki files under another internal name get their rows (hephaestus.js).
   try { if (typeof forgeWikiAlias === 'function') forgeWikiAlias(); } catch (e) { /* those few weapons go without */ }
@@ -646,6 +650,8 @@ async function loadCatalogue() {
   catalogueById = new Map(catalogue.map(r => [r.id, r]));
   gameFiles = files;
   catalogueBuild = d.current.build;
+  // (s54) Which abilities the last game update worded differently, worked out quietly for the ability pages' warning.
+  if (typeof updateAfterCatalogue === 'function') updateAfterCatalogue().catch(() => { /* the pages go without the warning */ });
   return catalogue;
 }
 
@@ -2061,6 +2067,9 @@ function renderAbilities(frame) {
         abilityInputs[rankKey] >= PantheonAbilities.rankCount(a) ? ' · shown at its top rank, ' + (PantheonAbilities.rankCount(a) - 1) : '',
         a.subsumable ? ' · Helminth can take it' : '', a.channelled ? ' · channelled' : '', a.augments && a.augments.length ? ' · augments: ' + a.augments.join(', ') : ''].join('');
       out.push(el('h4', {}, head));
+      // (s54) The game or the wiki changed this ability after Pantheon's own maths for it was written.
+      const staleNote = typeof updateAbilityWarning === 'function' ? updateAbilityWarning(a.name) : '';
+      if (staleNote) out.push(el('p', { role: 'status', 'data-stale-ability': a.name }, '⚠ ' + staleNote));
       if (a.description) out.push(el('p', { class: 'dim' }, a.description.replace(/<[A-Z_]+>/g, '')));   // DE's colour tags (<DT_FIRE_COLOR>)
       // Tags (session s32): what the wiki says the ability does, with the evidence on hover.
       const tg = PantheonAbilities.tags(a);
@@ -2497,6 +2506,8 @@ function renderMimir() {
 
     // Pass 2 (plain pages, s38): the tools that check Pantheon's own data, together and folded away.
     const checks = [];
+    // (s54) After a game update: what Pantheon does not understand yet and what may be out of date (update-check.js).
+    if (typeof updateCheckSection === 'function') checks.push(updateCheckSection());
     const review = el('div', {});
     const reviewButton = el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => renderReview(review) }, 'Check the data');
     checks.push(el('section', { class: 'section' }, el('h3', {}, 'Data review'),
@@ -2579,7 +2590,7 @@ function renderMimir() {
 // results and the item opened stay as they are while it is open.
 function mimirSignature() {
   const d = dataStatus;
-  return JSON.stringify(d ? [d.current && d.current.build, !!d.running, d.progress || null, (d.files || []).map(f => f.key + ':' + f.ok + ':' + f.bytes), d.deDrops || null] : null);
+  return JSON.stringify(d ? [d.current && d.current.build, !!d.running, d.progress || null, (d.files || []).map(f => f.key + ':' + f.ok + ':' + f.bytes), d.deDrops || null, (d.kept && d.kept.build) || null] : null);
 }
 
 function show(id) {

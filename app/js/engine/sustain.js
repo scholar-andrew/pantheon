@@ -21,7 +21,9 @@
 'use strict';
 
 (function (global) {
-  const STATUS = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Radiation', 'Gas', 'Magnetic', 'Viral', 'Corrosive', 'Void', 'Tau', 'True'];
+  // (s54) Tau's combinations (Bind, Marrow, Rend) join the list from engine/damage.js, so text that names them is read.
+  const STATUS = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Radiation', 'Gas', 'Magnetic', 'Viral', 'Corrosive', 'Void', 'Tau', 'True']
+    .concat(global.PantheonDamage ? global.PantheonDamage.TAU_COMBINED : []);
   const STATUS_RE = '(' + STATUS.join('|') + ')';
 
   // Triggers. `general` ones happen in any mission whatever the build (kills, pickups, being hit): they always count,

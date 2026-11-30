@@ -7,12 +7,12 @@
 'use strict';
 
 (function (global) {
-  // DE's damagePerShot order (slots 0-8, 12 checked against single-element weapons; rest DE's usual order).
-  const TYPES = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Radiation', 'Gas',
-    'Magnetic', 'Viral', 'Corrosive', 'Void', 'Tau', 'Cinematic', 'ShieldDrain', 'HealthDrain', 'EnergyDrain', 'True'];
-  const PHYSICAL = ['Impact', 'Puncture', 'Slash'];
-  const PRIMARY = ['Heat', 'Cold', 'Electricity', 'Toxin'];
-  const COMBINE = { 'Cold+Heat': 'Blast', 'Electricity+Heat': 'Radiation', 'Heat+Toxin': 'Gas', 'Cold+Electricity': 'Magnetic', 'Cold+Toxin': 'Viral', 'Electricity+Toxin': 'Corrosive' };
+  // The damage types come from engine/damage.js (PantheonDamage), which must be loaded first: DE's damagePerShot
+  // order, the physical and primary types, and how two elements combine.
+  const D = global.PantheonDamage;
+  const TYPES = D.SLOTS, PHYSICAL = D.PHYSICAL, PRIMARY = D.PRIMARY, COMBINE = D.COMBINE;
+  // The colour tags DE writes into a mod's text, and the damage type each stands for. A tag that is not here is a
+  // damage type the game added after this was written: its line is reported as not read, never guessed at.
   const DT_TAG = { FIRE: 'Heat', FREEZE: 'Cold', ELECTRICITY: 'Electricity', POISON: 'Toxin', IMPACT: 'Impact', PUNCTURE: 'Puncture', SLASH: 'Slash',
     EXPLOSION: 'Blast', RADIATION: 'Radiation', GAS: 'Gas', MAGNETIC: 'Magnetic', VIRAL: 'Viral', CORROSIVE: 'Corrosive', RADIANT: 'Void', SENTIENT: 'Tau' };
 
@@ -27,8 +27,11 @@
   function parseStatLine(line) {
     let s = String(line || '').replace(/<LOWER_IS_BETTER>/g, '').trim();
     const tag = /<DT_([A-Z]+)_COLOR>/.exec(s);
-    const element = tag ? DT_TAG[tag[1]] : null;
+    let element = tag ? DT_TAG[tag[1]] : null;
     s = s.replace(/<[^>]+>/g, '');
+    // (s54) "+90% Tau": the Sensate mods announced for the Tau update. Which colour tag DE gives the line is not
+    // known yet, so the word itself decides, with any tag or with none.
+    if (!element && /^[+-]\d+(?:\.\d+)?% Tau\.?$/.test(s.trim())) element = 'Tau';
     let m = /^x(\d+(?:\.\d+)?) Damage to (.+)$/.exec(s);
     if (m) return { stat: 'faction', faction: m[2].trim(), value: Number(m[1]) };
     m = /^([+-]\d+(?:\.\d+)?)(%|s|m)? (.+)$/.exec(s);
@@ -40,7 +43,7 @@
       return flatName ? { stat: flatName, value: Number(m[1]), flat: true } : null;
     }
     const v = Number(m[1]) / 100;
-    if (element && /^(Heat|Cold|Electricity|Toxin|Impact|Puncture|Slash|Blast|Radiation|Gas|Magnetic|Viral|Corrosive)$/.test(rest)) {
+    if (element && /^(Heat|Cold|Electricity|Toxin|Impact|Puncture|Slash|Blast|Radiation|Gas|Magnetic|Viral|Corrosive|Tau)$/.test(rest)) {
       return { stat: PHYSICAL.includes(element) ? 'physical' : 'element', type: element, value: v };
     }
     // Bonuses bound to a kind of weapon (auras: "Squad receives +27% Rifle Damage"). Which weapons count as rifles for
@@ -482,6 +485,9 @@
     const extra = build.extraSum || null;
     if (extra) for (const k of Object.keys(extra)) if (k in sum) sum[k] += Number(extra[k]) || 0;
     const physical = { Impact: 0, Puncture: 0, Slash: 0 };
+    // (s54) The earliest slot in which a mod raises each physical type, and the Tau damage the mods add: a Tau mod
+    // with a physical mod makes one of Tau's combinations (PantheonDamage.TAU_RULE).
+    const physicalSlot = {}; let tauFromMods = 0;
     const elementOrder = [];
     const factions = {};
     const unknown = [];
@@ -546,8 +552,8 @@
         if (e.stat === 'critChance' && flatCrit) { sum.critChanceFlat += v; return; }
         if (e.stat === 'critChance' && e.heavyFactor) sum.critChanceHeavyExtra += v * (e.heavyFactor - 1);
         if (e.stat === 'residualElement') { const type = PRIMARY.includes(slot.residual) ? slot.residual : 'Heat'; elementOrder.push({ type, amount: baseTotal * v, slot: slot.index }); elementBonus[type] = (elementBonus[type] || 0) + v; return; }
-        if (e.stat === 'element') { elementOrder.push({ type: e.type, amount: baseTotal * v, slot: slot.index }); elementBonus[e.type] = (elementBonus[e.type] || 0) + v; }
-        else if (e.stat === 'physical') physical[e.type] += v;
+        if (e.stat === 'element') { elementOrder.push({ type: e.type, amount: baseTotal * v, slot: slot.index }); elementBonus[e.type] = (elementBonus[e.type] || 0) + v; if (e.type === 'Tau' && slot.kind === 'mod') tauFromMods += baseTotal * v; }
+        else if (e.stat === 'physical') { physical[e.type] += v; if (v > 0 && slot.kind === 'mod' && (physicalSlot[e.type] == null || slot.index < physicalSlot[e.type])) physicalSlot[e.type] = slot.index; }
         // Faction sources add inside one bracket: Bane x1.3 and a riven's x1.45 give x1.75 (wiki, Faction Damage Bonus).
         else if (e.stat === 'faction') factions[e.faction] = (factions[e.faction] || 1) + (e.value - 1) * (times || 1);
         else if (e.stat === 'damagePerStatusType') damagePerStatus += v;
@@ -627,11 +633,27 @@
     // innate group (slot 99) is ordered Heat > Cold > Electricity > Toxin (codex 3.4).
     elementOrder.sort((a, b) => a.slot - b.slot || (a.slot === 99 ? PRIMARY.indexOf(a.type) - PRIMARY.indexOf(b.type) : 0));
     const elements = combineElements(elementOrder);
+    // (s54) Tau from a mod with a physical mod on the same weapon: Bind, Marrow or Rend. An estimate until the Tau
+    // update's own notes are read (PantheonDamage.TAU_RULE): the Tau damage the mods add is counted as the new type,
+    // the weapon's own Tau stays Tau, and with several physical mods the one in the earliest slot decides.
+    let tauCombo = null;
+    if (tauFromMods > 0 && elements.Tau > 0) {
+      const made = D.tauCombination(Object.keys(physicalSlot).sort((a, b) => physicalSlot[a] - physicalSlot[b]));
+      if (made && D.TAU_RULE.merge) {
+        const moved = Math.min(elements.Tau, tauFromMods);
+        elements[made.type] = (elements[made.type] || 0) + moved;
+        elements.Tau -= moved; if (!(elements.Tau > 1e-9)) delete elements.Tau;
+        tauCombo = Object.assign({ estimate: !!D.TAU_RULE.estimate }, made);
+      }
+    }
 
     // Per-type damage before base damage mods, quantized, then x (1 + damage mods).
     const types = {};
+    // (s54) A slot of DE's list past the ones Pantheon has a name for is a damage type the game added: it is kept
+    // under "Unknown damage N" and counted in the hit, with no weakness or status of its own, and the result says so.
+    const unknownTypes = D.unknownSlots(base).map(u => u.type);
     PHYSICAL.forEach((t, i) => { const v = (base[i] || 0) * (1 + physical[t]); if (v) types[t] = v; });
-    base.forEach((v, i) => { const t = TYPES[i]; if (v && !PHYSICAL.includes(t) && !PRIMARY.includes(t)) types[t] = (types[t] || 0) + v; });
+    base.forEach((v, i) => { const t = D.slotType(i); if (v && !PHYSICAL.includes(t) && !PRIMARY.includes(t)) types[t] = (types[t] || 0) + v; });
     for (const [t, v] of Object.entries(elements)) types[t] = (types[t] || 0) + v;
     const preTotal = Object.values(types).reduce((a, b) => a + b, 0);
     const mult = 1 + sum.damage;
@@ -805,9 +827,14 @@
       magazineShots, ammoEfficiency, conflicts: modConflicts(slots.filter(s => s && s.kind === 'mod').map(s => s.mod)),
       burstDps: perShot * multishot * avgCrit * fireRate * aimFactor * strikeFactor,
       sustainedDps: (magazine && reload) ? perShot * multishot * avgCrit * fireRate * aimFactor * strikeFactor * ((magazineShots / fireRate) / (magazineShots / fireRate + reload)) : null,
+      // (s54) unknownTypes: damage types of this weapon the game added after Pantheon was written. tauCombo: the Tau
+      // combination the mods make ({ type, from, others, estimate }), or null.
+      unknownTypes, tauCombo,
       notModelled: ['status damage over time', 'weak points on damage over time and on area damage', 'conditional buffs other than the ones you set', 'Warframe abilities']
         .concat(melee ? ['stance combo damage on normal attacks', 'forced procs of heavy attacks and slams', 'slam damage types (Impact / Blast base), weaknesses and armour for slams'] : [])
         .concat(unknown.length ? ['mod lines Pantheon cannot read yet (listed)'] : [])
+        .concat(unknownTypes.length ? ['a damage type the game added after this version of Pantheon (counted in the hit, with no weakness or status effect)'] : [])
+        .concat(tauCombo ? [tauCombo.type + ' (Tau with ' + tauCombo.from + '): how it combines is an estimate until the update\'s notes are read'] : [])
     };
   }
 
@@ -1483,7 +1510,7 @@
     return { same: !onlyPicture.length && !onlyBuild.length, onlyPicture, onlyBuild, complete };
   }
 
-  const api = { TYPES, SUM_ZERO, WEAPON_SHARDS, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts };
+  const api = { TYPES, DT_TAG, SUM_ZERO, WEAPON_SHARDS, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonWeapon = api;
 })(typeof window !== 'undefined' ? window : globalThis);

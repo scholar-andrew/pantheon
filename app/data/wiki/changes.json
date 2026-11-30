@@ -1,0 +1,7 @@
+{
+ "_about": "What the wiki changed since Pantheon's hand-written maths was last gone over. Written by tools/data/compare_wiki_tables.py; an ability stays listed until a person has gone over its maths (--reviewed). Times are unix milliseconds.",
+ "comparedAt": 1795897694816,
+ "base": "git HEAD",
+ "abilities": {},
+ "tables": {}
+}

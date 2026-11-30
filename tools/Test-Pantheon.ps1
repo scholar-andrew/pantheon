@@ -200,6 +200,12 @@ try {
     Test-Check 'page sends nosniff and a content policy' { $page.Headers['X-Content-Type-Options'] -eq 'nosniff' -and $page.Headers['Content-Security-Policy'] }
     Test-Check 'stylesheet and script are served' { (Invoke-TestRequest -Path '/css/pantheon.css').Status -eq 200 -and (Invoke-TestRequest -Path '/js/main.js').Status -eq 200 }
     Test-Check 'weapon engine, riven engine and Hephaestus scripts are served' { (Invoke-TestRequest -Path '/js/engine/weapon.js').Status -eq 200 -and (Invoke-TestRequest -Path '/js/engine/riven.js').Status -eq 200 -and (Invoke-TestRequest -Path '/js/hephaestus.js').Status -eq 200 }
+    # (s54) Getting through a game update: the one list of damage types, the update check and what the wiki changed.
+    Test-Check 'the damage types, the update check and the wiki changes file are served' { (Invoke-TestRequest -Path '/js/engine/damage.js').Status -eq 200 -and (Invoke-TestRequest -Path '/js/engine/update.js').Status -eq 200 -and (Invoke-TestRequest -Path '/js/update-check.js').Status -eq 200 -and (Invoke-TestRequest -Path '/data/wiki/changes.json').Status -eq 200 }
+    Test-Check 'the page loads the damage types before the weapon engine, and the update check before the page starts' {
+        $iDamage = $page.Body.IndexOf('/js/engine/damage.js'); $iWeapon = $page.Body.IndexOf('/js/engine/weapon.js'); $iCheck = $page.Body.IndexOf('/js/update-check.js'); $iMain = $page.Body.IndexOf('/js/main.js')
+        $iDamage -gt 0 -and $iDamage -lt $iWeapon -and $iCheck -gt 0 -and $iCheck -lt $iMain -and $page.Body.IndexOf('/js/engine/update.js') -gt 0
+    }
     Test-Check 'engine test pages are not served by the helper' { (Invoke-TestRequest -Path '/tests/js/engine-tests.html').Status -eq 404 }
 
     Test-Check 'status without token is refused (401)' { (Invoke-TestRequest -Path '/api/status').Status -eq 401 }
@@ -296,6 +302,18 @@ try {
     Test-Check 'current data matches the fixture build' { $gd.current.build -eq '2026.11.01.00.00_PantheonTestBuild' -and -not $gd.needsUpdate }
     Test-Check 'both export fixtures downloaded with entry counts' { (@($gd.files | Where-Object { $_.ok -and $_.key -like 'Export*' }).Count -eq 2) -and (@($gd.files | Where-Object { $_.key -eq 'ExportWarframes' })[0].entries -eq 2) }
     Test-Check 'drop tables downloaded with their source date' { $dropsRow = @($gd.files | Where-Object { $_.key -eq 'Drops' })[0]; $dropsRow.ok -and $dropsRow.entries -eq 1 -and $dropsRow.sourceModifiedAt -eq 1790000000000 }
+    # (s54) Keeping the current game version to compare later ones with: needs the token and POST; clearing it again.
+    $keepNo = Invoke-TestRequest -Path '/api/gamedata/keep' -Method 'POST'
+    $keepGet = Invoke-TestRequest -Path '/api/gamedata/keep' -Headers $auth
+    $keepYes = Invoke-TestRequest -Path '/api/gamedata/keep' -Method 'POST' -Headers $auth
+    $keepSeen = (Invoke-TestRequest -Path '/api/gamedata' -Headers $auth).Body | ConvertFrom-Json
+    $keepOff = Invoke-TestRequest -Path '/api/gamedata/keep/clear' -Method 'POST' -Headers $auth
+    $keepGone = (Invoke-TestRequest -Path '/api/gamedata' -Headers $auth).Body | ConvertFrom-Json
+    Test-Check 'keeping a game version to compare with: refused without the token and by GET, kept by POST, shown in the status, cleared again' {
+        $keepNo.Status -eq 401 -and $keepGet.Status -eq 405 -and $keepYes.Status -eq 200 -and ($keepYes.Body | ConvertFrom-Json).kept.build -eq $gd.current.build -and
+        $keepSeen.kept.build -eq $gd.current.build -and $keepSeen.kept.at -gt 0 -and $keepOff.Status -eq 200 -and $null -eq $keepGone.kept -and
+        (Invoke-TestRequest -Path '/api/gamedata/keep/clear' -Method 'POST').Status -eq 401
+    }
     Test-Check 'drop tables served' { $dr = Invoke-TestRequest -Path ('/api/gamedata/file?build=' + $gd.current.build + '&key=Drops') -Headers $auth; $dr.Status -eq 200 -and ($dr.Body | ConvertFrom-Json).missionRewards }
     # P2.5: DE's own drop tables page, parsed with every table kept apart.
     $deRow = @($gd.files | Where-Object { $_.key -eq 'DeDrops' })[0]
@@ -582,11 +600,41 @@ try {
         $nwMissing.ok -and ($nwMissing.warnings -join ' ') -match 'ExportNightwave: not listed' -and @($nwMissing.problems).Count -eq 0 -and
         (Test-Path (Join-Path $scratch 'nw-missing\gamedata\current.json'))
     }
+    # (s54) A game version kept to compare later ones with stays through any number of updates; without it only the
+    # current and the previous version are kept. Three made-up versions in a row, in a data folder of their own.
+    $keepSet = [pscustomobject]@{ DataRoot = (Join-Path $scratch 'kept-version') }
+    $keepRoot = Join-Path $scratch 'kept-version\gamedata'
+    $keepNone = Set-PantheonKeptData -Settings $keepSet
+    [void](Update-PantheonGameData -Settings $keepSet -BuildLabel '2026.12.08.00.00/PantheonBefore')
+    $keepDone = Set-PantheonKeptData -Settings $keepSet
+    [void](Update-PantheonGameData -Settings $keepSet -BuildLabel '2026.12.09.00.00/PantheonUpdate')
+    [void](Update-PantheonGameData -Settings $keepSet -BuildLabel '2026.12.10.00.00/PantheonHotfix')
+    $keepDirs = @(Get-ChildItem -LiteralPath $keepRoot -Directory -Name | Sort-Object)
+    $keepRead = Get-PantheonKeptData -Settings $keepSet
+    Test-Check 'a kept game version stays through two later updates, beside the current and the previous one; its files are served' {
+        -not $keepNone.ok -and $keepNone.problem -match 'No game data' -and $keepDone.ok -and $keepDone.kept.build -eq '2026.12.08.00.00_PantheonBefore' -and
+        ($keepDirs -join ',') -eq '2026.12.08.00.00_PantheonBefore,2026.12.09.00.00_PantheonUpdate,2026.12.10.00.00_PantheonHotfix' -and
+        $keepRead.build -eq '2026.12.08.00.00_PantheonBefore' -and $keepRead.at -gt 0 -and
+        (Get-PantheonExportFilePath -Settings $keepSet -Build '2026.12.08.00.00_PantheonBefore' -Key 'ExportWarframes') -like '*ExportWarframes.json'
+    }
+    [void](Set-PantheonKeptData -Settings $keepSet -Clear)
+    [void](Update-PantheonGameData -Settings $keepSet -BuildLabel '2026.12.11.00.00/PantheonHotfixTwo')
+    $keepDirs2 = @(Get-ChildItem -LiteralPath $keepRoot -Directory -Name | Sort-Object)
+    Test-Check 'once it is no longer kept, the next update leaves only the current and the previous version' {
+        $null -eq (Get-PantheonKeptData -Settings $keepSet) -and ($keepDirs2 -join ',') -eq '2026.12.10.00.00_PantheonHotfix,2026.12.11.00.00_PantheonHotfixTwo'
+    }
+    [IO.File]::WriteAllText((Join-Path $keepRoot 'kept.json'), '{"build":"..\\..\\elsewhere","at":1}', (New-Object System.Text.UTF8Encoding($false)))
+    $keepOdd = Get-PantheonKeptData -Settings $keepSet
+    [IO.File]::WriteAllText((Join-Path $keepRoot 'kept.json'), '{"build":"2026.01.01.00.00_NotThere","at":1}', (New-Object System.Text.UTF8Encoding($false)))
+    Test-Check 'a kept-version file that names a path, or a version that is not there, counts as none kept' { $null -eq $keepOdd -and $null -eq (Get-PantheonKeptData -Settings $keepSet) }
     # Developer data tool: the Lua reader that turns wiki modules into JSON (skipped without Python).
     $python = Get-Command py.exe -ErrorAction SilentlyContinue
     if ($python) {
         $luaTest = & py.exe -3 -I (Join-Path $repoRoot 'tools\data\test_wiki_reader.py') 2>&1
         Test-Check "wiki Lua reader ($luaTest)" { $LASTEXITCODE -eq 0 }
+        # (s54) The tool that compares the wiki tables with an earlier copy (what the wiki changed), on made-up tables.
+        $compareTest = & py.exe -3 -I (Join-Path $repoRoot 'tools\data\compare_wiki_tables.py') --self-test 2>&1 | Select-Object -Last 1
+        Test-Check "wiki table comparison tool ($compareTest)" { $LASTEXITCODE -eq 0 }
     } else { Write-Output '-- skipped: wiki Lua reader test (Python not installed)' }
 
     # Screen reading (R133): the health-bar reader on drawn frames, then on crops of real plates (tests/fixtures/plates).

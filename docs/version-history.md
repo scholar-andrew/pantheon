@@ -5,6 +5,7 @@
 - Themes: Vitruvian Blueprint (default), Pantheon, Nocturne, Dune, Tide, Watercolour and Quiet, chosen in Settings, with a background-motion setting.
 - Mímir: game data downloads from Digital Extremes after each game update, with checks, a search across every item, and a patch almanac that shows what a game update changed.
 - Mímir: drop tables (where every item drops, with chances and amounts), enemy stats and faction weaknesses, and a data review.
+- Mímir: **After a game update** says what an update brought that Pantheon does not understand yet (new kinds of thing, a new damage type, mod and arcane lines it cannot read, weapons that wait for the wiki), which abilities changed, and which of your builds give other numbers. An ability with hand-written maths warns on its page when the game or the wiki has changed it since. **Keep this version to compare with later** holds one game version through any number of updates. Damage of a type newer than Pantheon is counted and marked, never dropped. Ready for the Tau update: Tau mods are read, and a Tau mod with an Impact, Puncture or Slash mod makes Bind, Marrow or Rend, marked as an estimate until the update's notes are read.
 - Muninn: your account from AlecaFrame's file (read automatically when it changes) or an inventory JSON file, with the full arsenal, resources, mods, rivens, standing, Helminth and focus; several accounts per PC.
 - Norns: what changed between imports.
 - Hephaestus: a first weapon build editor with damage by type, crit and status, DPS and time to kill against any enemy at any level.
