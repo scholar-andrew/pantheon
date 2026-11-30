@@ -336,6 +336,21 @@
     return !!s && a.length === 2 && a[0].weapon.totalDamage === 10 && a[1].weapon.damagePerShot[at('Blast')] === 9000 && a[1].weapon.damagePerShot[at('Heat')] === 3000
       && A.splitAttacks(Object.assign({}, gun, { uniqueName: '/Lotus/Powersuits/X/ExaltedGun' }), rows) === null;
   });
+  T('an Arch-gun\'s numbers on the ground are fire modes of their own beside the game data\'s: a Mausolon\'s Auto on the ground has 35 Impact, 70 Puncture and 75 Heat with a Radial Attack of 72, the game data\'s mode stays first, and an Arch-gun with one attack gets its ground mode too', () => {
+    const at = t => W.TYPES.indexOf(t), per = o => W.TYPES.map(t => o[t] || 0);
+    const gun = { name: 'Mausolon', uniqueName: '/x/Mausolon', damagePerShot: per({ Impact: 24, Puncture: 46, Heat: 50 }), totalDamage: 120, criticalChance: 0.3, criticalMultiplier: 2.2, procChance: 0.26, fireRate: 8.33, productCategory: 'SpaceGuns', trigger: 'AUTO', magazineSize: 300, reloadTime: 5.5, multishot: 1 };
+    const rows = { name: 'Mausolon', attacks: [
+      { name: 'Auto', index: 1, damage: { Heat: 50, Impact: 24, Puncture: 46 }, critChance: 0.3, critMultiplier: 2.2, statusChance: 0.26, fireRate: 8.33 },
+      { name: 'Auto Radial Attack', index: 2, parent: 1, damage: { Heat: 48 }, shotType: 'AoE' },
+      { name: 'Auto (on the ground)', index: 101, ground: true, damage: { Heat: 75, Impact: 35, Puncture: 70 }, critChance: 0.3, critMultiplier: 2.2, statusChance: 0.26, fireRate: 8.33 },
+      { name: 'Auto Radial Attack (on the ground)', index: 102, parent: 101, ground: true, damage: { Heat: 72 }, shotType: 'AoE' }] };
+    const s = A.splitAttacks(gun, rows), g = s.modes[1].attacks;
+    const one = Object.assign({}, gun, { damagePerShot: per({ Impact: 20, Puncture: 17.5, Slash: 12.5 }), totalDamage: 50 });
+    const single = A.splitAttacks(one, { attacks: [{ name: 'Normal Attack', index: 1, damage: { Impact: 20, Puncture: 17.5, Slash: 12.5 } }, { name: 'Normal Attack (on the ground)', index: 101, ground: true, damage: { Impact: 40, Puncture: 35, Slash: 25 } }] });
+    return s.modes.length === 2 && s.modes[0].fromDe && s.modes[0].name === 'Auto' && s.modes[0].attacks[1].weapon.totalDamage === 48 && !s.modes[1].fromDe && s.modes[1].name === 'Auto (on the ground)'
+      && g[0].weapon.damagePerShot[at('Impact')] === 35 && g[0].weapon.totalDamage === 180 && g[1].weapon.damagePerShot[at('Heat')] === 72 && g[1].parent === true
+      && single.modes.length === 2 && single.modes[0].fromDe && single.modes[0].attacks[0].weapon.totalDamage === 50 && single.modes[1].attacks[0].weapon.totalDamage === 100;
+  });
   T('attacks vs a target: DPS of the attacks adds up', () => {
     const r = A.computeMode(W.computeWeapon, build, split.modes[0]);
     const target = { faction: 'Tenno', health: 10000, shield: 0, armor: 0 };

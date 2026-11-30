@@ -107,46 +107,6 @@
    "entries": 108
   },
   {
-   "table": "weapon-attacks",
-   "module": "Module:Weapons/data/primary",
-   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/primary&action=raw",
-   "readAt": 1795289044742,
-   "sha256": "4df3199cc9233c20f93c13944126e3ebd47e805bd196e31f05a6495df216e21c",
-   "entries": 140
-  },
-  {
-   "table": "weapon-attacks",
-   "module": "Module:Weapons/data/secondary",
-   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/secondary&action=raw",
-   "readAt": 1795289044742,
-   "sha256": "ae871e3a6f3279551f8cc5cb4f3c20d93e619d7c8f1d18e306b18c50bc2c0e41",
-   "entries": 81
-  },
-  {
-   "table": "weapon-attacks",
-   "module": "Module:Weapons/data/melee",
-   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/melee&action=raw",
-   "readAt": 1795289044742,
-   "sha256": "633f674dc86fb9d511b5760bd9f20721ac8ed97d478aa7f9b9c9ca52326e0edf",
-   "entries": 242
-  },
-  {
-   "table": "weapon-attacks",
-   "module": "Module:Weapons/data/archwing",
-   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/archwing&action=raw",
-   "readAt": 1795289044742,
-   "sha256": "5a7643c946e117977d4cc4a1ce1dc73a5665e3d781ae55132be8cc2e946ff77c",
-   "entries": 25
-  },
-  {
-   "table": "weapon-attacks",
-   "module": "Module:Weapons/data/modular",
-   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/modular&action=raw",
-   "readAt": 1795289044742,
-   "sha256": "00e43434f9f0e2d6b11d44d701714680e9428007327b10be86133bf32f511fcb",
-   "entries": 12
-  },
-  {
    "table": "weapon-slots",
    "module": "Module:Weapons/data/primary",
    "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/primary&action=raw",
@@ -433,7 +393,7 @@
    "table": "weapon-rates",
    "module": "Module:Weapons/data/primary",
    "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/primary&action=raw",
-   "readAt": 1795842188529,
+   "readAt": 1796025011815,
    "sha256": "4df3199cc9233c20f93c13944126e3ebd47e805bd196e31f05a6495df216e21c",
    "entries": 75
   },
@@ -441,7 +401,7 @@
    "table": "weapon-rates",
    "module": "Module:Weapons/data/secondary",
    "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/secondary&action=raw",
-   "readAt": 1795842188529,
+   "readAt": 1796025011815,
    "sha256": "ae871e3a6f3279551f8cc5cb4f3c20d93e619d7c8f1d18e306b18c50bc2c0e41",
    "entries": 34
   },
@@ -449,14 +409,56 @@
    "table": "weapon-rates",
    "module": "Module:Weapons/data/archwing",
    "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/archwing&action=raw",
-   "readAt": 1795842188529,
+   "readAt": 1796025011815,
    "sha256": "5a7643c946e117977d4cc4a1ce1dc73a5665e3d781ae55132be8cc2e946ff77c",
-   "entries": 18
+   "entries": 9
+  },
+  {
+   "table": "weapon-attacks",
+   "module": "Module:Weapons/data/primary",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/primary&action=raw",
+   "readAt": 1796025057442,
+   "sha256": "4df3199cc9233c20f93c13944126e3ebd47e805bd196e31f05a6495df216e21c",
+   "entries": 139
+  },
+  {
+   "table": "weapon-attacks",
+   "module": "Module:Weapons/data/secondary",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/secondary&action=raw",
+   "readAt": 1796025057442,
+   "sha256": "ae871e3a6f3279551f8cc5cb4f3c20d93e619d7c8f1d18e306b18c50bc2c0e41",
+   "entries": 81
+  },
+  {
+   "table": "weapon-attacks",
+   "module": "Module:Weapons/data/melee",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/melee&action=raw",
+   "readAt": 1796025057442,
+   "sha256": "633f674dc86fb9d511b5760bd9f20721ac8ed97d478aa7f9b9c9ca52326e0edf",
+   "entries": 242
+  },
+  {
+   "table": "weapon-attacks",
+   "module": "Module:Weapons/data/archwing",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/archwing&action=raw",
+   "readAt": 1796025057442,
+   "sha256": "5a7643c946e117977d4cc4a1ce1dc73a5665e3d781ae55132be8cc2e946ff77c",
+   "entries": 20
+  },
+  {
+   "table": "weapon-attacks",
+   "module": "Module:Weapons/data/modular",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/modular&action=raw",
+   "readAt": 1796025057442,
+   "sha256": "00e43434f9f0e2d6b11d44d701714680e9428007327b10be86133bf32f511fcb",
+   "entries": 10
   }
  ],
  "warnings": [
   "Module:Enemies/data/grineer line 9483: number 0075 has a leading zero (read as 75, as Lua does)",
   "Module:Stances/data: a proc without quotes read as text: Procs = { \"\", Knockdown, \"\" }",
-  "Module:Stances/data: a proc without quotes read as text: Procs = { \"\", Knockdown, \"\" }"
+  "Module:Stances/data: a proc without quotes read as text: Procs = { \"\", Knockdown, \"\" }",
+  "Weapons/modular: Sporelacer (Primary) has the game id of Sporelacer (Secondary); left out",
+  "Weapons/modular: Tombfinger (Primary) has the game id of Tombfinger (Secondary); left out"
  ]
 }

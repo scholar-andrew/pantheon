@@ -255,6 +255,8 @@ def is_game_id(value):
 
 
 WEAPON_MODULES = ["primary", "secondary", "melee", "archwing", "modular"]
+GROUND_SUFFIX = " (Atmosphere)"   # the wiki's second entry for an Arch-gun: its numbers on the ground
+GROUND_INDEX = 100                # added to those attacks' index and parent, so they stay apart from the first entry's
 ATTACK_FIELDS = {"CritChance": "critChance", "CritMultiplier": "critMultiplier", "StatusChance": "statusChance",
                  "FireRate": "fireRate", "Multishot": "multishot", "ShotType": "shotType", "AttackParentIndex": "parent"}
 
@@ -264,16 +266,27 @@ def weapon_attacks():
     Pantheon keeps DE's own numbers and uses these only to split them by attack; see app/data/wiki/README.md."""
     out, sources = {}, []
     now_ms = int(time.time() * 1000)
+    before = 0
     for part in WEAPON_MODULES:
         url, text = fetch("Weapons/data/" + part)
         table = read_table(text, "return", "Module:Weapons/data/" + part)
         if not table:
             raise SystemExit("Weapons/%s: empty; nothing changed" % part)
-        kept = 0
+        # (s54) An Arch-gun has two entries under one game id: its own, and "<name> (Atmosphere)" with the numbers it has
+        # on the ground and in a Necramech's hands (a Mausolon there: 35, 70 and 75 where it has 24, 46 and 50 in space;
+        # read in the game, 2026-11-30). The second entry's attacks are added to the first's as further fire modes,
+        # named "... (on the ground)" and marked ground; before, whichever entry came last in the module was kept.
+        # Entries are paired by name: the wiki gives a Corvas Prime's own entry the Corvas's game id, and only its entry
+        # for the ground the right one. The first entry keeps a game id; a later one of another name takes its ground
+        # entry's id when that is free, and is left out otherwise.
+        ground, placed = {}, {}
+        ground_ids = {name[:-len(GROUND_SUFFIX)]: w.get("InternalName") for name, w in table.items()
+                      if isinstance(name, str) and name.endswith(GROUND_SUFFIX) and isinstance(w, dict)}
         for name, w in table.items():
             attacks = w.get("Attacks") if isinstance(w, dict) else None
             internal = w.get("InternalName") if isinstance(w, dict) else None
-            if not is_game_id(internal) or not isinstance(attacks, list) or len(attacks) < 2:
+            on_ground = isinstance(name, str) and name.endswith(GROUND_SUFFIX)
+            if not is_game_id(internal) or not isinstance(attacks, list) or (len(attacks) < 2 and part != "archwing"):
                 continue
             rows = []
             for a in attacks:
@@ -287,12 +300,41 @@ def weapon_attacks():
                 if isinstance(a.get("Falloff"), dict):
                     row["falloff"] = a["Falloff"]
                 rows.append(row)
-            if len(rows) >= 2:
-                out[internal] = {"name": w.get("Name") or name, "attacks": rows}
-                hints = release_hints(w)
-                if hints:
-                    out[internal]["_wiki"] = hints
-                kept += 1
+            if on_ground:
+                if rows:
+                    ground[name[:-len(GROUND_SUFFIX)]] = (internal, rows)
+                continue
+            if not rows:
+                continue
+            if internal in out and part == "archwing":   # elsewhere the later entry is kept, as before
+                other = ground_ids.get(name)
+                if not is_game_id(other) or other in out:
+                    WARNINGS.append("Weapons/%s: %s has the game id of %s; left out" % (part, name, out[internal]["name"]))
+                    continue
+                internal = other
+            out[internal] = {"name": w.get("Name") or name, "attacks": rows}
+            placed[name] = out[internal]
+            hints = release_hints(w)
+            if hints:
+                out[internal]["_wiki"] = hints
+        for base, (internal, rows) in ground.items():
+            entry = placed.get(base)
+            if not entry:
+                continue
+            own = {r["name"]: r for r in entry["attacks"]}
+            for r in rows:
+                if "falloff" not in r and isinstance(own.get(r["name"], {}).get("falloff"), dict) and r.get("shotType") == "AoE":
+                    r["falloff"] = own[r["name"]]["falloff"]   # the wiki gives an explosion's reach once
+                r["name"] = r["name"] + " (on the ground)"
+                r["ground"] = True
+                for k in ("index", "parent"):
+                    if isinstance(r.get(k), (int, float)):
+                        r[k] = r[k] + GROUND_INDEX
+                entry["attacks"].append(r)
+        for internal in [k for k, v in out.items() if len(v["attacks"]) < 2]:
+            del out[internal]
+        kept = len(out) - before
+        before = len(out)
         sources.append({"table": "weapon-attacks", "module": "Module:Weapons/data/" + part, "url": url, "readAt": now_ms,
                         "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "entries": kept})
         time.sleep(1)  # be gentle with the wiki
@@ -721,6 +763,8 @@ def weapon_rates():
             attacks = [a for a in (w.get("Attacks") or []) if isinstance(a, dict)] if isinstance(w, dict) and isinstance(w.get("Attacks"), list) else []
             if not is_game_id(internal) or not attacks or isinstance(w.get("MeleeRange"), (int, float)):
                 continue
+            if isinstance(name, str) and name.endswith(GROUND_SUFFIX):
+                continue   # (s54) an Arch-gun's entry for the ground has the same game id; its own entry is the one kept
             row = {"name": w.get("Name") or name}
             charged = next((a for a in attacks if isinstance(a.get("ChargeTime"), (int, float)) and a["ChargeTime"] > 0), None)
             if charged:
