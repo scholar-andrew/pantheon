@@ -1,5 +1,12 @@
 # Version history
 
+## 0.0.4
+- Warframe updates (Settings): a new switch, **See a Warframe update through**, off at first. When the game's servers run a newer build than the one installed, Pantheon starts the Warframe launcher so it fetches the update, answers Yes if the launcher asks to optimize the game files, closes the launcher and tells you at each step. It does nothing while Warframe is running and never starts the game. Each step was tried on the real launcher; a whole update from start to end has not been seen yet.
+- Warframe updates: a second switch, **Wake the PC when an update is expected**, off at first. Pantheon asks Windows to wake the PC five minutes before a date or time DE announced for an update in its news, or a time you enter (never a guess from the hour updates usually come at), sees the update through, and puts the PC back to sleep only if it was asleep and nobody has touched it since.
+- Hephaestus, Operator: the tab takes the Tektolyst Artifact (its school, five mods and arcane), counted on the Amp and on the Operator's health, shields and armour. It offers the artifact configs, the Operator's or Drifter's arcanes and the Amp's arcanes you have fitted in the game, and counts the Focus ways you have unlocked where they are always on.
+- Hephaestus, melee: the bench lists a melee weapon's slide attack as the game's Arsenal does (a Skana 120), and a thrown weapon's throws and their explosions with their own critical and status numbers (a Glaive Prime).
+- Hephaestus: a Fulmin's Full Auto mode fires from its whole battery (60 shots, a Fulmin Prime 80), where it had the Semi-Auto mode's 6.
+
 ## 0.0.3
 - More of the game's Arsenal checked: bows, sniper rifles, companions, Arch-guns, a Necramech, Amps.
 - Hephaestus, bows and charged weapons: a bow's uncharged shot has its own numbers; the bench shows Charge Time where the game does, the full charge's (a Lanka 1 s); a charged shot has its own critical chance and multiplier (a Velocitus); charge rate mods count.
