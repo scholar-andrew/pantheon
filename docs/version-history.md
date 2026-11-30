@@ -1,5 +1,15 @@
 # Version history
 
+## 0.0.3
+- More of the game's Arsenal checked: bows, sniper rifles, companions, Arch-guns, a Necramech, Amps.
+- Hephaestus, bows and charged weapons: a bow's uncharged shot has its own numbers; the bench shows Charge Time where the game does, the full charge's (a Lanka 1 s); a charged shot has its own critical chance and multiplier (a Velocitus); charge rate mods count.
+- Hephaestus, fire rate: a Cannonade mod fixes the fire rate; every burst weapon shows bursts a second (a Perigale 2, a Battacor 2.5).
+- Hephaestus, explosions: when the game data's damage is the main hit's alone, the explosion keeps its own on top (a Mausolon, Castanas, a Zhuge Prime, a Kompressa). A Necramech's Arquebex and a companion's gun (a Helstrum) show their hit and their explosion apart.
+- Hephaestus, Arch-guns: each has its numbers on the ground and in a Necramech's hands as fire modes of their own, named "(on the ground)", with their reload.
+- Hephaestus, companions: a bond mod counts only when its condition holds, where Pantheon can tell; Sepsis Claws counts. A MOA's numbers are a gilded MOA's. A Hound has health, shields and armour, from the core and bracket you choose.
+- Hephaestus, vehicles: a Necramech's and an Archwing's health, shields and energy are the full-rank ones.
+- Hephaestus, Operator: an Amp's brace can be chosen and is counted.
+
 ## 0.0.2
 - Numbers checked against the game's Arsenal on real builds, and ready for a game update.
 - Mímir: **After a game update** says what an update brought that Pantheon does not understand yet (new kinds of thing, a new damage type, mod and arcane lines it cannot read, weapons that wait for the wiki), which abilities changed, and which of your builds give other numbers. An ability with hand-written maths warns on its page when the game or the wiki has changed it since. **Keep this version to compare with later** holds one game version through any number of updates. Damage of a type newer than Pantheon is counted and marked, never dropped. Ready for the Tau update: Tau mods are read, and a Tau mod with an Impact, Puncture or Slash mod makes Bind, Marrow or Rend, marked as an estimate until the update's notes are read.
