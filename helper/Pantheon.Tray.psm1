@@ -91,8 +91,10 @@ $script:TrayScript = {
             if ($tip.Length -gt 63) { $tip = $tip.Substring(0, 63) }
             if ($tip -and $tray.Text -ne $tip -and -not $Box.Quit) { $tray.Text = $tip }
             if ($Box.Balloon) {
-                $tray.ShowBalloonTip(8000, 'Pantheon keeps running', [string]$Box.Balloon, [System.Windows.Forms.ToolTipIcon]::Info)
-                $Box.Balloon = ''
+                # (s54) BalloonTitle: another heading for one balloon (the game updater's notices), then the usual one again.
+                $title = $(if ($Box.BalloonTitle) { [string]$Box.BalloonTitle } else { 'Pantheon keeps running' })
+                $tray.ShowBalloonTip(8000, $title, [string]$Box.Balloon, [System.Windows.Forms.ToolTipIcon]::Info)
+                $Box.Balloon = ''; $Box.BalloonTitle = ''
             }
         })
         $timer.Start()
@@ -110,7 +112,7 @@ function Start-PantheonTray {
     param([string]$Url, [string]$IconPath = '', [switch]$HideConsole)
     Initialize-PantheonHelperWindow
     $box = [hashtable]::Synchronized(@{ Url = $Url; Ready = $false; Ended = $false; Error = ''; Stop = $false; Quit = $false; ToggleAlerts = $false
-        AlertsOn = $false; AlertsReady = $false; Tip = 'Pantheon'; Balloon = ''; IconPath = $IconPath; WindowMode = $false; OpenWindow = $false })
+        AlertsOn = $false; AlertsReady = $false; Tip = 'Pantheon'; Balloon = ''; BalloonTitle = ''; IconPath = $IconPath; WindowMode = $false; OpenWindow = $false })
     $runspace = [runspacefactory]::CreateRunspace()
     $runspace.ApartmentState = [System.Threading.ApartmentState]::STA
     $runspace.ThreadOptions = [System.Management.Automation.Runspaces.PSThreadOptions]::ReuseThread

@@ -69,6 +69,8 @@ $env:PANTHEON_PROFILE_GAP_MS = '0'   # the per-account hour and the 429 pause st
 $env:PANTHEON_CONNECT_COOKIES = Join-Path $repoRoot 'tests\fixtures\connect-cookies.json'   # "log in to fetch id" runs with no real browser
 $env:PANTHEON_EELOG = Join-Path $repoRoot 'tests\fixtures\eelog\EE.log'   # a made-up game log; never the owner's
 $env:PANTHEON_EELOG_EVERY_MS = '0'
+$env:PANTHEON_WARFRAME_LOGS = Join-Path $scratch 'warframe-logs'   # plan 32: the game updater reads made-up launcher logs here; never the owner's
+$env:PANTHEON_UPDATER = 'off'   # plan 32: and it never starts, presses or closes anything in a test run
 # Huginn reads its feeds and the Wayback Machine from made-up files (never the live sites); runs start only on "Check now".
 $env:PANTHEON_NEWS_SOURCE = Join-Path $repoRoot 'tests\fixtures\news'
 $env:PANTHEON_NEWS_GAP_MS = '0'
@@ -3258,6 +3260,98 @@ info={
         $wsh.CreateShortcut((Join-Path $env:PANTHEON_SHORTCUT_TASKBAR 'Pantheon (2).lnk')).IconLocation -eq $disc -and
         $wsh.CreateShortcut((Join-Path $env:PANTHEON_SHORTCUT_DESKTOP 'Other.lnk')).IconLocation -notmatch 'pantheon'
     }
+    # --- Plan 32 (s54): seeing a Warframe update through. Only its reading and deciding run here, on made-up logs: the
+    # launcher is never started, pressed or closed in a test (PANTHEON_WATCH=off stops the helper's own loop call). ---
+    Import-Module (Join-Path $repoRoot 'helper\Pantheon.Updater.psm1') -Force
+    $updDir = Join-Path $scratch 'warframe-logs'
+    New-Item -ItemType Directory -Path $updDir -Force | Out-Null
+    $updWrite = { param($name, $lines) [System.IO.File]::WriteAllText((Join-Path $updDir $name), (@($lines) -join "`r`n"), (New-Object System.Text.UTF8Encoding($false))) }
+    Test-Check 'Plan 32: the installed build is the newest "Build Label" of the game''s two logs; a build label loses what follows its date; with no log there is none' {
+        $none = Get-PantheonInstalledBuild -LogDir $updDir
+        & $updWrite 'EE.log' @('0.071 Sys [Diag]: Process Command-line: ', '0.071 Sys [Diag]: Build Label: 2026.10.28.09.54 Retail Windows x64 [Stripped]')
+        $one = Get-PantheonInstalledBuild -LogDir $updDir
+        & $updWrite 'Preprocess.log' @('0.032 Sys [Diag]: Process Command-line: -silent', '0.032 Sys [Diag]: Build Label: 2026.12.09.17.02 Retail Windows x64 [Stripped]')
+        $none -eq '' -and $one -eq '2026.10.28.09.54' -and (Get-PantheonInstalledBuild -LogDir $updDir) -eq '2026.12.09.17.02' -and
+            (ConvertTo-PantheonBuildStamp '2026.12.09.17.02/AbCdEf') -eq '2026.12.09.17.02' -and (ConvertTo-PantheonBuildStamp 'PantheonTestBuild') -eq ''
+    }
+    Test-Check 'Plan 32: the launcher''s log is read by its step lines only: the update is done at "Finished Preprocess", everything at "Total time"; a tool that returns a fault is seen; the address the launcher writes there is in nothing read' {
+        $before = Get-PantheonLauncherProgress -LogDir $updDir
+        & $updWrite 'Launcher.log' @('Current time: made up', '203.0.113.7', 'Made-Up Town', 'Finished ClientIP (0.1 seconds)', 'Finished Repair (0.0 seconds)', 'Hashing a file that says Finished Preprocess (but is no step line because it is long, long, long, long, long)')
+        $mid = Get-PantheonLauncherProgress -LogDir $updDir
+        & $updWrite 'Launcher.log' @('203.0.113.7', 'Finished ClientIP (0.1 seconds)', 'Process returned 0', 'Finished Preprocess (512.3 seconds)', 'Finished Defrag1 (0.0 seconds)', 'Total time: 530.1 seconds')
+        $done = Get-PantheonLauncherProgress -LogDir $updDir
+        & $updWrite 'Launcher.log' @('Finished ClientIP (0.1 seconds)', 'Process returned -1073741819')
+        $bad = Get-PantheonLauncherProgress -LogDir $updDir
+        -not $before.exists -and $mid.exists -and -not $mid.updateDone -and -not $mid.finished -and @($mid.steps).Count -eq 2 -and
+            $done.updateDone -and $done.finished -and -not $done.updateFailed -and $done.writtenAt -gt 0 -and (($done | ConvertTo-Json -Depth 4) -notmatch '203\.0|Town') -and $bad.updateFailed -and -not $bad.updateDone
+    }
+    Test-Check 'Plan 32: the optimize tool''s log gives how far it is and when it has shut down' {
+        & $updWrite 'Defrag.log' @('4.389 Sys [Info]: Defragged 1085146/58346097101', '900.1 Sys [Info]: Defragged 29173048550/58346097101')
+        $half = Get-PantheonDefragProgress -LogDir $updDir
+        & $updWrite 'Defrag.log' @('2800.0 Sys [Info]: Defragged 58346097101/58346097101', '2803.015 Sys [Info]: Main Shutdown Complete.')
+        $end = Get-PantheonDefragProgress -LogDir $updDir
+        $half.percent -eq 49 -and -not $half.finished -and $end.percent -eq 100 -and $end.finished
+    }
+    Test-Check 'Plan 32: of the launcher''s dialog boxes only one that speaks of optimizing is answered, with its Yes (else Optimize, else OK); its Settings box, which has an Optimize button of its own, and any other box are left alone' {
+        $ask = [pscustomobject]@{ title = 'Warframe'; texts = @('Your download cache is fragmented. Would you like to optimize it now?'); buttons = @('No', 'Yes') }
+        $ask2 = [pscustomobject]@{ title = 'Optimise download cache'; texts = @('This may take a while.'); buttons = @('Cancel', 'OK') }
+        $ask3 = [pscustomobject]@{ title = 'Warframe'; texts = @('Defragmenting the cache is recommended.'); buttons = @('Later', 'Optimize Now') }
+        $settings = [pscustomobject]@{ title = 'Settings'; texts = @(); buttons = @('Verify', 'Optimize', 'Ok', 'Cancel') }
+        $other = [pscustomobject]@{ title = 'Warframe'; texts = @('Could not connect. Retry?'); buttons = @('Yes', 'No') }
+        $noYes = [pscustomobject]@{ title = 'Warframe'; texts = @('Optimize?'); buttons = @('Maybe') }
+        (Select-PantheonOptimizeButton -Dialog $ask) -eq 'Yes' -and (Select-PantheonOptimizeButton -Dialog $ask2) -eq 'OK' -and (Select-PantheonOptimizeButton -Dialog $ask3) -eq 'Optimize Now' -and
+            $null -eq (Select-PantheonOptimizeButton -Dialog $settings) -and $null -eq (Select-PantheonOptimizeButton -Dialog $other) -and $null -eq (Select-PantheonOptimizeButton -Dialog $noYes) -and $null -eq (Select-PantheonOptimizeButton -Dialog $null)
+    }
+    Test-Check 'Plan 32: what the updater decides, step by step: nothing while switched off, up to date, the game running or the launcher open by hand; else it starts the launcher, sees the update done, answers the optimize prompt, sees optimizing done and closes the launcher; with no prompt it closes after the update; a fault, a launcher closed early and a build tried a short while ago are each handled' {
+        $t0 = 1800000000000
+        $log = { param($done, $fin, $at, $bad) [pscustomobject]@{ exists = $true; writtenAt = $at; steps = @(); updateDone = [bool]$done; updateFailed = [bool]$bad; finished = [bool]$fin } }
+        $df = { param($fin, $at) [pscustomobject]@{ exists = $true; writtenAt = $at; done = 5; total = 10; percent = 50; finished = [bool]$fin } }
+        $facts = { param($h) $f = @{ on = $true; worldBuild = '2026.12.09.17.02/x'; installedBuild = '2026.10.28.09.54'; gameRunning = $false; launcherRunning = $false; log = (& $log $false $false 0 $false); defrag = (& $df $false 0); prompt = '' }; foreach ($k in $h.Keys) { $f[$k] = $h[$k] }; [pscustomobject]$f }
+        $idle = @{ phase = 'idle'; build = ''; startedAt = 0; phaseAt = 0; triedBuild = ''; triedAt = 0 }
+        $off = Get-PantheonUpdaterStep -Now $t0 -Record $idle -Facts (& $facts @{ on = $false })
+        $same = Get-PantheonUpdaterStep -Now $t0 -Record $idle -Facts (& $facts @{ installedBuild = '2026.12.09.17.02' })
+        $game = Get-PantheonUpdaterStep -Now $t0 -Record $idle -Facts (& $facts @{ gameRunning = $true })
+        $hand = Get-PantheonUpdaterStep -Now $t0 -Record $idle -Facts (& $facts @{ launcherRunning = $true })
+        $unknown = Get-PantheonUpdaterStep -Now $t0 -Record $idle -Facts (& $facts @{ installedBuild = '' })
+        $tried = Get-PantheonUpdaterStep -Now $t0 -Record @{ phase = 'idle'; triedBuild = '2026.12.09.17.02'; triedAt = ($t0 - 60000) } -Facts (& $facts @{})
+        $start = Get-PantheonUpdaterStep -Now $t0 -Record $idle -Facts (& $facts @{})
+        $upd = @{ phase = 'updating'; build = '2026.12.09.17.02'; startedAt = $t0; phaseAt = $t0 }
+        $wait = Get-PantheonUpdaterStep -Now ($t0 + 60000) -Record $upd -Facts (& $facts @{ launcherRunning = $true; log = (& $log $false $false ($t0 + 50000) $false) })
+        $stale = Get-PantheonUpdaterStep -Now ($t0 + 60000) -Record $upd -Facts (& $facts @{ launcherRunning = $true; log = (& $log $true $true ($t0 - 900000) $false) })
+        $done = Get-PantheonUpdaterStep -Now ($t0 + 600000) -Record $upd -Facts (& $facts @{ launcherRunning = $true; log = (& $log $true $false ($t0 + 590000) $false) })
+        $fault = Get-PantheonUpdaterStep -Now ($t0 + 600000) -Record $upd -Facts (& $facts @{ launcherRunning = $true; log = (& $log $false $false ($t0 + 590000) $true) })
+        $gone = Get-PantheonUpdaterStep -Now ($t0 + 600000) -Record $upd -Facts (& $facts @{ launcherRunning = $false })
+        $played = Get-PantheonUpdaterStep -Now ($t0 + 60000) -Record $upd -Facts (& $facts @{ launcherRunning = $true; gameRunning = $true })
+        $t1 = $t0 + 600000
+        $after = @{ phase = 'updated'; build = '2026.12.09.17.02'; startedAt = $t0; phaseAt = $t1 }
+        $asked = Get-PantheonUpdaterStep -Now ($t1 + 15000) -Record $after -Facts (& $facts @{ launcherRunning = $true; log = (& $log $true $false $t1 $false); prompt = 'Yes' })
+        $soon = Get-PantheonUpdaterStep -Now ($t1 + 15000) -Record $after -Facts (& $facts @{ launcherRunning = $true; log = (& $log $true $true $t1 $false) })
+        $noAsk = Get-PantheonUpdaterStep -Now ($t1 + 30000) -Record $after -Facts (& $facts @{ launcherRunning = $true; log = (& $log $true $true $t1 $false) })
+        $opt = @{ phase = 'optimizing'; build = '2026.12.09.17.02'; startedAt = $t0; phaseAt = $t1 }
+        $going = Get-PantheonUpdaterStep -Now ($t1 + 900000) -Record $opt -Facts (& $facts @{ launcherRunning = $true; log = (& $log $true $false $t1 $false); defrag = (& $df $false ($t1 + 890000)) })
+        $oldDefrag = Get-PantheonUpdaterStep -Now ($t1 + 60000) -Record $opt -Facts (& $facts @{ launcherRunning = $true; log = (& $log $true $false $t1 $false); defrag = (& $df $true ($t1 - 9000000)) })
+        $optDone = Get-PantheonUpdaterStep -Now ($t1 + 2800000) -Record $opt -Facts (& $facts @{ launcherRunning = $true; log = (& $log $true $true ($t1 + 2790000) $false); defrag = (& $df $true ($t1 + 2790000)) })
+        $closing = @{ phase = 'closing'; build = '2026.12.09.17.02'; startedAt = $t0; phaseAt = $t1 }
+        $still = Get-PantheonUpdaterStep -Now ($t1 + 5000) -Record $closing -Facts (& $facts @{ launcherRunning = $true })
+        $closed = Get-PantheonUpdaterStep -Now ($t1 + 9000) -Record $closing -Facts (& $facts @{ launcherRunning = $false })
+        $off.phase -eq 'idle' -and $off.action -eq '' -and $same.action -eq '' -and $same.why -eq 'Up to date' -and $game.action -eq '' -and $game.why -match 'running' -and $hand.action -eq '' -and $unknown.action -eq '' -and $tried.action -eq '' -and
+            $start.phase -eq 'updating' -and $start.action -eq 'start' -and $start.build -eq '2026.12.09.17.02' -and $start.notice -match 'has an update' -and
+            $wait.phase -eq 'updating' -and $wait.action -eq '' -and $wait.notice -eq '' -and $stale.phase -eq 'updating' -and
+            $done.phase -eq 'updated' -and $done.notice -eq 'The Warframe update is done.' -and $fault.phase -eq 'closing' -and $fault.action -eq 'close' -and $gone.phase -eq 'idle' -and $gone.notice -match 'closed before' -and $played.phase -eq 'idle' -and $played.action -eq '' -and
+            $asked.phase -eq 'optimizing' -and $asked.action -eq 'press' -and $asked.notice -match 'Optimizing now' -and $soon.phase -eq 'updated' -and $soon.action -eq '' -and $noAsk.phase -eq 'closing' -and $noAsk.action -eq 'close' -and $noAsk.notice -eq '' -and
+            $going.phase -eq 'optimizing' -and $going.action -eq '' -and $going.why -eq 'Optimizing: 50%' -and $oldDefrag.phase -eq 'optimizing' -and
+            $optDone.phase -eq 'closing' -and $optDone.action -eq 'close' -and $optDone.notice -eq 'Optimizing the Warframe files is done.' -and $still.action -eq 'close' -and $closed.phase -eq 'idle' -and $closed.action -eq ''
+    }
+    Test-Check 'Plan 32: the setting is off at first, is saved as on or off only, and the updater''s own page says so; in a test run it never acts' {
+        $u0 = (Invoke-TestRequest -Path '/api/updater' -Headers $auth).Body | ConvertFrom-Json
+        $on = Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $auth -Body '{"gameUpdater":"on"}'
+        $badSet = Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $auth -Body '{"gameUpdater":"always"}'
+        $u1 = (Invoke-TestRequest -Path '/api/updater' -Headers $auth).Body | ConvertFrom-Json
+        $acted = Update-PantheonGameUpdater -Settings ([pscustomobject]@{ DataRoot = $scratch }) -On $true -WorldBuild '2099.01.01.00.00/x' -Notify $null -Clock $null
+        [void](Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $auth -Body '{"gameUpdater":"off"}')
+        $u0.setting -eq 'off' -and $u0.phase -eq 'idle' -and $on.Status -eq 200 -and $badSet.Status -eq 400 -and $u1.setting -eq 'on' -and $u1.active -eq $false -and $null -eq $acted -and
+            -not (Test-Path (Join-Path $scratch 'updater.json')) -and (Invoke-TestRequest -Path '/api/updater').Status -eq 401
+    }
     Test-Check 'Session 6: a second start finds Pantheon already running (and opens it); a closed port is not Pantheon' {
         (Test-PantheonAlreadyRunning -Url "$base/") -and -not (Test-PantheonAlreadyRunning -Url 'http://127.0.0.1:47898/')
     }
@@ -3587,7 +3681,7 @@ info={
 } finally {
     if (-not $handle.IsCompleted) { $runner.Stop() }
     $runner.Dispose()
-    foreach ($name in 'PANTHEON_HOME', 'PANTHEON_CONFIG', 'PANTHEON_WORLDSTATE', 'PANTHEON_NTFY', 'PANTHEON_PORT', 'PANTHEON_NO_BROWSER', 'PANTHEON_DRYRUN', 'PANTHEON_NO_AUTODATA', 'PANTHEON_PICTURE_BASE', 'PANTHEON_WIKIICON_BASE', 'PANTHEON_EXPORT_INDEX', 'PANTHEON_EXPORT_BASE', 'PANTHEON_EXPORT_WANT', 'PANTHEON_DROPS_BASE', 'PANTHEON_ALECA_FILE', 'PANTHEON_PROFILE_SOURCE', 'PANTHEON_PROFILE_GAP_MS', 'PANTHEON_CONNECT_COOKIES', 'PANTHEON_EELOG', 'PANTHEON_EELOG_EVERY_MS', 'PANTHEON_DE_DROPS', 'PANTHEON_NEWS_SOURCE', 'PANTHEON_NEWS_GAP_MS', 'PANTHEON_NEWS_AUTO', 'PANTHEON_NO_TRAY', 'PANTHEON_WATCH', 'PANTHEON_SHORTCUT_DESKTOP', 'PANTHEON_SHORTCUT_STARTMENU', 'PANTHEON_SHORTCUT_TASKBAR', 'PANTHEON_WIKI') {
+    foreach ($name in 'PANTHEON_HOME', 'PANTHEON_CONFIG', 'PANTHEON_WORLDSTATE', 'PANTHEON_NTFY', 'PANTHEON_PORT', 'PANTHEON_NO_BROWSER', 'PANTHEON_DRYRUN', 'PANTHEON_NO_AUTODATA', 'PANTHEON_PICTURE_BASE', 'PANTHEON_WIKIICON_BASE', 'PANTHEON_EXPORT_INDEX', 'PANTHEON_EXPORT_BASE', 'PANTHEON_EXPORT_WANT', 'PANTHEON_DROPS_BASE', 'PANTHEON_ALECA_FILE', 'PANTHEON_PROFILE_SOURCE', 'PANTHEON_PROFILE_GAP_MS', 'PANTHEON_CONNECT_COOKIES', 'PANTHEON_EELOG', 'PANTHEON_EELOG_EVERY_MS', 'PANTHEON_WARFRAME_LOGS', 'PANTHEON_UPDATER', 'PANTHEON_DE_DROPS', 'PANTHEON_NEWS_SOURCE', 'PANTHEON_NEWS_GAP_MS', 'PANTHEON_NEWS_AUTO', 'PANTHEON_NO_TRAY', 'PANTHEON_WATCH', 'PANTHEON_SHORTCUT_DESKTOP', 'PANTHEON_SHORTCUT_STARTMENU', 'PANTHEON_SHORTCUT_TASKBAR', 'PANTHEON_WIKI') {
         Remove-Item -Path ("Env:" + $name) -ErrorAction SilentlyContinue
     }
 }

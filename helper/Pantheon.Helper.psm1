@@ -39,6 +39,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.Watch.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Tray.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Shortcuts.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Window.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Updater.psm1') -Force
 
 $script:PantheonVersion = '0.0.3'
 $script:MaxBodyBytes = 1048576
@@ -436,7 +437,10 @@ function Get-PantheonUserSettings {
         # s52 (the owner, 2026-11-27): the things the player has marked to keep (names: Pantheon never calls them safe
         # to use up or sell); platinum prices from a market-price service and build pages read from Overframe are
         # allowed, each with a switch.
-        keep = @(); marketPrices = 'on' }
+        keep = @(); marketPrices = 'on'
+        # Plan 32 (the owner, 2026-11-30): seeing a Warframe update through (starting the game's launcher, pressing its
+        # optimize prompt, closing it) is opt-in: off until switched on.
+        gameUpdater = 'off' }
     $path = Join-Path $Settings.ConfigRoot 'settings.json'
     if (Test-Path -LiteralPath $path) {
         try {
@@ -454,7 +458,7 @@ function Get-PantheonUserSettings {
             if ($saved.PSObject.Properties.Name -contains 'invigorationLookup' -and @('on', 'off') -contains $saved.invigorationLookup) { $result.invigorationLookup = [string]$saved.invigorationLookup }
             if ($saved.PSObject.Properties.Name -contains 'liveExtras' -and @('on', 'off') -contains $saved.liveExtras) { $result.liveExtras = [string]$saved.liveExtras }
             if ($saved.PSObject.Properties.Name -contains 'keep') { $result.keep = @(@($saved.keep) | Where-Object { $_ -is [string] -and $_.Length -ge 1 -and $_.Length -le 80 -and $_ -notmatch '[<>]' } | Select-Object -First 300) }
-            foreach ($k in @('ownWindow', 'keepRunning', 'wikiData', 'cephalon', 'marketPrices')) { if ($saved.PSObject.Properties.Name -contains $k -and @('on', 'off') -contains $saved.$k) { $result[$k] = [string]$saved.$k } }
+            foreach ($k in @('ownWindow', 'keepRunning', 'wikiData', 'cephalon', 'marketPrices', 'gameUpdater')) { if ($saved.PSObject.Properties.Name -contains $k -and @('on', 'off') -contains $saved.$k) { $result[$k] = [string]$saved.$k } }
             if ($saved.PSObject.Properties.Name -contains 'cephalonModel' -and $saved.cephalonModel -is [string] -and ($saved.cephalonModel -eq '' -or (Test-PantheonCephalonModelName $saved.cephalonModel))) { $result.cephalonModel = [string]$saved.cephalonModel }
             if ($saved.PSObject.Properties.Name -contains 'textSize' -and [string]$saved.textSize -match '^\d{2,3}$' -and [int]$saved.textSize -ge 50 -and [int]$saved.textSize -le 300) { $result.textSize = [int]$saved.textSize }
             if ($saved.PSObject.Properties.Name -contains 'invigorationName' -and $saved.invigorationName -is [string]) { $result.invigorationName = (ConvertTo-PantheonInvigorationName -Value $saved.invigorationName) }
@@ -706,6 +710,28 @@ function Invoke-PantheonWatchRound {
     return @{ found = $r.found; sent = $sent; problem = $problem }
 }
 
+function Update-PantheonUpdaterWatch {
+    # Plan 32 (s54): one step of seeing a Warframe update through, from the helper's loop. The work and its rules are
+    # in Pantheon.Updater.psm1; here it is given the player's setting, the build the servers run (the world state the
+    # helper already keeps; nothing is fetched for this) and where a notice goes: the tray icon's balloon and, where
+    # phone alerts are set up, the phone.
+    param($State)
+    if ($env:PANTHEON_UPDATER -eq 'off' -or $env:PANTHEON_WATCH -eq 'off') { return }
+    $user = Get-PantheonUserSettings -Settings $State.Settings
+    $world = Get-PantheonWorldStateMeta -Settings $State.Settings
+    $build = ''; if ($world -and $world.ok) { $build = [string]$world.buildLabel }
+    $notify = {
+        param($text)
+        Write-Host "Game updater: $text"
+        if ($State.Tray) { $State.Tray.Box.BalloonTitle = 'Warframe update'; $State.Tray.Box.Balloon = [string]$text }
+        try {
+            $kairos = Get-PantheonKairos -Settings $State.Settings
+            if ($kairos.phone.on -and $kairos.phone.topic) { [void](Send-PantheonPhoneAlert -Settings $State.Settings -Topic $kairos.phone.topic -Text ([string]$text)) }
+        } catch { }
+    }.GetNewClosure()
+    [void](Update-PantheonGameUpdater -Settings $State.Settings -On ($user.gameUpdater -eq 'on') -WorldBuild $build -Notify $notify -Clock $State.UpdaterClock)
+}
+
 function Update-PantheonBackgroundWatch {
     # Every 30 s from the helper's loop. Cheap unless something is due.
     param($State)
@@ -931,6 +957,19 @@ function Invoke-PantheonApi {
                 package     = $(if ($pkg = Get-PantheonPackageInfo -Settings $State.Settings) { [ordered]@{ version = $pkg.version; needs = $pkg.needs; builtAt = $pkg.builtAt; testedChecks = $pkg.testedChecks } } else { $null })
             })
         }
+        '/api/updater' {
+            # Plan 32: what the game updater did last (its record), the build installed here and the one the servers
+            # run. Reads the game's logs' build lines only; starts nothing.
+            $rec = Get-PantheonUpdaterRecord -Settings $State.Settings
+            $world = Get-PantheonWorldStateMeta -Settings $State.Settings
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{
+                setting = (Get-PantheonUserSettings -Settings $State.Settings).gameUpdater
+                active = ($env:PANTHEON_UPDATER -ne 'off' -and $env:PANTHEON_WATCH -ne 'off')
+                phase = [string]$rec.phase; note = [string]$rec.note; noteAt = [long]$rec.noteAt
+                installedBuild = (ConvertTo-PantheonBuildStamp (Get-PantheonInstalledBuild)); worldBuild = $(if ($world -and $world.ok) { ConvertTo-PantheonBuildStamp ([string]$world.buildLabel) } else { '' })
+                log = @($rec.log | Select-Object -Last 10)
+            })
+        }
         '/api/integrity' {
             Send-PantheonJson -Response $response -Status 200 -Data (Test-PantheonIntegrity -Settings $State.Settings)
         }
@@ -970,7 +1009,7 @@ function Invoke-PantheonApi {
                         if ($list.Count -gt 300 -or @($list | Where-Object { $_ -isnot [string] -or $_.Length -lt 1 -or $_.Length -gt 80 -or $_ -match '[<>]' }).Count) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Keep-rules are up to 300 plain names' }; return }
                         $changes.keep = @($list | Select-Object -Unique)
                     }
-                    { $_ -eq 'ownWindow' -or $_ -eq 'keepRunning' -or $_ -eq 'wikiData' -or $_ -eq 'cephalon' -or $_ -eq 'marketPrices' } { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes[$p.Name] = [string]$p.Value }
+                    { $_ -eq 'ownWindow' -or $_ -eq 'keepRunning' -or $_ -eq 'wikiData' -or $_ -eq 'cephalon' -or $_ -eq 'marketPrices' -or $_ -eq 'gameUpdater' } { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes[$p.Name] = [string]$p.Value }
                     'textSize' {
                         if ([string]$p.Value -notmatch '^\d{2,3}$' -or [int]$p.Value -lt 50 -or [int]$p.Value -gt 300) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use a whole number from 50 to 300' }; return }
                         $changes.textSize = [int]$p.Value
@@ -1758,6 +1797,7 @@ function Start-PantheonHelper {
         NewsWatch  = [pscustomobject]@{ checkedAt = 0; handled = $true; lastRun = $null }
         DeDropsCheckedAt = [long](Get-PantheonNowMs)   # first daily check 10 minutes after start (Huginn N-D)
         # R143: the background watch (world state, new game builds, phone alerts) and the tray icon.
+        UpdaterClock = [pscustomobject]@{ at = 0L }   # plan 32: when the game updater last took a step
         Watch      = [pscustomobject]@{ checkedAt = 0L; trayAt = 0L; on = $false; worldAt = 0L; dataTriedAt = 0L; lastRound = 0L; lastFound = 0; lastSentAt = 0L; roundListAt = 0L; jobHandled = $true; failedSignature = ''; problem = '' }
         WatchJob   = $null
         Tray       = $null
@@ -1843,6 +1883,7 @@ function Start-PantheonHelper {
                 try { Update-PantheonNewsWatch -State $state } catch { Write-Host "News watch: $($_.Exception.Message)" }
                 try { Update-PantheonDeDropsWatch -State $state } catch { Write-Host "Drop tables watch: $($_.Exception.Message)" }
                 try { Update-PantheonBackgroundWatch -State $state } catch { Write-Host "Background watch: $($_.Exception.Message)" }
+                try { Update-PantheonUpdaterWatch -State $state } catch { Write-Host "Game updater: $($_.Exception.Message)" }
                 if ($state.Tray) { try { Update-PantheonTrayState -State $state } catch { Write-Host "Tray: $($_.Exception.Message)" } }
                 try { Update-PantheonWindowState -State $state } catch { Write-Host "Window: $($_.Exception.Message)" }
             }

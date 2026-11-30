@@ -159,6 +159,7 @@ function renderSettings() {
     renderKeepRules(),
     renderWikiData(),
     renderOutsideSites(),
+    renderGameUpdater(),
     renderCephalon(),
     renderIconAndShortcuts(),
     renderAbout()
@@ -286,6 +287,29 @@ function renderWikiData() {
     el('div', { class: 'setting-row' }, el('label', { class: 'sec-toggle' }, box, el('strong', {}, 'Read what Ebisu needs from the WARFRAME Wiki')),
       el('p', { class: 'dim' }, 'On at first. Two things are read: Acrithis\'s picks of the week, which players report on one wiki page (at most every three hours), and pictures the game\'s own picture list lacks (wares with no game item, rank insignia), each fetched once and kept on this PC.'),
       el('p', { class: 'dim' }, 'Nothing about you or your account is sent: the requests only name the page or the picture. Off: Ebisu keeps working from what it already has; those picks show a question mark and those pictures stay blank.')));
+}
+
+// Settings > Warframe updates (plan 32, s54): Pantheon sees a game update through. Off until switched on.
+let gameUpdaterState = null;
+function renderGameUpdater() {
+  const box = el('input', { type: 'checkbox', role: 'switch' });
+  box.checked = userSettings.gameUpdater === 'on';
+  box.addEventListener('change', () => saveSettings({ gameUpdater: box.checked ? 'on' : 'off' }));
+  const status = el('p', { class: 'dim', role: 'status', 'data-updater-status': '' }, '');
+  const say = u => {
+    if (!u) { status.textContent = ''; return; }
+    const builds = u.installedBuild ? 'Installed here: ' + u.installedBuild + (u.worldBuild ? '. The servers run: ' + u.worldBuild + (u.worldBuild > u.installedBuild ? ' (an update is out).' : ' (up to date).') : '.') : 'The installed build is not known yet: it is read from the game\'s own log once the game or its launcher has run.';
+    const last = (u.log || []).slice(-1)[0];
+    status.textContent = builds + (u.setting === 'on' && !u.active ? ' Not acting in this run: the background watch is off.' : '') + (u.setting === 'on' && u.note ? ' Now: ' + u.note + '.' : '') + (last ? ' Last: ' + last.text + ' (' + formatLocal(last.at) + ')' : '');
+  };
+  say(gameUpdaterState);
+  api('/api/updater').then(u => { gameUpdaterState = u; say(u); }).catch(() => {});
+  return el('section', { class: 'section' }, el('h2', {}, 'Warframe updates'),
+    el('div', { class: 'setting-row' }, el('label', { class: 'sec-toggle' }, box, el('strong', {}, 'See a Warframe update through')),
+      el('p', { class: 'dim' }, 'Off at first. On: when the game\'s servers run a newer build than the one installed here, Pantheon tells you, starts the Warframe launcher so it fetches the update, tells you when that is done, answers Yes if the launcher then asks to optimize the game files, tells you when that is done, and closes the launcher. It tells you through its icon by the clock, and on your phone where phone alerts are set up.'),
+      el('p', { class: 'dim' }, 'It does nothing while Warframe is running, and nothing if you have the launcher open yourself. It never starts the game. Pantheon must be running for this: turn on "keep running" above to have it wait in the background.'),
+      el('p', { class: 'dim' }, 'Nothing is sent anywhere: the build the servers run is the one Pantheon already reads, and the rest is read from the game\'s own log files on this PC.'),
+      status));
 }
 
 // Settings > Trade prices (s52): an outside site Pantheon reads only when a button is pressed.

@@ -1,0 +1,354 @@
+# Pantheon: seeing a Warframe update through (plan 32, session s54). Opt-in: the setting gameUpdater is off until the
+# player turns it on.
+#
+# What it does, one small step each time the helper's loop calls Update-PantheonGameUpdater:
+#   1. sees that the game's servers run a newer build than the one installed here,
+#   2. tells the player, 3. starts the Warframe launcher (never while the game runs),
+#   4. sees in the launcher's log that the update is done and tells the player,
+#   5. if the launcher then asks whether to optimize the download cache, presses its Yes,
+#   6. sees that optimizing is done and tells the player, 7. closes the launcher.
+#
+# Reads:  %LOCALAPPDATA%\Warframe\EE.log, Preprocess.log (line "Build Label: ..." only), Launcher.log (lines
+#         "Finished <step>", "Process returned", "Total time" only: the launcher also writes the player's public
+#         address and town there, which are never read into anything), Defrag.log (its progress lines only).
+#         PANTHEON_WARFRAME_LOGS points these at another folder (tests).
+# Starts: the launcher, through Steam when the game is a Steam copy (steam://rungameid/230410; started on its own it
+#         asks for administrator rights), else the launcher's own exe named in
+#         HKCU\Software\Digital Extremes\Warframe\Launcher\LauncherExe.
+# Presses: one button of one launcher dialog (a Windows dialog box of the launcher's own process whose words speak of
+#         optimizing), with a button message, never the mouse. Closes the launcher's window with a close message.
+# Sends nothing anywhere. Writes: updater.json in the data folder (what it did last, for the Settings page).
+# With PANTHEON_UPDATER=off, PANTHEON_WATCH=off or the setting off it does nothing at all (every test runs so).
+
+$ErrorActionPreference = 'Stop'
+$script:UpdUtf8 = New-Object System.Text.UTF8Encoding($false)
+$script:UpdSteamUrl = 'steam://rungameid/230410'
+$script:UpdEveryMs = 15000          # how often the loop's call does anything
+$script:UpdUpdateMaxMs = 6 * 3600000   # an update that takes longer than this is given up on
+$script:UpdOptimizeMaxMs = 6 * 3600000
+$script:UpdRetryMs = 6 * 3600000    # a build that failed is not tried again sooner than this
+$script:UpdStartGraceMs = 120000    # how long the launcher may take to appear and begin its log
+
+function Get-PantheonWarframeLogDir {
+    if ($env:PANTHEON_WARFRAME_LOGS) { return $env:PANTHEON_WARFRAME_LOGS }
+    return (Join-Path $env:LOCALAPPDATA 'Warframe')
+}
+
+function Read-PantheonLogLines {
+    # The lines of a log another program may be writing, or an empty list. Never throws.
+    param([string]$Path, [int]$MaxBytes = 4194304)
+    try {
+        if (-not (Test-Path -LiteralPath $Path)) { return @() }
+        $fs = [System.IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite')
+        try {
+            $len = $fs.Length
+            if ($len -gt $MaxBytes) { [void]$fs.Seek($len - $MaxBytes, 'Begin') }
+            $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8)
+            return @($sr.ReadToEnd() -split "`r?`n")
+        } finally { $fs.Dispose() }
+    } catch { return @() }
+}
+
+function ConvertTo-PantheonBuildStamp {
+    # "2026.10.28.09.54/abc" or "2026.10.28.09.54 Retail Windows x64" -> "2026.10.28.09.54" ('' when it is not one).
+    param([string]$Label)
+    $m = [regex]::Match([string]$Label, '^\s*(\d{4}\.\d{2}\.\d{2}\.\d{2}\.\d{2})')
+    if ($m.Success) { return $m.Groups[1].Value }
+    return ''
+}
+
+function Get-PantheonInstalledBuild {
+    # The build of the game installed here: the newest "Build Label" among the first lines of EE.log (written when
+    # the game runs) and Preprocess.log (written when the launcher updates). '' when neither says.
+    param([string]$LogDir = (Get-PantheonWarframeLogDir))
+    $best = ''
+    foreach ($name in 'EE.log', 'Preprocess.log') {
+        $lines = @(Read-PantheonLogLines -Path (Join-Path $LogDir $name) -MaxBytes 1048576)
+        if ($lines.Count -gt 40 -and $name -eq 'Preprocess.log') { $lines = $lines[0..39] }
+        foreach ($line in ($lines | Select-Object -First 40)) {
+            $m = [regex]::Match([string]$line, 'Build Label:\s*(\d{4}\.\d{2}\.\d{2}\.\d{2}\.\d{2})')
+            if ($m.Success) { if ([string]::CompareOrdinal($m.Groups[1].Value, $best) -gt 0) { $best = $m.Groups[1].Value }; break }
+        }
+    }
+    return $best
+}
+
+function Get-PantheonLauncherProgress {
+    # What the launcher's log says of its run, from its step lines only:
+    # { exists, writtenAt (ms), steps (names, in order), updateDone (Finished Preprocess), updateFailed (the update
+    #   tool returned something other than 0), finished (Total time is written: everything is done) }.
+    param([string]$LogDir = (Get-PantheonWarframeLogDir))
+    $path = Join-Path $LogDir 'Launcher.log'
+    $out = [ordered]@{ exists = $false; writtenAt = 0L; steps = @(); updateDone = $false; updateFailed = $false; finished = $false }
+    if (-not (Test-Path -LiteralPath $path)) { return [pscustomobject]$out }
+    $out.exists = $true
+    try { $out.writtenAt = [long]([System.IO.File]::GetLastWriteTimeUtc($path) - [datetime]'1970-01-01').TotalMilliseconds } catch { }
+    $steps = New-Object System.Collections.ArrayList
+    foreach ($line in (Read-PantheonLogLines -Path $path)) {
+        $s = [string]$line
+        if ($s.Length -gt 80) { continue }   # a step line is short; nothing else is looked at
+        $m = [regex]::Match($s, '^Finished ([A-Za-z0-9_]{1,40}) \(')
+        if ($m.Success) { [void]$steps.Add($m.Groups[1].Value); continue }
+        $r = [regex]::Match($s, '^Process returned (-?\d+)\s*$')
+        if ($r.Success -and $r.Groups[1].Value -ne '0') { $out.updateFailed = $true; continue }
+        if ($s -match '^Total time: ') { $out.finished = $true }
+    }
+    $out.steps = $steps.ToArray()
+    $out.updateDone = ($out.steps -contains 'Preprocess')
+    return [pscustomobject]$out
+}
+
+function Get-PantheonDefragProgress {
+    # The optimize tool's own log: { exists, writtenAt, done, total, percent, finished }.
+    param([string]$LogDir = (Get-PantheonWarframeLogDir))
+    $path = Join-Path $LogDir 'Defrag.log'
+    $out = [ordered]@{ exists = $false; writtenAt = 0L; done = 0L; total = 0L; percent = 0; finished = $false }
+    if (-not (Test-Path -LiteralPath $path)) { return [pscustomobject]$out }
+    $out.exists = $true
+    try { $out.writtenAt = [long]([System.IO.File]::GetLastWriteTimeUtc($path) - [datetime]'1970-01-01').TotalMilliseconds } catch { }
+    foreach ($line in (Read-PantheonLogLines -Path $path -MaxBytes 262144)) {
+        $m = [regex]::Match([string]$line, 'Defragged (\d{1,18})/(\d{1,18})\s*$')
+        if ($m.Success) { $out.done = [long]$m.Groups[1].Value; $out.total = [long]$m.Groups[2].Value; continue }
+        if ([string]$line -match 'Main Shutdown Complete\.\s*$') { $out.finished = $true }
+    }
+    if ($out.total -gt 0) { $out.percent = [int][math]::Floor(100.0 * $out.done / $out.total) }
+    return [pscustomobject]$out
+}
+
+function Select-PantheonOptimizeButton {
+    # Which button of a launcher dialog to press, or $null to leave it alone.
+    # $Dialog: { title, texts (every line of words in it), buttons (their names) }. Pressed only when the dialog's
+    # words speak of optimizing (or defragmenting) the cache and it is not the launcher's Settings box (which has an
+    # Optimize button of its own that the player presses, not Pantheon). The button is its Yes, OK or Optimize.
+    param($Dialog)
+    if ($null -eq $Dialog) { return $null }
+    $title = [string]$Dialog.title
+    if ($title -match '^\s*Settings\s*$') { return $null }
+    $words = (@($title) + @($Dialog.texts) | ForEach-Object { [string]$_ }) -join ' '
+    if ($words -notmatch '(?i)optimi[sz]|defrag') { return $null }
+    foreach ($want in '^&?Yes$', '^&?Optimi[sz]e( Now)?$', '^&?OK$') {
+        foreach ($b in @($Dialog.buttons)) { if (([string]$b) -match "(?i)$want") { return [string]$b } }
+    }
+    return $null
+}
+
+function Get-PantheonUpdaterStep {
+    # The whole decision, with no side effect: what to do next.
+    # $Now ms; $Record: what was done so far ({ phase, build, startedAt, phaseAt, triedBuild, triedAt });
+    # $Facts: { on, worldBuild, installedBuild, gameRunning, launcherRunning, log (Get-PantheonLauncherProgress),
+    #           defrag (Get-PantheonDefragProgress), prompt (the button to press, or '') }.
+    # Returns { phase, action ('' | 'start' | 'press' | 'close'), notice ('' or words for the player), build, why }.
+    # Phases: idle -> updating -> updated -> optimizing -> closing -> idle. 'updated' is the short wait, after the
+    # update, for the launcher to ask about optimizing or to finish.
+    param([long]$Now, $Record, $Facts)
+    $phase = [string]$Record.phase; if (-not $phase) { $phase = 'idle' }
+    $step = [ordered]@{ phase = $phase; action = ''; notice = ''; build = [string]$Record.build; why = '' }
+    if (-not $Facts.on) { if ($phase -ne 'idle') { $step.phase = 'idle'; $step.why = 'Switched off' }; return [pscustomobject]$step }
+    $world = ConvertTo-PantheonBuildStamp $Facts.worldBuild
+    $have = ConvertTo-PantheonBuildStamp $Facts.installedBuild
+    $since = [long]$Record.phaseAt
+    $logFresh = ($Facts.log -and $Facts.log.exists -and [long]$Facts.log.writtenAt -ge ([long]$Record.startedAt - 5000))
+    switch ($phase) {
+        'idle' {
+            if (-not $world -or -not $have) { $step.why = 'The build is not known yet'; break }
+            if ([string]::CompareOrdinal($world, $have) -le 0) { $step.why = 'Up to date'; break }
+            if ($Facts.gameRunning) { $step.why = 'Warframe is running: waiting until it is closed'; break }
+            if ($Facts.launcherRunning) { $step.why = 'The launcher is already open: left to you'; break }
+            if ([string]$Record.triedBuild -eq $world -and ($Now - [long]$Record.triedAt) -lt $script:UpdRetryMs) { $step.why = 'This update was tried a short while ago'; break }
+            $step.phase = 'updating'; $step.action = 'start'; $step.build = $world
+            $step.notice = "Warframe has an update ($world). Starting the launcher to fetch it."
+        }
+        'updating' {
+            if ($Facts.gameRunning) { $step.phase = 'idle'; $step.why = 'Warframe was started: the update is left to the launcher'; break }
+            if ($logFresh -and $Facts.log.updateFailed) { $step.phase = 'closing'; $step.action = 'close'; $step.notice = 'The Warframe update did not finish: the launcher reported a fault. Closing it; Pantheon will try again later.'; break }
+            if ($logFresh -and $Facts.log.updateDone) { $step.phase = 'updated'; $step.notice = 'The Warframe update is done.'; break }
+            if (-not $Facts.launcherRunning -and ($Now - $since) -gt $script:UpdStartGraceMs) { $step.phase = 'idle'; $step.notice = 'The Warframe launcher closed before the update was done.'; break }
+            if (($Now - $since) -gt $script:UpdUpdateMaxMs) { $step.phase = 'closing'; $step.action = 'close'; $step.notice = 'The Warframe update took too long. Closing the launcher.'; break }
+            $step.why = 'Updating'
+        }
+        'updated' {
+            if ($Facts.prompt) { $step.phase = 'optimizing'; $step.action = 'press'; $step.notice = 'The launcher asked to optimize the game files. Optimizing now; this can take a long while.'; break }
+            # The launcher has written its last line: a little longer is waited, in case it asks only then.
+            if ($logFresh -and $Facts.log.finished -and ($Now - $since) -gt 20000) { $step.phase = 'closing'; $step.action = 'close'; break }
+            if (-not $Facts.launcherRunning) { $step.phase = 'idle'; $step.why = 'The launcher was closed'; break }
+            if (($Now - $since) -gt 600000) { $step.phase = 'closing'; $step.action = 'close'; $step.why = 'The launcher did not finish its last steps' ; break }
+            $step.why = 'Waiting to see whether the launcher asks to optimize'
+        }
+        'optimizing' {
+            if ($Facts.prompt) { $step.action = 'press'; $step.why = 'The prompt is still there'; break }
+            # Done when the optimize tool's own log, written since the prompt was answered, says it has shut down.
+            $defragFresh = ($Facts.defrag -and $Facts.defrag.exists -and [long]$Facts.defrag.writtenAt -ge ($since - 5000))
+            if ($defragFresh -and $Facts.defrag.finished) { $step.phase = 'closing'; $step.action = 'close'; $step.notice = 'Optimizing the Warframe files is done.'; break }
+            if (-not $defragFresh -and $logFresh -and $Facts.log.finished -and ($Now - $since) -gt 120000) { $step.phase = 'closing'; $step.action = 'close'; $step.notice = 'The launcher finished without optimizing.'; break }
+            if (-not $Facts.launcherRunning) { $step.phase = 'idle'; $step.notice = 'The Warframe launcher closed before optimizing was done.'; break }
+            if (($Now - $since) -gt $script:UpdOptimizeMaxMs) { $step.phase = 'closing'; $step.action = 'close'; $step.notice = 'Optimizing took too long. Closing the launcher.'; break }
+            $step.why = $(if ($Facts.defrag -and $Facts.defrag.total -gt 0 -and [long]$Facts.defrag.writtenAt -ge $since) { "Optimizing: $($Facts.defrag.percent)%" } else { 'Optimizing' })
+        }
+        'closing' {
+            if (-not $Facts.launcherRunning) { $step.phase = 'idle'; $step.why = 'The launcher is closed' ; break }
+            $step.action = 'close'; $step.why = 'Closing the launcher'
+        }
+        default { $step.phase = 'idle' }
+    }
+    return [pscustomobject]$step
+}
+
+# ---- What touches Windows (not run in any test) ----
+
+function Initialize-PantheonUpdaterNative {
+    if ('Pantheon.UpdaterWin' -as [type]) { return }
+    Add-Type -Namespace Pantheon -Name UpdaterWin -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+'@
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+}
+
+function Get-PantheonWarframeProcesses {
+    # { game: the game itself is running (not its update or optimize tool, which are the same exe started with
+    #   -applet), launcher: the launcher's processes }.
+    $game = $false
+    try {
+        foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name = 'Warframe.x64.exe'" -ErrorAction Stop)) { if ([string]$p.CommandLine -notmatch '-applet:') { $game = $true } }
+    } catch { $game = [bool](Get-Process -Name 'Warframe.x64' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }) }
+    $launcher = @(Get-Process -Name 'Launcher' -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -match '\\Warframe\\Tools\\Launcher\.exe$' } catch { $false } })
+    return [pscustomobject]@{ game = $game; launcher = $launcher }
+}
+
+function Start-PantheonWarframeLauncher {
+    # '' when it was started, else why not.
+    try {
+        $exe = [string](Get-ItemProperty 'HKCU:\Software\Digital Extremes\Warframe\Launcher' -ErrorAction SilentlyContinue).LauncherExe
+        if ($exe -match '\\steamapps\\common\\') { Start-Process $script:UpdSteamUrl; return '' }
+        if ($exe -and (Test-Path -LiteralPath $exe)) { Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe); return '' }
+        return 'The Warframe launcher was not found on this PC'
+    } catch { return $_.Exception.Message }
+}
+
+function Get-PantheonLauncherDialogs {
+    # The launcher's open dialog boxes as { title, texts, buttons, handles (button name -> window handle) }.
+    param($Launcher)
+    Initialize-PantheonUpdaterNative
+    $out = @()
+    $A = [System.Windows.Automation.AutomationElement]
+    $isDialog = New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty, '#32770')
+    $pids = @($Launcher | ForEach-Object { $_.Id })
+    $roots = New-Object System.Collections.ArrayList
+    try {
+        # Dialogs the launcher owns sit under its window or beside it at the top.
+        foreach ($p in @($Launcher | Where-Object { $_.MainWindowHandle -ne 0 })) { [void]$roots.Add($A::FromHandle($p.MainWindowHandle)) }
+        foreach ($d in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $isDialog)) { if ($pids -contains $d.Current.ProcessId) { [void]$roots.Add($d) } }
+    } catch { return @() }
+    $seen = @{}
+    foreach ($r in $roots) {
+        $found = @()
+        try { if ($r.Current.ClassName -eq '#32770') { $found = @($r) } else { $found = @($r.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isDialog)) } } catch { continue }
+        foreach ($d in $found) {
+            try {
+                $h = [string]$d.Current.NativeWindowHandle
+                if ($seen[$h]) { continue }; $seen[$h] = $true
+                $texts = @(); $buttons = @(); $handles = @{}
+                foreach ($c in $d.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
+                    $name = [string]$c.Current.Name
+                    if (-not $name) { continue }
+                    if ($c.Current.ClassName -eq 'Button') { $buttons += $name; $handles[$name] = [IntPtr]$c.Current.NativeWindowHandle } else { $texts += $name }
+                }
+                $out += [pscustomobject]@{ title = [string]$d.Current.Name; texts = $texts; buttons = $buttons; handles = $handles }
+            } catch { }
+        }
+    }
+    return $out
+}
+
+function Invoke-PantheonLauncherButton {
+    param($Dialog, [string]$Button)
+    Initialize-PantheonUpdaterNative
+    $h = $Dialog.handles[$Button]
+    if ($null -eq $h -or $h -eq [IntPtr]::Zero) { return $false }
+    return [Pantheon.UpdaterWin]::PostMessage($h, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)   # BM_CLICK
+}
+
+function Stop-PantheonWarframeLauncher {
+    # Asks the launcher's window to close; ends its processes when $Force (it did not close when asked).
+    param($Launcher, [switch]$Force)
+    Initialize-PantheonUpdaterNative
+    foreach ($p in @($Launcher)) {
+        try {
+            if ($Force) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+            elseif ($p.MainWindowHandle -ne 0) { [void][Pantheon.UpdaterWin]::PostMessage($p.MainWindowHandle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }   # WM_CLOSE
+        } catch { }
+    }
+}
+
+# ---- The record and the loop's call ----
+
+function Get-PantheonUpdaterPath { param($Settings) return (Join-Path $Settings.DataRoot 'updater.json') }
+
+function Get-PantheonUpdaterRecord {
+    param($Settings)
+    $rec = [ordered]@{ phase = 'idle'; build = ''; startedAt = 0L; phaseAt = 0L; triedBuild = ''; triedAt = 0L; closeAskedAt = 0L; note = ''; noteAt = 0L; installedBuild = ''; worldBuild = ''; lastPrompt = $null; log = @() }
+    try {
+        $path = Get-PantheonUpdaterPath -Settings $Settings
+        if (Test-Path -LiteralPath $path) {
+            $saved = [System.IO.File]::ReadAllText($path, $script:UpdUtf8) | ConvertFrom-Json
+            foreach ($k in @($rec.Keys)) { if ($saved.PSObject.Properties.Name -contains $k -and $null -ne $saved.$k) { $rec[$k] = $saved.$k } }
+        }
+    } catch { }
+    return $rec
+}
+
+function Save-PantheonUpdaterRecord {
+    param($Settings, $Record)
+    try { [System.IO.File]::WriteAllText((Get-PantheonUpdaterPath -Settings $Settings), ($Record | ConvertTo-Json -Depth 5), $script:UpdUtf8) } catch { }
+}
+
+function Update-PantheonGameUpdater {
+    # One step. $On: the player's setting; $WorldBuild: the world state's build label ('' when it is not known);
+    # $Notify: a script block given each notice for the player. Returns the record (also kept in updater.json), or
+    # $null when nothing was looked at (too soon, or switched off by the environment).
+    param($Settings, [bool]$On, [string]$WorldBuild, [scriptblock]$Notify, $Clock)
+    if ($env:PANTHEON_UPDATER -eq 'off' -or $env:PANTHEON_WATCH -eq 'off') { return $null }
+    $now = [long]([datetime]::UtcNow - [datetime]'1970-01-01').TotalMilliseconds
+    if ($Clock -and ($now - [long]$Clock.at) -lt $script:UpdEveryMs) { return $null }
+    if ($Clock) { $Clock.at = $now }
+    $rec = Get-PantheonUpdaterRecord -Settings $Settings
+    if (-not $On -and [string]$rec.phase -eq 'idle') { return $null }   # off, and nothing under way: nothing is read
+    $procs = Get-PantheonWarframeProcesses
+    $launcherOn = (@($procs.launcher).Count -gt 0)
+    $logDir = Get-PantheonWarframeLogDir
+    $dialog = $null; $button = ''
+    if ($launcherOn -and @('updated', 'optimizing') -contains [string]$rec.phase) {
+        foreach ($d in @(Get-PantheonLauncherDialogs -Launcher $procs.launcher)) {
+            $rec.lastPrompt = [ordered]@{ at = $now; title = $d.title; texts = @($d.texts | Select-Object -First 6); buttons = @($d.buttons | Select-Object -First 8) }
+            $b = Select-PantheonOptimizeButton -Dialog $d
+            if ($b) { $dialog = $d; $button = $b; break }
+        }
+    }
+    $facts = [pscustomobject]@{ on = $On; worldBuild = $WorldBuild; installedBuild = (Get-PantheonInstalledBuild -LogDir $logDir); gameRunning = [bool]$procs.game; launcherRunning = $launcherOn
+        log = (Get-PantheonLauncherProgress -LogDir $logDir); defrag = (Get-PantheonDefragProgress -LogDir $logDir); prompt = $button }
+    $step = Get-PantheonUpdaterStep -Now $now -Record $rec -Facts $facts
+    $problem = ''
+    switch ($step.action) {
+        'start' { $problem = Start-PantheonWarframeLauncher; $rec.startedAt = $now; $rec.triedBuild = $step.build; $rec.triedAt = $now }
+        'press' { if ($dialog) { [void](Invoke-PantheonLauncherButton -Dialog $dialog -Button $button) } }
+        'close' {
+            # Asked once to close; ended when it is still there 20 seconds later.
+            if (-not [long]$rec.closeAskedAt) { Stop-PantheonWarframeLauncher -Launcher $procs.launcher; $rec.closeAskedAt = $now }
+            elseif (($now - [long]$rec.closeAskedAt) -gt 20000) { Stop-PantheonWarframeLauncher -Launcher $procs.launcher -Force }
+        }
+    }
+    if ($problem) { $step.phase = 'idle'; $step.notice = "The Warframe launcher could not be started ($problem)." }
+    if ($step.phase -ne [string]$rec.phase) { $rec.phaseAt = $now; if ($step.phase -eq 'idle') { $rec.closeAskedAt = 0L } }
+    $rec.phase = $step.phase; $rec.build = $step.build
+    $rec.installedBuild = ConvertTo-PantheonBuildStamp $facts.installedBuild; $rec.worldBuild = ConvertTo-PantheonBuildStamp $WorldBuild
+    if ($step.notice -or $step.why) { $rec.note = $(if ($step.notice) { $step.notice } else { $step.why }); $rec.noteAt = $now }
+    if ($step.notice) {
+        $rec.log = @(@($rec.log) + @([ordered]@{ at = $now; text = $step.notice }) | Select-Object -Last 20)
+        if ($Notify) { try { & $Notify $step.notice } catch { } }
+    }
+    Save-PantheonUpdaterRecord -Settings $Settings -Record $rec
+    return $rec
+}
+
+Export-ModuleMember -Function Get-PantheonWarframeLogDir, ConvertTo-PantheonBuildStamp, Get-PantheonInstalledBuild, Get-PantheonLauncherProgress, Get-PantheonDefragProgress,
+    Select-PantheonOptimizeButton, Get-PantheonUpdaterStep, Get-PantheonWarframeProcesses, Start-PantheonWarframeLauncher, Get-PantheonLauncherDialogs, Invoke-PantheonLauncherButton,
+    Stop-PantheonWarframeLauncher, Get-PantheonUpdaterRecord, Save-PantheonUpdaterRecord, Update-PantheonGameUpdater
