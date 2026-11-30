@@ -305,6 +305,16 @@
     if (other && !conds.triggered) return 0;
     return Math.min(c.stacks, needsKill ? Number(conds.galvanizedStacks) || 0 : c.stacks);
   }
+  // The settings (by their key in the conditions) that are off and keep this triggered part out: the same three
+  // questions as conditionalTimes, in the same order.
+  function conditionalSettings(c, conds) {
+    conds = conds || {};
+    const out = [], needsKill = /Kill/.test(c.trigger), needsWeak = /Weak Point|Headshot/i.test(c.trigger);
+    if (c.aiming && !conds.aiming) out.push('aiming');
+    if (needsWeak && !(conds.weakPoint || Number(conds.weakPointShare) > 0)) out.push('weakPoint');
+    if (((!needsKill && !needsWeak && !(c.own && c.aiming)) || !!c.also) && !conds.triggered) out.push('triggered');
+    return out;
+  }
 
   // ---------- Mods the game does not let you fit together ----------
   // The wiki's table (app/data/wiki/mod-incompatible.json from Module:Mods/data, each mod's "Incompatible" list, such
@@ -490,7 +500,7 @@
     const physicalSlot = {}; let tauFromMods = 0;
     const elementOrder = [];
     const factions = {};
-    const unknown = [];
+    const unknown = [], waiting = [];
     const conds = build.conditions || {};
     let damagePerStatus = extra ? Number(extra.damagePerStatusType) || 0 : 0;
     // Elemental mod bonuses by element (fractions of base), for status damage over time ("1 + Heat Damage Bonuses").
@@ -577,8 +587,10 @@
             || (conds.arsenal && w.incarnonForm && slot.kind === 'mod' && /Kill/.test(c.trigger) && c.stacks > 1 ? 1 / ((Number(slot.mod && slot.mod.fusionLimit) || 10) + 1) : 0);
         if (stacks > 0) c.effects.forEach(e => apply(e, stacks));
         (c.unknown || []).forEach(line => unknown.push(slot.mod.name + ': ' + line));
-        // (A mod's trigger other than a kill has no setting here: its effects are understood but never counted.)
-        if (slot.kind === 'mod' && !/Kill/.test(c.trigger) && c.effects.length) unknown.push(slot.mod.name + ': "' + c.trigger + '" effects are not counted (no setting for that trigger)');
+        // (s54) A mod's triggered part that is understood but left out because its setting is not ticked: named with
+        // the setting that counts it. (It used to be listed with the lines Pantheon cannot read, as having "no
+        // setting", also while its setting was ticked and it was counted.)
+        if (slot.kind === 'mod' && !/Kill/.test(c.trigger) && c.effects.length && !(stacks > 0)) { const off = conditionalSettings(c, conds); if (off.length) waiting.push({ mod: slot.mod.name, trigger: c.trigger, settings: off }); }
       }
       fx.unknown.forEach(line => unknown.push(slot.mod.name + ': ' + line));
     });
@@ -817,7 +829,7 @@
       // (Statuses applied on every projectile whatever the status chance: Narin's Sangodae gives one Cold.)
       forcedProcs: sum.forcedCold ? { Cold: sum.forcedCold } : {}, nextHitElectricity: sum.nextHitElectricity,
       // (Statuses a mod applies by a rule: on a critical hit, or when another status lands. Used by the fight calculation.)
-      ruleProcs, elementBonus, unknown, combo, heavy, slam, sets, vigilante, leftOut: left, fromFrame: fromFrame.filter((n, i, a) => a.indexOf(n) === i),
+      ruleProcs, elementBonus, unknown, waiting, combo, heavy, slam, sets, vigilante, leftOut: left, fromFrame: fromFrame.filter((n, i, a) => a.indexOf(n) === i),
       // (weak: a hit on a weak point; aimFactor: the average hit against a plain one, for your share of weak point hits.)
       weak, aimFactor, multishotLocked: !!sum.multishotLocked,
       // (strikeFactor: hits per attack, above 1 with Melee Duplicate. nextShotMultiplier: on one shot only, kept apart.)

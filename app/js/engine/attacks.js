@@ -83,7 +83,7 @@
       perShot: sum('perShot'),
       burstDps: sum('burstDps'),
       sustainedDps: parts.every(p => p.result.sustainedDps != null) ? sum('sustainedDps') : null,
-      unknown: first.unknown, attacks: parts
+      unknown: first.unknown, waiting: first.waiting, attacks: parts
     });
     return combined;
   }

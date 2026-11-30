@@ -168,6 +168,15 @@
     return near(cc([reload], { triggered: true }).fireRate, 5) && near(cc([reload], { triggered: true, aiming: true }).fireRate, 5 * 2.05) && near(cc([latch], {}).critChance, 0.1) &&
       near(cc([latch], { triggered: true }).critChance, 0.22) && near(cc([latch], { triggered: true }).statusChance, 0.22) && near(cc([spectral], {}).perShot, p0) && near(cc([spectral], { triggered: true }).perShot, p0 * 4.3, 1e-9);
   });
+  // (s54) Such a part was listed as "not counted (no setting for that trigger)", with
+  // the lines Pantheon cannot read, whether its setting was ticked or not.
+  T('triggers: a triggered part left out is named with the setting that counts it, and is not called unread', () => {
+    const cf = am('Cf', ['+60% Critical Chance and Damage when Aiming']), reload = am('Rc', ['On Reload:\r\n+105% Fire Rate when Aiming for 9s']);
+    const off = cc([cf, argon, reload], {}), on = cc([cf, argon, reload], { aiming: true, weakPoint: true, triggered: true }), half = cc([reload], { triggered: true });
+    const of = (r, name) => (r.waiting.find(x => x.mod === name) || { settings: null }).settings;
+    return off.unknown.length === 0 && off.waiting.length === 3 && of(off, 'Cf').join() === 'aiming' && of(off, argon.name).join() === 'aiming,weakPoint' && of(off, 'Rc').join() === 'aiming,triggered' &&
+      on.unknown.length === 0 && on.waiting.length === 0 && of(half, 'Rc').join() === 'aiming' && cc([galvScope], { galvanizedStacks: 2 }).waiting.every(x => x.settings.join() === 'aiming,weakPoint');
+  });
   T('triggers: "Critical Chance and Damage when Aiming" is two bonuses that need aiming only', () => {
     const cf = am('Cf', ['+60% Critical Chance and Damage when Aiming']);
     return near(cc([cf], {}).critChance, 0.1) && near(cc([cf], { aiming: true }).critChance, 0.16) && near(cc([cf], { aiming: true }).critMultiplier, 3.2) && near(cc([cf], { triggered: true }).critChance, 0.1);

@@ -2010,6 +2010,12 @@ function renderHephaestus() {
     }
     if (r.conflicts && r.conflicts.length) out.push(el('p', { role: 'status' }, '⚠ The game won\'t let you fit these together: ' + r.conflicts.join('; ') + '. The numbers count both, so they are higher than you can reach.'));
     if (r.unknown.length) out.push(el('p', { class: 'dim' }, r.unknown.length + ' mod effect' + (r.unknown.length === 1 ? ' is' : 's are') + ' not counted yet (listed under "How we worked it out").'));
+    // (s54) Triggered parts Pantheon understands, left out because their setting is not ticked: each with its setting.
+    if (r.waiting && r.waiting.length) {
+      const LABEL = { aiming: 'Aiming', weakPoint: 'Count effects from weak point hits', triggered: 'Count other triggered effects' };
+      out.push(el('p', { class: 'dim', 'data-waiting': String(r.waiting.length) }, (r.waiting.length === 1 ? 'One triggered mod effect is' : r.waiting.length + ' triggered mod effects are') + ' left out until you tick the setting: ' +
+        r.waiting.map(x => x.mod + ' (' + x.settings.map(k => '"' + LABEL[k] + '"').join(' and ') + ')').join('; ') + '.'));
+    }
     // (s54) A damage type newer than this version of Pantheon, and Tau's combinations while they are an estimate.
     if (r.unknownTypes && r.unknownTypes.length) out.push(el('p', { role: 'status', 'data-unknown-damage': String(r.unknownTypes.length) }, '⚠ This weapon deals a kind of damage that is newer than this version of Pantheon. It is counted in the hit, but not its weaknesses or its status effect.'));
     if (r.tauCombo) out.push(el('p', { class: 'dim', 'data-tau-combo': r.tauCombo.type }, 'Estimate: your Tau mod and ' + r.tauCombo.from + ' mod make ' + r.tauCombo.type + ' damage.' + (r.tauCombo.others.length ? ' With more than one physical mod fitted, the one in the earliest slot is taken.' : '') + ' Written from the announcement of the Tau update, not checked in the game.'));
