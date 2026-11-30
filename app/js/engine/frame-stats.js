@@ -172,6 +172,11 @@
       else if (s.how === 'flat') flat[s.stat] += s.value;
       else times[s.stat] *= s.value;
     };
+    // (s54) A number that grows with another of the Warframe's numbers, worked out once those are known. Arcane
+    // Battery: "Gain 0.30 maximum Energy per Armor point, up to 1000 Energy". An Oberon in the game,
+    // 2026-11-29: armour 385, energy shown 341 = 225 + 385 x 0.3 (it was left out: 225).
+    const derived = [];
+    const DERIVED = /Gain (\d+(?:\.\d+)?) maximum Energy per Armou?r point(?:, up to (\d+) Energy)?/i;
     const setCount = {};
     for (const x of p.mods || []) if (x && x.mod && x.mod.modSet) setCount[x.mod.modSet] = (setCount[x.mod.modSet] || 0) + 1;
     const upgrade = (entry, rank, kind) => {
@@ -184,6 +189,7 @@
         const n = setCount[entry.modSet] || 1, v = n >= 2 ? entry.modSetValues[Math.min(n, entry.modSetValues.length + 1) - 2] : 0;
         if (v) { boost = 1 + Number(v); boostNote = ' (set of ' + n + ': ×' + Math.round(boost * 100) / 100 + ')'; }
       }
+      for (const raw of levels[r].stats || []) { const d = DERIVED.exec(String(raw || '').replace(/<[^>]+>/g, '')); if (d) derived.push({ entry, kind, per: Number(d[1]), most: d[2] ? Number(d[2]) : Infinity, text: d[0] }); }
       statLines(levels[r].stats || []).forEach((l, j) => {
         // ':stat' keeps these ids apart from PantheonAbilities.buildStats' ids for the same upgrade (one `use` map).
         const id = kind + ':' + (entry.uniqueName || entry.name) + ':stat' + j;
@@ -207,6 +213,12 @@
     }
     const stats = {};
     for (const k of STATS) stats[k] = Math.max(0, base[k] * (1 + percent[k]) * times[k] + flat[k]);
+    derived.forEach((d, j) => {
+      const value = Math.min(d.most, d.per * stats.armor), s = { id: d.kind + ':' + (d.entry.uniqueName || d.entry.name) + ':derived' + j, name: d.entry.name, kind: d.kind, stat: 'energy', how: 'flat', value, conditional: false, counted: value > 0, text: d.text, note: d.per + ' x ' + Math.round(stats.armor) + ' armour' };
+      if (!base.energy) { s.counted = false; s.note = (f.name || 'This Warframe') + ' has no energy.'; }
+      sources.push(s);
+      if (s.counted) { flat.energy += value; stats.energy += value; }
+    });
     stats.sprint = Math.round(stats.sprint * 1000) / 1000;
     return { base, stats, regen, sources, percent, flat, times, unread };
   }

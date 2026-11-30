@@ -101,6 +101,15 @@
     const r2 = F.build(s, { arcanes, use: { [g.id]: true } }), sp = F.build(s, { mods: [mod('Rush', ['+30% Sprint Speed'])], invigorations: ['+75% Sprint Speed'] });
     return g.conditional && !g.counted && r.stats.armor === 240 && r2.stats.armor === 1140 && close(sp.stats.sprint, 1.9475, 0.001);
   });
+  // (s54) An Oberon in the game's Arsenal, 2026-11-29: armour 385, energy 341 with Arcane Battery.
+  T('frame stats: Arcane Battery gives maximum energy from armour, up to its limit (Oberon 225 -> 341 at 385 armour)', () => {
+    const oberon = { name: 'Oberon', rank30: { health: 465, shield: 370, armor: 385, energy: 225, sprint: 1 } };
+    const battery = { arcane: { name: 'Arcane Battery', uniqueName: '/Test/Arcanes/Battery', levelStats: [{ stats: ['Gain 0.30 maximum Energy per Armor point, up to 1000 Energy.\r\n+1 Arcane Revive'] }] }, rank: 0 };
+    const one = F.build(oberon, { arcanes: [battery] }), fibre = F.build(oberon, { arcanes: [battery], mods: [mod('Steel Fiber', ['+100% Armor'])] }), none = F.build(oberon, {});
+    const big = F.build({ name: 'Tank', rank30: { health: 100, shield: 0, armor: 5000, energy: 100, sprint: 1 } }, { arcanes: [battery] }), dry = F.build({ name: 'Dry', rank30: { health: 100, shield: 0, armor: 300, energy: 0, sprint: 1 } }, { arcanes: [battery] });
+    return Math.round(one.stats.energy) === 341 && close(one.stats.energy, 340.5) && close(fibre.stats.energy, 225 + 770 * 0.3) && close(none.stats.energy, 225) && close(big.stats.energy, 1100) && dry.stats.energy === 0 &&
+      one.sources.some(s => s.name === 'Arcane Battery' && s.stat === 'energy' && s.counted) && dry.sources.some(s => s.name === 'Arcane Battery' && !s.counted);
+  });
   T('frame stats: account names map to the invigorations and shards they are (PantheonAccount.invigorationOf / shards)', () => {
     return F.invigorationKey('+1000 Health') === 'health' && F.invigorationKey('+200% Energy Max') === 'energy' && F.invigorationKey('+25 Health Regen/s') === 'healthRegen' &&
       F.invigorationKey('+200% Ability Strength') === null && F.shardStat('Health Max') === 'health' && F.shardStat('Shield Max') === 'shield' && F.shardStat('Energy Max') === 'energy' &&
