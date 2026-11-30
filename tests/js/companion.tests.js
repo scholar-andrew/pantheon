@@ -58,18 +58,20 @@
       reroute = mod('System Reroute', 'Archwing', ['+55% Ability Efficiency'], 6), thrust = mod('Hyperion Thrusters', 'Archwing', ['+27.5% Flight Speed'], 10);
     const nVit = mod('Necramech Vitality', 'Necramech', ['+100% Health'], 6), nInt = mod('Necramech Intensify', 'Necramech', ['+30% Ability Strength'], 6), nSteel = mod('Necramech Steel Fiber', 'Necramech', ['+100% Armor'], 6), ownMod = mod('Wing Thing', 'Odonata Prime', ['x']);
     const fits = c => [vitality, vacuum, dur, aux, nVit, nInt, ownMod, rifle].filter(m => C.modFits(m, c)).map(m => m.name).join();
-    // Odonata Prime: health 650 x 2 = 1300; energy 85 x 2 = 170; Strength 100% + 55% = 155%; Efficiency 155%. Drain (4+0)+(6+0)+(6+1)+(6+0)+(10+0) = 33.
+    // (s54) At full rank: Odonata Prime health 650 + 250, shields 640 + 200, energy 85 + 50; Voidrig health 1400 + 1000.
+    // Odonata Prime: health 900 x 2 = 1800; energy 135 x 2 = 270; Strength 100% + 55% = 155%; Efficiency 155%. Drain (4+0)+(6+0)+(6+1)+(6+0)+(10+0) = 33.
     const w = C.evaluate(wing, [{ mod: dur, rank: 0 }, { mod: aux, rank: 0 }, { mod: morph, rank: 1 }, { mod: reroute, rank: 0 }, { mod: thrust, rank: 0 }], null);
-    // Voidrig: health 1400 x 2 = 2800; armour 385 x 2 = 770; Strength 130%.
+    // Voidrig: health 2400 x 2 = 4800 (the game's Arsenal, 2026-11-30); armour 385 x 2 = 770; Strength 130%.
     const m = C.evaluate(mech, [{ mod: nVit, rank: 0 }, { mod: nSteel, rank: 0 }, { mod: nInt, rank: 0 }], null);
     // A companion keeps energy and ability lines in the mod's own words (it has no such numbers of its own here).
     const pet = C.evaluate(carrier, [{ mod: mod('Odd', 'COMPANION', ['+50% Energy Max / +20% Ability Strength']), rank: 0 }], null);
     return C.kindOf(wing) === 'archwing' && C.kindOf(mech) === 'necramech' && C.slotsOf(wing) === 8 && C.slotsOf(mech) === 12 && C.slotsOf(carrier) === 10 && C.vehicle(wing) && !C.vehicle(carrier) &&
       fits(wing) === 'Enhanced Durability,Auxiliary Power,Wing Thing' && fits(mech) === 'Necramech Vitality,Necramech Intensify' &&
-      Object.keys(w.stats).join() === 'health,shields,armor,energy' && w.stats.health.value === 1300 && w.stats.energy.value === 170 && w.stats.shields.value === 640 &&
+      Object.keys(w.stats).join() === 'health,shields,armor,energy' && w.stats.health.value === 1800 && w.stats.energy.value === 270 && w.stats.shields.value === 840 && w.stats.armor.value === 100 &&
+      C.evaluate({ name: '<ARCHWING> Odonata', productCategory: 'SpaceSuits', health: 425, shield: 430, armor: 100, power: 85 }, [], null).stats.health.value === 525 && C.evaluate(carrier, [], null).stats.health.value === carrier.health &&
       Math.abs(w.ability.values.strength - 1.55) < 1e-9 && Math.abs(w.ability.values.efficiency - 1.55) < 1e-9 && w.ability.values.range === 1 && w.ability.lines.strength.join() === 'Primed Morphic Transformer +55%' &&
       w.drain === 33 && w.other.map(o => o.mod + '=' + o.lines.join()).join() === 'Hyperion Thrusters=+27.5% Flight Speed' && w.needsFrame === false &&
-      m.stats.health.value === 2800 && m.stats.armor.value === 770 && Math.abs(m.ability.values.strength - 1.3) < 1e-9 && m.stats.energy.value === 175 &&
+      m.stats.health.value === 4800 && m.stats.shields.value === 1050 && m.stats.armor.value === 770 && Math.abs(m.ability.values.strength - 1.3) < 1e-9 && m.stats.energy.value === 225 &&
       pet.ability === null && Object.keys(pet.stats).join() === 'health,shields,armor' && pet.other[0].lines.join('|') === '+50% Energy Max|+20% Ability Strength';
   });
 

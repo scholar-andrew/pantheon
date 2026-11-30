@@ -34,6 +34,16 @@
   function slotsOf(c) { const k = kindOf(c); return k === 'archwing' ? 8 : k === 'necramech' ? 12 : SLOTS; }
   // Which of its numbers are shown: a vehicle also has energy and the four ability stats.
   function vehicle(c) { const k = kindOf(c); return k === 'archwing' || k === 'necramech'; }
+  // (s54) What a vehicle gains by its full rank, on top of the game data's rank-0 numbers (the wiki's HealthRank30 and
+  // ShieldRank30 of each, and its +50 energy; read in the game, 2026-11-30: a Voidrig with Necramech Vitality 4,800
+  // health, 1,050 shields and with Necramech Flow 450 energy; an Amesha 900, 420 and 270). The wiki gives the first
+  // Odonata 100 health where the others have 250. Mods multiply the full-rank number, as on a Warframe.
+  const VEHICLE_GAINS = { archwing: { health: 250, shields: 200, energy: 50 }, necramech: { health: 1000, shields: 200, energy: 50 } };
+  function rankGain(c, k) {
+    const g = VEHICLE_GAINS[kindOf(c)];
+    if (!g || !g[k] || !(Number(c && c[BASE_KEY[k]]) > 0)) return 0;
+    return k === 'health' && /^(<ARCHWING> )?Odonata$/.test(String(c.name || '')) ? 100 : g[k];
+  }
   // The words a mod's compatName may hold for this companion.
   function compats(c) {
     const kind = kindOf(c), name = String((c && c.name) || '').replace(/^<ARCHWING> /, '');
@@ -110,7 +120,7 @@
     }
     if (isVehicle) out.ability = { values: ability, lines: abilityLines };
     for (const k of list) {
-      const base = Number(c && c[BASE_KEY[k]]) || 0, of = frame && Number(frame[k]) > 0 ? Number(frame[k]) : null;
+      const base = (Number(c && c[BASE_KEY[k]]) || 0) + rankGain(c, k), of = frame && Number(frame[k]) > 0 ? Number(frame[k]) : null;
       const linked = link[k] ? (of == null ? 0 : link[k] * of) : 0;
       if (link[k] && of == null) out.needsFrame = true;
       out.stats[k] = { label: LABEL[k], base, percent: pct[k] || 0, linkShare: link[k] || 0, link: linked, value: base * (1 + (pct[k] || 0)) + linked, lines: lines[k] };
