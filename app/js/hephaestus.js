@@ -466,7 +466,7 @@ function forgeFromEquipped(idx, w, owned, cfg) {
 function weaponStatsBox(w, build, state, redraw, notes) {
   const box = el('div', { class: 'bench-stats' }), melee = PantheonWeapon.isMelee(w);
   let modes = null;
-  try { modes = PantheonAttacks.arsenalModes(PantheonWeapon, build, { split: null, formBuild: build }); } catch (e) { modes = null; }
+  try { modes = PantheonAttacks.arsenalModes(PantheonWeapon, build, { split: null, formBuild: build, wikiEntry: wiki && wiki.weaponAttacks ? wiki.weaponAttacks[(build.weapon || {}).uniqueName] : null }); } catch (e) { modes = null; }
   if (!modes || !modes.length) { box.append(el('p', { class: 'dim bench-note' }, 'Pantheon couldn\'t work this weapon out.')); return box; }
   const shown = modes.find(m => m.index === (state.mode || 0)) || modes[0];
   const unitText = u => (u === '%' ? '%' : u === 'x' ? '\u00d7' : u === 's' ? 's' : '');
@@ -1134,7 +1134,7 @@ function renderHephaestus() {
     // slams, are listed one under the other.
     const melee = PantheonWeapon.isMelee(w);
     const form = melee && typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.meleeFormOf(w.name) : null;
-    const modes = PantheonAttacks.arsenalModes(PantheonWeapon, build, { split, formBuild, meleeForm: form, formRecord: typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.formRecord : null });
+    const modes = PantheonAttacks.arsenalModes(PantheonWeapon, build, { split, formBuild, wikiEntry: wiki && wiki.weaponAttacks ? wiki.weaponAttacks[w.uniqueName] : null, meleeForm: form, formRecord: typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.formRecord : null });
     const shown = modes.find(m => m.index === forgeMode) || modes.slice().reverse().find(m => m.index <= forgeMode) || modes[0];
     const table = el('table', { class: 'bench-table' });
     // Every row has its info card, shown while it is pointed at (infocards.js).
@@ -1933,7 +1933,7 @@ function renderHephaestus() {
     // For the cards' "what adds to it": the same modes worked out without the Archon shards, and without the Incarnon
     // evolutions (each only when the build has some; worked out the first time a card asks).
     const meleeForm0 = w.productCategory === 'Melee' && typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.meleeFormOf(w.name) : null;
-    const modesOf = e => PantheonAttacks.arsenalModes(PantheonWeapon, e.build, { split: e.split, formBuild: e.formBuild, meleeForm: meleeForm0, formRecord: typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.formRecord : null });
+    const modesOf = e => PantheonAttacks.arsenalModes(PantheonWeapon, e.build, { split: e.split, formBuild: e.formBuild, wikiEntry: wiki && wiki.weaponAttacks ? wiki.weaponAttacks[w.uniqueName] : null, meleeForm: meleeForm0, formRecord: typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.formRecord : null });
     const once = f => { let v; return () => (v === undefined ? (v = f()) : v); };
     const alt = {
       noShards: (liveShards || []).some(Boolean) ? once(() => modesOf(forgeArsenalPerks(w, Object.assign({}, bare, { extraSum: {} }), rawSplit, livePerks))) : null,

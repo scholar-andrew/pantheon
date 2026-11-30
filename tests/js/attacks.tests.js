@@ -79,6 +79,33 @@
       !m.stats.some(r => r.key === 'heavyDamage') && both.length === 2 && inc.incarnon && inc.index === 1 && near(inc.attacks[0].total, 300) && near(inc.attacks[1].total, 1500) &&
       !inc.attacks[0].types.some(t => t.type === 'Impact') && /6x combo/.test(inc.note) && /rapiers/.test(inc.note) && /180 s/.test(inc.note);
   });
+  // (s54) Read in the game's Arsenal, 2026-11-30: a Skana lists Slide Attack 120 (the game data's; the wiki's table has
+  // 75), a Glaive Prime Slide Attack 328, and its Throw (126 Slash, 27 Puncture, 27 Impact, 24%, 2.2x, 32%) with a
+  // Radial Attack of 296 Blast over 4.8 m that falls off by 40%.
+  T('Upgrade screen stats: a melee weapon lists its slide attack, the game data\'s number before the wiki\'s; a thrown weapon lists its throws and their explosions from the wiki\'s table, with their own critical and status numbers, and mods work on them', () => {
+    const skana = { name: 'Testskana', uniqueName: '/t/Skana', damagePerShot: [18, 18, 84], totalDamage: 120, criticalChance: 0.05, criticalMultiplier: 1.5, procChance: 0.16, fireRate: 0.83, productCategory: 'Melee', heavyAttackDamage: 600, slamRadialDamage: 240, heavySlamRadialDamage: 360, slideAttack: 120 };
+    const glaive = { name: 'Testglaive', uniqueName: '/t/Glaive', damagePerShot: [24.6, 24.6, 114.8], totalDamage: 164, criticalChance: 0.22, criticalMultiplier: 2, procChance: 0.3, fireRate: 1.25, productCategory: 'Melee', heavyAttackDamage: 164, slamRadialDamage: 328, heavySlamRadialDamage: 492, slideAttack: 328 };
+    const noSlide = Object.assign({}, skana, { uniqueName: '/t/NoSlide', slideAttack: 0 });
+    W.useMeleeFacts({ data: { '/t/Skana': { name: 'Testskana', class: 'Sword', base: 120, heavy: 600, slam: 240, heavySlam: 360, slide: 75 }, '/t/Glaive': { name: 'Testglaive', class: 'Glaive', base: 164, heavy: 0, slam: 328, heavySlam: 492, slide: 328 },
+      '/t/NoSlide': { name: 'x', class: 'Sword', base: 120, heavy: 600, slam: 240, heavySlam: 360, slide: 75 } } });
+    const entry = { name: 'Testglaive', attacks: [
+      { name: 'Normal Attack', index: 1, damage: { Impact: 24.6, Puncture: 24.6, Slash: 114.8 }, critChance: 0.22, critMultiplier: 2, statusChance: 0.3 },
+      { name: 'Throw', index: 2, damage: { Impact: 27, Puncture: 27, Slash: 126 }, critChance: 0.24, critMultiplier: 2.2, statusChance: 0.32, shotType: 'Thrown' },
+      { name: 'Throw Bounce Explosion', index: 3, damage: { Blast: 296 }, critChance: 0.24, critMultiplier: 2.2, statusChance: 0.32, shotType: 'AoE', falloff: { EndRange: 4.8, Reduction: 0.4, StartRange: 0 } },
+      { name: 'Slam Attack', index: 4, damage: { Impact: 328 }, shotType: 'AoE' }] };
+    const row = (w, mods, name, o) => (A.arsenalModes(W, { weapon: w, mods: mods || [], conditions: {} }, o || {})[0].attacks.find(x => x.name === name) || null);
+    const press = [{ mod: mod('Pressure Point', ['+100% Melee Damage']), rank: 0 }];
+    const slide = row(skana, [], 'Slide attack'), slide2 = row(skana, press, 'Slide attack'), wikiSlide = row(noSlide, [], 'Slide attack');
+    const names = A.arsenalModes(W, { weapon: glaive, mods: [], conditions: {} }, { wikiEntry: entry })[0].attacks.map(a => a.name).join();
+    const thr = row(glaive, [], 'Throw', { wikiEntry: entry }), boom = row(glaive, [], 'Throw Bounce Explosion', { wikiEntry: entry }), thr2 = row(glaive, press, 'Throw', { wikiEntry: entry });
+    const own = k => (thr.own.find(r => r.key === k) || {}).value;
+    const gun = A.thrownAttacks({ productCategory: 'LongGuns', totalDamage: 164 }, entry), none = A.thrownAttacks(glaive, { attacks: [entry.attacks[0]] });
+    W.useMeleeFacts({ data: {} });
+    return near(slide.total, 120) && near(slide2.total, 240) && near(wikiSlide.total, 75) && names === 'Normal attack,Slam,Heavy slam,Slide attack,Throw,Throw Bounce Explosion' &&
+      near(thr.total, 180) && near(thr.types.find(t => t.type === 'Slash').value, 126) && !thr.area && near(own('critChance'), 24) && near(own('critMultiplier'), 2.2) && near(own('statusChance'), 32) &&
+      boom.area && boom.radius === 4.8 && near(boom.edge, 0.6) && near(boom.total, 296) && near(boom.types.find(t => t.type === 'Blast').value, 296) && near(thr2.total, 360) &&
+      near(A.statValue(W, { weapon: skana, mods: [], conditions: {} }, 'slide', 'damage', false), 120) && gun.length === 0 && none.length === 0;
+  });
   // (s54) Read in the game on a Braton Vandal and Lato Vandal, 2026-11-29.
   T('Incarnon evolutions: the Arsenal counts a waiting evolution in the form (channelled ability, reload from empty) and "just switched" in both', () => {
     const I = window.PantheonIncarnon, AW = A.ARSENAL_WHEN, near = (a, b) => Math.abs(a - b) < 1e-6;

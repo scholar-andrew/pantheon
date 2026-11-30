@@ -284,6 +284,25 @@
   //     card (the attack's status chance and weights and critical numbers, for its info cards) }] }].
   // Every stat row and damage type also has `full`, and every attack `totalFull`: the same number with every
   // conditional of the build turned on (PantheonWeapon.fullBuild).
+  // (s54) A thrown melee weapon's throws and their explosions, from the wiki's attack table (entry): every row from
+  // the first "Thrown" one on that is a throw or names one. Each is a record shaped like the weapon's own, so mods
+  // work on it as on a normal hit (taken so: read in the game without mods only). The wiki's numbers are scaled by
+  // the game data's normal hit over the wiki's, which is 1 unless the two disagree.
+  // -> [{ name, weapon, area, radius, edge }]
+  function thrownAttacks(weapon, entry) {
+    if (!weapon || !entry || !Array.isArray(entry.attacks) || GUNS[weapon.productCategory]) return [];
+    const at = entry.attacks.findIndex(a => a && a.shotType === 'Thrown');
+    if (at < 1) return [];
+    const wikiDmg = a => arrayFrom(Object.fromEntries(Object.entries(a.damage || {}).map(([k, v]) => [WIKI_TYPE[k] || k, v])));
+    const base = total(wikiDmg(entry.attacks[0])), de = Number(weapon.totalDamage) || 0, k = base > 0 && de > 0 ? de / base : 1;
+    return entry.attacks.slice(at).filter(a => a && (a.shotType === 'Thrown' || /throw/i.test(String(a.name || '')))).map(a => {
+      const dmg = wikiDmg(a).map(v => v * k), num = (v, d) => (v != null && isFinite(Number(v)) ? Number(v) : d);
+      return { name: a.name || 'Throw', area: a.shotType === 'AoE', radius: a.falloff && Number(a.falloff.EndRange) > 0 ? Number(a.falloff.EndRange) : null,
+        edge: a.falloff && a.falloff.Reduction != null ? 1 - Number(a.falloff.Reduction) : null,
+        weapon: Object.assign({}, weapon, { damagePerShot: dmg, totalDamage: total(dmg), criticalChance: num(a.critChance, weapon.criticalChance),
+          criticalMultiplier: num(a.critMultiplier, weapon.criticalMultiplier), procChance: num(a.statusChance, weapon.procChance) }) };
+    }).filter(t => t.weapon.totalDamage > 0);
+  }
   // A gun: one mode per fire mode (normal, alt fire, charged, Incarnon form), each with its hit and its explosion; a
   // mode that is only the area part of the one before it ("Incarnon Form AoE") joins it.
   // A melee weapon: its normal attack, heavy attack, slam and heavy slam; and the same in its Incarnon form.
@@ -320,7 +339,7 @@
       const one = (b, mode) => {
         const first = block('Normal attack', b), r = W.computeWeapon(W.arsenalBuild(b)), rF = W.computeWeapon(W.fullBuild(b)), blocks = [first];
         const part = (name, total, totalFull, more) => { if (total > 0) blocks.push(Object.assign({ name, area: false, radius: null, edge: null, types: shared(first.types, total, totalFull), total, totalFull: totalFull > 0 ? totalFull : null, rows: [], build: b,
-          kind: name === 'Heavy attack' ? 'heavy' : name === 'Slam' ? 'slam' : 'heavySlam' }, more || {})); };
+          kind: name === 'Heavy attack' ? 'heavy' : name === 'Slam' ? 'slam' : name === 'Slide attack' ? 'slide' : 'heavySlam' }, more || {})); };
         // (s54) The screen shows these, like the Total, before the damage types are rounded to the game's steps: the
         // engine's hit is after it. An Ack & Brunt, 2026-11-29: heavy 2,291 = 895 x 2.56 shown, 2,282.3 = 895 x
         // 2.55 after rounding. Only a rounding step is put back (under 2%).
@@ -339,6 +358,13 @@
           part('Slam', r.slam.hit * k, rF.slam ? rF.slam.hit * kF : 0, { area: true, radius: r.slam.radius, edge: r.slam.edge });
           part('Heavy slam', r.slam.heavyHit * k, rF.slam ? rF.slam.heavyHit * kF : 0, { area: true, radius: r.slam.heavyRadius, edge: r.slam.heavyEdge });
         }
+        // (s54) The game's Arsenal lists a melee weapon's Slide Attack beside its Slam Attack (read in the game,
+        // 2026-11-30: a Skana 120, a Prisma Skana 170, a Glaive Prime 328, each the game data's own number).
+        if (r.slide) part('Slide attack', r.slide.hit * k, rF.slide ? rF.slide.hit * kF : 0);
+        // (s54) A thrown weapon: the Arsenal lists its throw and the throw's explosion as attacks of their own (a
+        // Glaive Prime, 2026-11-30: "Throw" 126 Slash, 27 Puncture, 27 Impact at 24% and 2.2x, and a Radial Attack of
+        // 296 Blast over 4.8 m). The wiki's attack table has them, with the charged throw and the recall explosions.
+        for (const t of thrownAttacks(b.weapon || w, opt.wikiEntry)) blocks.push(block(t.name, Object.assign({}, b, { weapon: t.weapon }), { area: t.area, radius: t.radius, edge: t.edge }));
         return finish(mode, blocks);
       };
       const modes = [one(build, { name: 'Normal', index: 0, fromDe: true, incarnon: false, note: '' })];
@@ -396,7 +422,7 @@
   function statValue(W, b, kind, key, full) {
     if (kind && kind !== 'normal') {
       const r = W.computeWeapon(full ? W.fullBuild(b) : W.arsenalBuild(b));
-      return (kind === 'heavy' ? r.heavy && r.heavy.perHit : kind === 'slam' ? r.slam && r.slam.hit : r.slam && r.slam.heavyHit) || 0;
+      return (kind === 'heavy' ? r.heavy && r.heavy.perHit : kind === 'slam' ? r.slam && r.slam.hit : kind === 'slide' ? r.slide && r.slide.hit : r.slam && r.slam.heavyHit) || 0;
     }
     if (/^type:/.test(key)) return (W.arsenalDamage(b, full).find(t => t.type === key.slice(5)) || { value: 0 }).value;
     return (W.kataExpected(b, full).find(r => r.key === key) || { value: 0 }).value;
@@ -437,7 +463,7 @@
     return out;
   }
 
-  const api = { splitAttacks, computeMode, versusMode, applyCorrections, correctBase, applyBaseCorrections, withPerks, burstRates, ARSENAL_WHEN, arsenalModes, statValue, contributions, stanceForm, STANCE_FORMS };
+  const api = { splitAttacks, thrownAttacks, computeMode, versusMode, applyCorrections, correctBase, applyBaseCorrections, withPerks, burstRates, ARSENAL_WHEN, arsenalModes, statValue, contributions, stanceForm, STANCE_FORMS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonAttacks = api;
 })(typeof window !== 'undefined' ? window : globalThis);

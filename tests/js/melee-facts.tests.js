@@ -16,12 +16,12 @@
   const withTables = fn => { W.useMeleeFacts(table); W.useFinishers({ data: { stealthBonusAtTopRank: 7, classes: { Sword: { ground: 10, stealth: 16, back: 8, front: 8 }, 'Heavy Blade': { ground: 12, stealth: 12, back: 8, front: 2 } }, weapons: {} } });
     try { return fn(); } finally { W.useMeleeFacts({}); W.useFinishers(null); } };
 
-  T('N1 and N3: the wiki\'s heavy, slide, slam, reach and wind-up are used as multiples of its own normal attack; a thrown weapon has no heavy attack number and War no slide attack', () => withTables(() => {
-    const s = run(sword), g = run(glaive), w = run(war), o = run(other);
-    return near(s.heavy.multiplier, 5) && near(s.slide.multiplier, 0.625) && near(s.slam.multiplier, 2) && near(s.slam.heavyMultiplier, 3) && s.slam.radius === 7 && s.slam.heavyRadius === 8 && near(s.heavy.windUp, 0.6) &&
+  T('N1 and N3: the wiki\'s heavy, slide, slam, reach and wind-up are used as multiples of its own normal attack; a thrown weapon has no heavy attack number; the slide attack is the game data\'s where it has one (the game\'s Arsenal lists that), the wiki\'s otherwise', () => withTables(() => {
+    const s = run(sword), g = run(glaive), w = run(war), o = run(other), bare = run(Object.assign({}, sword, { slideAttack: 0 }));
+    return near(s.heavy.multiplier, 5) && near(s.slide.multiplier, 2) && near(bare.slide.multiplier, 0.625) && near(s.slam.multiplier, 2) && near(s.slam.heavyMultiplier, 3) && s.slam.radius === 7 && s.slam.heavyRadius === 8 && near(s.heavy.windUp, 0.6) &&
       near(s.meleeExtra.range, 2.5) && s.meleeExtra.meleeFrom === 'wiki' &&
       g.heavy === null && near(g.slide.multiplier, 2) && near(g.slam.multiplier, 2) && near(g.slam.heavyMultiplier, 4.5) && g.slam.radius === 6 &&
-      near(w.heavy.multiplier, 6) && w.slide === null &&
+      near(w.heavy.multiplier, 6) && near(w.slide.multiplier, 2) &&
       // Not in the wiki's table: the game data's own numbers, as before.
       near(o.heavy.multiplier, 4) && near(o.slide.multiplier, 2) && near(o.slam.multiplier, 3) && o.meleeExtra.meleeFrom === 'game data';
   }));
