@@ -176,8 +176,13 @@
     const e = heavy([m('PPP', ['+165% Melee Damage']), m('KB', ['+120% Melee Damage on Heavy Attack']), m('Tox', ['+225% <DT_POISON_COLOR>Toxin']), m('Cold', ['+60% <DT_FREEZE_COLOR>Cold'])]);
     const a = heavy([m('PPP', ['+165% Melee Damage']), m('Heat', ['+60% <DT_FIRE_COLOR>Heat']), m('Cold', ['+60% <DT_FREEZE_COLOR>Cold']), m('El', ['+90% <DT_ELECTRICITY_COLOR>Electricity'])]);
     const fight = W.computeWeapon({ weapon: stropha, mods: [], conditions: {} }).heavy.perHit, plain = heavy([]);
+    // Sarpa: base 160, the game data's heavy figure 600; Steel Charge (+60% damage) and +300% elements: 4,352 shown.
+    const sarpa = { name: 'Sarpa', uniqueName: '/t/SarpaGunblade', productCategory: 'Melee', damagePerShot: [16, 32, 112].concat(new Array(17).fill(0)), totalDamage: 160, criticalChance: 0.14, criticalMultiplier: 2, procChance: 0.28, fireRate: 1, heavyAttackDamage: 600 };
+    W.useMeleeFacts({ data: { '/t/SarpaGunblade': { name: 'Sarpa', class: 'Gunblade', base: 160, heavy: 2100, slam: 320, heavySlam: 480, slide: 320, windUp: 0.3, reach: 2 } } });
+    const s = (A.arsenalModes(W, { weapon: sarpa, mods: [m('SC', ['+60% Melee Damage']), m('H', ['+60% <DT_FIRE_COLOR>Heat']), m('C', ['+60% <DT_FREEZE_COLOR>Cold']), m('E', ['+180% <DT_ELECTRICITY_COLOR>Electricity'])], conditions: {} }, {})[0].attacks.find(x => x.name === 'Heavy attack') || {}).total;
+    if (!shows(s, 4352, 1)) return false;
     W.useMeleeFacts({});
-    return shows(e, 3.85 * (1100 + 880 * 2.85), 1) && Math.abs(e - 13891) < 12 && shows(a, 2.65 * (1100 + 880 * 2.1), 1) && Math.abs(a - 7812) < 8 && shows(plain, 1100, 0.5) && shows(fight, 2800, 0.5);
+    return shows(e, 3.85 * 220 * (5 + 4 * 2.85), 1) && Math.abs(e - 13891) < 12 && shows(a, 2.65 * 220 * (5 + 4 * 2.1), 1) && Math.abs(a - 7812) < 8 && shows(plain, 1100, 0.5) && shows(fight, 2800, 0.5);
   });
   // (s54) An Ack & Brunt as the game's Arsenal showed it, 2026-11-29: Templar's Wrath (+150 base damage),
   // Steel Charge from the Warframe (+60% melee damage), Voltaic Strike (+60% Electricity), Berserker Fury and two

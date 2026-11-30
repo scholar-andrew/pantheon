@@ -1160,7 +1160,9 @@ function renderHephaestus() {
     for (const a of shown.attacks) {
       if (several) {
         const where = a.area ? ' · area' + (a.radius ? ', ' + fmt(a.radius, 1) + ' m' : '') + (a.edge != null && a.edge < 1 ? ', ' + fmt(a.edge * 100, 0) + '% at the edge' : '') : '';
-        table.append(el('tr', { class: 'bench-attack' }, el('th', { colspan: '3', scope: 'colgroup' }, a.name, where ? el('span', {}, where) : null)));
+        // (s54) A gunblade's heavy attack: the Arsenal's figure, which is under what the shot deals.
+        const listed = a.shown === 'arsenal' ? ' · as the Arsenal lists it; the shot deals more, and the fight counts that' : '';
+        table.append(el('tr', { class: 'bench-attack' }, el('th', { colspan: '3', scope: 'colgroup' }, a.name, where || listed ? el('span', {}, where + listed) : null)));
       }
       a.own.forEach(r => stat(r, a));
       a.types.forEach((d, i) => line(damageChip(d.type), d.value, i || several ? 'bench-dmg' : 'bench-dmg bench-dmg-first', () => damageTypeInfo(d.type, { value: d.value, full: d.full, sources: sourcesOf(a, 'type:' + d.type) }), d.full,

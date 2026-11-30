@@ -268,7 +268,7 @@
       mode.stats = first.rows;
       mode.attacks = blocks.map((b, i) => {
         const own = i ? b.rows.filter(r => SAME.includes(r.key) && Math.abs(r.value - ((first.rows.find(x => x.key === r.key) || {}).value || 0)) > 0.005) : [];   // (smaller than the screen can show: the same)
-        return { name: b.name, area: b.area, radius: b.radius, edge: b.edge, types: b.types, total: b.total, totalFull: b.totalFull == null ? null : b.totalFull, own, card: b.card || null, build: b.build || null, kind: b.kind || 'normal' };
+        return { name: b.name, area: b.area, radius: b.radius, edge: b.edge, types: b.types, total: b.total, totalFull: b.totalFull == null ? null : b.totalFull, own, card: b.card || null, build: b.build || null, kind: b.kind || 'normal', shown: b.shown || '' };
       });
       return mode;
     };
@@ -282,13 +282,13 @@
         // 2.55 after rounding. Only a rounding step is put back (under 2%).
         const back = (shown, hit) => { const k = hit > 0 && shown > 0 ? shown / hit : 1; return Math.abs(k - 1) < 0.02 ? k : 1; };
         const k = back(first.total, r.perShot), kF = back(first.totalFull, rF.perShot);
-        // (s54) A gunblade: the game's Arsenal lists the heavy attack from the game data's own figure (the Stropha's
-        // 1,100, five normal hits) and lets elemental mods work on four fifths of it, though the shot really deals more
-        // (the wiki's 2,800, which the fight keeps). A Stropha, two configs, 2026-11-29: 13,891 = 3.85 x
-        // (1,100 + 880 x 2.85) and 7,812 = 2.65 x (1,100 + 880 x 2.1). `shown` says the row is the Arsenal's.
-        const facts = typeof W.meleeFacts === 'function' ? W.meleeFacts(b.weapon || {}) : null, own = Number((b.weapon || {}).heavyAttackDamage) || 0;
-        const gunblade = r.heavy && facts && facts.kind === 'Gunblade' && facts.heavy > 0 && own > 0 && r.baseTotal > 0;
-        const arsenalHeavy = (x) => { const e = Math.max(0, x.preTotal / x.baseTotal - 1); return x.heavy.perHit * (own * (1 + 0.8 * e)) / (facts.heavy * x.baseTotal * (1 + e)); };
+        // (s54) A gunblade: the game's Arsenal lists the heavy attack as five normal hits, with elemental mods working
+        // on four of them, though the shot really deals more (the wiki's figure, which the fight keeps). Read in the
+        // game, 2026-11-29: Stropha (base 220), three configs: 13,891 = 3.85 x 220 x (5 + 4 x 2.85), 7,812 = 2.65 x 220 x
+        // (5 + 4 x 2.1), 7,938; Sarpa (base 160): 4,352 = 1.6 x 160 x (5 + 4 x 3). `shown` says the row is the Arsenal's.
+        const facts = typeof W.meleeFacts === 'function' ? W.meleeFacts(b.weapon || {}) : null;
+        const gunblade = r.heavy && facts && facts.kind === 'Gunblade' && facts.heavy > 0 && r.baseTotal > 0;
+        const arsenalHeavy = (x) => { const e = Math.max(0, x.preTotal / x.baseTotal - 1); return x.heavy.perHit * (5 + 4 * e) / (facts.heavy * (1 + e)); };
         if (gunblade) part('Heavy attack', arsenalHeavy(r) * k, rF.heavy ? arsenalHeavy(rF) * kF : 0, { shown: 'arsenal' });
         else if (r.heavy) part('Heavy attack', r.heavy.perHit * k, rF.heavy ? rF.heavy.perHit * kF : 0);
         if (r.slam) {
