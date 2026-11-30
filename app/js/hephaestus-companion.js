@@ -109,7 +109,7 @@ function gearBench(def) {
         ...Object.keys(table || {}).map(n => { const p = table[n], pc = v => (v > 0 ? '+' : '') + (Math.round(v * 1000) / 10) + '%'; return el('option', { value: n }, n + ' (health ' + pc(p.health) + ', shields ' + pc(p.shields) + ', armour ' + pc(p.armor) + ')'); }));
         b.value = state[key]; b.addEventListener('change', () => { state[key] = b.value; redraw(); }); return b; };
       parts.push(el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Its parts:'), sel('core', G.moa.cores, 'Core'), sel('gyro', G.moa.gyros, 'Gyro')),
-        el('p', { class: 'dim' }, 'A MOA starts at ' + G.moa.base.health + ' health, ' + G.moa.base.shields + ' shields and ' + G.moa.base.armor + ' armour; its core and gyro add or take a share of each. The bracket and the model set its precepts and polarities, not these numbers. Gilding is not counted.'));
+        el('p', { class: 'dim' }, 'A MOA starts at ' + G.moa.base.health + ' health, ' + G.moa.base.shields + ' shields and ' + G.moa.base.armor + ' armour; its core and gyro add or take a share of each. The shares shown are those of a MOA before it is gilded; once gilded they count double, and the numbers here are those of a gilded MOA, as the Arsenal in the game shows them. The bracket and the model set its precepts and polarities, not these numbers.'));
     }
     const f = state.frame, known = def.link && (f.health > 0 || f.shields > 0 || f.armor > 0);
     const r = C().evaluate(c, slots, known ? f : null);

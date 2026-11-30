@@ -144,13 +144,18 @@
   }
   // A MOA's health, shield and armour: the base figure times one plus what its core and its gyro add (the wiki: "base
   // values 350 / 350 / 350, with components adding/subtracting"; its own range of 367 to 473 health fits adding the
-  // two percents: 350 x 1.05 = 367, 350 x 1.175 = 411... the top, 473, is the gilded MOA and is not modelled).
+  // two percents: 350 x 1.05 = 367, 350 x 1.175 = 411...).
+  // (s54) A gilded MOA's parts count double, and a MOA in use is gilded: read in the game, 2026-11-30, a MOA with an
+  // Alcrom Core and an Atheca Gyro has 455 health and 367 armour (350 x 1.30 and x 1.05), where the single shares gave
+  // 403 and 359. The wiki's page lists both: the single shares on each part's card (what gear.json holds) and the
+  // double ones in its table of parts; its top of 473 health is 350 x 1.35. GILDED is that doubling.
   // Returns { health, shield, armor } (export field names) or null without the base figures.
+  const GILDED = 2;
   function moaStats(gear, core, gyro) {
     const m = gear && gear.moa, base = m && m.base;
     if (!base) return null;
     const c = (m.cores && m.cores[core]) || {}, g = (m.gyros && m.gyros[gyro]) || {};
-    const of = k => Math.round(Number(base[k]) * (1 + (Number(c[k]) || 0) + (Number(g[k]) || 0)));
+    const of = k => Math.round(Number(base[k]) * (1 + GILDED * ((Number(c[k]) || 0) + (Number(g[k]) || 0))));
     return { health: of('health'), shield: of('shields'), armor: of('armor') };
   }
   // Do the mods fit its capacity? polarities: which polarities its slots carry (the wiki says which, not which

@@ -11,9 +11,9 @@
     const r = C.robots(gear), moa = r.find(x => x.name === 'Para Moa'), hound = r.find(x => x.name === 'Bhaira Hound');
     const s = C.moaStats(gear, 'Drex', 'Atheca'), bare = C.moaStats(gear, '', ''), mod = n => ({ compatName: n, levelStats: [{ stats: ['x'] }] });
     return r.length === 2 && C.kindOf(moa) === 'moa' && C.kindOf(hound) === 'hound' && hound.noNumbers === true && !moa.noNumbers && moa.health === 350
-      && s.health === 403 && s.shield === 368 && s.armor === 350 && bare.armor === 350 && C.moaStats({}, 'Drex', '') === null
+      && s.health === 455 && s.shield === 385 && s.armor === 350 && bare.armor === 350 && C.moaStats({}, 'Drex', '') === null
       && C.modFits(mod('Moa'), moa) && C.modFits(mod('ROBOTIC'), moa) && !C.modFits(mod('Hound'), moa) && C.modFits(mod('Hound'), hound) && !C.modFits(mod('BEAST'), hound) && C.slotsOf(moa) === 10
-      && C.evaluate(Object.assign({}, moa, s), [], null).stats.health.value === 403;
+      && C.evaluate(Object.assign({}, moa, s), [], null).stats.health.value === 455;   // (s54) a gilded MOA: its parts count double
   });
   T('companions: capacity with each mod on its best slot: a matching polarity halves, a plain slot is neutral, only then a clashing one; a Necramech has 80; no polarities known says so', () => {
     const cat = { productCategory: 'KubrowPets', name: 'Adarza Kavat' }, mech = { productCategory: 'MechSuits', name: 'Voidrig' };
