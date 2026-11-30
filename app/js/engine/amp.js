@@ -92,6 +92,29 @@
     'Zid-An Sek-Eel': 'Invisible for 30s after a Tauron Strike. +9% Tauron Strike charge rate.',
     'Zid-An Uskos': 'On an Operator or Tauron Strike kill: 2.4% Heat damage on the secondary weapon for the mission, up to 250%.'
   };
+  // Which arcane a game id is (the wiki's arcane table gives each one's id; the tail is enough).
+  const ARTIFACT_ARCANE_ID = { StatusChanceOnUltimateHit: 'Zid-An Asheir', AmmoEfficencyDuringUltimate: 'Zid-An Haras', VoidSlingsOverguardStrip: 'Zid-An Osbok', UltimateInvisibilty: 'Zid-An Sek-Eel', HeatStatusProcOnUltimateKill: 'Zid-An Uskos' };
+  // One of the account's artifact configs as the Operator tab holds it. gear: the account's summary.operator;
+  // list: artifactMods(); school: whose artifact; config (optional): which config, else the one that school's
+  // loadout uses, else its first. Returns { school, config, artifactMods: [five names], artifactArcane, ranks:
+  // { name: rank } }, or null when the account has no fitted config for that school.
+  function artifactFromAccount(gear, list, school, config) {
+    const a = ((gear && gear.artifacts) || []).find(x => x && x.school === school);
+    if (!a || !(a.configs || []).length) return null;
+    const want = config != null ? config : (gear.artifactConfig || {})[school];
+    const c = a.configs.find(x => x.config === want) || (config != null ? null : a.configs[0]);
+    if (!c) return null;
+    const byId = new Map((list || []).map(x => [x.id, x])), ranks = {}, names = [];
+    for (const s of c.mods || []) { const m = s && byId.get(s.type); if (m && !names.includes(m.name)) { names.push(m.name); ranks[m.name] = Math.max(0, Math.min(m.maxRank, Number(s.rank) || 0)); } }
+    while (names.length < 5) names.push('');
+    return { school, config: c.config, artifactMods: names.slice(0, 5), artifactArcane: (c.arcane && ARTIFACT_ARCANE_ID[String(c.arcane.type).split('/').pop()]) || '', ranks };
+  }
+  // The rank you hold a mod at: the highest among the account's artifact configs, else its top rank.
+  function artifactRank(gear, mod) {
+    let best = -1;
+    for (const a of (gear && gear.artifacts) || []) for (const c of a.configs || []) for (const s of c.mods || []) if (s && s.type === mod.id) best = Math.max(best, Number(s.rank) || 0);
+    return best < 0 ? mod.maxRank : Math.min(mod.maxRank, best);
+  }
   // The Operator's own numbers with nothing fitted (the artifact's upgrade screen with an empty config, 2026-11-30).
   const OPERATOR_BASE = { health: 350, shields: 350, armor: 75, sprint: 1 };
   const plainLine = s => String(s || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
@@ -201,7 +224,7 @@
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  const api = { attack, parts, part, build, fromOwned, arcanes, braces, operatorSum, operatorStats, focusWays, artifactMods, SCHOOLS, SCHOOL_OF, ARTIFACT_ARCANES, OPERATOR_BASE };
+  const api = { attack, parts, part, build, fromOwned, arcanes, braces, operatorSum, operatorStats, focusWays, artifactMods, artifactFromAccount, artifactRank, SCHOOLS, SCHOOL_OF, ARTIFACT_ARCANES, OPERATOR_BASE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonAmp = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -29,6 +29,10 @@ $script:KeptFields = @(
     'InfestedFoundry', 'EvolutionProgress', 'SpecialItems', 'LastInventorySync', 'CrewShipWeapons', 'Horses',
     'LoadOutPresets', 'CurrentLoadOutIds',   # P2: the saved loadouts and which one is active (Lachesis)
     'DataKnives',   # plan 28 step 2 (s52): the Parazon and its mod configs, for the loadout screen
+    # (s54) The Tektolyst Artifacts with their mod configs, which config each Focus school uses, and whether the
+    # Drifter's loadouts are the ones in use. The Operator's and Drifter's own loadouts are kept trimmed to their
+    # arcanes (see Get-PantheonOperatorLoadouts): their looks and colours are left behind.
+    'Antiques', 'FocusLoadouts', 'UseAdultOperatorLoadout',
     'SeasonChallengeHistory', 'ChallengeProgress',   # R147: Nightwave acts done and progress on them
     'CrewShips', 'CrewShipWeaponSkins',   # s31: the Railjack's fitted parts and the repaired ones' rolls (reactor battle stats)
     # s39 (plan 21): what the game shows done for the Kairos checklist. Sortie and Archon Hunt missions and rewards
@@ -281,6 +285,26 @@ function Save-PantheonAccountList {
     Write-PantheonJsonFile -Path (Join-Path $root 'accounts.json') -Json (([ordered]@{ accounts = @($Accounts) }) | ConvertTo-Json -Depth 4)
 }
 
+$script:OperatorLoadoutFields = @('OperatorLoadOuts', 'AdultOperatorLoadOuts')
+function Get-PantheonOperatorLoadouts {
+    # (s54) The Operator's or the Drifter's loadouts with only what a build needs: each one's fitted arcanes (the ids
+    # in Upgrades), in the game's order so a loadout's number still finds it. Skins, colours and the rest are dropped.
+    # $null when the inventory has no such list.
+    param($Inventory, [string]$Field)
+    if (-not $Inventory.ContainsKey($Field)) { return $null }
+    $list = $Inventory[$Field]
+    if ($null -eq $list -or $list -is [string] -or $list -isnot [System.Collections.IList]) { return $null }
+    $out = New-Object System.Collections.ArrayList
+    foreach ($e in $list) {
+        $ups = New-Object System.Collections.ArrayList
+        if ($e -is [System.Collections.IDictionary] -and $e.ContainsKey('Upgrades') -and $e['Upgrades'] -is [System.Collections.IList]) {
+            foreach ($u in $e['Upgrades']) { if ($u -is [string] -and $u -match '^[A-Za-z0-9_/]{0,200}$') { [void]$ups.Add($u) } else { [void]$ups.Add('') } }
+        }
+        [void]$out.Add([ordered]@{ Upgrades = $ups.ToArray() })
+    }
+    return ,$out.ToArray()
+}
+
 function Get-PantheonOtherHeld {
     # For every inventory list that is not kept: { <list name>: { <game id>: count } }. Only entries with a plain game
     # id count (an ItemCount where the game gives one, else 1 an entry). Names, colours, positions, dates and
@@ -288,7 +312,7 @@ function Get-PantheonOtherHeld {
     param($Inventory)
     $out = [ordered]@{}
     foreach ($k in @($Inventory.Keys)) {
-        if ($script:KeptFields -contains $k -or [string]$k -notmatch '^[A-Za-z0-9]{1,60}$') { continue }
+        if ($script:KeptFields -contains $k -or $script:OperatorLoadoutFields -contains $k -or [string]$k -notmatch '^[A-Za-z0-9]{1,60}$') { continue }
         $list = $Inventory[$k]
         if ($null -eq $list -or $list -is [string] -or $list -isnot [System.Collections.IList]) { continue }
         $ids = [ordered]@{}
@@ -337,6 +361,7 @@ function Import-PantheonInventory {
     foreach ($k in $script:KeptFields) { if ($inventory.ContainsKey($k)) { $trimmed[$k] = $inventory[$k] } }
     # Plan 24 (Ebisu): of the lists dropped above (cosmetics, decorations, glyphs and the like) only "which game
     # ids, and how many of each" is kept, so a shop can say whether you already have a ware. Nothing else of them.
+    foreach ($k in $script:OperatorLoadoutFields) { $ops = Get-PantheonOperatorLoadouts -Inventory $inventory -Field $k; if ($null -ne $ops) { $trimmed[$k] = $ops } }
     $other = Get-PantheonOtherHeld -Inventory $inventory
     if ($other.Count) { $trimmed['OtherHeld'] = $other }
     $serializer = New-PantheonSerializer

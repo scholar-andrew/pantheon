@@ -30,6 +30,26 @@
     return f.active === 'Madurai' && f.waysUnlocked === 4 && f.ways.length === 3 && f.ways[0].level === 0 && f.ways[0].universal === false && f.ways[1].level === 3 && f.ways[2].universal === true && f.ways[2].level === 2
       && A.buildAccount({}, []).summary.focus.ways.length === 0;
   });
+  T('account: what the Operator has fitted: each Tektolyst Artifact\'s configs (five mods with their ranks and one arcane), which config a school uses, the arcanes of the loadout in use (the Drifter\'s when it is the one in use), and an Amp\'s own arcanes', () => {
+    const up = (id, type, lvl) => ({ ItemId: { $oid: id }, ItemType: type, UpgradeFingerprint: JSON.stringify({ lvl }) });
+    const inv3 = {
+      Upgrades: [up('m1', '/Lotus/Upgrades/Mods/Antiques/WeaponDamageSchools', 5), up('m2', '/Lotus/Upgrades/Mods/Antiques/CritChanceSchool', 3), up('z1', '/Lotus/Upgrades/CosmeticEnhancers/Antiques/HeatStatusProcOnUltimateKill', 5),
+        up('o1', '/Lotus/Upgrades/CosmeticEnhancers/Operator/HealOnVoidMode', 5), up('o2', '/Lotus/Upgrades/CosmeticEnhancers/Operator/PullOnTransferenceIn', 4), up('v1', '/Lotus/Upgrades/CosmeticEnhancers/OperatorAmps/CritDamage', 3)],
+      Antiques: [{ ItemType: '/Lotus/Weapons/Operator/Antiques/MaduraiBow/MaduraiBowAntique', Configs: [{ Upgrades: ['m1', '', 'm2', 'gone', 'z1'] }, {}, { Upgrades: ['m2'] }] },
+        { ItemType: '/Lotus/Weapons/Operator/Antiques/UnairuHammer/UniaruHammerAntique', Configs: [{}, {}, {}] }],
+      FocusLoadouts: [{ FocusAbility: '/Lotus/Upgrades/Focus/Attack/AttackFocusAbility', Preset: { mod: 2 } }, { FocusAbility: '/Lotus/Upgrades/Focus/Ward/WardFocusAbility', Preset: {} }],
+      UseAdultOperatorLoadout: true, OperatorLoadOuts: [{ Upgrades: ['o2'] }], AdultOperatorLoadOuts: [{ Upgrades: [] }, { Upgrades: ['o1', 'o2'] }],
+      LoadOutPresets: { OPERATOR_ADULT: [{ s: { ItemId: { $oid: 'suit' }, mod: 0, cus: 1 }, l: { ItemId: { $oid: 'amp1' }, mod: 0, cus: 0 } }] },
+      OperatorAmps: [{ ItemId: { $oid: 'amp1' }, ItemType: '/Lotus/Weapons/Sentients/OperatorAmplifiers/Set1/Barrel/X', XP: 0, Configs: [{ Upgrades: ['v1'] }] }]
+    };
+    const acc3 = A.buildAccount(inv3, []), g = acc3.summary.operator, bow = g.artifacts[0], amp = acc3.arsenal.find(x => x.source === 'OperatorAmps');
+    const child = A.buildAccount(Object.assign({}, inv3, { UseAdultOperatorLoadout: false, LoadOutPresets: { OPERATOR: [{ s: { cus: 0 } }] } }), []).summary.operator;
+    return g.artifacts.length === 2 && bow.school === 'Madurai' && bow.configs.length === 2 && bow.configs[0].config === 0 && bow.configs[0].mods.length === 2 && bow.configs[0].mods[1].rank === 3
+      && bow.configs[0].arcane.type.endsWith('HeatStatusProcOnUltimateKill') && bow.configs[1].config === 2 && bow.configs[1].arcane === null && g.artifacts[1].school === 'Unairu' && g.artifacts[1].configs.length === 0
+      && g.artifactConfig.Madurai === 2 && g.artifactConfig.Unairu === 0 && g.drifter === true && g.arcanes.length === 2 && g.arcanes[0].type.endsWith('HealOnVoidMode') && g.amp === 'amp1'
+      && amp.builds.length === 1 && amp.builds[0].arcanes.length === 1 && amp.builds[0].arcanes[0].rank === 3 && child.drifter === false && child.arcanes.length === 1
+      && A.buildAccount({}, []).summary.operator.artifacts.length === 0;
+  });
   T('account: Invigoration offers carry their week, and are called old once the game week has moved on', () => {
     // Week 666 began Monday 16 November 2026 00:00 UTC; week 667 on the 23rd.
     const W666 = Date.UTC(2026, 10, 16), W667 = Date.UTC(2026, 10, 23), HOUR = 3600000;

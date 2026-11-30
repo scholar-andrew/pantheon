@@ -104,6 +104,10 @@ function New-TestInventoryJson {
         # Plan 24: lists Pantheon does not keep, of which only ids and counts stay (never the other fields).
         FlavourItems = @(@{ ItemType = '/Lotus/Types/StoreItems/AvatarImages/TestGlyph'; Color = 'made-up-colour' }, @{ ItemType = '/Lotus/Types/StoreItems/AvatarImages/TestGlyph' }, @{ ItemType = 'not a game id <script>' })
         ShipDecorations = @(@{ ItemType = '/Lotus/Types/Items/ShipDecos/TestDeco'; ItemCount = 3; Position = 'made-up-place' })
+        # (s54) The Tektolyst Artifacts are kept; the Operator's loadouts are kept with their arcanes only.
+        Antiques = @(@{ ItemType = '/Lotus/Weapons/Operator/Antiques/MaduraiBow/MaduraiBowAntique'; Configs = @(@{ Upgrades = @('aaaaaaaaaaaaaaaaaaaaaaaa', '') }) })
+        FocusLoadouts = @(@{ FocusAbility = '/Lotus/Upgrades/Focus/Attack/AttackFocusAbility'; Preset = @{ mod = 1 } }); UseAdultOperatorLoadout = $true
+        AdultOperatorLoadOuts = @(@{ Skins = @('made-up-hood'); pricol = @{ t0 = 123456789 }; Upgrades = @('bbbbbbbbbbbbbbbbbbbbbbbb', '<b>') }, @{ Skins = @('made-up-hood') })
     }
     return ($inv | ConvertTo-Json -Depth 8 -Compress)
 }
@@ -1635,6 +1639,12 @@ try {
         $other.FlavourItems.'/Lotus/Types/StoreItems/AvatarImages/TestGlyph' -eq 2 -and @($other.FlavourItems.PSObject.Properties).Count -eq 1 -and
         $other.ShipDecorations.'/Lotus/Types/Items/ShipDecos/TestDeco' -eq 3 -and $stored -notmatch 'made-up-colour' -and $stored -notmatch 'made-up-place' -and $stored -notmatch 'script' -and
         -not $other.PSObject.Properties['Mailbox'] -and -not $other.PSObject.Properties['Settings'] -and -not $other.PSObject.Properties['MiscItems']
+    }
+    Test-Check 's54: the Tektolyst Artifacts and which config a school uses are kept; the Operator loadouts keep their arcane ids only, in order, without looks or colours' {
+        $inv54 = $stored | ConvertFrom-Json
+        @($inv54.Antiques).Count -eq 1 -and $inv54.Antiques[0].Configs[0].Upgrades[0] -eq 'aaaaaaaaaaaaaaaaaaaaaaaa' -and $inv54.FocusLoadouts[0].Preset.mod -eq 1 -and $inv54.UseAdultOperatorLoadout -eq $true -and
+        @($inv54.AdultOperatorLoadOuts).Count -eq 2 -and $inv54.AdultOperatorLoadOuts[0].Upgrades[0] -eq 'bbbbbbbbbbbbbbbbbbbbbbbb' -and $inv54.AdultOperatorLoadOuts[0].Upgrades[1] -eq '' -and @($inv54.AdultOperatorLoadOuts[1].Upgrades).Count -eq 0 -and
+        $stored -notmatch 'made-up-hood' -and $stored -notmatch '123456789' -and -not $inv54.PSObject.Properties['OperatorLoadOuts'] -and -not $inv54.OtherHeld.PSObject.Properties['Antiques']
     }
     Test-Check 'account folder named by a hash, not an id or name' { Test-Path (Join-Path $env:PANTHEON_HOME "accounts\$key1\inventory.json") }
     $h1 = ((Invoke-TestRequest -Path "/api/account/history?key=$key1" -Headers $auth).Body | ConvertFrom-Json).history

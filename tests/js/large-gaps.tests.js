@@ -58,6 +58,17 @@
       && near(A.operatorStats(da.sum).shields, 350 + 330) && near(da.sum.ampEnergy, 0.3) && near(da.sum.ampRegen, 0.05) && near(A.operatorStats(null).health, 350)
       && near(A.build(amps, { prism: 'Klamora Prism', brace: 'Certus Brace' }).main.attacks[0].perShot, 600);
   });
+  T('an artifact config from the account as the Operator tab holds it: the config its school\'s loadout uses, its mods by name with the ranks held, its arcane by name; another config when asked for; nothing for a school with no fitted config', () => {
+    const rec = (tail, name, n) => ({ uniqueName: '/Lotus/Upgrades/Mods/Antiques/' + tail, name, levelStats: Array.from({ length: n }, () => ({ stats: ['x'] })) });
+    const list = A.artifactMods([rec('WeaponDamageSchools', 'Ubri-Kaneph', 6), rec('CritChanceSchool', 'Omn-Evi', 6), rec('JumpHeight', 'Evir-Ti', 4), rec('Sample', 'Not A Mod', 6), { uniqueName: '/Lotus/Upgrades/Mods/Rifle/X', name: 'Ubri-Kaneph' }]);
+    const gear = { artifacts: [{ school: 'Madurai', configs: [{ config: 0, mods: [{ type: '/Lotus/Upgrades/Mods/Antiques/WeaponDamageSchools', rank: 5 }], arcane: null },
+      { config: 2, mods: [{ type: '/Lotus/Upgrades/Mods/Antiques/CritChanceSchool', rank: 3 }, { type: '/Lotus/Upgrades/Mods/Antiques/Unknown', rank: 1 }, { type: '/Lotus/Upgrades/Mods/Antiques/JumpHeight', rank: 9 }], arcane: { type: '/Lotus/Upgrades/CosmeticEnhancers/Antiques/HeatStatusProcOnUltimateKill', rank: 5 } }] },
+      { school: 'Unairu', configs: [] }], artifactConfig: { Madurai: 2 } };
+    const used = A.artifactFromAccount(gear, list, 'Madurai'), first = A.artifactFromAccount(gear, list, 'Madurai', 0);
+    return list.length === 3 && list.find(x => x.name === 'Evir-Ti').maxRank === 3 && used.config === 2 && used.artifactMods.join() === 'Omn-Evi,Evir-Ti,,,' && used.artifactArcane === 'Zid-An Uskos' && used.ranks['Omn-Evi'] === 3 && used.ranks['Evir-Ti'] === 3
+      && first.artifactMods[0] === 'Ubri-Kaneph' && first.artifactArcane === '' && A.artifactFromAccount(gear, list, 'Madurai', 1) === null && A.artifactFromAccount(gear, list, 'Unairu') === null && A.artifactFromAccount(null, list, 'Madurai') === null
+      && A.artifactRank(gear, list.find(x => x.name === 'Omn-Evi')) === 3 && A.artifactRank(gear, list.find(x => x.name === 'Evir-Ti')) === 3 && A.artifactRank(null, list.find(x => x.name === 'Ubri-Kaneph')) === 5;
+  });
   T('Focus ways that are on: the unlocked ways of the chosen school and every waybound made universal, with the game data\'s words at the unlocked rank; Phoenix Talons adds to Amp damage, Inner Gaze to Amp energy, Enduring Tides to the Operator\'s health and armour; a way of another school that is not universal is left out', () => {
     const way = (id, name, polarity, ...ranks) => ({ uniqueName: id, name, polarity, levelStats: ranks.map(r => ({ stats: [r] })) });
     const table = [way('/F/A/Talons', 'Phoenix Talons', 'AP_ATTACK', 'Physical Damage and Operator Damage increased by 5%.', 'Physical Damage and Operator Damage increased by 30%.'),

@@ -226,7 +226,8 @@
   // Plan 28 step 2 (s52): companions, their weapons, Archwings, Arch-melee, Necramechs, K-Drives and the Parazon
   // are read too, so the loadout screen can show what is fitted. What sits past their eight mods has not been seen:
   // it is kept in order as `extra`, like an exalted item's.
-  const EXTRA_LAYOUT = { LongGuns: ['exilus'], Pistols: ['exilus'], SpaceGuns: ['exilus'], Melee: ['stance', 'exilus'], Suits: ['aura', 'exilus'], SpecialItems: [],
+  // (s54) OperatorAmps: an Amp takes no mods, only its two arcanes (told by their path, as everywhere).
+  const EXTRA_LAYOUT = { LongGuns: ['exilus'], Pistols: ['exilus'], SpaceGuns: ['exilus'], Melee: ['stance', 'exilus'], Suits: ['aura', 'exilus'], SpecialItems: [], OperatorAmps: [],
     Sentinels: [], KubrowPets: [], MoaPets: [], SentinelWeapons: [], SpaceSuits: [], SpaceMelee: [], MechSuits: [], Motorcycles: [], DataKnives: [] };
   function upgradeIndex(inv) {
     const map = new Map();
@@ -394,6 +395,34 @@
     return { hasShip: !!ship, reactors: reactors.map(r => Object.assign({}, r, { fitted: r === fitted })), fitted };
   }
 
+  // (s54) What the Operator has fitted, for the Operator tab:
+  //   artifacts: [{ type, school, configs: [{ config, mods: [{ type, rank }], arcane: { type, rank } | null }] }]
+  //     (the Tektolyst Artifacts: five mods and one arcane a config; empty configs left out),
+  //   artifactConfig: { <school>: the config that school's loadout uses } (FocusLoadouts),
+  //   arcanes: [{ type, rank }] (the Operator's or, when the Drifter is in use, the Drifter's arcanes, from the
+  //     loadout the game has on), amp: the id of the Amp that loadout carries, ampConfig: its config.
+  const ARTIFACT_SCHOOL = /\/Antiques\/(Madurai|Naramon|Vazarin|Zenurik|Unairu|Uniaru|Zanurik)/;
+  function operatorGear(inv) {
+    const index = upgradeIndex(inv), oidOf = v => (v && (v.$oid || v.$id)) || (typeof v === 'string' ? v : '');
+    const slot = ref => { const u = ref && index.get(ref); return u ? { type: u.type, rank: u.rank } : null; };
+    const isArcane = s => /\/CosmeticEnhancers\//.test(s.type);
+    const artifacts = (Array.isArray(inv.Antiques) ? inv.Antiques : []).filter(a => a && typeof a.ItemType === 'string').map(a => {
+      const m = ARTIFACT_SCHOOL.exec(a.ItemType), school = m ? { Uniaru: 'Unairu', Zanurik: 'Zenurik' }[m[1]] || m[1] : '';
+      const configs = (a.Configs || []).map((c, ci) => { const got = ((c && c.Upgrades) || []).map(slot).filter(Boolean);
+        return { config: ci, mods: got.filter(s => !isArcane(s)).slice(0, 5), arcane: got.find(isArcane) || null }; }).filter(c => c.mods.length || c.arcane);
+      return { type: a.ItemType, school, configs };
+    });
+    const artifactConfig = {};
+    for (const f of Array.isArray(inv.FocusLoadouts) ? inv.FocusLoadouts : []) {
+      const sc = f && Object.entries(FOCUS_PATH).find(([k]) => new RegExp('/Focus/' + k + '/').test(f.FocusAbility || ''));
+      if (sc) artifactConfig[sc[1]] = Number(f.Preset && f.Preset.mod) || 0;
+    }
+    const adult = inv.UseAdultOperatorLoadout === true, presets = inv.LoadOutPresets || {}, preset = ((adult ? presets.OPERATOR_ADULT : presets.OPERATOR) || [])[0] || {};
+    const loadouts = (adult ? inv.AdultOperatorLoadOuts : inv.OperatorLoadOuts) || [], on = loadouts[Number(preset.s && preset.s.cus) || 0] || null;
+    return { artifacts, artifactConfig, drifter: adult, arcanes: ((on && on.Upgrades) || []).map(slot).filter(Boolean).filter(isArcane).slice(0, 2),
+      amp: oidOf(preset.l && preset.l.ItemId) || null, ampConfig: Number(preset.l && preset.l.mod) || 0 };
+  }
+
   function summary(inv, names) {
     const foundry = inv.InfestedFoundry || {};
     const focusXp = inv.FocusXP || {};
@@ -424,6 +453,7 @@
         // universal, which then counts under every school (PantheonAmp.focusWays).
         ways: (inv.FocusUpgrades || []).filter(u => u && typeof u.ItemType === 'string').map(u => ({ id: u.ItemType, level: Number(u.Level) || 0, universal: u.IsUniversal === true }))
       },
+      operator: operatorGear(inv),
       railjack: railjack(inv),
       intrinsics: Object.entries(inv.PlayerSkills || {}).filter(([k]) => INTRINSICS[k]).map(([k, v]) => ({ name: INTRINSICS[k], rank: Number(v) || 0 })),
       standing: (inv.Affiliations || []).map(a => ({

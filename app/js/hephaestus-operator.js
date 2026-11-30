@@ -62,13 +62,17 @@ function renderOperatorForge() {
   const mine = ((account && account.arsenal) || []).filter(a => a.source === 'OperatorAmps');
   if (mine.length) parts.push(el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Your Amps:'), ...mine.slice(0, 12).map(a => {
     const got = A.fromOwned(amps, a.parts || [], a.name), label = (a.customName ? '"' + a.customName + '" ' : '') + (got.whole || [got.prism, got.scaffold].filter(Boolean).map(x => x.replace(/ (Prism|Scaffold)$/, '')).join(' + ') || a.name);
-    return el('button', { class: 'btn btn-quiet', type: 'button', 'data-own-amp': a.id || a.type, onclick: () => set({ prism: got.prism, scaffold: got.scaffold, whole: got.whole, brace: got.brace, from: 'Your Amp' + (a.customName ? ' "' + a.customName + '"' : '') + (got.brace ? ', with the ' + got.brace + '.' : '.') }) }, label);
+    // (s54) The arcanes the Amp carries in the game (its first config with any), by the arcane table's ids.
+    const arcBuild = (a.builds || []).find(x => (x.arcanes || []).length) || null, arcNameOf = t => { const hit = A.arcanes(arcTable, 'Amp').find(x => x.id === t); return hit ? hit.name : ''; };
+    const ampArc = arcBuild ? [0, 1].map(i => (arcBuild.arcanes[i] ? arcNameOf(arcBuild.arcanes[i].type) : '')) : null;
+    return el('button', { class: 'btn btn-quiet', type: 'button', 'data-own-amp': a.id || a.type, onclick: () => set({ prism: got.prism, scaffold: got.scaffold, whole: got.whole, brace: got.brace, ...(ampArc ? { ampArcanes: ampArc } : {}), from: 'Your Amp' + (a.customName ? ' "' + a.customName + '"' : '') + (got.brace ? ', with the ' + got.brace + '.' : '.') }) }, label);
   })));
   if (S.from) parts.push(el('p', { class: 'dim' }, S.from));
   // (s54) The Tektolyst Artifact (its five mods and its arcane) and the Focus ways that are on.
   const up = (typeof gameFiles !== 'undefined' && gameFiles && gameFiles.ExportUpgrades) || {}, antiques = A.artifactMods(up.ExportUpgrades || []);
   const fAcc = (account && account.summary && account.summary.focus) || null, school = A.SCHOOLS.includes(S.school) ? S.school : (fAcc && A.SCHOOLS.includes(fAcc.active) ? fAcc.active : '');
-  const fitted = S.artifactMods.map(n => antiques.find(x => x.name === n)).filter(Boolean).map(x => ({ mod: x.record, rank: x.maxRank }));
+  const gearAcc = (account && account.summary && account.summary.operator) || null;
+  const fitted = S.artifactMods.map(n => antiques.find(x => x.name === n)).filter(Boolean).map(x => ({ mod: x.record, rank: A.artifactRank(gearAcc, x) }));
   const hasWays = !!(fAcc && Array.isArray(fAcc.ways) && fAcc.ways.length), ways = hasWays && !S.focusOff && school ? A.focusWays(up.ExportFocusUpgrades || [], fAcc.ways, school) : [];
   const O = A.operatorSum(fitted, ways), anySum = fitted.length > 0 || ways.length > 0;
   const b = A.build(amps, Object.assign({}, S, { sum: anySum ? O.sum : null }));
@@ -92,10 +96,23 @@ function renderOperatorForge() {
     const st = A.operatorStats(anySum ? O.sum : null), pctOf = v => (Math.round(v * 1000) / 10) + '%';
     const opCard = (title, value, note) => el('div', { class: 'card' }, el('h2', {}, title), el('div', { class: 'value' }, value), el('div', { class: 'note' }, note));
     const lineList = rows => el('ul', { class: 'needs-list' }, ...rows.map(r => el('li', {}, el('b', {}, r.from + ': '), r.words + (r.what ? ' — counted as ' + r.what : ''))));
+    const mineRow = [];
+    if (gearAcc) {
+      for (const art of gearAcc.artifacts || []) for (const c of art.configs || []) {
+        const got = A.artifactFromAccount(gearAcc, antiques, art.school, c.config);
+        if (!got) continue;
+        const inUse = (gearAcc.artifactConfig || {})[art.school] === c.config, letter = (typeof CONFIG_LETTERS !== 'undefined' && CONFIG_LETTERS[c.config]) || String(c.config + 1);
+        mineRow.push(el('button', { class: 'btn btn-quiet', type: 'button', 'data-own-artifact': art.school + ':' + c.config, onclick: () => set({ school: got.school, artifactMods: got.artifactMods, artifactArcane: got.artifactArcane }) },
+          art.school + ' ' + letter + (inUse ? ' (in use)' : '')));
+      }
+      const opNames = (gearAcc.arcanes || []).map(s => { const hit = A.arcanes(arcTable, 'Operator').find(x => x.id === s.type); return hit ? hit.name : ''; }).filter(Boolean);
+      if (opNames.length) mineRow.push(el('button', { class: 'btn btn-quiet', type: 'button', 'data-own-oparcanes': String(opNames.length), onclick: () => set({ opArcanes: [0, 1].map(i => opNames[i] || '') }) }, (gearAcc.drifter ? 'Your Drifter\'s arcanes' : 'Your Operator\'s arcanes')));
+    }
     parts.push(el('h3', {}, 'Tektolyst Artifact and Focus'),
+      mineRow.length ? el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'From your account:'), ...mineRow) : null,
       el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'School:'), schoolSel, ...[0, 1, 2, 3, 4].map(modSel)),
       el('div', { class: 'lo-own-row' }, arcSel, S.artifactArcane && A.ARTIFACT_ARCANES[S.artifactArcane] ? el('span', { class: 'dim' }, 'At rank 5: ' + A.ARTIFACT_ARCANES[S.artifactArcane] + ' It waits on something in a mission, so it is not in the numbers.') : null),
-      el('p', { class: 'dim' }, 'The artifact\'s mods take no capacity and are counted at their top rank. Each belongs to a school, shown in brackets; your five come from ' + O.unique + (O.unique === 1 ? ' school.' : ' schools.')));
+      el('p', { class: 'dim' }, 'The artifact\'s mods take no capacity and are counted at the rank you hold them at (their top rank when your account has none fitted). Each belongs to a school, shown in brackets; your five come from ' + O.unique + (O.unique === 1 ? ' school.' : ' schools.')));
     if (hasWays) { const tick = el('input', { type: 'checkbox', id: 'op-focus-on' }); tick.checked = !S.focusOff; tick.addEventListener('change', () => set({ focusOff: !tick.checked }));
       parts.push(el('p', {}, tick, el('label', { for: 'op-focus-on' }, ' Count the Focus ways you have unlocked: ' + (school ? school + '\'s, and every waybound you have made universal (' + ways.length + ' on).' : 'pick a school first.')))); }
     else parts.push(el('p', { class: 'dim' }, 'Your Focus ways are read from your account data; there is none here yet, so no Focus way is counted.'));
