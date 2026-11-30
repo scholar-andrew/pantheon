@@ -437,8 +437,16 @@
   }
 
   // Elements in order (mods top-left to bottom-right, then innate ones), combined in pairs (codex 3).
-  function combineElements(ordered) {
-    const out = [];
+  // (s54) Every source of one primary element is one amount, standing where the first of them stands: a second
+  // Toxin mod after Toxin and Cold have made Viral adds to the Viral. A Stropha in the game, 2026-11-29
+  // (Virulent Scourge, Vicious Frost, then Primed Fever Strike): Viral 1,661.5 = 285% of the base and no Toxin, where
+  // Pantheon showed Viral 699.6 and Toxin 961.9.
+  function combineElements(list) {
+    const out = [], ordered = [];
+    for (const item of list) {
+      const first = PRIMARY.includes(item.type) ? ordered.find(x => x.type === item.type) : null;
+      if (first) first.amount += item.amount; else ordered.push({ type: item.type, amount: item.amount });
+    }
     for (const item of ordered) {
       if (!PRIMARY.includes(item.type)) { out.push({ type: item.type, amount: item.amount }); continue; }
       const same = out.find(x => x.type === item.type && !x.combined);

@@ -424,6 +424,16 @@
   });
   // (s54) A Kuva Nukor as the game's Arsenal showed it, 2026-11-29: Magnetic 42.3%, Hornet Strike, Scorch and
   // Primed Heated Charge: Radiation 67.2, Magnetic 28.4, Heat 215.2 (Pantheon had Heat 151.2).
+  // (s54) A Stropha in the game's Arsenal, 2026-11-29: Virulent Scourge (+60% Toxin), Vicious Frost (+60%
+  // Cold), Primed Pressure Point (+165%), Primed Fever Strike (+165% Toxin): Viral 1,661.5, no Toxin row.
+  T('elements: a second mod of an element already combined adds to the combination (Toxin, Cold, Toxin is all Viral)', () => {
+    const stropha = { name: 'Stropha', uniqueName: '/t/Stropha', productCategory: 'Melee', damagePerShot: [61.6, 74.8, 83.6].concat(new Array(17).fill(0)), totalDamage: 220, criticalChance: 0.3, criticalMultiplier: 2.4, procChance: 0.14, fireRate: 1 };
+    const m = (name, stats) => ({ mod: { name, uniqueName: '/t/' + name, compatName: 'Melee', levelStats: [{ stats }] }, rank: 0 });
+    const r = W.computeWeapon({ weapon: stropha, mods: [m('VS', ['+60% <DT_POISON_COLOR>Toxin']), m('VF', ['+60% <DT_FREEZE_COLOR>Cold']), m('PPP', ['+165% Melee Damage']), m('PFS', ['+165% <DT_POISON_COLOR>Toxin'])], conditions: {} });
+    const two = W.computeWeapon({ weapon: stropha, mods: [m('VS', ['+60% <DT_POISON_COLOR>Toxin']), m('VF', ['+60% <DT_FREEZE_COLOR>Cold']), m('H', ['+60% <DT_FIRE_COLOR>Heat']), m('PFS', ['+165% <DT_POISON_COLOR>Toxin'])], conditions: {} });
+    return r.preTypes.Toxin === undefined && near(r.preTypes.Viral, 220 * 2.85) && Math.abs(r.preTypes.Viral * 2.65 - 1661.5) < 0.06 &&
+      near(two.preTypes.Viral, 220 * 2.85) && near(two.preTypes.Heat, 220 * 0.6) && two.preTypes.Toxin === undefined;
+  });
   T('bonus element: a Kuva, Tenet or Coda weapon\'s bonus element is part of the base damage its elemental mods work on', () => {
     const slots = window.PantheonDamage.SLOTS, dps = new Array(20).fill(0); dps[slots.indexOf('Radiation')] = 21;
     const nukor = { name: 'Kuva Nukor', uniqueName: '/t/KuvaNukor', productCategory: 'Pistols', damagePerShot: dps, totalDamage: 21, criticalChance: 0.07, criticalMultiplier: 5, procChance: 0.5, fireRate: 10 };
