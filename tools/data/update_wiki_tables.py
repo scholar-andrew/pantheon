@@ -762,7 +762,7 @@ def weapon_melee():
 def weapon_rates():
     """What the wiki's weapon tables say about how fast a gun really fires and empties its magazine (s53, the check of
     Pantheon's damage a second against Damage/Calculation): chargeTime (seconds a charged shot must be held: the first
-    attack that has one), ammoCost (rounds one shot or tick uses, when it is not 1), burst (count and the delay between
+    "Charged Shot" attack, else the first attack that has one), ammoCost (rounds one shot or tick uses, when it is not 1), burst (count and the delay between
     its shots; kept for reference, Pantheon uses DE's own rate for bursts). Only weapons with one of these."""
     out, sources = {}, []
     now_ms = int(time.time() * 1000)
@@ -780,7 +780,11 @@ def weapon_rates():
             if isinstance(name, str) and name.endswith(GROUND_SUFFIX):
                 continue   # (s54) an Arch-gun's entry for the ground has the same game id; its own entry is the one kept
             row = {"name": w.get("Name") or name}
-            charged = next((a for a in attacks if isinstance(a.get("ChargeTime"), (int, float)) and a["ChargeTime"] > 0), None)
+            # (s54) The full charge, which the game's Arsenal lists as Charge Time: the attack named "Charged Shot"
+            # when it has one (a Lanka 1 s; its partly charged shot's 0.33 s came first and was taken, as a Daikyu
+            # Prime's quick shot's 0.25 s), else the first attack with a charge time.
+            timed = [a for a in attacks if isinstance(a.get("ChargeTime"), (int, float)) and a["ChargeTime"] > 0]
+            charged = next((a for a in timed if a.get("AttackName") == "Charged Shot"), timed[0] if timed else None)
             if charged:
                 row["chargeTime"] = charged["ChargeTime"]
                 row["chargeAttack"] = charged.get("AttackName") or ""

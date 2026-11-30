@@ -355,30 +355,6 @@
    "entries": 0
   },
   {
-   "table": "weapon-rates",
-   "module": "Module:Weapons/data/primary",
-   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/primary&action=raw",
-   "readAt": 1796025011815,
-   "sha256": "4df3199cc9233c20f93c13944126e3ebd47e805bd196e31f05a6495df216e21c",
-   "entries": 75
-  },
-  {
-   "table": "weapon-rates",
-   "module": "Module:Weapons/data/secondary",
-   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/secondary&action=raw",
-   "readAt": 1796025011815,
-   "sha256": "ae871e3a6f3279551f8cc5cb4f3c20d93e619d7c8f1d18e306b18c50bc2c0e41",
-   "entries": 34
-  },
-  {
-   "table": "weapon-rates",
-   "module": "Module:Weapons/data/archwing",
-   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/archwing&action=raw",
-   "readAt": 1796025011815,
-   "sha256": "5a7643c946e117977d4cc4a1ce1dc73a5665e3d781ae55132be8cc2e946ff77c",
-   "entries": 9
-  },
-  {
    "table": "weapon-attacks",
    "module": "Module:Weapons/data/primary",
    "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/primary&action=raw",
@@ -469,6 +445,30 @@
    "sha256": "4bcce6544b5a1d1b7536bea63ee75b2a48b2ac787dcd9add300df0c3b371add4",
    "rev": "2026-10-28T08:15:09Z",
    "entries": 39
+  },
+  {
+   "table": "weapon-rates",
+   "module": "Module:Weapons/data/primary",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/primary&action=raw",
+   "readAt": 1796026073077,
+   "sha256": "4df3199cc9233c20f93c13944126e3ebd47e805bd196e31f05a6495df216e21c",
+   "entries": 75
+  },
+  {
+   "table": "weapon-rates",
+   "module": "Module:Weapons/data/secondary",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/secondary&action=raw",
+   "readAt": 1796026073077,
+   "sha256": "ae871e3a6f3279551f8cc5cb4f3c20d93e619d7c8f1d18e306b18c50bc2c0e41",
+   "entries": 34
+  },
+  {
+   "table": "weapon-rates",
+   "module": "Module:Weapons/data/archwing",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/archwing&action=raw",
+   "readAt": 1796026073077,
+   "sha256": "5a7643c946e117977d4cc4a1ce1dc73a5665e3d781ae55132be8cc2e946ff77c",
+   "entries": 9
   }
  ],
  "warnings": [
