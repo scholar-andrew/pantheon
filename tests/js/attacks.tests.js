@@ -353,6 +353,9 @@
       { name: 'Auto (on the ground)', index: 101, ground: true, damage: { Heat: 75, Impact: 35, Puncture: 70 }, critChance: 0.3, critMultiplier: 2.2, statusChance: 0.26, fireRate: 8.33 },
       { name: 'Auto Radial Attack (on the ground)', index: 102, parent: 101, ground: true, damage: { Heat: 72 }, shotType: 'AoE' }] };
     const s = A.splitAttacks(gun, rows), g = s.modes[1].attacks;
+    // Its reload and magazine on the ground go with the ground modes only.
+    const timed = A.splitAttacks(gun, Object.assign({}, rows, { ground: { reload: 2, magazine: 250 } })).modes;
+    if (!(timed[0].attacks[0].weapon.reloadTime === 5.5 && timed[0].attacks[0].weapon.magazineSize === 300 && timed[1].attacks[0].weapon.reloadTime === 2 && timed[1].attacks[1].weapon.magazineSize === 250 && g[0].weapon.reloadTime === 5.5)) return false;
     const one = Object.assign({}, gun, { damagePerShot: per({ Impact: 20, Puncture: 17.5, Slash: 12.5 }), totalDamage: 50 });
     const single = A.splitAttacks(one, { attacks: [{ name: 'Normal Attack', index: 1, damage: { Impact: 20, Puncture: 17.5, Slash: 12.5 } }, { name: 'Normal Attack (on the ground)', index: 101, ground: true, damage: { Impact: 40, Puncture: 35, Slash: 25 } }] });
     return s.modes.length === 2 && s.modes[0].fromDe && s.modes[0].name === 'Auto' && s.modes[0].attacks[1].weapon.totalDamage === 48 && !s.modes[1].fromDe && s.modes[1].name === 'Auto (on the ground)'

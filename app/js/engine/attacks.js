@@ -57,6 +57,10 @@
     if (deIndex < 0) notes.push('The wiki\'s attacks for ' + weapon.name + ' do not match DE\'s damage types; Pantheon shows DE\'s numbers as one attack.');
     const rootSame = deIndex >= 0 && ['critChance', 'statusChance'].every(k => groups[deIndex][0].src[k] == null ||
       Math.abs(Number(groups[deIndex][0].src[k]) - Number(k === 'critChance' ? weapon.criticalChance : weapon.procChance)) < 0.005);
+    // (s54) An Arch-gun's fire modes on the ground reload as a heavy weapon does there, not as it recharges in space:
+    // a Kuva Grattler 2.5 s for 4 s (read in the game, 2026-11-30, with its ground numbers). In a Necramech's hands
+    // the game's Arsenal lists the space figure's wait instead (a Mausolon 4 s), which Pantheon does not show.
+    const groundFacts = src => { const f = src && src.ground && entry.ground; const o = {}; if (f && Number(f.reload) > 0) o.reloadTime = Number(f.reload); if (f && Number(f.magazine) > 0) o.magazineSize = Number(f.magazine); return o; };
     const modes = groups.map((g, gi) => {
       const fromDe = gi === deIndex;
       const out = g.map((a, ai) => {
@@ -85,7 +89,7 @@
             criticalChance: pick('critChance', weapon.criticalChance), criticalMultiplier: pick('critMultiplier', weapon.criticalMultiplier),
             procChance: pick('statusChance', weapon.procChance), multishot: pick('multishot', weapon.multishot || 1),
             fireRate: fromDe ? weapon.fireRate : (g[0].src.fireRate != null ? Number(g[0].src.fireRate) : weapon.fireRate)
-          })
+          }, groundFacts(a.src))
         };
       });
       return { name: g[0].src.name || ('Mode ' + (gi + 1)), fromDe, attacks: out };

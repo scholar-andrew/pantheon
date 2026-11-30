@@ -303,7 +303,7 @@ def weapon_attacks():
                 rows.append(row)
             if on_ground:
                 if rows:
-                    ground[name[:-len(GROUND_SUFFIX)]] = (internal, rows)
+                    ground[name[:-len(GROUND_SUFFIX)]] = (internal, rows, {k.lower(): w[k] for k in ("Reload", "Magazine") if isinstance(w.get(k), (int, float)) and w[k] > 0})
                 continue
             if not rows:
                 continue
@@ -318,10 +318,12 @@ def weapon_attacks():
             hints = release_hints(w)
             if hints:
                 out[internal]["_wiki"] = hints
-        for base, (internal, rows) in ground.items():
+        for base, (internal, rows, facts) in ground.items():
             entry = placed.get(base)
             if not entry:
                 continue
+            if facts:
+                entry["ground"] = facts   # its reload and magazine as a heavy weapon on the ground (a Kuva Grattler 2.5 s)
             own = {r["name"]: r for r in entry["attacks"]}
             for r in rows:
                 if "falloff" not in r and isinstance(own.get(r["name"], {}).get("falloff"), dict) and r.get("shotType") == "AoE":
