@@ -154,7 +154,7 @@ function forgePerkTiers(w) { return w && typeof PantheonIncarnon !== 'undefined'
 // forge, or a saved build.
 function forgeHas(key, f) {
   f = f || forge;
-  return key === 'evo' ? (f.perks || []).some(Boolean) : key === 'frame' ? !!(f.aura || (f.twoAuras && f.aura2) || (f.frameArcanes || []).some(Boolean)) : (f.shards || []).some(Boolean);
+  return key === 'evo' ? (f.perks || []).some(Boolean) : key === 'frame' ? !!(f.aura || (f.twoAuras && f.aura2) || (f.frameArcanes || []).some(Boolean) || (f.frameFrom && (f.frameFrom.gifts || []).length)) : (f.shards || []).some(Boolean);
 }
 function forgeUses(key, f) { f = f || forge; const u = f.use ? f.use[key] : null; return u === true || u === false ? u : forgeHas(key, f); }
 // The evolutions chosen on your own weapon, read from your account (its SkillTree), as perk ids; null when the
@@ -275,8 +275,10 @@ function forgeKataRows(build, mode) {
 
 // The weapon maths' outside sums: the Warframe's Archon shards that act on the weapon, and (plan 28 step 3) the
 // Warframe's ability buffs the player has switched on (forge.abilityBuffs, put there by the loadout screen).
-function forgeExtraSum(shardSum, buffs, w) {
+function forgeExtraSum(shardSum, buffs, w, gifts) {
   const out = Object.assign({}, shardSum || {});
+  // (s54) What the loadout's other weapons and its companion give this weapon (PantheonWeapon.gearGifts).
+  if (gifts && gifts.length) for (const [k, v] of Object.entries(PantheonWeapon.giftSum(gifts))) out[k] = (out[k] || 0) + v;
   if (buffs && buffs.length && typeof PantheonLoadout !== 'undefined') for (const [k, v] of Object.entries(PantheonLoadout.buffSum(buffs, { melee: !!w && PantheonWeapon.isMelee(w) }))) out[k] = (out[k] || 0) + v;
   return out;
 }
@@ -335,7 +337,7 @@ function forgeEngineBuild(idx, w, b) {
     modSets: idx.modSets, framePassive: b.framePassive || '', framePassiveActive: Number(b.framePassiveActive) || 0, weaponClassName: forgeOwnSlots(w).class || '', weaponPunchThrough: forgeOwnPunchThrough(w),
     valence: b.valence && b.valence.element ? b.valence : null,
     unmet: Array.isArray(b.unmet) ? b.unmet : [], frameStats: frameOn && b.frameStats ? b.frameStats : null,   // plan 29: fitted items whose condition the loadout cannot meet (forgeNeedsAudit)
-    extraSum: forgeExtraSum(PantheonWeapon.shardSum(forgeUses('shards', b) ? b.shards : [], w).sum, frameOn ? b.abilityBuffs : null, w),
+    extraSum: forgeExtraSum(PantheonWeapon.shardSum(forgeUses('shards', b) ? b.shards : [], w).sum, frameOn ? b.abilityBuffs : null, w, frameOn && b.frameFrom ? b.frameFrom.gifts : null),
     conditions: Object.assign({ galvanizedStacks: 0, statusTypes: 0, arcaneStacks: 0, comboMultiplier: 1, setPieces: {}, aiming: false, weakPoint: false, triggered: false, weakPointShare: 0, weakPointMultiplier: 3, weakPointHead: true }, b.conditions)
   };
   return { build, missing };
@@ -598,8 +600,22 @@ function forgeFromLoadout(idx, w, owned, configNo, presetId) {
   const fcfg = hit.frameConfig == null ? builds[0] : builds.find(c => c.config === hit.frameConfig);
   const got = forgeFromFrame(idx, w, fcfg || { mods: [], exilus: null, aura: null, arcanes: [] }, frame);
   forge.framePassive = PantheonWeapon.passiveForFrame(frame.name);
+  // (s54) The loadout's other weapons and its companion: the mods on them that give this weapon something.
+  let gifts = [];
+  try {
+    const lo = PantheonLoadout.fromPreset(hit.preset, account.vehicles), sources = [];
+    for (const key of ['primary', 'secondary', 'melee', 'companion']) {
+      const s = lo.slots[key], item = s && s.itemId ? account.arsenal.find(a => a.id && String(a.id).toLowerCase() === String(s.itemId).toLowerCase()) : null;
+      if (!item || copies.includes(item)) continue;
+      const builds = item.builds || [], cfg = s.config != null ? builds.find(c => c.config === s.config) : builds[0];
+      if (!cfg) continue;
+      sources.push({ from: (key === 'companion' ? 'your companion ' : '') + item.name, mods: (cfg.mods || []).concat([cfg.exilus]).filter(Boolean).map(m => ({ mod: idx.modById.get(m.type), rank: m.rank })).filter(m => m.mod) });
+    }
+    gifts = PantheonWeapon.gearGifts(w, sources);
+  } catch (e) { gifts = []; }
+  got.gifts = gifts;
   forge.frameFrom = { presetId: hit.preset.id, preset: hit.preset.name, frame: frame.name, config: fcfg ? CONFIG_LETTERS[fcfg.config] : hit.frameConfig == null ? '' : CONFIG_LETTERS[hit.frameConfig], emptyConfig: !fcfg,
-    got, choices: list.map(x => ({ id: x.preset.id, name: x.preset.name })) };
+    got, gifts, choices: list.map(x => ({ id: x.preset.id, name: x.preset.name })) };
   return forge.frameFrom;
 }
 // What was taken from a Warframe, in words: "2 set pieces, 1 arcane that buffs this weapon, aura Steel Charge, ...".
@@ -609,6 +625,7 @@ function forgeFrameGotText(got) {
   if (got.arcanes) parts.push(got.arcanes + (got.arcanes === 1 ? ' arcane that buffs' : ' arcanes that buff') + ' this weapon');
   if (got.aura) parts.push('aura ' + got.aura);
   if (got.shards) parts.push(got.shards + ' Archon shard' + (got.shards === 1 ? '' : 's') + ' that act' + (got.shards === 1 ? 's' : '') + ' on it');
+  for (const g of got.gifts || []) parts.push(g.name + ' on ' + g.from + ' (' + g.words + (g.needs ? '; counted as if ' + g.needs : '') + ')');
   return parts.length ? parts.join(', ') : 'nothing on it changes this weapon';
 }
 
@@ -1871,7 +1888,7 @@ function renderHephaestus() {
       framePassive: forge.framePassive || '', framePassiveActive: forge.framePassiveActive || 0, weaponClassName: forgeOwnSlots(w).class || '', weaponPunchThrough: forgeOwnPunchThrough(w),
       valence: forge.valence.element ? forge.valence : null,
       // The Warframe's Archon shards that act on this weapon, counted like mods.
-      extraSum: forgeExtraSum(PantheonWeapon.shardSum(liveShards, w).sum, frameOn ? forge.abilityBuffs : null, w),
+      extraSum: forgeExtraSum(PantheonWeapon.shardSum(liveShards, w).sum, frameOn ? forge.abilityBuffs : null, w, frameOn && forge.frameFrom ? forge.frameFrom.gifts : null),
       conditions: forge.conditions
     };
     // Weapons with several attacks (a rocket's hit and explosion, alt fire...): each attack separately, then added up.

@@ -1358,6 +1358,33 @@
     { colour: 'Topaz', stat: 'Secondary Critical Chance on Heat kills', category: 'Pistols', sum: null, words: 'secondary critical chance that builds with Heat kills', note: 'not counted yet' }
   ];
   // The shards that can act on this weapon.
+  // (s54) What the rest of a loadout gives a weapon: a mod on another weapon or on the companion whose words name
+  // this kind of weapon or "you". The game's Arsenal counts them (read on a player's loadouts, 2026-11-29: Tenacious
+  // Bond on the companion, +1.2 critical damage on all three weapons, added after the mods: 6.16x -> 7.4x, 2.4x ->
+  // 3.6x, 1.8x -> 3x; Amalgam Furax Body Count on the melee weapon, +45% fire rate on the secondary only: a Kuva
+  // Nukor 16 -> 20.5). A bond mod's gift waits for something about the companion (`needs`): Pantheon counts it as
+  // met and says so, as it cannot work out the companion's critical chance or Overshields.
+  const GEAR_GIFTS = [
+    { re: /\+(\d+(?:\.\d+)?)% Fire Rate for Secondary Weapons/i, fits: w => w.productCategory === 'Pistols', sum: m => ({ fireRate: Number(m[1]) / 100 }), words: m => '+' + m[1] + '% fire rate on secondary weapons' },
+    { re: /\+(\d+(?:\.\d+)?)% Reload Speed on Shotguns/i, fits: (w, cls) => cls === 'Shotgun', sum: m => ({ reloadSpeed: Number(m[1]) / 100 }), words: m => '+' + m[1] + '% reload speed on shotguns' },
+    { re: /If the Companion exceeds (\d+(?:\.\d+)?) Max Shields or Overshields then your fire rate is increased (\d+(?:\.\d+)?)%/i, fits: w => !isMelee(w), sum: m => ({ fireRate: Number(m[2]) / 100 }), words: m => '+' + m[2] + '% fire rate',
+      needs: m => 'your companion has over ' + m[1] + ' shields or Overshields' },
+    { re: /If the Companion's Critical Chance is over (\d+(?:\.\d+)?)% then you gain \+(\d+(?:\.\d+)?)x Final Critical Damage Multiplier/i, fits: () => true, sum: m => ({ critMultiplierFlat: Number(m[2]) }), words: m => '+' + m[2] + ' critical damage, after the mods',
+      needs: m => 'your companion\'s critical chance is over ' + m[1] + '%' }
+  ];
+  // sources: [{ from (its name), mods: [{ mod, rank }] }], this weapon's own mods left out.
+  // -> [{ from, name (the mod), sum, words, needs ('' when it waits for nothing) }].
+  function gearGifts(w, sources) {
+    const out = [], cls = weaponClass(w || {});
+    for (const src of sources || []) for (const slot of (src && src.mods) || []) {
+      const mod = slot && slot.mod, levels = (mod && mod.levelStats) || [];
+      if (!levels.length) continue;
+      const text = (levels[Math.max(0, Math.min(levels.length - 1, Math.round(Number(slot.rank) || 0)))].stats || []).join(' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+      for (const rule of GEAR_GIFTS) { const m = rule.re.exec(text); if (m && rule.fits(w || {}, cls)) out.push({ from: src.from || '', name: mod.name || '', sum: rule.sum(m), words: rule.words(m), needs: rule.needs ? rule.needs(m) : '' }); }
+    }
+    return out;
+  }
+  function giftSum(gifts) { const out = {}; for (const g of gifts || []) for (const [k, v] of Object.entries((g && g.sum) || {})) out[k] = (out[k] || 0) + (Number(v) || 0); return out; }
   function shardsFor(weapon) {
     const cat = (weapon || {}).productCategory;
     return WEAPON_SHARDS.filter(x => !x.category || x.category === cat);
@@ -1545,7 +1572,7 @@
     return { same: !onlyPicture.length && !onlyBuild.length, onlyPicture, onlyBuild, complete };
   }
 
-  const api = { TYPES, DT_TAG, SUM_ZERO, WEAPON_SHARDS, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts };
+  const api = { TYPES, DT_TAG, SUM_ZERO, WEAPON_SHARDS, gearGifts, giftSum, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonWeapon = api;
 })(typeof window !== 'undefined' ? window : globalThis);

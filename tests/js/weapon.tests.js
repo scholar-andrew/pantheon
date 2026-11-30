@@ -434,6 +434,23 @@
     return r.preTypes.Toxin === undefined && near(r.preTypes.Viral, 220 * 2.85) && Math.abs(r.preTypes.Viral * 2.65 - 1661.5) < 0.06 &&
       near(two.preTypes.Viral, 220 * 2.85) && near(two.preTypes.Heat, 220 * 0.6) && two.preTypes.Toxin === undefined;
   });
+  // (s54) Read in the game on a player's loadouts, 2026-11-29: Tenacious Bond on the companion (Acceltra 6.16x ->
+  // 7.4x, Stropha 2.4x -> 3.6x, Akarius 1.8x -> 3x); Amalgam Furax Body Count on the melee weapon (Kuva Nukor fire rate
+  // 16 -> 20.5, and no change on the Strun Wraith beside it).
+  T('loadout: a mod on another weapon or on the companion gives this weapon what its words say, and only the kind of weapon they name', () => {
+    const m = (name, line) => ({ mod: { name, uniqueName: '/t/' + name, levelStats: [{ stats: ['x'] }, { stats: [line] }] }, rank: 1 });
+    const sources = [{ from: 'Furax Wraith', mods: [m('Amalgam Furax Body Count', '+15s Combo Duration\r\n+45% Fire Rate for Secondary Weapons '), m('Amalgam Ripkas True Steel', '+187% Critical Chance (x2 for Heavy Attacks)\r\n+20% Reload Speed on Shotguns')] },
+      { from: 'your companion', mods: [m('Tenacious Bond', 'Headshot kills reduce Companion Recovery timer by 3s. If the Companion\'s Critical Chance is over 50% then you gain +1.2x Final Critical Damage Multiplier.'),
+        m('Reinforced Bond', 'If the Companion exceeds 1200 Max Shields or Overshields then your fire rate is increased 60%. Reloading restores 150 Overshields to your companion.'), null] }];
+    const gun = (name, cat, more) => Object.assign({ name, uniqueName: '/t/' + name, productCategory: cat, damagePerShot: [10].concat(new Array(19).fill(0)), totalDamage: 10, criticalChance: 0.1, criticalMultiplier: 2, procChance: 0.1, fireRate: 10, magazineSize: 10, reloadTime: 2 }, more || {});
+    const pistol = gun('Nukor', 'Pistols'), rifle = gun('Rifle', 'LongGuns'), blade = gun('Blade', 'Melee');
+    const names = w => W.gearGifts(w, sources).map(g => g.name).join(), sum = w => W.giftSum(W.gearGifts(w, sources));
+    const tb = W.gearGifts(blade, sources)[0];
+    const crit = W.computeWeapon({ weapon: rifle, mods: [{ mod: { name: 'VS', compatName: 'Rifle', levelStats: [{ stats: ['+120% Critical Damage'] }] }, rank: 0 }], extraSum: W.giftSum([tb]), conditions: {} });
+    return names(pistol) === 'Amalgam Furax Body Count,Tenacious Bond,Reinforced Bond' && near(sum(pistol).fireRate, 1.05) && near(sum(pistol).critMultiplierFlat, 1.2) &&
+      names(rifle) === 'Tenacious Bond,Reinforced Bond' && near(sum(rifle).fireRate, 0.6) && names(blade) === 'Tenacious Bond' && sum(blade).fireRate === undefined &&
+      /over 50%/.test(tb.needs) && W.gearGifts(pistol, sources)[0].needs === '' && near(crit.critMultiplier, 2 * 2.2 + 1.2) && W.gearGifts(pistol, []).length === 0 && W.gearGifts(pistol, null).length === 0;
+  });
   T('bonus element: a Kuva, Tenet or Coda weapon\'s bonus element is part of the base damage its elemental mods work on', () => {
     const slots = window.PantheonDamage.SLOTS, dps = new Array(20).fill(0); dps[slots.indexOf('Radiation')] = 21;
     const nukor = { name: 'Kuva Nukor', uniqueName: '/t/KuvaNukor', productCategory: 'Pistols', damagePerShot: dps, totalDamage: 21, criticalChance: 0.07, criticalMultiplier: 5, procChance: 0.5, fireRate: 10 };
