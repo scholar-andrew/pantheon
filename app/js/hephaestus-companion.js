@@ -25,7 +25,7 @@ function gearBench(def) {
   const gear = () => { if (typeof wiki !== 'undefined' && wiki) return wiki.gear || null; if (!state.wikiAsked && typeof loadWiki === 'function') { state.wikiAsked = true; loadWiki().then(() => redraw()); } return null; };
   const list = () => forgeList(def.file).filter(c => c && c.name && c.uniqueName && def.kinds.includes(C().kindOf(c))).concat(def.robots ? C().robots(gear()) : []).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
   // The thing on the bench; a MOA with the numbers its core and gyro give.
-  const now = () => { const c = state.id ? list().find(x => x.uniqueName === state.id) || null : null; return c && C().kindOf(c) === 'moa' ? Object.assign({}, c, C().moaStats(gear(), state.core, state.gyro) || {}) : c; };
+  const now = () => { const c = state.id ? list().find(x => x.uniqueName === state.id) || null : null; return c && C().kindOf(c) === 'moa' ? Object.assign({}, c, C().moaStats(gear(), state.core, state.gyro) || {}) : c && C().kindOf(c) === 'hound' ? Object.assign({}, c, C().houndStats(gear(), state.core, state.gyro) || {}) : c; };
   const empty = c => new Array(c ? C().slotsOf(c) : 10).fill(null);
   const redraw = () => { if (state.wrap && state.wrap.isConnected) state.wrap.replaceWith(render()); };
   const clear = () => { Object.assign(state, { id: '', mods: empty(null), open: null, query: '', from: '', buildId: '', name: '', saveMsg: '', core: '', gyro: '' }); redraw(); };
@@ -111,6 +111,17 @@ function gearBench(def) {
       parts.push(el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Its parts:'), sel('core', G.moa.cores, 'Core'), sel('gyro', G.moa.gyros, 'Gyro')),
         el('p', { class: 'dim' }, 'A MOA starts at ' + G.moa.base.health + ' health, ' + G.moa.base.shields + ' shields and ' + G.moa.base.armor + ' armour; its core and gyro add or take a share of each. The shares shown are those of a MOA before it is gilded; once gilded they count double, and the numbers here are those of a gilded MOA, as the Arsenal in the game shows them. The bracket and the model set its precepts and polarities, not these numbers.'));
     }
+    // (s54) A Hound's parts: its core sets its three numbers, its bracket adds or takes a share (kept in the build's
+    // "gyro" field, which a Hound has no other use for).
+    if (kind === 'hound' && G && G.hound && G.hound.cores) {
+      const pc = v => (v > 0 ? '+' : '') + (Math.round(v * 2000) / 10) + '%';
+      const sel = (key, table, label, words) => { const b = el('select', { class: 'field', 'aria-label': label }, el('option', { value: '' }, '\u2014 ' + label.toLowerCase() + ' \u2014'),
+        ...Object.keys(table || {}).map(n => el('option', { value: n }, n + ' (' + words(table[n]) + ')')));
+        b.value = state[key]; b.addEventListener('change', () => { state[key] = b.value; redraw(); }); return b; };
+      parts.push(el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Its parts:'), sel('core', G.hound.cores, 'Core', p => 'health ' + p.health + ', shields ' + p.shields + ', armour ' + p.armor),
+        sel('gyro', G.hound.brackets, 'Bracket', p => 'health ' + pc(p.health) + ', shields ' + pc(p.shields) + ', armour ' + pc(p.armor))),
+        el('p', { class: 'dim' }, 'A Hound takes its health, shields and armour from its core, and its bracket adds or takes a share of each. The shares shown are those of a gilded Hound, as the Arsenal in the game shows them. The model and the stabilizer set its precepts and polarities, not these numbers.'));
+    }
     const f = state.frame, known = def.link && (f.health > 0 || f.shields > 0 || f.armor > 0);
     const r = C().evaluate(c, slots, known ? f : null);
     const num = n => Math.round(n).toLocaleString('en-US');
@@ -127,7 +138,7 @@ function gearBench(def) {
       cards.push(el('div', { class: 'card' }, el('h2', {}, 'Ability ' + k), el('div', { class: 'value' }, Math.round(r.ability.values[k] * 100) + '%'),
         el('div', { class: 'note' }, r.ability.lines[k].length ? r.ability.lines[k].join(', ') : 'no mod changes it')));
     }
-    if (c.noNumbers) parts.push(el('p', { class: 'lo-message', role: 'status' }, kind === 'hound' ? 'A Hound\'s health, shields and armour are not in any data Pantheon has (the wiki keeps its figures hidden as unconfirmed), so there are no numbers. Its mods can still be fitted and saved.' : 'Pantheon has no numbers for this one.'));
+    if (c.noNumbers) parts.push(el('p', { class: 'lo-message', role: 'status' }, kind === 'hound' ? 'Choose the core of your Hound above to see its health, shields and armour. Its mods can be fitted and saved either way.' : 'Pantheon has no numbers for this one.'));
     else parts.push(el('div', { class: 'comp-cards' }, ...cards));
     // ---- A beast's own attacks (the wiki's list) ----
     const hits = C().attacksOf(G, c);

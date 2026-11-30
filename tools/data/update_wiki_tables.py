@@ -654,7 +654,7 @@ def gear_table():
     sources = [{"table": "gear", "module": "Module:Companions/data", "url": url, "readAt": now_ms,
                 "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "entries": len(companions)}]
     time.sleep(1)
-    titles = ["MOA (Companion)", "Netracells", "Deep Archimedea"]
+    titles = ["MOA (Companion)", "Hound (Companion)", "Netracells", "Deep Archimedea"]
     pages, missing = fetch_pages(titles)
     if missing:
         raise SystemExit("gear: the wiki has no page for %s; nothing changed" % ", ".join(missing))
@@ -671,6 +671,19 @@ def gear_table():
         moa[kind][m.group(2)] = {"health": float(m.group(3)) / 100, "shields": float(m.group(4)) / 100, "armor": float(m.group(5)) / 100}
     if len(moa["cores"]) < 3 or len(moa["gyros"]) < 5:
         WARNINGS.append("MOA (Companion): only %d cores and %d gyros were read" % (len(moa["cores"]), len(moa["gyros"])))
+
+    # (s54) A Hound: its core sets its three numbers, its bracket adds or takes a share of each (the first percent is
+    # the share before the Hound is gilded, as a MOA's; gilded it counts double). Read in the game, 2026-11-30: an Adlet
+    # core with a Zubb bracket has 315 health, 540 shields and 454 armour.
+    hound_text = pages["Hound (Companion)"]["content"]
+    hound = {"cores": {}, "brackets": {}}
+    for m in re.finditer(r"\[\[Core \(Component\)#[^|\]]*\|([^\]]+)\]\]'''<br/>(\d+) Base Health<br/>(\d+) Base Shields<br/>(\d+) Base Armor", hound_text):
+        hound["cores"][m.group(1)] = {"health": int(m.group(2)), "shields": int(m.group(3)), "armor": int(m.group(4))}
+    share = r"([+-][\d.]+)% '''\([^)]*\)''' "
+    for m in re.finditer(r"\[\[Bracket#[^|\]]*\|([^\]]+)\]\]'''<br/>" + share + "Health<br/>" + share + "Shields<br/>" + share + "Armor", hound_text):
+        hound["brackets"][m.group(1)] = {"health": float(m.group(2)) / 100, "shields": float(m.group(3)) / 100, "armor": float(m.group(4)) / 100}
+    if len(hound["cores"]) < 3 or len(hound["brackets"]) < 3:
+        WARNINGS.append("Hound (Companion): only %d cores and %d brackets were read" % (len(hound["cores"]), len(hound["brackets"])))
 
     def section(text_, heading):
         m = re.search(r"\n=+\s*" + re.escape(heading) + r"\s*=+\s*\n", text_)
@@ -690,8 +703,8 @@ def gear_table():
     for t in titles:
         sources.append({"table": "gear", "module": "Page: " + t, "url": "https://wiki.warframe.com/w/" + urllib.parse.quote(t.replace(" ", "_")),
                         "readAt": now_ms, "sha256": hashlib.sha256(pages[t]["content"].encode("utf-8")).hexdigest(), "rev": pages[t].get("rev", ""),
-                        "entries": {"MOA (Companion)": len(moa["cores"]) + len(moa["gyros"]), "Netracells": len(keyglyphs), "Deep Archimedea": len(deviations) + len(risks)}[t]})
-    rows = {"names": companions, "companions": companions, "moa": moa, "netracell": {"keyglyphs": keyglyphs},
+                        "entries": {"MOA (Companion)": len(moa["cores"]) + len(moa["gyros"]), "Hound (Companion)": len(hound["cores"]) + len(hound["brackets"]), "Netracells": len(keyglyphs), "Deep Archimedea": len(deviations) + len(risks)}[t]})
+    rows = {"names": companions, "companions": companions, "moa": moa, "hound": hound, "netracell": {"keyglyphs": keyglyphs},
             "archimedea": {"deviations": deviations, "risks": risks}}
     if len(keyglyphs) < 5 or len(deviations) < 10 or len(risks) < 10:
         raise SystemExit("gear: only %d keyglyphs, %d deviations, %d risk variables read; nothing changed" % (len(keyglyphs), len(deviations), len(risks)))

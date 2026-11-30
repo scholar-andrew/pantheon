@@ -331,41 +331,6 @@
    "entries": 166
   },
   {
-   "table": "gear",
-   "module": "Module:Companions/data",
-   "url": "https://wiki.warframe.com/index.php?title=Module:Companions/data&action=raw",
-   "readAt": 1795832374972,
-   "sha256": "a071dd78100536a7eaa63d8ccae4460bdf34729f30b2005f8671167576da2e90",
-   "entries": 40
-  },
-  {
-   "table": "gear",
-   "module": "Page: MOA (Companion)",
-   "url": "https://wiki.warframe.com/w/MOA_%28Companion%29",
-   "readAt": 1795832374972,
-   "sha256": "27dfc4ab3b3ded7b820fb8ca205a228dcd214b87f2f51184e08a8527ce21fe40",
-   "rev": "2026-11-02T01:00:20Z",
-   "entries": 12
-  },
-  {
-   "table": "gear",
-   "module": "Page: Netracells",
-   "url": "https://wiki.warframe.com/w/Netracells",
-   "readAt": 1795832374972,
-   "sha256": "3091b50cb7d8b12a68e766ae8128e062fa853bb8e511e1f6d4d1251e08957da3",
-   "rev": "2026-10-08T20:38:41Z",
-   "entries": 8
-  },
-  {
-   "table": "gear",
-   "module": "Page: Deep Archimedea",
-   "url": "https://wiki.warframe.com/w/Deep_Archimedea",
-   "readAt": 1795832374972,
-   "sha256": "4bcce6544b5a1d1b7536bea63ee75b2a48b2ac787dcd9add300df0c3b371add4",
-   "rev": "2026-10-28T08:15:09Z",
-   "entries": 39
-  },
-  {
    "table": "weapon-melee",
    "module": "Module:Weapons/data/melee",
    "url": "https://wiki.warframe.com/index.php?title=Module:Weapons/data/melee&action=raw",
@@ -460,6 +425,50 @@
    "readAt": 1796025522727,
    "sha256": "7c27c73434d2e4f44e8a817635b490d3ea5f2722cf7fc29f256353e559ed4448",
    "entries": 7
+  },
+  {
+   "table": "gear",
+   "module": "Module:Companions/data",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Companions/data&action=raw",
+   "readAt": 1796025878774,
+   "sha256": "a071dd78100536a7eaa63d8ccae4460bdf34729f30b2005f8671167576da2e90",
+   "entries": 40
+  },
+  {
+   "table": "gear",
+   "module": "Page: MOA (Companion)",
+   "url": "https://wiki.warframe.com/w/MOA_%28Companion%29",
+   "readAt": 1796025878774,
+   "sha256": "27dfc4ab3b3ded7b820fb8ca205a228dcd214b87f2f51184e08a8527ce21fe40",
+   "rev": "2026-11-02T01:00:20Z",
+   "entries": 12
+  },
+  {
+   "table": "gear",
+   "module": "Page: Hound (Companion)",
+   "url": "https://wiki.warframe.com/w/Hound_%28Companion%29",
+   "readAt": 1796025878774,
+   "sha256": "1159b987bd6617431ea2725c21c9ca50efaa8c85f8c41b6f900ef47f2e788214",
+   "rev": "2026-11-13T00:58:28Z",
+   "entries": 6
+  },
+  {
+   "table": "gear",
+   "module": "Page: Netracells",
+   "url": "https://wiki.warframe.com/w/Netracells",
+   "readAt": 1796025878774,
+   "sha256": "3091b50cb7d8b12a68e766ae8128e062fa853bb8e511e1f6d4d1251e08957da3",
+   "rev": "2026-10-08T20:38:41Z",
+   "entries": 8
+  },
+  {
+   "table": "gear",
+   "module": "Page: Deep Archimedea",
+   "url": "https://wiki.warframe.com/w/Deep_Archimedea",
+   "readAt": 1796025878774,
+   "sha256": "4bcce6544b5a1d1b7536bea63ee75b2a48b2ac787dcd9add300df0c3b371add4",
+   "rev": "2026-10-28T08:15:09Z",
+   "entries": 39
   }
  ],
  "warnings": [

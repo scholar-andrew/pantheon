@@ -120,10 +120,11 @@
     }
     if (isVehicle) out.ability = { values: ability, lines: abilityLines };
     for (const k of list) {
-      const base = (Number(c && c[BASE_KEY[k]]) || 0) + rankGain(c, k), of = frame && Number(frame[k]) > 0 ? Number(frame[k]) : null;
+      const own = c && c.share ? Number(c.share[k]) || 0 : 0;   // a Hound's bracket: adds to the mods' percents
+      const raw = (Number(c && c[BASE_KEY[k]]) || 0) + rankGain(c, k), base = raw * (1 + own), of = frame && Number(frame[k]) > 0 ? Number(frame[k]) : null;
       const linked = link[k] ? (of == null ? 0 : link[k] * of) : 0;
       if (link[k] && of == null) out.needsFrame = true;
-      out.stats[k] = { label: LABEL[k], base, percent: pct[k] || 0, linkShare: link[k] || 0, link: linked, value: base * (1 + (pct[k] || 0)) + linked, lines: lines[k] };
+      out.stats[k] = { label: LABEL[k], base, percent: pct[k] || 0, linkShare: link[k] || 0, link: linked, value: raw * (1 + own + (pct[k] || 0)) + linked, lines: lines[k] };
     }
     return out;
   }
@@ -131,8 +132,8 @@
   // ---- s52, the large gaps: MOAs and Hounds, capacity, a beast's own attacks, a companion's own precepts ----
   // gear: app/data/wiki/gear.json's data (the WARFRAME Wiki's companion list, a MOA's parts, read by
   // tools/data/update_wiki_tables.py --gear).
-  // The MOA and Hound models as records the bench can hold. A MOA's numbers come from its parts (moaStats); the wiki
-  // gives no figures for a Hound, so a Hound has none (noNumbers).
+  // The MOA and Hound models as records the bench can hold. A MOA's numbers come from its parts (moaStats), a
+  // Hound's from its core and bracket (houndStats): until a core is chosen a Hound has none (noNumbers).
   function robots(gear) {
     const out = [];
     for (const [id, row] of Object.entries((gear && gear.companions) || {})) {
@@ -151,6 +152,18 @@
   // double ones in its table of parts; its top of 473 health is 350 x 1.35. GILDED is that doubling.
   // Returns { health, shield, armor } (export field names) or null without the base figures.
   const GILDED = 2;
+  // (s54) A Hound's health, shield and armour: its core's three figures, and the share its bracket adds or takes,
+  // doubled as the Hound is gilded (the wiki's page Hound (Companion); read in the game, 2026-11-30: an Adlet core
+  // and a Zubb bracket, 315 health, 540 shields, 454 armour = 350 x 0.9, 450 x 1.2, 350 x 1.3). The wiki says the
+  // bracket's share adds to the percents of mods, so it is kept apart as `share` and evaluate adds the two.
+  // Returns { health, shield, armor, share, noNumbers: false }, or null without a core.
+  function houndStats(gear, core, bracket) {
+    const h = gear && gear.hound, base = h && h.cores && h.cores[core];
+    if (!base) return null;
+    const b = (h.brackets && h.brackets[bracket]) || {};
+    const share = {}; for (const k of STATS) share[k] = GILDED * (Number(b[k]) || 0);
+    return { health: Number(base.health) || 0, shield: Number(base.shields) || 0, armor: Number(base.armor) || 0, share, noNumbers: false };
+  }
   function moaStats(gear, core, gyro) {
     const m = gear && gear.moa, base = m && m.base;
     if (!base) return null;
@@ -210,7 +223,7 @@
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  const api = { slotsOf, vehicle, SLOTS, STATS, LABEL, kindOf, compats, modFits, modGives, evaluate, robots, moaStats, fitCapacity, attacksOf, clawsRecord, precepts };
+  const api = { slotsOf, vehicle, SLOTS, STATS, LABEL, kindOf, compats, modFits, modGives, evaluate, robots, moaStats, houndStats, fitCapacity, attacksOf, clawsRecord, precepts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonCompanion = api;
 })(typeof window !== 'undefined' ? window : globalThis);

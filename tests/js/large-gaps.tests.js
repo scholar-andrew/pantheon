@@ -7,6 +7,15 @@
   const gear = { companions: { '/Lotus/M/Para': { name: 'Para Moa', type: 'MOA' }, '/Lotus/H/Bhaira': { name: 'Bhaira Hound', type: 'Hound' },
       '/Lotus/K/Adarza': { name: 'Adarza Kavat', type: 'Kavat', polarities: ['AP_PRECEPT', 'AP_PRECEPT'], attacks: [{ name: 'Adarza Claws', damage: { Puncture: 45, Slash: 45 }, critChance: 0.3, critMultiplier: 2.5, statusChance: 0.05 }] } },
     moa: { base: { health: 350, shields: 350, armor: 350 }, cores: { Drex: { health: 0.05, shields: 0.075, armor: 0.025 } }, gyros: { Atheca: { health: 0.1, shields: -0.025, armor: -0.025 } } } };
+  T('a Hound takes its numbers from its core and its bracket, the bracket counting double as on a gilded Hound: an Adlet core with a Zubb bracket has 315 health, 540 shields and 455 armour; the bracket\'s share adds to a mod\'s percent; with no core chosen it has no numbers', () => {
+    const g = { hound: { cores: { Adlet: { health: 350, shields: 450, armor: 350 } }, brackets: { Zubb: { health: -0.05, shields: 0.1, armor: 0.15 } } } };
+    const hound = { name: 'Bhaira Hound', uniqueName: '/Lotus/H/Bhaira', productCategory: 'MoaPets', robot: 'hound', noNumbers: true };
+    const s = C.houndStats(g, 'Adlet', 'Zubb'), c = Object.assign({}, hound, s), r = C.evaluate(c, [], null).stats;
+    const more = C.evaluate(c, [{ mod: { name: 'Calculated Redirection', compatName: 'COMPANION', levelStats: [{ stats: ['+100% Shield Capacity'] }] }, rank: 0 }], null).stats;
+    const near = (a, b) => Math.abs(a - b) < 1e-6;
+    return c.noNumbers === false && near(r.health.value, 315) && near(r.shields.value, 540) && near(r.armor.value, 455) && near(r.shields.base, 540) && near(more.shields.value, 450 * 2.2)
+      && C.houndStats(g, '', 'Zubb') === null && C.houndStats({}, 'Adlet', 'Zubb') === null && near(C.evaluate(Object.assign({}, hound, C.houndStats(g, 'Adlet', '')), [], null).stats.shields.value, 450);
+  });
   T('companions: a MOA is made from the wiki\'s models with its numbers from its core and gyro; a Hound has no numbers; each takes its own kind of mod', () => {
     const r = C.robots(gear), moa = r.find(x => x.name === 'Para Moa'), hound = r.find(x => x.name === 'Bhaira Hound');
     const s = C.moaStats(gear, 'Drex', 'Atheca'), bare = C.moaStats(gear, '', ''), mod = n => ({ compatName: n, levelStats: [{ stats: ['x'] }] });
