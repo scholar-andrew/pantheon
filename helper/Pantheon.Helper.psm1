@@ -440,7 +440,10 @@ function Get-PantheonUserSettings {
         keep = @(); marketPrices = 'on'
         # Plan 32 (the owner, 2026-11-30): seeing a Warframe update through (starting the game's launcher, pressing its
         # optimize prompt, closing it) is opt-in: off until switched on.
-        gameUpdater = 'off' }
+        gameUpdater = 'off'
+        # Plan 32, part 2: waking the PC when an update is expected is its own switch, off at first; and the player's
+        # own time for an expected update ("2026-12-09 11:00", local time; '' for none).
+        gameUpdaterWake = 'off'; gameUpdaterWakeAt = '' }
     $path = Join-Path $Settings.ConfigRoot 'settings.json'
     if (Test-Path -LiteralPath $path) {
         try {
@@ -458,7 +461,8 @@ function Get-PantheonUserSettings {
             if ($saved.PSObject.Properties.Name -contains 'invigorationLookup' -and @('on', 'off') -contains $saved.invigorationLookup) { $result.invigorationLookup = [string]$saved.invigorationLookup }
             if ($saved.PSObject.Properties.Name -contains 'liveExtras' -and @('on', 'off') -contains $saved.liveExtras) { $result.liveExtras = [string]$saved.liveExtras }
             if ($saved.PSObject.Properties.Name -contains 'keep') { $result.keep = @(@($saved.keep) | Where-Object { $_ -is [string] -and $_.Length -ge 1 -and $_.Length -le 80 -and $_ -notmatch '[<>]' } | Select-Object -First 300) }
-            foreach ($k in @('ownWindow', 'keepRunning', 'wikiData', 'cephalon', 'marketPrices', 'gameUpdater')) { if ($saved.PSObject.Properties.Name -contains $k -and @('on', 'off') -contains $saved.$k) { $result[$k] = [string]$saved.$k } }
+            foreach ($k in @('ownWindow', 'keepRunning', 'wikiData', 'cephalon', 'marketPrices', 'gameUpdater', 'gameUpdaterWake')) { if ($saved.PSObject.Properties.Name -contains $k -and @('on', 'off') -contains $saved.$k) { $result[$k] = [string]$saved.$k } }
+            if ($saved.PSObject.Properties.Name -contains 'gameUpdaterWakeAt' -and [string]$saved.gameUpdaterWakeAt -match '^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2})?$') { $result.gameUpdaterWakeAt = [string]$saved.gameUpdaterWakeAt }
             if ($saved.PSObject.Properties.Name -contains 'cephalonModel' -and $saved.cephalonModel -is [string] -and ($saved.cephalonModel -eq '' -or (Test-PantheonCephalonModelName $saved.cephalonModel))) { $result.cephalonModel = [string]$saved.cephalonModel }
             if ($saved.PSObject.Properties.Name -contains 'textSize' -and [string]$saved.textSize -match '^\d{2,3}$' -and [int]$saved.textSize -ge 50 -and [int]$saved.textSize -le 300) { $result.textSize = [int]$saved.textSize }
             if ($saved.PSObject.Properties.Name -contains 'invigorationName' -and $saved.invigorationName -is [string]) { $result.invigorationName = (ConvertTo-PantheonInvigorationName -Value $saved.invigorationName) }
@@ -729,7 +733,23 @@ function Update-PantheonUpdaterWatch {
             if ($kairos.phone.on -and $kairos.phone.topic) { [void](Send-PantheonPhoneAlert -Settings $State.Settings -Topic $kairos.phone.topic -Text ([string]$text)) }
         } catch { }
     }.GetNewClosure()
-    [void](Update-PantheonGameUpdater -Settings $State.Settings -On ($user.gameUpdater -eq 'on') -WorldBuild $build -Notify $notify -Clock $State.UpdaterClock)
+    $now = Get-PantheonNowMs
+    if (($now - [long]$State.UpdaterClock.at) -lt 15000) { return }
+    $State.UpdaterClock.at = $now
+    $on = ($user.gameUpdater -eq 'on')
+    [void](Update-PantheonGameUpdater -Settings $State.Settings -On $on -WorldBuild $build -Notify $notify -Clock $null)
+    # Part 2: waking the PC for an update that is expected. The windows are the news watch's own (announced dates
+    # and times in DE's posts, the usual hours once enough posts are kept) and the player's own time.
+    $wakeOn = ($on -and $user.gameUpdaterWake -eq 'on')
+    $windows = @()
+    if ($wakeOn) {
+        try { $windows = @(Get-PantheonNewsWindows -Index @(Get-PantheonNewsIndex -Settings $State.Settings) -State (Get-PantheonNewsState -Settings $State.Settings) -NowMs $now) } catch { $windows = @() }
+        $own = ConvertTo-PantheonWakeTime ([string]$user.gameUpdaterWakeAt)
+        if ($own -gt 0) { $windows += [pscustomobject]@{ from = $own; to = $own + 3 * 3600000; reason = 'your time'; text = [string]$user.gameUpdaterWakeAt } }
+    }
+    $rec = Update-PantheonUpdateWake -Settings $State.Settings -On $wakeOn -Windows $windows -WorldBuild $build -Notify $notify
+    # While the PC is held awake for a window, the build the servers run is asked for every five minutes.
+    if ($rec -and [long]$rec.awakeFor) { try { [void](Update-PantheonWorldState -Settings $State.Settings -MaxAgeMs 300000) } catch { } }
 }
 
 function Update-PantheonBackgroundWatch {
@@ -968,6 +988,8 @@ function Invoke-PantheonApi {
                 phase = [string]$rec.phase; note = [string]$rec.note; noteAt = [long]$rec.noteAt
                 installedBuild = (ConvertTo-PantheonBuildStamp (Get-PantheonInstalledBuild)); worldBuild = $(if ($world -and $world.ok) { ConvertTo-PantheonBuildStamp ([string]$world.buildLabel) } else { '' })
                 log = @($rec.log | Select-Object -Last 10)
+                wake = [ordered]@{ setting = (Get-PantheonUserSettings -Settings $State.Settings).gameUpdaterWake; when = [string](Get-PantheonUserSettings -Settings $State.Settings).gameUpdaterWakeAt
+                    plan = $rec.wakePlan; taskAt = [long]$rec.wakeTaskAt; holding = ([long]$rec.awakeFor -gt 0); problem = [string]$rec.wakeProblem }
             })
         }
         '/api/integrity' {
@@ -1009,7 +1031,8 @@ function Invoke-PantheonApi {
                         if ($list.Count -gt 300 -or @($list | Where-Object { $_ -isnot [string] -or $_.Length -lt 1 -or $_.Length -gt 80 -or $_ -match '[<>]' }).Count) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Keep-rules are up to 300 plain names' }; return }
                         $changes.keep = @($list | Select-Object -Unique)
                     }
-                    { $_ -eq 'ownWindow' -or $_ -eq 'keepRunning' -or $_ -eq 'wikiData' -or $_ -eq 'cephalon' -or $_ -eq 'marketPrices' -or $_ -eq 'gameUpdater' } { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes[$p.Name] = [string]$p.Value }
+                    { $_ -eq 'ownWindow' -or $_ -eq 'keepRunning' -or $_ -eq 'wikiData' -or $_ -eq 'cephalon' -or $_ -eq 'marketPrices' -or $_ -eq 'gameUpdater' -or $_ -eq 'gameUpdaterWake' } { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes[$p.Name] = [string]$p.Value }
+                    'gameUpdaterWakeAt' { if ([string]$p.Value -notmatch '^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2})?$') { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use a date and time like 2026-12-09 11:00, or nothing' }; return }; $changes.gameUpdaterWakeAt = [string]$p.Value }
                     'textSize' {
                         if ([string]$p.Value -notmatch '^\d{2,3}$' -or [int]$p.Value -lt 50 -or [int]$p.Value -gt 300) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use a whole number from 50 to 300' }; return }
                         $changes.textSize = [int]$p.Value

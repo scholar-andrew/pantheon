@@ -285,7 +285,9 @@ function Get-PantheonUpdaterPath { param($Settings) return (Join-Path $Settings.
 
 function Get-PantheonUpdaterRecord {
     param($Settings)
-    $rec = [ordered]@{ phase = 'idle'; build = ''; startedAt = 0L; phaseAt = 0L; triedBuild = ''; triedAt = 0L; closeAskedAt = 0L; note = ''; noteAt = 0L; installedBuild = ''; worldBuild = ''; lastPrompt = $null; log = @() }
+    $rec = [ordered]@{ phase = 'idle'; build = ''; startedAt = 0L; phaseAt = 0L; triedBuild = ''; triedAt = 0L; closeAskedAt = 0L; note = ''; noteAt = 0L; installedBuild = ''; worldBuild = ''; lastPrompt = $null; log = @()
+        # The wake (part 2): when the update was last seen done, the window the PC is held awake for, the plan, the task's time, missed windows.
+        updatedAt = 0L; awakeFor = 0L; wakePlan = $null; wakeTaskAt = 0L; wakeMissed = @(); wakeProblem = '' }
     try {
         $path = Get-PantheonUpdaterPath -Settings $Settings
         if (Test-Path -LiteralPath $path) {
@@ -338,6 +340,7 @@ function Update-PantheonGameUpdater {
     }
     if ($problem) { $step.phase = 'idle'; $step.notice = "The Warframe launcher could not be started ($problem)." }
     if ($step.phase -ne [string]$rec.phase) { $rec.phaseAt = $now; if ($step.phase -eq 'idle') { $rec.closeAskedAt = 0L } }
+    if ($step.phase -eq 'updated' -and [string]$rec.phase -eq 'updating') { $rec.updatedAt = $now }
     $rec.phase = $step.phase; $rec.build = $step.build
     $rec.installedBuild = ConvertTo-PantheonBuildStamp $facts.installedBuild; $rec.worldBuild = ConvertTo-PantheonBuildStamp $WorldBuild
     if ($step.notice -or $step.why) { $rec.note = $(if ($step.notice) { $step.notice } else { $step.why }); $rec.noteAt = $now }
@@ -349,6 +352,200 @@ function Update-PantheonGameUpdater {
     return $rec
 }
 
+
+# ---- Waking the PC for an update that is expected (plan 32, part 2; opt-in: the setting gameUpdaterWake) ----
+# When an update is expected in a window of time (an announced date or time in DE's news, the usual hour of updates
+# and hotfixes once enough are known, or a time the player enters), Pantheon asks Windows to wake the PC at the
+# window's start (a task in Windows' own Task Scheduler with "wake the computer to run this task"), keeps the PC
+# awake while it waits for the update and sees it through, and afterwards puts the PC back to sleep if it was asleep
+# when the task fired and nobody has touched it since. A window that passes with no update is planned again for the
+# same hour on the following days.
+$script:WakeTaskName = 'Pantheon - wake for a Warframe update'
+$script:WakeMinWindowMs = 3 * 3600000     # a window is waited for at least this long ("a few hours")
+$script:WakeMaxWindowMs = 5 * 3600000
+$script:WakeRetryDays = 3                 # a missed window is tried again at the same hour this many days
+$script:WakeLeadMs = 5 * 60000            # the PC is woken this long before the window
+
+function Get-PantheonWakePlan {
+    # The next window to wake for, with no side effect.
+    # $Now ms; $Windows: [{ from, to, reason, text }] (the news watch's anticipation windows and the player's own
+    # time, any order); $Missed: [{ from, to, reason }] windows that passed with no update (kept by the caller).
+    # A window counts when its reason is one that speaks of an update's time ('announced', 'your time', or a
+    # 'usual ... time'); 'new game build' is the update itself and needs no waking. A missed window comes again at
+    # the same hour on each of the next $WakeRetryDays days. Returns { wakeAt, from, to, reason, text } for the
+    # earliest window that has not ended, or $null. Each window is at least three and at most five hours long.
+    param([long]$Now, $Windows, $Missed)
+    $day = 24 * 3600000L
+    $all = New-Object System.Collections.ArrayList
+    foreach ($w in @($Windows | Where-Object { $null -ne $_ })) {
+        if ([string]$w.reason -notmatch '^(announced|your time|usual .+ time)$') { continue }
+        [void]$all.Add([pscustomobject]@{ from = [long]$w.from; to = [long]$w.to; reason = [string]$w.reason; text = [string]$w.text })
+    }
+    foreach ($m in @($Missed | Where-Object { $null -ne $_ })) {
+        for ($i = 1; $i -le $script:WakeRetryDays; $i++) {
+            [void]$all.Add([pscustomobject]@{ from = [long]$m.from + $i * $day; to = [long]$m.to + $i * $day; reason = 'again after ' + [string]$m.reason; text = 'day ' + $i })
+        }
+    }
+    $best = $null
+    foreach ($w in $all) {
+        $len = [math]::Min($script:WakeMaxWindowMs, [math]::Max($script:WakeMinWindowMs, $w.to - $w.from))
+        $to = $w.from + $len
+        if ($to -le $Now) { continue }
+        if ($null -eq $best -or $w.from -lt $best.from) { $best = [pscustomobject]@{ wakeAt = $w.from - $script:WakeLeadMs; from = $w.from; to = $to; reason = $w.reason; text = $w.text } }
+    }
+    return $best
+}
+
+function Get-PantheonWakeStep {
+    # What to do about staying awake and sleeping again, with no side effect.
+    # $Now ms; $Plan (Get-PantheonWakePlan, or $null); $Wake: what the wake task wrote ({ at, wasAsleep }, or $null);
+    # $Record: { phase (the updater's), awakeFor (the window's `from` Pantheon is holding the PC awake for, or 0),
+    #   updatedAt (when an update was last seen through) }; $Facts: { updateOut (the servers run a newer build),
+    #   lastInputAt (when the player last touched the PC) }.
+    # Returns { hold (keep the PC awake now), sleep (put it to sleep now), missed (the window to remember as passed
+    #   with no update, or $null), done (the hold is over), why }.
+    # Held from the wake to the window's end while no update is out, and for as long as the updater is at work. When
+    # the hold ends, the PC is put to sleep only if the wake task found it asleep and nobody has touched it since.
+    param([long]$Now, $Plan, $Wake, $Record, $Facts)
+    $out = [ordered]@{ hold = $false; sleep = $false; missed = $null; done = $false; why = '' }
+    $busy = (@('updating', 'updated', 'optimizing', 'closing') -contains [string]$Record.phase)
+    $holding = [long]$Record.awakeFor
+    $inWindow = ($Plan -and $Now -ge [long]$Plan.wakeAt -and $Now -lt [long]$Plan.to)
+    if (-not $holding) {
+        if ($inWindow) { $out.hold = $true; $out.why = 'Waiting for the update that is expected' } elseif ($busy) { $out.hold = $true; $out.why = 'Seeing the update through' }
+        return [pscustomobject]$out
+    }
+    if ($busy) { $out.hold = $true; $out.why = 'Seeing the update through'; return [pscustomobject]$out }
+    $seenThrough = ([long]$Record.updatedAt -ge $holding - $script:WakeLeadMs)
+    if (-not $seenThrough -and $inWindow -and [long]$Plan.from -eq $holding) { $out.hold = $true; $out.why = 'Waiting for the update that is expected'; return [pscustomobject]$out }
+    # The hold is over: the update was seen through, or the window passed.
+    $out.done = $true
+    if (-not $seenThrough -and -not $Facts.updateOut) { $out.missed = $holding; $out.why = 'The update did not come in this window' } else { $out.why = 'Done' }
+    $asleepBefore = ($Wake -and $Wake.wasAsleep -and [long]$Wake.at -ge $holding - 2 * $script:WakeLeadMs)
+    $untouched = ($Wake -and [long]$Facts.lastInputAt -le [long]$Wake.at + 60000)
+    if ($asleepBefore -and $untouched) { $out.sleep = $true }
+    return [pscustomobject]$out
+}
+
+function ConvertTo-PantheonWakeTime {
+    # The player's own time for an expected update ("2026-12-09 11:00", local time) as ms, or 0 when empty or wrong.
+    param([string]$Text)
+    $m = [regex]::Match([string]$Text, '^\s*(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})\s*$')
+    if (-not $m.Success) { return 0L }
+    try {
+        $local = New-Object DateTime ([int]$m.Groups[1].Value, [int]$m.Groups[2].Value, [int]$m.Groups[3].Value, [int]$m.Groups[4].Value, [int]$m.Groups[5].Value, 0, [DateTimeKind]::Local)
+        return [long]($local.ToUniversalTime() - [datetime]'1970-01-01').TotalMilliseconds
+    } catch { return 0L }
+}
+
+# ---- What touches Windows for the wake (not run in any test) ----
+
+function Initialize-PantheonWakeNative {
+    if ('Pantheon.WakeWin' -as [type]) { return }
+    Add-Type -Namespace Pantheon -Name WakeWin -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);
+[StructLayout(LayoutKind.Sequential)] public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+[DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+[DllImport("kernel32.dll")] public static extern uint GetTickCount();
+public static uint IdleMs() { LASTINPUTINFO i = new LASTINPUTINFO(); i.cbSize = 8; if (!GetLastInputInfo(ref i)) return 0; return GetTickCount() - i.dwTime; }
+'@
+    Add-Type -AssemblyName System.Windows.Forms
+}
+
+function Set-PantheonKeepAwake {
+    # On: Windows is asked not to sleep by itself while this thread says so (the screen may still go dark). Off: the
+    # request is withdrawn. Must be called on the same thread each time (the helper's loop).
+    param([bool]$On)
+    Initialize-PantheonWakeNative
+    $ES_CONTINUOUS = [uint32]2147483648; $ES_SYSTEM_REQUIRED = [uint32]1
+    [void][Pantheon.WakeWin]::SetThreadExecutionState($(if ($On) { $ES_CONTINUOUS -bor $ES_SYSTEM_REQUIRED } else { $ES_CONTINUOUS }))
+}
+
+function Get-PantheonLastInputMs {
+    # When the player last touched the keyboard or mouse (unix ms).
+    Initialize-PantheonWakeNative
+    return [long]([datetime]::UtcNow - [datetime]'1970-01-01').TotalMilliseconds - [long][Pantheon.WakeWin]::IdleMs()
+}
+
+function Suspend-PantheonComputer {
+    Initialize-PantheonWakeNative
+    return [System.Windows.Forms.Application]::SetSuspendState([System.Windows.Forms.PowerState]::Suspend, $false, $false)
+}
+
+function Set-PantheonWakeTask {
+    # Makes, moves or removes the wake task. $WakeAt ms (0: remove). '' when done, else why not. The task runs
+    # helper\Wake-Pantheon.ps1 as the player, without administrator rights, and wakes the PC to do it.
+    param([long]$WakeAt, [string]$DataRoot)
+    try {
+        $have = Get-ScheduledTask -TaskName $script:WakeTaskName -ErrorAction SilentlyContinue
+        if ($WakeAt -le 0) { if ($have) { Unregister-ScheduledTask -TaskName $script:WakeTaskName -Confirm:$false }; return '' }
+        $when = ([datetime]'1970-01-01').AddMilliseconds($WakeAt).ToLocalTime()
+        $script = Join-Path $PSScriptRoot 'Wake-Pantheon.ps1'
+        $arg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -DataRoot "{1}"' -f $script, $DataRoot
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
+        $trigger = New-ScheduledTaskTrigger -Once -At $when
+        $set = New-ScheduledTaskSettingsSet -WakeToRun -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+        [void](Register-ScheduledTask -TaskName $script:WakeTaskName -Action $action -Trigger $trigger -Settings $set -Description 'Wakes this PC when a Warframe update is expected, so Pantheon can see it through. Made by Pantheon (Settings > Warframe updates); removed when that is switched off.' -Force -ErrorAction Stop)
+        return ''
+    } catch { return $_.Exception.Message }
+}
+
+function Get-PantheonWakeNote {
+    # What the wake task wrote when it last ran: { at, wasAsleep }, or $null.
+    param($Settings)
+    try {
+        $p = Join-Path $Settings.DataRoot 'wake.json'
+        if (Test-Path -LiteralPath $p) { return ([System.IO.File]::ReadAllText($p, $script:UpdUtf8) | ConvertFrom-Json) }
+    } catch { }
+    return $null
+}
+
+function Update-PantheonUpdateWake {
+    # One step of the wake, from the helper's loop, after Update-PantheonGameUpdater. $On: both settings are on.
+    # $Windows: the windows an update is expected in (see Get-PantheonWakePlan). Keeps the wake task at the next
+    # window, holds the PC awake, and puts it to sleep again as Get-PantheonWakeStep says. Returns the record.
+    param($Settings, [bool]$On, $Windows, [string]$WorldBuild, [scriptblock]$Notify)
+    if ($env:PANTHEON_UPDATER -eq 'off' -or $env:PANTHEON_WATCH -eq 'off') { return $null }
+    $rec = Get-PantheonUpdaterRecord -Settings $Settings
+    $now = [long]([datetime]::UtcNow - [datetime]'1970-01-01').TotalMilliseconds
+    if (-not $On) {
+        if ([long]$rec.wakeTaskAt -or [long]$rec.awakeFor) { [void](Set-PantheonWakeTask -WakeAt 0 -DataRoot $Settings.DataRoot); Set-PantheonKeepAwake -On $false; $rec.wakeTaskAt = 0L; $rec.awakeFor = 0L; $rec.wakePlan = $null; Save-PantheonUpdaterRecord -Settings $Settings -Record $rec }
+        return $rec
+    }
+    $missed = @($rec.wakeMissed | Where-Object { $null -ne $_ -and ($now - [long]$_.from) -lt ($script:WakeRetryDays + 1) * 24 * 3600000L })
+    $plan = Get-PantheonWakePlan -Now $now -Windows $Windows -Missed $missed
+    $world = ConvertTo-PantheonBuildStamp $WorldBuild; $have = ConvertTo-PantheonBuildStamp (Get-PantheonInstalledBuild)
+    $facts = [pscustomobject]@{ updateOut = ($world -and $have -and [string]::CompareOrdinal($world, $have) -gt 0); lastInputAt = (Get-PantheonLastInputMs) }
+    $step = Get-PantheonWakeStep -Now $now -Plan $plan -Wake (Get-PantheonWakeNote -Settings $Settings) -Record $rec -Facts $facts
+    Set-PantheonKeepAwake -On ([bool]$step.hold)
+    if ($step.hold -and -not [long]$rec.awakeFor) { $rec.awakeFor = $(if ($plan -and $now -ge [long]$plan.wakeAt) { [long]$plan.from } else { $now }) }
+    if ($step.done) {
+        if ($step.missed) {
+            $was = $(if ($rec.wakePlan -and [long]$rec.wakePlan.from -eq [long]$step.missed) { $rec.wakePlan } else { [pscustomobject]@{ from = [long]$step.missed; to = [long]$step.missed + $script:WakeMinWindowMs; reason = 'expected' } })
+            if ([string]$was.reason -match '^(announced|your time)$') { $missed = @($missed) + @([ordered]@{ from = [long]$was.from; to = [long]$was.to; reason = [string]$was.reason }) }
+            if ($Notify) { try { & $Notify 'The Warframe update did not come in the time it was expected. Pantheon will look again tomorrow at the same hour.' } catch { } }
+        }
+        $rec.awakeFor = 0L
+        $plan = Get-PantheonWakePlan -Now $now -Windows $Windows -Missed $missed
+    }
+    $rec.wakeMissed = @($missed | Select-Object -Last 10)
+    $rec.wakePlan = $plan
+    $wantAt = $(if ($plan -and [long]$plan.wakeAt -gt $now + 60000) { [long]$plan.wakeAt } else { 0L })
+    if ($wantAt -ne [long]$rec.wakeTaskAt) {
+        $why = Set-PantheonWakeTask -WakeAt $wantAt -DataRoot $Settings.DataRoot
+        if ($why) { $rec.wakeProblem = $why } else { $rec.wakeTaskAt = $wantAt; $rec.wakeProblem = '' }
+    }
+    Save-PantheonUpdaterRecord -Settings $Settings -Record $rec
+    if ($step.sleep) {
+        if ($Notify) { try { & $Notify 'Putting the PC back to sleep.' } catch { } }
+        Set-PantheonKeepAwake -On $false
+        Start-Sleep -Seconds 5
+        [void](Suspend-PantheonComputer)
+    }
+    return $rec
+}
+
 Export-ModuleMember -Function Get-PantheonWarframeLogDir, ConvertTo-PantheonBuildStamp, Get-PantheonInstalledBuild, Get-PantheonLauncherProgress, Get-PantheonDefragProgress,
     Select-PantheonOptimizeButton, Get-PantheonUpdaterStep, Get-PantheonWarframeProcesses, Start-PantheonWarframeLauncher, Get-PantheonLauncherDialogs, Invoke-PantheonLauncherButton,
-    Stop-PantheonWarframeLauncher, Get-PantheonUpdaterRecord, Save-PantheonUpdaterRecord, Update-PantheonGameUpdater
+    Stop-PantheonWarframeLauncher, Get-PantheonUpdaterRecord, Save-PantheonUpdaterRecord, Update-PantheonGameUpdater,
+    Get-PantheonWakePlan, Get-PantheonWakeStep, ConvertTo-PantheonWakeTime, Set-PantheonWakeTask, Get-PantheonWakeNote, Update-PantheonUpdateWake, Set-PantheonKeepAwake, Get-PantheonLastInputMs

@@ -3352,6 +3352,60 @@ info={
         $u0.setting -eq 'off' -and $u0.phase -eq 'idle' -and $on.Status -eq 200 -and $badSet.Status -eq 400 -and $u1.setting -eq 'on' -and $u1.active -eq $false -and $null -eq $acted -and
             -not (Test-Path (Join-Path $scratch 'updater.json')) -and (Invoke-TestRequest -Path '/api/updater').Status -eq 401
     }
+    # --- Plan 32, part 2 (s54): waking the PC for an expected update. Only the planning runs here: no task is made,
+    # the PC is never kept awake or put to sleep in a test. ---
+    Test-Check 'Plan 32: the next window to wake for is the earliest one that has not ended among the announced times, the usual hours and the player''s own time; each is three to five hours long and the PC is woken five minutes before; a new game build is not waited for; a missed window comes again at the same hour on the next three days' {
+        $H = 3600000L; $now = 1800000000000
+        $w = @([pscustomobject]@{ from = $now + 30 * $H; to = $now + 33.5 * $H; reason = 'announced'; text = 'December 9 at 11am ET' },
+            [pscustomobject]@{ from = $now + 10 * $H; to = $now + 11.5 * $H; reason = 'usual hotfix time'; text = '5 of 20' },
+            [pscustomobject]@{ from = $now - 1 * $H; to = $now + 1 * $H; reason = 'new game build'; text = 'x' },
+            [pscustomobject]@{ from = $now - 9 * $H; to = $now - 6 * $H; reason = 'announced'; text = 'past' },
+            [pscustomobject]@{ from = $now + 50 * $H; to = $now + 60 * $H; reason = 'announced'; text = 'a date with no time' })
+        $first = Get-PantheonWakePlan -Now $now -Windows $w -Missed @()
+        $later = Get-PantheonWakePlan -Now ($now + 14 * $H) -Windows $w -Missed @()
+        $long = Get-PantheonWakePlan -Now ($now + 40 * $H) -Windows $w -Missed @()
+        $inside = Get-PantheonWakePlan -Now ($now + 31 * $H) -Windows $w -Missed @()
+        $missed = @([pscustomobject]@{ from = $now - 9 * $H; to = $now - 6 * $H; reason = 'announced' })
+        $again = Get-PantheonWakePlan -Now ($now + 12 * $H) -Windows @() -Missed $missed
+        $gone = Get-PantheonWakePlan -Now ($now + 100 * $H) -Windows @() -Missed $missed
+        $own = Get-PantheonWakePlan -Now $now -Windows @([pscustomobject]@{ from = $now + 2 * $H; to = $now + 5 * $H; reason = 'your time'; text = '' }) -Missed @()
+        $first.reason -eq 'usual hotfix time' -and $first.from -eq $now + 10 * $H -and $first.to -eq $now + 13 * $H -and $first.wakeAt -eq $now + 10 * $H - 300000 -and
+            $later.reason -eq 'announced' -and $later.to -eq $now + 33.5 * $H -and $inside.from -eq $now + 30 * $H -and $long.from -eq $now + 50 * $H -and $long.to -eq $now + 55 * $H -and
+            $again.from -eq $now + 15 * $H -and $again.reason -eq 'again after announced' -and $null -eq $gone -and $own.reason -eq 'your time' -and
+            $null -eq (Get-PantheonWakePlan -Now $now -Windows @() -Missed @()) -and $null -eq (Get-PantheonWakePlan -Now $now -Windows @($w[2]) -Missed @())
+    }
+    Test-Check 'Plan 32: staying awake and sleeping again: the PC is held awake from the wake to the window''s end while no update is out, and for as long as an update is seen through; when that ends it is put to sleep only if the wake found it asleep and nobody touched it since; a window that passes with no update is remembered as missed' {
+        $H = 3600000L; $t = 1800000000000
+        $plan = [pscustomobject]@{ wakeAt = $t - 300000; from = $t; to = $t + 3 * $H; reason = 'announced'; text = '' }
+        $asleep = [pscustomobject]@{ at = $t - 290000; wasAsleep = $true }; $awake = [pscustomobject]@{ at = $t - 290000; wasAsleep = $false }
+        $quiet = [pscustomobject]@{ updateOut = $false; lastInputAt = $t - 9 * $H }; $touched = [pscustomobject]@{ updateOut = $false; lastInputAt = $t + 600000 }
+        $rec = { param($phase, $for, $upd) [pscustomobject]@{ phase = $phase; awakeFor = $for; updatedAt = $upd } }
+        $before = Get-PantheonWakeStep -Now ($t - 600000) -Plan $plan -Wake $null -Record (& $rec 'idle' 0 0) -Facts $quiet
+        $begin = Get-PantheonWakeStep -Now ($t - 280000) -Plan $plan -Wake $asleep -Record (& $rec 'idle' 0 0) -Facts $quiet
+        $waiting = Get-PantheonWakeStep -Now ($t + 1 * $H) -Plan $plan -Wake $asleep -Record (& $rec 'idle' $t 0) -Facts $quiet
+        $working = Get-PantheonWakeStep -Now ($t + 4 * $H) -Plan $null -Wake $asleep -Record (& $rec 'optimizing' $t ($t + 2 * $H)) -Facts $quiet
+        $doneSleep = Get-PantheonWakeStep -Now ($t + 2.5 * $H) -Plan $plan -Wake $asleep -Record (& $rec 'idle' $t ($t + 2 * $H)) -Facts $quiet
+        $doneAwake = Get-PantheonWakeStep -Now ($t + 2.5 * $H) -Plan $plan -Wake $awake -Record (& $rec 'idle' $t ($t + 2 * $H)) -Facts $quiet
+        $doneTouched = Get-PantheonWakeStep -Now ($t + 2.5 * $H) -Plan $plan -Wake $asleep -Record (& $rec 'idle' $t ($t + 2 * $H)) -Facts $touched
+        $missed = Get-PantheonWakeStep -Now ($t + 3 * $H + 1000) -Plan $null -Wake $asleep -Record (& $rec 'idle' $t 0) -Facts $quiet
+        $oldWake = Get-PantheonWakeStep -Now ($t + 3 * $H + 1000) -Plan $null -Wake ([pscustomobject]@{ at = $t - 48 * $H; wasAsleep = $true }) -Record (& $rec 'idle' $t 0) -Facts $quiet
+        $byHand = Get-PantheonWakeStep -Now $t -Plan $null -Wake $null -Record (& $rec 'updating' 0 0) -Facts $quiet
+        -not $before.hold -and $begin.hold -and -not $begin.sleep -and $waiting.hold -and -not $waiting.done -and $working.hold -and
+            $doneSleep.done -and $doneSleep.sleep -and $null -eq $doneSleep.missed -and $doneAwake.done -and -not $doneAwake.sleep -and $doneTouched.done -and -not $doneTouched.sleep -and
+            $missed.done -and $missed.missed -eq $t -and $missed.sleep -and -not $missed.hold -and $oldWake.done -and -not $oldWake.sleep -and $byHand.hold
+    }
+    Test-Check 'Plan 32: the wake switch is off at first and saved as on or off; the player''s own time is a date and time or nothing; the updater''s page carries the wake''s state; in a test run no task is made' {
+        $u0 = (Invoke-TestRequest -Path '/api/updater' -Headers $auth).Body | ConvertFrom-Json
+        $ok = Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $auth -Body '{"gameUpdaterWake":"on","gameUpdaterWakeAt":"2026-12-09 11:00"}'
+        $bad = Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $auth -Body '{"gameUpdaterWakeAt":"tomorrow"}'
+        $u1 = (Invoke-TestRequest -Path '/api/updater' -Headers $auth).Body | ConvertFrom-Json
+        $acted = Update-PantheonUpdateWake -Settings ([pscustomobject]@{ DataRoot = $scratch }) -On $true -Windows @() -WorldBuild '' -Notify $null
+        [void](Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $auth -Body '{"gameUpdaterWake":"off","gameUpdaterWakeAt":""}')
+        $local = New-Object DateTime (2026, 12, 9, 11, 0, 0, [DateTimeKind]::Local)
+        $u0.wake.setting -eq 'off' -and $ok.Status -eq 200 -and $bad.Status -eq 400 -and $u1.wake.setting -eq 'on' -and $u1.wake.when -eq '2026-12-09 11:00' -and $u1.wake.taskAt -eq 0 -and $null -eq $acted -and
+            (ConvertTo-PantheonWakeTime '2026-12-09 11:00') -eq [long]($local.ToUniversalTime() - [datetime]'1970-01-01').TotalMilliseconds -and (ConvertTo-PantheonWakeTime 'soon') -eq 0 -and (ConvertTo-PantheonWakeTime '') -eq 0 -and
+            -not (Get-ScheduledTask -TaskName 'Pantheon - wake for a Warframe update' -ErrorAction SilentlyContinue | Where-Object { $_.Actions[0].Arguments -match [regex]::Escape($scratch) })
+    }
     Test-Check 'Session 6: a second start finds Pantheon already running (and opens it); a closed port is not Pantheon' {
         (Test-PantheonAlreadyRunning -Url "$base/") -and -not (Test-PantheonAlreadyRunning -Url 'http://127.0.0.1:47898/')
     }
