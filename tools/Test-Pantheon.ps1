@@ -3356,11 +3356,15 @@ info={
     # the PC is never kept awake or put to sleep in a test. ---
     Test-Check 'Plan 32: the next window to wake for is the earliest one that has not ended among the announced times, the usual hours and the player''s own time; each is three to five hours long and the PC is woken five minutes before; a new game build is not waited for; a missed window comes again at the same hour on the next three days' {
         $H = 3600000L; $now = 1800000000000
-        $w = @([pscustomobject]@{ from = $now + 30 * $H; to = $now + 33.5 * $H; reason = 'announced'; text = 'December 9 at 11am ET' },
-            [pscustomobject]@{ from = $now + 10 * $H; to = $now + 11.5 * $H; reason = 'usual hotfix time'; text = '5 of 20' },
+        $w = @([pscustomobject]@{ from = $now + 30 * $H; to = $now + 33.5 * $H; reason = 'announced'; text = 'December 9 at 11am ET'; title = 'Warframe: Tau Available December 9!' },
+            [pscustomobject]@{ from = $now + 10 * $H; to = $now + 11.5 * $H; reason = 'usual hotfix time'; text = '9 of 20 at this hour' },
             [pscustomobject]@{ from = $now - 1 * $H; to = $now + 1 * $H; reason = 'new game build'; text = 'x' },
-            [pscustomobject]@{ from = $now - 9 * $H; to = $now - 6 * $H; reason = 'announced'; text = 'past' },
-            [pscustomobject]@{ from = $now + 50 * $H; to = $now + 60 * $H; reason = 'announced'; text = 'a date with no time' })
+            [pscustomobject]@{ from = $now - 9 * $H; to = $now - 6 * $H; reason = 'announced'; text = 'November 1'; title = 'Update coming November 1' },
+            [pscustomobject]@{ from = $now + 50 * $H; to = $now + 60 * $H; reason = 'announced'; text = 'December 11, 2026'; title = 'Hotfix arrives December 11' },
+            [pscustomobject]@{ from = $now + 2 * $H; to = $now + 11 * $H; reason = 'announced'; text = 'November 30, 2026'; title = 'Movember 2026 FAQ MEGATHREAD' },
+            [pscustomobject]@{ from = $now + 3 * $H; to = $now + 12 * $H; reason = 'announced'; text = 'December 31'; title = 'Update 44: Iceblade of Narin' },
+            [pscustomobject]@{ from = $now + 4 * $H; to = $now + 13 * $H; reason = 'announced'; text = 'February 10'; title = 'TennoCon 2027 Tickets on Sale February 10' },
+            [pscustomobject]@{ from = $now + 5 * $H; to = $now + 6.5 * $H; reason = 'usual update time'; text = '1 of 5 at this hour' })
         $first = Get-PantheonWakePlan -Now $now -Windows $w -Missed @()
         $later = Get-PantheonWakePlan -Now ($now + 14 * $H) -Windows $w -Missed @()
         $long = Get-PantheonWakePlan -Now ($now + 40 * $H) -Windows $w -Missed @()

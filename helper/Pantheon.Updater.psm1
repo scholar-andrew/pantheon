@@ -366,19 +366,42 @@ $script:WakeMaxWindowMs = 5 * 3600000
 $script:WakeRetryDays = 3                 # a missed window is tried again at the same hour this many days
 $script:WakeLeadMs = 5 * 60000            # the PC is woken this long before the window
 
+function Test-PantheonWakeWindow {
+    # Does this window speak of an update's time? The news watch's windows come from every date a post holds (a
+    # charity drive's last day, a ticket sale, the end of an event), so only these count:
+    #   'your time': always;
+    #   'announced': the date stands in the post's own title, and the title speaks of something coming out ("Tau
+    #     Available December 9!", "... Coming December 9") and not of a sale, tickets, an ending, a stream or a FAQ;
+    #   'usual ... time': at least a third of the posts of that kind came at that hour ("7 of 20 at this hour").
+    param($Window)
+    $reason = [string]$Window.reason
+    if ($reason -eq 'your time') { return $true }
+    if ($reason -eq 'announced') {
+        $title = [string]$Window.title; $date = ([string]$Window.text -replace '(?i)\s*(at|@).*$', '' -replace ',?\s*\d{4}\s*$', '').Trim()
+        if (-not $title -or -not $date -or $title.IndexOf($date, [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $false }
+        if ($title -match '(?i)\b(sale|tickets?|ends?|ending|last chance|devstream|stream|faq|megathread)\b') { return $false }
+        return ($title -match '(?i)\b(update|hotfix|available|launch\w*|releas\w*|deploy\w*|coming|arriv\w*|out now|goes live)\b')
+    }
+    if ($reason -match '^usual .+ time$') {
+        $m = [regex]::Match([string]$Window.text, '^(\d+) of (\d+)\b')
+        return ($m.Success -and [int]$m.Groups[2].Value -gt 0 -and (3 * [int]$m.Groups[1].Value) -ge [int]$m.Groups[2].Value)
+    }
+    return $false
+}
+
 function Get-PantheonWakePlan {
     # The next window to wake for, with no side effect.
     # $Now ms; $Windows: [{ from, to, reason, text }] (the news watch's anticipation windows and the player's own
     # time, any order); $Missed: [{ from, to, reason }] windows that passed with no update (kept by the caller).
-    # A window counts when its reason is one that speaks of an update's time ('announced', 'your time', or a
-    # 'usual ... time'); 'new game build' is the update itself and needs no waking. A missed window comes again at
+    # A window counts when it speaks of an update's time (Test-PantheonWakeWindow); 'new game build' is the update
+    # itself and needs no waking. A missed window comes again at
     # the same hour on each of the next $WakeRetryDays days. Returns { wakeAt, from, to, reason, text } for the
     # earliest window that has not ended, or $null. Each window is at least three and at most five hours long.
     param([long]$Now, $Windows, $Missed)
     $day = 24 * 3600000L
     $all = New-Object System.Collections.ArrayList
     foreach ($w in @($Windows | Where-Object { $null -ne $_ })) {
-        if ([string]$w.reason -notmatch '^(announced|your time|usual .+ time)$') { continue }
+        if (-not (Test-PantheonWakeWindow -Window $w)) { continue }
         [void]$all.Add([pscustomobject]@{ from = [long]$w.from; to = [long]$w.to; reason = [string]$w.reason; text = [string]$w.text })
     }
     foreach ($m in @($Missed | Where-Object { $null -ne $_ })) {
@@ -548,4 +571,4 @@ function Update-PantheonUpdateWake {
 Export-ModuleMember -Function Get-PantheonWarframeLogDir, ConvertTo-PantheonBuildStamp, Get-PantheonInstalledBuild, Get-PantheonLauncherProgress, Get-PantheonDefragProgress,
     Select-PantheonOptimizeButton, Get-PantheonUpdaterStep, Get-PantheonWarframeProcesses, Start-PantheonWarframeLauncher, Get-PantheonLauncherDialogs, Invoke-PantheonLauncherButton,
     Stop-PantheonWarframeLauncher, Get-PantheonUpdaterRecord, Save-PantheonUpdaterRecord, Update-PantheonGameUpdater,
-    Get-PantheonWakePlan, Get-PantheonWakeStep, ConvertTo-PantheonWakeTime, Set-PantheonWakeTask, Get-PantheonWakeNote, Update-PantheonUpdateWake, Set-PantheonKeepAwake, Get-PantheonLastInputMs
+    Test-PantheonWakeWindow, Get-PantheonWakePlan, Get-PantheonWakeStep, ConvertTo-PantheonWakeTime, Set-PantheonWakeTask, Get-PantheonWakeNote, Update-PantheonUpdateWake, Set-PantheonKeepAwake, Get-PantheonLastInputMs
