@@ -267,7 +267,8 @@ def weapon_attacks():
     out, sources = {}, []
     now_ms = int(time.time() * 1000)
     before = 0
-    for part in WEAPON_MODULES:
+    # (s54) The companion module too: a MOA's Helstrum has a hit and an explosion, which the game's Arsenal lists apart.
+    for part in WEAPON_MODULES + ["companion"]:
         url, text = fetch("Weapons/data/" + part)
         table = read_table(text, "return", "Module:Weapons/data/" + part)
         if not table:

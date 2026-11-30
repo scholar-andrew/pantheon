@@ -26,7 +26,9 @@
   function splitAttacks(weapon, entry) {
     // (s54) A Necramech's own gun (the Arquebex) is filed as a special item in the game data, and fires like a gun: the
     // game's Arsenal lists its direct hit and its Radial Attack apart (read in the game, 2026-11-30).
-    const gun = weapon && (GUNS[weapon.productCategory] || (weapon.productCategory === 'SpecialItems' && !!weapon.trigger && String(weapon.uniqueName || '').indexOf('/NechroTech/') >= 0));
+    // A companion's gun (a MOA's Helstrum: its hit, and a Radial Attack) the same; a companion's melee weapon has no trigger.
+    const gun = weapon && (GUNS[weapon.productCategory] || (weapon.productCategory === 'SentinelWeapons' && !!weapon.trigger) ||
+      (weapon.productCategory === 'SpecialItems' && !!weapon.trigger && String(weapon.uniqueName || '').indexOf('/NechroTech/') >= 0));
     if (!weapon || !entry || !gun || !Array.isArray(entry.attacks)) return null;
     const notes = [];
     const attacks = entry.attacks.map(a => ({ src: a, dmg: arrayFrom(Object.fromEntries(Object.entries(a.damage || {}).map(([k, v]) => [WIKI_TYPE[k] || k, v]))) }))

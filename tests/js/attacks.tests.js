@@ -336,6 +336,14 @@
     return !!s && a.length === 2 && a[0].weapon.totalDamage === 10 && a[1].weapon.damagePerShot[at('Blast')] === 9000 && a[1].weapon.damagePerShot[at('Heat')] === 3000
       && A.splitAttacks(Object.assign({}, gun, { uniqueName: '/Lotus/Powersuits/X/ExaltedGun' }), rows) === null;
   });
+  T('a companion\'s gun is split like any gun: a Helstrum\'s hit keeps 4.95 Impact and 4.05 Puncture, its Explosion 24 Heat and 6 Impact; a companion\'s melee weapon, which has no trigger, is left as one attack', () => {
+    const at = t => W.TYPES.indexOf(t), per = o => W.TYPES.map(t => o[t] || 0);
+    const gun = { name: 'Helstrum', uniqueName: '/x/SwarmerWeapon', damagePerShot: per({ Impact: 10.95, Puncture: 4.05, Heat: 24 }), totalDamage: 39, criticalChance: 0.05, criticalMultiplier: 1.5, procChance: 0.3, fireRate: 0.909, productCategory: 'SentinelWeapons', trigger: 'BURST', reloadTime: 2, multishot: 1 };
+    const rows = { name: 'Helstrum', attacks: [{ name: 'Normal Attack', index: 1, damage: { Impact: 4.95, Puncture: 4.05 }, fireRate: 0.25, shotType: 'Projectile' }, { name: 'Explosion', index: 2, parent: 1, damage: { Heat: 24, Impact: 6 }, shotType: 'AoE' }] };
+    const s = A.splitAttacks(gun, rows), a = s && s.modes[0].attacks;
+    return !!s && a.length === 2 && near(a[0].weapon.damagePerShot[at('Impact')], 4.95) && near(a[0].weapon.damagePerShot[at('Puncture')], 4.05) && a[0].weapon.damagePerShot[at('Heat')] === 0
+      && near(a[1].weapon.damagePerShot[at('Impact')], 6) && a[1].weapon.damagePerShot[at('Heat')] === 24 && A.splitAttacks(Object.assign({}, gun, { trigger: undefined }), rows) === null;
+  });
   T('an Arch-gun\'s numbers on the ground are fire modes of their own beside the game data\'s: a Mausolon\'s Auto on the ground has 35 Impact, 70 Puncture and 75 Heat with a Radial Attack of 72, the game data\'s mode stays first, and an Arch-gun with one attack gets its ground mode too', () => {
     const at = t => W.TYPES.indexOf(t), per = o => W.TYPES.map(t => o[t] || 0);
     const gun = { name: 'Mausolon', uniqueName: '/x/Mausolon', damagePerShot: per({ Impact: 24, Puncture: 46, Heat: 50 }), totalDamage: 120, criticalChance: 0.3, criticalMultiplier: 2.2, procChance: 0.26, fireRate: 8.33, productCategory: 'SpaceGuns', trigger: 'AUTO', magazineSize: 300, reloadTime: 5.5, multishot: 1 };
