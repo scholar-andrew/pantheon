@@ -24,7 +24,10 @@
   // -> { modes: [{ name, fromDe, attacks: [{ name, weapon (a DE-shaped record for this attack), shotType, falloff }] }], notes: [] }
   // or null when the weapon has a single attack (or is not a gun).
   function splitAttacks(weapon, entry) {
-    if (!weapon || !entry || !GUNS[weapon.productCategory] || !Array.isArray(entry.attacks)) return null;
+    // (s54) A Necramech's own gun (the Arquebex) is filed as a special item in the game data, and fires like a gun: the
+    // game's Arsenal lists its direct hit and its Radial Attack apart (read in the game, 2026-11-30).
+    const gun = weapon && (GUNS[weapon.productCategory] || (weapon.productCategory === 'SpecialItems' && !!weapon.trigger && String(weapon.uniqueName || '').indexOf('/NechroTech/') >= 0));
+    if (!weapon || !entry || !gun || !Array.isArray(entry.attacks)) return null;
     const notes = [];
     const attacks = entry.attacks.map(a => ({ src: a, dmg: arrayFrom(Object.fromEntries(Object.entries(a.damage || {}).map(([k, v]) => [WIKI_TYPE[k] || k, v]))) }))
       .filter(a => total(a.dmg) > 0);
@@ -39,8 +42,16 @@
     // nearest the game data's. It was the first, so a Paris's uncharged shot took the charged shot's numbers: 1,497.6
     // where the game's Arsenal lists 864 for the Quick Shot (read in the game, 2026-11-30).
     const groupSum = g => g.reduce((acc, a) => acc.map((v, i) => v + a.dmg[i]), new Array(20).fill(0)), deTotal = total(de);
-    let deIndex = -1;
-    groups.forEach((g, i) => { const s = groupSum(g); if (typesOf(s).join() !== deTypes) return; if (deIndex < 0 || Math.abs(total(s) - deTotal) < Math.abs(total(groupSum(groups[deIndex])) - deTotal) - 1e-9) deIndex = i; });
+    // (s54) The game data's numbers are sometimes the main hit's alone, and its explosion comes on top: a Mausolon's 24
+    // Impact, 46 Puncture and 50 Heat are its Auto hit's, and the Radial Attack's 48 Heat is not in them (read in the
+    // game, 2026-11-30: both rows in full). Told by the main hit's own types and total matching the game data's within
+    // 1%; the other attacks of that group then keep the wiki's numbers (rootOnly).
+    let deIndex = -1, deDist = Infinity, rootOnly = false;
+    groups.forEach((g, i) => {
+      const s = groupSum(g);
+      if (typesOf(s).join() === deTypes) { const d = Math.abs(total(s) - deTotal); if (d < deDist - 1e-9) { deIndex = i; deDist = d; rootOnly = false; } }
+      if (g.length > 1 && typesOf(g[0].dmg).join() === deTypes) { const d = Math.abs(total(g[0].dmg) - deTotal); if (d <= 0.01 * Math.max(1, deTotal) && d < deDist - 1e-9) { deIndex = i; deDist = d; rootOnly = true; } }
+    });
     if (deIndex < 0) notes.push('The wiki\'s attacks for ' + weapon.name + ' do not match DE\'s damage types; Pantheon shows DE\'s numbers as one attack.');
     const rootSame = deIndex >= 0 && ['critChance', 'statusChance'].every(k => groups[deIndex][0].src[k] == null ||
       Math.abs(Number(groups[deIndex][0].src[k]) - Number(k === 'critChance' ? weapon.criticalChance : weapon.procChance)) < 0.005);
@@ -48,7 +59,8 @@
       const fromDe = gi === deIndex;
       const out = g.map((a, ai) => {
         let dmg = a.dmg;
-        if (fromDe) {
+        if (fromDe && rootOnly) { if (ai === 0) dmg = de.slice(); }
+        else if (fromDe) {
           // Each of DE's damage types goes to the attacks that have it, shared by the wiki's proportions.
           // (s54) A slot past the named ones (a damage type the game added later) is in no wiki row: it stays with the
           // first attack, so it is never dropped.

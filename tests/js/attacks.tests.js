@@ -316,6 +316,26 @@
     return n === 1 && again === 0 && w.totalDamage === 116 && w.damagePerShot[types.indexOf('Puncture')] === 56 && w.damagePerShot[types.indexOf('Radiation')] === 32 && w.damagePerShot[types.indexOf('Slash')] === 28 && w.damagePerShot[0] === 0
       && w.criticalChance === 0.25 && w.criticalMultiplier === 2.5 && w.procChance === 0.15 && w.fireRate === 1.17 && w._baseCorrection.source === 'wiki' && list[1] === other && list[2] === empty && A.correctBase(other, null, types) === other;
   });
+  T('game data that is the main hit\'s alone leaves the explosion its own numbers: a Mausolon\'s Auto keeps 24 Impact, 46 Puncture and 50 Heat and its Radial Attack 48 Heat, where they shared the 50; a launcher whose game data is hit and explosion added up is split as before', () => {
+    const at = t => W.TYPES.indexOf(t), per = o => W.TYPES.map(t => o[t] || 0);
+    const gun = { name: 'Mausolon', uniqueName: '/x/Mausolon', damagePerShot: per({ Impact: 24, Puncture: 46, Heat: 50 }), totalDamage: 120, criticalChance: 0.3, criticalMultiplier: 2.2, procChance: 0.26, fireRate: 8.33, productCategory: 'SpaceGuns', trigger: 'AUTO', magazineSize: 300, reloadTime: 5.5, multishot: 1 };
+    const rows = { name: 'Mausolon', attacks: [
+      { name: 'Auto', index: 1, damage: { Heat: 50, Impact: 24, Puncture: 46 }, critChance: 0.3, critMultiplier: 2.2, statusChance: 0.26, fireRate: 8.33, shotType: 'Hit-Scan' },
+      { name: 'Auto Radial Attack', index: 2, parent: 1, damage: { Heat: 48 }, critChance: 0.3, critMultiplier: 2.2, statusChance: 0.26, shotType: 'AoE' },
+      { name: 'Charged Shot Laser', index: 3, damage: { Heat: 500, Impact: 100, Puncture: 400 }, critChance: 0.5, critMultiplier: 3.5, statusChance: 0.5, fireRate: 0.5 }] };
+    const s = A.splitAttacks(gun, rows), auto = s.modes[0].attacks;
+    const launcher = Object.assign({}, gun, { damagePerShot: per({ Impact: 24, Puncture: 46, Heat: 98 }), totalDamage: 168 }), l = A.splitAttacks(launcher, rows).modes[0].attacks;
+    return s.modes[0].fromDe && auto[0].weapon.damagePerShot[at('Heat')] === 50 && auto[0].weapon.totalDamage === 120 && auto[1].weapon.damagePerShot[at('Heat')] === 48 && auto[1].weapon.totalDamage === 48
+      && near(l[0].weapon.damagePerShot[at('Heat')], 50) && near(l[1].weapon.damagePerShot[at('Heat')], 48) && near(l[0].weapon.totalDamage + l[1].weapon.totalDamage, 168);
+  });
+  T('a Necramech\'s own gun is split into its hit and its Radial Attack like any gun: the Arquebex\'s 10 Impact, and 3,000 Heat with 9,000 Blast; another special item is left as one attack', () => {
+    const at = t => W.TYPES.indexOf(t), per = o => W.TYPES.map(t => o[t] || 0);
+    const gun = { name: 'Arquebex', uniqueName: '/Lotus/Types/Enemies/Orokin/Entrati/EntratiTech/NechroTech/ExaltedArtilleryWeapon', damagePerShot: per({ Impact: 10, Heat: 3000, Blast: 9000 }), totalDamage: 12010, criticalChance: 0.5, criticalMultiplier: 3, procChance: 0.5, fireRate: 3.33, productCategory: 'SpecialItems', trigger: 'AUTO', reloadTime: 3, multishot: 1 };
+    const rows = { name: 'Arquebex', attacks: [{ name: 'Normal Attack', index: 1, damage: { Impact: 10 }, shotType: 'Projectile' }, { name: 'Radial Attack', index: 2, parent: 1, damage: { Blast: 9000, Heat: 3000 }, shotType: 'AoE' }] };
+    const s = A.splitAttacks(gun, rows), a = s && s.modes[0].attacks;
+    return !!s && a.length === 2 && a[0].weapon.totalDamage === 10 && a[1].weapon.damagePerShot[at('Blast')] === 9000 && a[1].weapon.damagePerShot[at('Heat')] === 3000
+      && A.splitAttacks(Object.assign({}, gun, { uniqueName: '/Lotus/Powersuits/X/ExaltedGun' }), rows) === null;
+  });
   T('attacks vs a target: DPS of the attacks adds up', () => {
     const r = A.computeMode(W.computeWeapon, build, split.modes[0]);
     const target = { faction: 'Tenno', health: 10000, shield: 0, armor: 0 };
