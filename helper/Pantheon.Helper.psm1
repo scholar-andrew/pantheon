@@ -739,7 +739,7 @@ function Update-PantheonUpdaterWatch {
     $on = ($user.gameUpdater -eq 'on')
     [void](Update-PantheonGameUpdater -Settings $State.Settings -On $on -WorldBuild $build -Notify $notify -Clock $null)
     # Part 2: waking the PC for an update that is expected. The windows are the news watch's own (announced dates
-    # and times in DE's posts, the usual hours once enough posts are kept) and the player's own time.
+    # and times in DE's posts; the usual hours are not woken for) and the player's own time.
     $wakeOn = ($on -and $user.gameUpdaterWake -eq 'on')
     $windows = @()
     if ($wakeOn) {

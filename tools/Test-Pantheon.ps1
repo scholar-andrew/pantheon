@@ -3354,7 +3354,7 @@ info={
     }
     # --- Plan 32, part 2 (s54): waking the PC for an expected update. Only the planning runs here: no task is made,
     # the PC is never kept awake or put to sleep in a test. ---
-    Test-Check 'Plan 32: the next window to wake for is the earliest one that has not ended among the announced times, the usual hours and the player''s own time; each is three to five hours long and the PC is woken five minutes before; a new game build is not waited for; a missed window comes again at the same hour on the next three days' {
+    Test-Check 'Plan 32: the next window to wake for is the earliest one that has not ended among the announced times and the player''s own time, and never the usual hour of updates, which is a guess; each is three to five hours long and the PC is woken five minutes before; a new game build is not waited for; a missed window comes again at the same hour on the next three days' {
         $H = 3600000L; $now = 1800000000000
         $w = @([pscustomobject]@{ from = $now + 30 * $H; to = $now + 33.5 * $H; reason = 'announced'; text = 'December 9 at 11am ET'; title = 'Warframe: Tau Available December 9!' },
             [pscustomobject]@{ from = $now + 10 * $H; to = $now + 11.5 * $H; reason = 'usual hotfix time'; text = '9 of 20 at this hour' },
@@ -3373,7 +3373,8 @@ info={
         $again = Get-PantheonWakePlan -Now ($now + 12 * $H) -Windows @() -Missed $missed
         $gone = Get-PantheonWakePlan -Now ($now + 100 * $H) -Windows @() -Missed $missed
         $own = Get-PantheonWakePlan -Now $now -Windows @([pscustomobject]@{ from = $now + 2 * $H; to = $now + 5 * $H; reason = 'your time'; text = '' }) -Missed @()
-        $first.reason -eq 'usual hotfix time' -and $first.from -eq $now + 10 * $H -and $first.to -eq $now + 13 * $H -and $first.wakeAt -eq $now + 10 * $H - 300000 -and
+        $first.reason -eq 'announced' -and $first.from -eq $now + 30 * $H -and $first.to -eq $now + 33.5 * $H -and $first.wakeAt -eq $now + 30 * $H - 300000 -and
+            $null -eq (Get-PantheonWakePlan -Now $now -Windows @($w[1], $w[8]) -Missed @()) -and
             $later.reason -eq 'announced' -and $later.to -eq $now + 33.5 * $H -and $inside.from -eq $now + 30 * $H -and $long.from -eq $now + 50 * $H -and $long.to -eq $now + 55 * $H -and
             $again.from -eq $now + 15 * $H -and $again.reason -eq 'again after announced' -and $null -eq $gone -and $own.reason -eq 'your time' -and
             $null -eq (Get-PantheonWakePlan -Now $now -Windows @() -Missed @()) -and $null -eq (Get-PantheonWakePlan -Now $now -Windows @($w[2]) -Missed @())

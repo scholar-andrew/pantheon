@@ -354,8 +354,8 @@ function Update-PantheonGameUpdater {
 
 
 # ---- Waking the PC for an update that is expected (plan 32, part 2; opt-in: the setting gameUpdaterWake) ----
-# When an update is expected in a window of time (an announced date or time in DE's news, the usual hour of updates
-# and hotfixes once enough are known, or a time the player enters), Pantheon asks Windows to wake the PC at the
+# When an update is expected in a window of time (a date or time DE announced for it in its news, or a time the
+# player enters; never a guess from the hour updates usually come at), Pantheon asks Windows to wake the PC at the
 # window's start (a task in Windows' own Task Scheduler with "wake the computer to run this task"), keeps the PC
 # awake while it waits for the update and sees it through, and afterwards puts the PC back to sleep if it was asleep
 # when the task fired and nobody has touched it since. A window that passes with no update is planned again for the
@@ -371,8 +371,8 @@ function Test-PantheonWakeWindow {
     # charity drive's last day, a ticket sale, the end of an event), so only these count:
     #   'your time': always;
     #   'announced': the date stands in the post's own title, and the title speaks of something coming out ("Tau
-    #     Available December 9!", "... Coming December 9") and not of a sale, tickets, an ending, a stream or a FAQ;
-    #   'usual ... time': at least a third of the posts of that kind came at that hour ("7 of 20 at this hour").
+    #     Available December 9!", "... Coming December 9") and not of a sale, tickets, an ending, a stream or a FAQ.
+    # The usual hour of updates ('usual ... time') is a guess, not a confirmed date: the PC is never woken for it.
     param($Window)
     $reason = [string]$Window.reason
     if ($reason -eq 'your time') { return $true }
@@ -381,10 +381,6 @@ function Test-PantheonWakeWindow {
         if (-not $title -or -not $date -or $title.IndexOf($date, [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $false }
         if ($title -match '(?i)\b(sale|tickets?|ends?|ending|last chance|devstream|stream|faq|megathread)\b') { return $false }
         return ($title -match '(?i)\b(update|hotfix|available|launch\w*|releas\w*|deploy\w*|coming|arriv\w*|out now|goes live)\b')
-    }
-    if ($reason -match '^usual .+ time$') {
-        $m = [regex]::Match([string]$Window.text, '^(\d+) of (\d+)\b')
-        return ($m.Success -and [int]$m.Groups[2].Value -gt 0 -and (3 * [int]$m.Groups[1].Value) -ge [int]$m.Groups[2].Value)
     }
     return $false
 }
