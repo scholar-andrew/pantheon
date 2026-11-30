@@ -486,6 +486,11 @@
     const w = build.weapon || {};
     const base = (w.damagePerShot || []).map(Number);
     const baseTotal = base.reduce((a, b) => a + (b || 0), 0) || Number(w.totalDamage) || 0;
+    // (s54) A Kuva, Tenet or Coda weapon's bonus element is part of the base damage an elemental mod works on. The
+    // Kuva Nukor in the game, 2026-11-29 (Magnetic 42.3%, Hornet Strike): Radiation 67.2, Magnetic 28.4, and
+    // Heat from Scorch and Primed Heated Charge (+225%) 215.2 = (67.2 + 28.4) x 2.25; it was worked out as 67.2 x 2.25 =
+    // 151.2. Another config: Electricity 41.9 = (17.85 + 7.55) x 1.65, Blast 30.5 = 25.4 x 1.2.
+    const elementBase = baseTotal * (1 + (build.valence && build.valence.element && Number(build.valence.percent) > 0 ? Number(build.valence.percent) / 100 : 0));
     const sum = Object.assign({}, SUM_ZERO);
     // The Warframe holding the weapon: a passive that is always on shows in the arsenal's numbers.
     const passive = framePassive(build);
@@ -561,8 +566,8 @@
         if (e.stat === 'lastShotDamage') { lastShots.push({ value: v, minMagazine: e.minMagazine || 0 }); return; }
         if (e.stat === 'critChance' && flatCrit) { sum.critChanceFlat += v; return; }
         if (e.stat === 'critChance' && e.heavyFactor) sum.critChanceHeavyExtra += v * (e.heavyFactor - 1);
-        if (e.stat === 'residualElement') { const type = PRIMARY.includes(slot.residual) ? slot.residual : 'Heat'; elementOrder.push({ type, amount: baseTotal * v, slot: slot.index }); elementBonus[type] = (elementBonus[type] || 0) + v; return; }
-        if (e.stat === 'element') { elementOrder.push({ type: e.type, amount: baseTotal * v, slot: slot.index }); elementBonus[e.type] = (elementBonus[e.type] || 0) + v; if (e.type === 'Tau' && slot.kind === 'mod') tauFromMods += baseTotal * v; }
+        if (e.stat === 'residualElement') { const type = PRIMARY.includes(slot.residual) ? slot.residual : 'Heat'; elementOrder.push({ type, amount: elementBase * v, slot: slot.index }); elementBonus[type] = (elementBonus[type] || 0) + v; return; }
+        if (e.stat === 'element') { elementOrder.push({ type: e.type, amount: elementBase * v, slot: slot.index }); elementBonus[e.type] = (elementBonus[e.type] || 0) + v; if (e.type === 'Tau' && slot.kind === 'mod') tauFromMods += elementBase * v; }
         else if (e.stat === 'physical') { physical[e.type] += v; if (v > 0 && slot.kind === 'mod' && (physicalSlot[e.type] == null || slot.index < physicalSlot[e.type])) physicalSlot[e.type] = slot.index; }
         // Faction sources add inside one bracket: Bane x1.3 and a riven's x1.45 give x1.75 (wiki, Faction Damage Bonus).
         else if (e.stat === 'faction') factions[e.faction] = (factions[e.faction] || 1) + (e.value - 1) * (times || 1);

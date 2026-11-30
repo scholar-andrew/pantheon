@@ -64,12 +64,13 @@
   const ig2 = W.computeWeapon({ weapon: ignis, mods: [{ mod: cryo, rank: 0 }, { mod: hellfire, rank: 0 }] });
   T('Ignis + Cold + Heat mod: innate Heat joins the Heat mod -> Blast only', () => Object.keys(ig2.perType).join() === 'Blast');
 
-  // --- Kuva Chakkhurr, Radiation 51.5%, Hellfire: Heat 0.9 -> 29/32, Radiation 0.515 -> 16/32, Blast 25 -> 2/32,
-  //     Impact 260 -> 23/32, Puncture 52 -> 5/32, Slash 29 -> 3/32; total 78/32 x 366 = 892.125 ---
+  // --- Kuva Chakkhurr, Radiation 51.5%, Hellfire: Radiation 0.515 -> 16/32, Blast 25 -> 2/32, Impact 260 -> 23/32,
+  //     Puncture 52 -> 5/32, Slash 29 -> 3/32. Heat is 0.9 of the base with the bonus element in it (s54, read in the
+  //     game on a Kuva Nukor): 0.9 x 1.515 = 1.3635 -> 44/32; total 93/32 x 366 = 1063.6875 ---
   const ck = W.computeWeapon({ weapon: chakkhurr, mods: [{ mod: hellfire, rank: 0 }], valence: { element: 'Radiation', percent: 51.5 } });
-  T('Chakkhurr: Heat 331.6875', () => near(ck.perType.Heat, 29 / 32 * 366));
+  T('Chakkhurr: Heat 503.25', () => near(ck.perType.Heat, 44 / 32 * 366));
   T('Chakkhurr: Radiation 183', () => near(ck.perType.Radiation, 183));
-  T('Chakkhurr: per shot 892.125', () => near(ck.perShot, 892.125));
+  T('Chakkhurr: per shot 1063.6875', () => near(ck.perShot, 1063.6875));
   T('Chakkhurr: innate Blast kept', () => near(ck.perType.Blast, 2 / 32 * 366));
 
   // --- conditionals ---
@@ -420,5 +421,17 @@
     const m = W.matchHits(rows, [{ text: '1,437' }, { text: '2,875', colour: 'yellow' }, { text: '4.3K' }, { text: '1,500' }, { text: '2,875', colour: 'white' }, { value: 1437 }, { text: 'abc' }]);
     return p('1,437').value === 1437 && !p('1,437').short && near(p('1.4K').value, 1400) && p('1.4K').short && near(p('2,3M').value, 2300000) && p('1,437!!').value === 1437 && p('') === null && p('12a') === null &&
       m.matched.length === 4 && m.unmatched.length === 2 && m.seen.body0 === 2 && m.seen.body1 === 1 && m.seen.weak0 === 1 && m.unmatched[0].value === 1500 && m.unmatched[1].colour === 'white';
+  });
+  // (s54) A Kuva Nukor as the game's Arsenal showed it, 2026-11-29: Magnetic 42.3%, Hornet Strike, Scorch and
+  // Primed Heated Charge: Radiation 67.2, Magnetic 28.4, Heat 215.2 (Pantheon had Heat 151.2).
+  T('bonus element: a Kuva, Tenet or Coda weapon\'s bonus element is part of the base damage its elemental mods work on', () => {
+    const slots = window.PantheonDamage.SLOTS, dps = new Array(20).fill(0); dps[slots.indexOf('Radiation')] = 21;
+    const nukor = { name: 'Kuva Nukor', uniqueName: '/t/KuvaNukor', productCategory: 'Pistols', damagePerShot: dps, totalDamage: 21, criticalChance: 0.07, criticalMultiplier: 5, procChance: 0.5, fireRate: 10 };
+    const m = (name, stats) => ({ mod: { name, uniqueName: '/t/' + name, compatName: 'Pistol', levelStats: [{ stats }] }, rank: 0 });
+    const mods = [m('Scorch', ['+60% <DT_FIRE_COLOR>Heat']), m('Hornet', ['+220% Damage']), m('PHC', ['+165% <DT_FIRE_COLOR>Heat'])];
+    const r = W.computeWeapon({ weapon: nukor, mods, valence: { element: 'Magnetic', percent: 42.3 }, conditions: {} }), plain = W.computeWeapon({ weapon: nukor, mods, conditions: {} });
+    const shown = (x, t) => x.preTypes[t] * (1 + x.damageBonus);
+    return near(shown(r, 'Radiation'), 67.2) && near(shown(r, 'Magnetic'), 21 * 0.423 * 3.2) && near(shown(r, 'Heat'), 21 * 1.423 * 2.25 * 3.2) && Math.abs(shown(r, 'Heat') - 215.2) < 0.06 &&
+      near(shown(plain, 'Heat'), 151.2) && plain.preTypes.Magnetic === undefined;
   });
 })(window.PantheonTest);
