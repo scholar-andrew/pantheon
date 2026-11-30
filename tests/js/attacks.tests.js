@@ -114,7 +114,27 @@
     const perks = [{ id: 'evo2:A', name: 'A', fx: { dmg: 50 }, mode: 'both' }, { id: 'evo3:B', name: 'B', fx: { cc: 0.2 }, mode: 'form' }];
     const e = A.withPerks(I, { weapon: sword, mods: [], conditions: {} }, null, perks, {});
     const modes = A.arsenalModes(W, e.build, { formBuild: e.formBuild, meleeForm: { sum: { damage: 1 }, entry: 'x' }, formRecord: I.formRecord });
-    return near(modes[0].attacks[0].total, 150 + 50) && near(get(modes[0].stats, 'critChance'), 20) && near(modes[1].attacks[0].total, 300 + 100) && near(get(modes[1].stats, 'critChance'), 40) && near(modes[1].attacks[1].total, 1500);
+    // (s54) A melee Total is the rows' sum, and a heavy attack gains the evolution's damage flat: (500 + 50) x 2 in the form.
+    return near(modes[0].attacks[0].total, 150) && near(get(modes[0].stats, 'critChance'), 20) && near(modes[1].attacks[0].total, 300) && near(get(modes[1].stats, 'critChance'), 40) && near(modes[1].attacks[1].total, 1100);
+  });
+  // (s54) An Ack & Brunt as the game's Arsenal showed it, 2026-11-29: Templar's Wrath (+150 base damage),
+  // Steel Charge from the Warframe (+60% melee damage), Voltaic Strike (+60% Electricity), Berserker Fury and two
+  // Galvanized mods. Normal: Slash 382.7, Puncture 47.8, Impact 47.8, Electricity 287, Total 765.4, heavy attack
+  // 2,291, slam 1,146.9, heavy slam 1,528.3. Incarnon form (+100% damage): Total 1,243.8, heavy 3,723, slam 1,863.7,
+  // heavy slam 2,483.5, with attack speed 0.833, critical damage 2x and status as the normal attack's.
+  T('Incarnon evolutions: a melee weapon as the game shows it: the evolution\'s damage is added flat to heavy and slam attacks, the Total is the rows\' sum, the form shows no on-kill stack', () => {
+    const I = window.PantheonIncarnon, shows = (v, want, step) => Math.abs(v - want) <= (step || 0.06);
+    const ack = { name: 'Ack & Brunt', uniqueName: '/t/AckBrunt', productCategory: 'Melee', damagePerShot: [14.9, 14.9, 119.2].concat(new Array(17).fill(0)), totalDamage: 149, criticalChance: 0.2, criticalMultiplier: 2, procChance: 0.1, fireRate: 0.83333337,
+      heavyAttackDamage: 745, slamRadialDamage: 298, heavySlamRadialDamage: 447, slideAttack: 149, slamRadius: 7, heavySlamRadius: 8 };
+    const m = (name, stats) => ({ mod: { name, uniqueName: '/t/' + name, compatName: 'Melee', levelStats: [{ stats }] }, rank: 0 });
+    const mods = [m('Charge', ['+60% Melee Damage']), m('Volt', ['+60% <DT_ELECTRICITY_COLOR>Electricity']), m('Fury', ['On Melee Kill:\r\n+35% Attack Speed for 10s. Stacks up to 2x.']), m('GSteel', ['On Melee Kill:\r\n+30% Critical Damage for 20s. Stacks up to 4x.'])];
+    const perk = [].concat(...I.tiersFor('Ack & Brunt')).find(x => x.name === 'Templar\'s Wrath');
+    const e = A.withPerks(I, { weapon: ack, mods, conditions: {} }, null, [perk], A.ARSENAL_WHEN.normal, A.ARSENAL_WHEN.form);
+    const modes = A.arsenalModes(W, e.build, { formBuild: e.formBuild, meleeForm: I.meleeFormOf('Ack & Brunt'), formRecord: I.formRecord });
+    const tot = (mode, name) => (mode.attacks.find(x => x.name === name) || {}).total, n = modes[0], f = modes[1];
+    return shows(tot(n, 'Normal attack'), 765.4) && shows(tot(n, 'Heavy attack'), 2291, 0.5) && shows(tot(n, 'Slam'), 1146.9) && shows(tot(n, 'Heavy slam'), 1528.3) &&
+      shows(tot(f, 'Normal attack'), 1243.8) && shows(tot(f, 'Heavy attack'), 3723, 0.5) && shows(tot(f, 'Slam'), 1863.7) && shows(tot(f, 'Heavy slam'), 2483.5) &&
+      shows(get(f.stats, 'fireRate'), 0.833, 0.001) && shows(get(f.stats, 'critMultiplier'), 2, 0.001);
   });
   // The owner's Dera Vandal as the game's arsenal showed it (2026-11-26): Galvanized Chamber, Galvanized Aptitude,
   // Galvanized Scope, Vital Sense, Thermite Rounds, Rime Rounds, High Voltage, Vile Acceleration; evolutions Crimson

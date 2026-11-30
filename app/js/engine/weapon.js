@@ -584,7 +584,10 @@
             // unranked value, one stack (1/11 of a rank 10 mod's): the owner's Dera Vandal, 2026-11-26: Galvanized
             // Chamber alone, multishot 1.8 shown and Total 698 = 382 x (1.8 + 0.3 / 11), the normal attack 1.8 flat;
             // Galvanized Scope alone, form critical 37.5% -> 38.9% (x (1 + 0.4 / 11)), the normal attack unchanged.
-            || (conds.arsenal && w.incarnonForm && slot.kind === 'mod' && /Kill/.test(c.trigger) && c.stacks > 1 ? 1 / ((Number(slot.mod && slot.mod.fusionLimit) || 10) + 1) : 0);
+            // (s54) Guns only. A melee weapon's form shows none of it: an Ack & Brunt, 2026-11-29, with
+            // Berserker Fury, Galvanized Steel and Galvanized Elementalist: form attack speed 0.833, critical damage 2x,
+            // status 38%, the same as its normal attack.
+            || (conds.arsenal && w.incarnonForm && !isMelee(w) && slot.kind === 'mod' && /Kill/.test(c.trigger) && c.stacks > 1 ? 1 / ((Number(slot.mod && slot.mod.fusionLimit) || 10) + 1) : 0);
         if (stacks > 0) c.effects.forEach(e => apply(e, stacks));
         (c.unknown || []).forEach(line => unknown.push(slot.mod.name + ': ' + line));
         // (s54) A mod's triggered part that is understood but left out because its setting is not ticked: named with
@@ -1148,9 +1151,14 @@
   function meleeFacts(w) {
     const f = MELEE_FACTS.get(w && w.uniqueName), total = Number(w && w.totalDamage) || 0;
     const de = k => (total > 0 && Number(w[k]) > 0 ? Number(w[k]) / total : null);
+    // (s54) Base damage an Incarnon evolution added (w.evolutionBaseDamage, already in totalDamage) is added flat to
+    // each attack, so an attack worth m normal hits is worth (m x the weapon's own base + the added damage) / the base
+    // with it (see PantheonIncarnon.applyPerks for the reading in the game).
+    const evo = Math.max(0, Number(w && w.evolutionBaseDamage) || 0);
+    const flat = m => (m == null || !evo || !(total > evo) ? m : (m * (total - evo) + evo) / total);
     if (!f) return { heavy: de('heavyAttackDamage'), slide: de('slideAttack'), slam: de('slamRadialDamage'), heavySlam: de('heavySlamRadialDamage'),
       slamRadius: Number(w && w.slamRadius) || null, heavySlamRadius: Number(w && w.heavySlamRadius) || null, windUp: w && w.windUp ? Number(w.windUp) : null, reach: w && w.range != null ? Number(w.range) : null, from: 'game data' };
-    const wk = k => (Number(f[k]) > 0 ? Number(f[k]) / Number(f.base) : null);
+    const wk = k => (Number(f[k]) > 0 ? flat(Number(f[k]) / Number(f.base)) : null);
     return { heavy: wk('heavy'), slide: wk('slide'), slam: wk('slam') || de('slamRadialDamage'), heavySlam: wk('heavySlam') || de('heavySlamRadialDamage'),
       slamRadius: Number(f.slamRadius) || Number(w.slamRadius) || null, heavySlamRadius: Number(f.heavySlamRadius) || Number(w.heavySlamRadius) || null,
       windUp: Number(f.windUp) > 0 ? Number(f.windUp) : (w.windUp ? Number(w.windUp) : null), reach: Number(f.reach) > 0 ? Number(f.reach) : (w.range != null ? Number(w.range) : null), from: 'wiki' };
@@ -1373,7 +1381,9 @@
       // owner's Dera Vandal, 2026-11-26: Crimson Overture +6: rows 90.44 x 1.8 = 162.8, Total shown 172 = (90.44 + 6 x
       // 0.85) x 1.8; Paragon Essence +4: 154.2 against 160.3 shown). The number here is the screen's, so it can be
       // checked against the game; what a hit deals is the rows' sum (perShot).
-      { key: 'damage', label: 'Total damage', unit: '', value: (r.preTotal + (Number(calm.weapon && calm.weapon.evolutionBaseDamage) || 0)) * (1 + r.damageBonus) * r.multishot * (full ? r.finalMultiplier || 1 : 1) },
+      // (s54) Not on a melee weapon: its Total is the rows' sum (an Ack & Brunt, 2026-11-29: Templar's Wrath
+      // +150, rows 47.8 + 47.8 + 382.7 + 287, Total shown 765.4).
+      { key: 'damage', label: 'Total damage', unit: '', value: (r.preTotal + (melee ? 0 : Number(calm.weapon && calm.weapon.evolutionBaseDamage) || 0)) * (1 + r.damageBonus) * r.multishot * (full ? r.finalMultiplier || 1 : 1) },
       { key: 'critChance', label: 'Critical chance', unit: '%', value: r.critChance * 100 },
       { key: 'critMultiplier', label: 'Critical multiplier', unit: 'x', value: r.critMultiplier },
       { key: 'statusChance', label: 'Status chance', unit: '%', value: r.statusChance * 100 },

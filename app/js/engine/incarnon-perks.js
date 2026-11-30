@@ -436,9 +436,12 @@
             const k = (tot + add) / tot; out.damagePerShot = out.damagePerShot.map(v => (Number(v) || 0) * k); out.totalDamage = (Number(out.totalDamage) || tot) * k;
             // (How much base damage the evolutions added: the game's arsenal Total counts it once more; see kataExpected.)
             out.evolutionBaseDamage = (Number(out.evolutionBaseDamage) || 0) + add;
-            // A melee weapon's heavy attack and slams are multiples of its base damage, so they grow with it (the
-            // record gives them as numbers; the engine reads them against totalDamage).
-            for (const f of ['heavyAttackDamage', 'slamRadialDamage', 'heavySlamRadialDamage']) if (Number(out[f]) > 0) out[f] = Number(out[f]) * k;
+            // (s54) A melee weapon's heavy attack, slams and slide attack each gain the same flat amount, not their
+            // multiple of it. An Ack & Brunt in the game, 2026-11-29 (Templar's Wrath +150, Steel Charge,
+            // Voltaic Strike: x1.6 x1.6): heavy 2,291 = (745 + 150) x 2.56, slam 1,146.9 = (298 + 150) x 2.56, heavy
+            // slam 1,528.3 = (447 + 150) x 2.56, slide 765.4 = (149 + 150) x 2.56. PantheonWeapon.meleeFacts does the
+            // same for the wiki's figures, from evolutionBaseDamage.
+            for (const f of ['heavyAttackDamage', 'slamRadialDamage', 'heavySlamRadialDamage', 'slideAttack']) if (Number(out[f]) > 0) out[f] = Number(out[f]) + add;
           }
         }
         if (fx.cc) out.criticalChance = Math.max(0, (Number(out.criticalChance) || 0) + fx.cc);

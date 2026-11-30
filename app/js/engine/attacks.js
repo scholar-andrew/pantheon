@@ -255,10 +255,15 @@
         const first = block('Normal attack', b), r = W.computeWeapon(W.arsenalBuild(b)), rF = W.computeWeapon(W.fullBuild(b)), blocks = [first];
         const part = (name, total, totalFull, more) => { if (total > 0) blocks.push(Object.assign({ name, area: false, radius: null, edge: null, types: shared(first.types, total, totalFull), total, totalFull: totalFull > 0 ? totalFull : null, rows: [], build: b,
           kind: name === 'Heavy attack' ? 'heavy' : name === 'Slam' ? 'slam' : 'heavySlam' }, more || {})); };
-        if (r.heavy) part('Heavy attack', r.heavy.perHit, rF.heavy ? rF.heavy.perHit : 0);
+        // (s54) The screen shows these, like the Total, before the damage types are rounded to the game's steps: the
+        // engine's hit is after it. An Ack & Brunt, 2026-11-29: heavy 2,291 = 895 x 2.56 shown, 2,282.3 = 895 x
+        // 2.55 after rounding. Only a rounding step is put back (under 2%).
+        const back = (shown, hit) => { const k = hit > 0 && shown > 0 ? shown / hit : 1; return Math.abs(k - 1) < 0.02 ? k : 1; };
+        const k = back(first.total, r.perShot), kF = back(first.totalFull, rF.perShot);
+        if (r.heavy) part('Heavy attack', r.heavy.perHit * k, rF.heavy ? rF.heavy.perHit * kF : 0);
         if (r.slam) {
-          part('Slam', r.slam.hit, rF.slam ? rF.slam.hit : 0, { area: true, radius: r.slam.radius, edge: r.slam.edge });
-          part('Heavy slam', r.slam.heavyHit, rF.slam ? rF.slam.heavyHit : 0, { area: true, radius: r.slam.heavyRadius, edge: r.slam.heavyEdge });
+          part('Slam', r.slam.hit * k, rF.slam ? rF.slam.hit * kF : 0, { area: true, radius: r.slam.radius, edge: r.slam.edge });
+          part('Heavy slam', r.slam.heavyHit * k, rF.slam ? rF.slam.heavyHit * kF : 0, { area: true, radius: r.slam.heavyRadius, edge: r.slam.heavyEdge });
         }
         return finish(mode, blocks);
       };
