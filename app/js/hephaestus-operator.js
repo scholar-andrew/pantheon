@@ -51,13 +51,15 @@ function renderOperatorForge() {
   parts.push(el('div', { class: 'row-actions' },
     sel('Prism', names.prisms, S.prism, v => set({ prism: v, whole: '', from: '' }), '— prism (main fire) —'),
     sel('Scaffold', names.scaffolds, S.scaffold, v => set({ scaffold: v, whole: '', from: '' }), '— scaffold (alt fire) —'),
+    (() => { const list = A.braces(), b = el('select', { class: 'field', 'aria-label': 'Brace' }, el('option', { value: '' }, '— brace —'), ...list.map(x => el('option', { value: x.name }, x.name + ' (' + x.words + ')')));
+      b.value = list.some(x => x.name === S.brace) ? S.brace : ''; b.addEventListener('change', () => set({ brace: b.value, whole: '', from: '' })); return b; })(),
     names.whole.length ? sel('A whole Amp', names.whole, S.whole, v => set({ whole: v, prism: v ? '' : S.prism, scaffold: v ? '' : S.scaffold, from: '' }), '— or a whole Amp —') : null,
     typeof clearSelection === 'function' ? clearSelection('heph-operator') : null));
   // Your own Amps (the account's list), each by its parts.
   const mine = ((account && account.arsenal) || []).filter(a => a.source === 'OperatorAmps');
   if (mine.length) parts.push(el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Your Amps:'), ...mine.slice(0, 12).map(a => {
     const got = A.fromOwned(amps, a.parts || [], a.name), label = (a.customName ? '"' + a.customName + '" ' : '') + (got.whole || [got.prism, got.scaffold].filter(Boolean).map(x => x.replace(/ (Prism|Scaffold)$/, '')).join(' + ') || a.name);
-    return el('button', { class: 'btn btn-quiet', type: 'button', 'data-own-amp': a.id || a.type, onclick: () => set({ prism: got.prism, scaffold: got.scaffold, whole: got.whole, brace: got.brace, from: 'Your Amp' + (a.customName ? ' "' + a.customName + '"' : '') + (got.brace ? ', with the ' + got.brace + ' (a brace is not counted).' : '.') }) }, label);
+    return el('button', { class: 'btn btn-quiet', type: 'button', 'data-own-amp': a.id || a.type, onclick: () => set({ prism: got.prism, scaffold: got.scaffold, whole: got.whole, brace: got.brace, from: 'Your Amp' + (a.customName ? ' "' + a.customName + '"' : '') + (got.brace ? ', with the ' + got.brace + '.' : '.') }) }, label);
   })));
   if (S.from) parts.push(el('p', { class: 'dim' }, S.from));
   const b = A.build(amps, S);
@@ -69,7 +71,7 @@ function renderOperatorForge() {
     const cards = [].concat(b.main ? b.main.attacks.map(a => card(a, b.whole ? b.main.name : 'Main fire')) : [], b.alt ? b.alt.attacks.map(a => card(a, 'Alt fire')) : []);
     parts.push(el('div', { class: 'comp-cards', 'data-amp-cards': String(cards.length) }, ...cards));
     const e = b.main || b.alt;
-    if (e && e.energy != null) parts.push(el('p', { class: 'dim' }, 'Amp energy ' + num(e.energy) + (e.rechargeRate != null ? ', coming back at ' + num(e.rechargeRate) + ' a second' : '') + (e.rechargeDelay != null ? ' after ' + e.rechargeDelay + ' s without firing' : '') + '. Braces change these and are not counted.'));
+    if (e && e.energy != null) parts.push(el('p', { class: 'dim' }, 'Amp energy ' + num(e.energy) + (e.rechargeRate != null ? ', coming back at ' + num(e.rechargeRate) + ' a second' : '') + (e.rechargeDelay != null ? ' after ' + e.rechargeDelay + ' s without firing' : '') + '.' + (b.brace ? ' The ' + b.brace + ' is counted in these.' : '')));
   }
   // The arcanes: two on the Amp, two on the Operator. Their words at the top rank.
   const arcBox = (kind, key, title) => {
@@ -85,7 +87,7 @@ function renderOperatorForge() {
   parts.push(arcBox('Amp', 'ampArcanes', 'Amp'), arcBox('Operator', 'opArcanes', 'Operator'));
   parts.push(plainDetails('operator.how', 'How we worked it out',
     el('p', { class: 'dim' }, 'Each card is one attack of the part, as the WARFRAME Wiki lists it: its damage, times how many it fires at once, times one plus critical chance times (critical multiplier less one), times its fire rate. That is damage a second while it fires, against nothing in particular.'),
-    el('p', { class: 'dim' }, 'Not counted: the brace (the table has none), the arcanes you pick here (shown in their own words), Focus (Void Strike and the rest), the enemy\'s health and resistances, and the Amp running out of energy. An Amp takes no mods.'),
+    el('p', { class: 'dim' }, 'The brace is counted: its energy and recharge on the Amp, and its critical and status chance on the attacks that are not an explosion, as the game lists them. Not counted: the arcanes you pick here (shown in their own words), Focus (Void Strike and the rest), the enemy\'s health and resistances, and the Amp running out of energy. An Amp takes no mods.'),
     el('p', { class: 'dim' }, 'The Operator has no numbers here: the game data lists none. Your picks are kept with your saved builds.')));
   return wrap(parts);
 }

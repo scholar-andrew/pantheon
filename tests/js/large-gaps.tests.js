@@ -48,6 +48,13 @@
       'Mote Amp': { part: 'whole', attacks: [{ name: 'Normal Attack', damage: { Void: 400 }, critChance: 0.05, critMultiplier: 1.5, fireRate: 10 }] }, Broken: { part: 'prism' } };
     const n = A.parts(amps), b = A.build(amps, { prism: 'Raplak Prism', scaffold: 'Propa Scaffold' }), w = A.build(amps, { whole: 'Mote Amp', prism: 'Raplak Prism' }), e = A.build(amps, {});
     const mine = A.fromOwned(amps, ['Raplak Prism', 'Propa', 'Certus Brace'], 'Amp'), mote = A.fromOwned(amps, [], 'Mote Amp');
+    // (s54) The brace is counted: a Certus Brace adds 20 points of critical chance to the prism's shot and not to the
+    // scaffold's explosion; an Anspatha Brace 20 energy and 15 a second; a whole Amp has no brace.
+    const plain = A.build(amps, { prism: 'Raplak Prism', scaffold: 'Propa Scaffold' }), cert = A.build(amps, { prism: 'Raplak Prism', scaffold: 'Propa Scaffold', brace: 'Certus Brace' }), ans = A.build(amps, { prism: 'Raplak Prism', brace: 'Anspatha Brace' });
+    const close = (x, y) => Math.abs(x - y) < 1e-9, shot = cert.main.attacks[0], boom = cert.alt.attacks.find(x => x.area) || null;
+    if (!(cert.brace === 'Certus Brace' && close(shot.critChance, plain.main.attacks[0].critChance + 0.2) && shot.dps > plain.main.attacks[0].dps && (!boom || close(boom.critChance, plain.alt.attacks.find(x => x.area).critChance))
+      && (plain.main.energy == null || (ans.main.energy === plain.main.energy + 20 && ans.main.rechargeRate === plain.main.rechargeRate + 15)) && A.build(amps, { whole: 'Mote Amp', brace: 'Certus Brace' }).brace === ''
+      && A.braces().length === 7 && A.braces().find(x => x.name === 'Lohrin Brace').words === '+12% critical chance, +12% status chance' && A.build(amps, { prism: 'Raplak Prism', brace: 'No Such Brace' }).brace === '')) return false;
     const arc = { 'Virtuos Shadow': { type: 'Amp', maxRank: 5, description: 'x' }, 'Magus Elevate': { type: 'Operator', maxRank: 5, description: 'y' }, 'Eternal Onslaught': { type: 'Amp', maxRank: 5, description: 'z' } };
     const main = b.main.attacks[0];
     return n.prisms.join() === 'Raplak Prism' && n.scaffolds.join() === 'Propa Scaffold' && n.whole.join() === 'Mote Amp'

@@ -3,8 +3,10 @@
 // as the WARFRAME Wiki lists them (app/data/wiki/abilities.json "amps", from Module:Weapons/data/modular: damage by
 // type, critical chance and multiplier, status chance, fire rate, multishot). A whole Amp (the Mote Amp, the
 // Sirocco) is one entry with its attacks.
-// What is NOT here, and so not counted: braces (the table has none), Amp arcanes (Virtuos, Eternal), Operator
-// arcanes (Magus, Emergence), Focus (Void Strike and the rest) and the enemy. An Amp takes no mods.
+// (s54) The brace is counted: what each of the seven gives is in BRACES below (the wiki's Amp page), checked on five
+// Amps in the game, 2026-11-30.
+// What is NOT here, and so not counted: Amp arcanes (Virtuos, Eternal), Operator arcanes (Magus, Emergence), Focus
+// (Void Strike and the rest) and the enemy. An Amp takes no mods.
 'use strict';
 
 (function (global) {
@@ -18,6 +20,25 @@
     return { name: (a && a.name) || 'Attack', types, perShot: per, multishot, hit, critChance: cc, critMultiplier: cm, statusChance: Number(a && a.statusChance) || 0, fireRate: rate, average, dps: average * rate,
       area: (a && a.shotType) === 'AoE', shotType: (a && a.shotType) || '' };
   }
+  // (s54) What a brace gives the Amp (the wiki's Amp page). Energy and recharge go to the whole Amp. Critical and
+  // status chance are added, as points, to the attacks that are not an explosion: in the game a Klamora Prism with a
+  // Certus Brace lists 58% critical chance (its own 38%) and a Klebrik Scaffold with a Lohrin Brace 28% and 26% (16%
+  // and 14%), while a Propa Scaffold's explosion keeps its 30% under a Certus Brace and a Granmu Prism's its 26% and
+  // 12% under a Lohrin Brace. A Clapkra Brace: 140 energy; an Anspatha Brace: 120 energy and 45 a second.
+  const BRACES = {
+    'Clapkra Brace': { energy: 40 }, 'Juttni Brace': { rechargeDelay: -1 }, 'Lohrin Brace': { critChance: 0.12, statusChance: 0.12 },
+    'Anspatha Brace': { energy: 20, rechargeRate: 15 }, 'Suo Brace': { energy: 100, rechargeDelay: 2 }, 'Plaga Brace': { energy: -20, rechargeDelay: -1.5 },
+    'Certus Brace': { critChance: 0.2 }
+  };
+  const braceOf = name => BRACES[name] || BRACES[String(name || '').replace(/ Brace$/, '') + ' Brace'] || null;
+  // The braces by name with what each gives in words: [{ name, words }].
+  function braces() {
+    const sign = (v, unit) => (v > 0 ? '+' : '\u2212') + Math.abs(v) + unit;
+    return Object.keys(BRACES).sort().map(name => { const b = BRACES[name], w = [];
+      if (b.energy) w.push(sign(b.energy, ' energy')); if (b.rechargeRate) w.push(sign(b.rechargeRate, ' energy a second')); if (b.rechargeDelay) w.push(sign(b.rechargeDelay, ' s before it recharges'));
+      if (b.critChance) w.push(sign(Math.round(b.critChance * 100), '% critical chance')); if (b.statusChance) w.push(sign(Math.round(b.statusChance * 100), '% status chance'));
+      return { name, words: w.join(', ') }; });
+  }
   // The parts by kind, names in order: { prisms, scaffolds, whole }.
   function parts(amps) {
     const out = { prisms: [], scaffolds: [], whole: [] };
@@ -29,20 +50,23 @@
     return out;
   }
   // One part's numbers: { name, part, attacks: [attack()], energy, rechargeDelay, rechargeRate, trigger } or null.
-  function part(amps, name) {
+  // brace (optional): a brace's name; what it gives is added (a whole Amp has no brace).
+  function part(amps, name, brace) {
     const p = amps && name ? amps[name] : null;
     if (!p || !Array.isArray(p.attacks)) return null;
-    return { name, part: p.part || 'whole', id: p.id || '', attacks: p.attacks.map(attack), energy: p.energy == null ? null : Number(p.energy), rechargeDelay: p.rechargeDelay == null ? null : Number(p.rechargeDelay),
-      rechargeRate: p.rechargeRate == null ? null : Number(p.rechargeRate), trigger: p.trigger || '' };
+    const b = (p.part === 'prism' || p.part === 'scaffold') && brace ? braceOf(brace) : null, plus = (v, k) => (v == null ? null : Math.max(0, Number(v) + ((b && b[k]) || 0)));
+    const raised = a => (b && (b.critChance || b.statusChance) && a && a.shotType !== 'AoE' ? Object.assign({}, a, { critChance: (Number(a.critChance) || 0) + (b.critChance || 0), statusChance: (Number(a.statusChance) || 0) + (b.statusChance || 0) }) : a);
+    return { name, part: p.part || 'whole', id: p.id || '', attacks: p.attacks.map(a => attack(raised(a))), energy: plus(p.energy, 'energy'), rechargeDelay: plus(p.rechargeDelay, 'rechargeDelay'),
+      rechargeRate: plus(p.rechargeRate, 'rechargeRate'), trigger: p.trigger || '' };
   }
   // An Amp from a prism and a scaffold (either may be left out), or a whole Amp by name.
   // Returns { main (the prism's part or the whole Amp), alt (the scaffold's part), best: the attack with the most damage a second }.
   function build(amps, pick) {
     const o = pick || {}, whole = o.whole ? part(amps, o.whole) : null;
-    const main = whole || part(amps, o.prism), alt = whole ? null : part(amps, o.scaffold);
+    const main = whole || part(amps, o.prism, o.brace), alt = whole ? null : part(amps, o.scaffold, o.brace);
     const all = [].concat(main ? main.attacks : [], alt ? alt.attacks : []);
     const best = all.slice().sort((a, b) => b.dps - a.dps)[0] || null;
-    return { main, alt, best, whole: !!whole };
+    return { main, alt, best, whole: !!whole, brace: !whole && braceOf(o.brace) ? String(o.brace) : '' };
   }
   // The parts of one of the account's Amps (its part names as the game data has them) matched to the table:
   // { prism, scaffold, brace (the name, shown only), whole }.
@@ -64,7 +88,7 @@
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  const api = { attack, parts, part, build, fromOwned, arcanes };
+  const api = { attack, parts, part, build, fromOwned, arcanes, braces };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonAmp = api;
 })(typeof window !== 'undefined' ? window : globalThis);
