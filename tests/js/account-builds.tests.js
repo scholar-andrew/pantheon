@@ -290,6 +290,13 @@
       gara && gara.how === 'inferred' && Object.keys(gara.cost).sort().join() === 'Calx,Pheromones' && gara.cost.Calx === 33 && gara.cost.Pheromones === 70 &&
       c.byFrame.Gara.stable === null && c.conflicts.length === 0 && c.lookup('Mesa', 999).how === 'same in 2 weeks';
   });
+  // (s54) Things such as these showed under their internal names.
+  T('names: a thing the game data gives no name takes Pantheon\'s own, and a name the game data has wins', () => {
+    const n = A.buildNames([{ id: '/Lotus/Weapons/Tenno/Bayonet/TnBayonetRifleWeapon', name: 'Vinquibus', category: 'Primary' }, { id: '/Lotus/Types/Friendly/Pets/BeastWeapons/SmeetaPetWeapon', name: 'Named By The Game', category: 'Companion weapon' }]);
+    return n.name('/Lotus/Weapons/Tenno/Bayonet/TnBayonetMeleeWeapon') === 'Vinquibus (melee)' && n.name('/Lotus/Types/Friendly/Pets/BeastWeapons/PanzerVulpaphylaPetWeapon') === 'Claws (Panzer Vulpaphyla)' &&
+      n.name('/Lotus/Types/Friendly/Pets/BeastWeapons/SmeetaPetWeapon') === 'Named By The Game' && n.name('/Lotus/Upgrades/Mods/Warframe/AvatarPowerToHealthOnDeathMod') === 'Quick Thinking' &&
+      n.name('/Lotus/Powersuits/Yareli/BoardSuit') === 'Merulina' && n.name('/Lotus/Nothing/Here') === null;
+  });
   T('infusion costs: a cost that changed between weeks is not used for another week (no inference); a refilled window is not learned from; a shared import that leaves no two 20-90% secretions is a conflict', () => {
     const log = [
       entry(0, [0, 1], { Oxides: [90, 45], Calx: [60, 30] }, ['Cowgirl/Cowgirl']),

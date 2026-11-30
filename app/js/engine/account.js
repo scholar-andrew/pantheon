@@ -49,6 +49,19 @@
   function parseJson(text) { try { return typeof text === 'string' ? JSON.parse(text) : (text || {}); } catch (e) { return {}; } }
   function tail(path) { return String(path || '').split('/').pop(); }
 
+  // (s54) Things an account holds that Digital Extremes' item lists give no name: without one they showed under
+  // their internal name ("TnBayonetMeleeWeapon"). The names are the game's own for the thing, with a word in
+  // brackets where two things share one.
+  const EXTRA_NAMES = {
+    '/Lotus/Weapons/Tenno/Bayonet/TnBayonetMeleeWeapon': 'Vinquibus (melee)',
+    '/Lotus/Powersuits/Yareli/BoardSuit': 'Merulina', '/Lotus/Powersuits/Temple/ExaltedGuitar': 'Lizzie', '/Lotus/Powersuits/Wraith/SevagothShadowPrime': 'Sevagoth Prime\'s Shadow',
+    '/Lotus/Types/Vehicles/Motorcycle/MotorcyclePowerSuit': 'Atomicycle',
+    '/Lotus/Weapons/Tenno/Melee/Hammer/DaxDuviriHammer/DaxDuviriHammerPlayerWeapon': 'Sampotes (Drifter)', '/Lotus/Weapons/Tenno/Melee/Swords/DaxDuviriKatana/DaxDuviriKatanaPlayerWeapon': 'Syam (Drifter)',
+    '/Lotus/Weapons/Tenno/Melee/SwordsAndBoards/DaxDuviriMaceShieldPlayerWeapon': 'Argo & Vel (Drifter)', '/Lotus/Weapons/Tenno/Melee/Polearms/DaxDuviriPolearm/DaxDuviriPolearmSpearPlayerWeapon': 'Edun (Drifter)',
+    '/Lotus/Weapons/Tenno/Melee/Swords/DaxDuviriTwoHandedKatana/DaxDuviriTwoHandedKatanaPlayerWeapon': 'Azothane (Drifter)', '/Lotus/Types/Friendly/PlayerControllable/Weapons/DuviriDualSwords': 'Sun & Moon (Drifter)',
+    '/Lotus/Upgrades/Mods/Warframe/AvatarPowerToHealthOnDeathMod': 'Quick Thinking', '/Lotus/Weapons/Tenno/Melee/MeleeTrees/StaffCmbOneMeleeTree': 'Clashing Forest',
+    '/Lotus/Types/Friendly/Pets/BeastWeapons/AdarzaPetWeapon': 'Claws (Adarza Kavat)', '/Lotus/Types/Friendly/Pets/BeastWeapons/SmeetaPetWeapon': 'Claws (Smeeta Kavat)', '/Lotus/Types/Friendly/Pets/BeastWeapons/VascaPetWeapon': 'Claws (Vasca Kavat)', '/Lotus/Types/Friendly/Pets/BeastWeapons/ChesaPetWeapon': 'Claws (Chesa Kubrow)', '/Lotus/Types/Friendly/Pets/BeastWeapons/HurasPetWeapon': 'Claws (Huras Kubrow)', '/Lotus/Types/Friendly/Pets/BeastWeapons/RaksaPetWeapon': 'Claws (Raksa Kubrow)', '/Lotus/Types/Friendly/Pets/BeastWeapons/SahasaPetWeapon': 'Claws (Sahasa Kubrow)', '/Lotus/Types/Friendly/Pets/BeastWeapons/SunikaPetWeapon': 'Claws (Sunika Kubrow)', '/Lotus/Types/Friendly/Pets/BeastWeapons/HelminthPetWeapon': 'Claws (Helminth Charger)', '/Lotus/Types/Friendly/Pets/BeastWeapons/CrescentVulpaphylaPetWeapon': 'Claws (Crescent Vulpaphyla)', '/Lotus/Types/Friendly/Pets/BeastWeapons/PanzerVulpaphylaPetWeapon': 'Claws (Panzer Vulpaphyla)', '/Lotus/Types/Friendly/Pets/BeastWeapons/SlyVulpaphylaPetWeapon': 'Claws (Sly Vulpaphyla)', '/Lotus/Types/Friendly/Pets/BeastWeapons/MedjayPredasitePetWeapon': 'Claws (Medjay Predasite)', '/Lotus/Types/Friendly/Pets/BeastWeapons/PharaohPredasitePetWeapon': 'Claws (Pharaoh Predasite)', '/Lotus/Types/Friendly/Pets/BeastWeapons/VizierPredasitePetWeapon': 'Claws (Vizier Predasite)', '/Lotus/Types/Friendly/Pets/BeastWeapons/VenariPetWeapon': 'Claws (Venari)', '/Lotus/Types/Friendly/Pets/BeastWeapons/VenariPrimePetWeapon': 'Claws (Venari Prime)'
+  };
   // Name lookups from the catalogue rows (gamedata.js) plus frame abilities nested in ExportWarframes.
   function buildNames(catalogue) {
     const byId = new Map();
@@ -64,7 +77,7 @@
       if (row.category === 'Helminth ability') abilities.set(row.id, row.name);
     }
     return {
-      name: id => (byId.get(id) || byId.get(String(id).replace('/Lotus/StoreItems/', '/Lotus/')) || {}).name || null,
+      name: id => (byId.get(id) || byId.get(String(id).replace('/Lotus/StoreItems/', '/Lotus/')) || {}).name || EXTRA_NAMES[id] || null,
       category: id => (byId.get(id) || {}).category || null,
       frameOfBase: base => byParent.get(base) || null,
       act: short => (acts.get(short) || {}).name || null,
