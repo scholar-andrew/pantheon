@@ -469,6 +469,14 @@
     const r = W.computeWeapon({ weapon: burston, mods: delay, conditions: {} }), a = W.computeWeapon({ weapon: auto, mods: delay, conditions: {} }), b = W.computeWeapon({ weapon: bare, mods: delay, conditions: {} });
     return n === 1 && burston.burstRate === 5 && auto.burstRate === undefined && near(r.arsenalFireRate, 4) && near(r.fireRate, 7.8328986 * 0.8) && near(a.arsenalFireRate, 7.8328986 * 0.8) && near(b.arsenalFireRate, 7.8328986 * 0.8);
   });
+  // (s54) A Vectis in the game, 2026-11-30: Semi-Rifle Cannonade with Critical Delay, fire rate 1.5 with a lock.
+  T('fire rate: a Cannonade mod fixes the fire rate, whatever else is fitted', () => {
+    const vectis = { name: 'Vectis', uniqueName: '/t/Vectis', productCategory: 'LongGuns', trigger: 'SEMI', damagePerShot: [90, 78.75, 56.25].concat(new Array(17).fill(0)), totalDamage: 225, criticalChance: 0.25, criticalMultiplier: 2, procChance: 0.3, fireRate: 1.5, magazineSize: 1, reloadTime: 1 };
+    const m = (name, stats) => ({ mod: { name, uniqueName: '/t/' + name, compatName: 'Rifle', levelStats: [{ stats }] }, rank: 0 });
+    const delay = m('Critical Delay', ['+200% Critical Chance', '-20% Fire Rate']), cannon = m('Semi-Rifle Cannonade', ['+240% Damage', '+1.5 Punch Through']), speed = m('Speed Trigger', ['+60% Fire Rate']);
+    const locked = W.computeWeapon({ weapon: vectis, mods: [cannon, delay, speed], conditions: {} }), free = W.computeWeapon({ weapon: vectis, mods: [delay], conditions: {} });
+    return near(locked.arsenalFireRate, 1.5) && near(locked.fireRate, 1.5) && locked.fireRateLocked === true && near(locked.critChance, 0.75) && near(free.arsenalFireRate, 1.2) && free.fireRateLocked === false;
+  });
   T('bonus element: a Kuva, Tenet or Coda weapon\'s bonus element is part of the base damage its elemental mods work on', () => {
     const slots = window.PantheonDamage.SLOTS, dps = new Array(20).fill(0); dps[slots.indexOf('Radiation')] = 21;
     const nukor = { name: 'Kuva Nukor', uniqueName: '/t/KuvaNukor', productCategory: 'Pistols', damagePerShot: dps, totalDamage: 21, criticalChance: 0.07, criticalMultiplier: 5, procChance: 0.5, fireRate: 10 };

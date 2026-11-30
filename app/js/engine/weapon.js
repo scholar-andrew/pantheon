@@ -772,6 +772,11 @@
     // by PantheonAttacks.burstRates), where the game data's own figure is shots a second. A player's weapons in the
     // game, 2026-11-29: Burston with Critical Delay 4 = 5 x 0.8 (the game data: 7.83, so 6.27); Akarius with Lethal
     // Torrent 6.93 = 4.33 x 1.6 (the game data: 4.25, so 6.8). Shots are still counted at the game data's rate.
+    // (s54) A Cannonade mod (Semi-Rifle, Semi-Pistol, Semi-Shotgun Cannonade) fixes the fire rate: nothing changes it.
+    // The game's Arsenal shows it with a lock. Read in the game, 2026-11-30, on a Vectis with Semi-Rifle Cannonade and
+    // Critical Delay (-20% fire rate): 1.5, and 1.33 in its Incarnon form, each the weapon's own rate.
+    const fireRateLocked = (build.mods || []).concat([build.exilus]).some(s => s && s.mod && / Cannonade$/.test(String(s.mod.name || '')));
+    if (fireRateLocked) sum.fireRate = 0;
     const burst = /^burst$/i.test(String(w.trigger || '')) && Number(w.burstRate) > 0 ? Number(w.burstRate) : 0;
     const arsenalFireRate = (burst || Number(w.fireRate) || 1) * (1 + sum.fireRate);
     const rateFacts = RATE_FACTS.get(w.uniqueName) || null;
@@ -855,7 +860,7 @@
 
     return {
       baseTotal, preTotal, preTypes: types, perType, perShot, multishot, critChance, critMultiplier, avgCrit, statusChance, fireRate, arsenalFireRate, chargeTime: chargeTime ? chargeTime / (1 + sum.fireRate) : 0, ammoCost,
-      magazine, reload, statusWeights, factions, damageBonus: sum.damage, statusDuration: sum.statusDuration, statusDamage: sum.statusDamage, bleedDamage: sum.bleedDamage, bleedDuration: sum.bleedDuration, finalMultiplier: 1 + sum.finalDamage, dotExtra: sum.dotExtra, punchThroughAdded: sum.punchThrough, blastRadius: sum.blastRadius,
+      magazine, reload, statusWeights, factions, damageBonus: sum.damage, statusDuration: sum.statusDuration, statusDamage: sum.statusDamage, bleedDamage: sum.bleedDamage, bleedDuration: sum.bleedDuration, finalMultiplier: 1 + sum.finalDamage, dotExtra: sum.dotExtra, punchThroughAdded: sum.punchThrough, blastRadius: sum.blastRadius, fireRateLocked,
       // (The weapon's own punch through comes from the wiki table when the page has it: build.weaponPunchThrough.)
       punchThrough: (Number(build.weaponPunchThrough) || 0) + sum.punchThrough, punchThroughKnown: build.weaponPunchThrough != null,
       // (Statuses applied on every projectile whatever the status chance: Narin's Sangodae gives one Cold.)
