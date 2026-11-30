@@ -28,6 +28,18 @@
     // With Serration 2.65x the damage; without it 1x: Serration is 1 - 1/2.65 of the damage.
     return near(a.slots[0].share, 1 - 1 / 2.65, 1e-6);
   });
+  // (s54) Reload and magazine mods stood under "to fix", and some findings read
+  // "lowers damage by 0%".
+  T('Thoth: a reload or magazine mod is not a thing to fix when one enemy dies before a reload; a loss too small to show is not called a loss', () => {
+    const hands = mod('Fast Hands', ['+30% Reload Speed']), mag = mod('Magazine Warp', ['+30% Magazine Capacity']);
+    const a = A.audit(build([serration, hands, mag]), evaluate, info);
+    const quiet = ['Fast Hands', 'Magazine Warp'].every(n => a.findings.some(f => f.level === 'info' && f.text.indexOf(n) === 0 && /reloading or magazine size/.test(f.text)) && !a.findings.some(f => f.level === 'bad' && f.text.indexOf(n) === 0));
+    // Without a target the measure is burst DPS, and the old wording stays.
+    const noTarget = A.audit(build([serration, hands]), b => ({ dps: W.computeWeapon(b).burstDps, result: W.computeWeapon(b) }), Object.assign({}, info, { target: null }));
+    // A mod that takes a hair off the damage: 1 part in 10,000.
+    const hair = mod('Hair', ['+1% Damage']), tiny = A.audit(build([serration, hair]), b => { const e = evaluate(b); return b.mods.some(s => s && s.mod === hair) ? { dps: e.dps * 0.9999 / (1 + 0.01 / 2.66), result: e.result } : e; }, info);
+    return quiet && noTarget.findings.some(f => f.level === 'bad' && /^Fast Hands/.test(f.text)) && !tiny.findings.some(f => /lowers damage/.test(f.text)) && tiny.findings.some(f => f.level === 'bad' && /^Hair.*adds nothing/.test(f.text));
+  });
   T('Thoth: utility mods are not flagged for adding no damage', () => {
     const a = A.audit(build([serration, velocity]), evaluate, info);
     return a.slots.find(s => /Terminal Velocity/.test(s.label)).utility && !a.findings.some(f => /Terminal Velocity/.test(f.text));

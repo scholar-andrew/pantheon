@@ -1826,7 +1826,7 @@ function renderHephaestus() {
     const mark = { bad: '✗', warn: '!', good: '✓', info: 'i' };
     const list = a.findings.length ? el('ul', {}, ...a.findings.map(f => el('li', {}, el('b', {}, mark[f.level] + ' '), f.text))) : el('p', { class: 'dim' }, 'No findings.');
     const share = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Slot'), el('th', {}, 'Adds to damage' + (target ? ' against ' + forge.target.name : ''))));
-    for (const s of a.slots) share.append(el('tr', {}, el('td', {}, s.label), el('td', {}, s.utility ? 'utility (not for damage)' : s.uncounted && s.share < 0.005 ? 'not counted yet (status / weak points)' : s.trigger && s.share < 0.005 ? 'only when triggered (see Conditions)' : (s.share >= 0 ? '+' : '') + fmt(s.share * 100, 1) + '%')));
+    for (const s of a.slots) share.append(el('tr', {}, el('td', {}, s.label), el('td', {}, s.utility ? 'utility (not for damage)' : s.handling && Math.abs(s.share) < 0.005 ? 'reloading or magazine (counts over several magazines)' : s.uncounted && s.share < 0.005 ? 'not counted yet (status / weak points)' : s.trigger && s.share < 0.005 ? 'only when triggered (see Conditions)' : (s.share >= 0 ? '+' : '') + fmt(s.share * 100, 1) + '%')));
     thothWrap.replaceChildren(el('h2', {}, 'Build check (Thoth\'s scales)'), el('p', {}, el('b', {}, a.verdict)), list,
       forgeDetails('thothSlots', 'What each slot adds', el('div', { class: 'table-wrap' }, share)),
       forgeDetails('thothHow', 'How we worked it out',

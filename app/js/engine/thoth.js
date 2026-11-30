@@ -36,14 +36,18 @@
     // A mod Pantheon reads no effect from at all (a heal on kill, a minimap reveal, an effect written as a sentence):
     // it shows no gain, and that says nothing about its worth either.
     const unread = s => !!(info.statsOf && s && s.mod && info.statsOf(s).length === 0);
-    const tryWithout = (label, kind, change, utility, uncounted, trigger, noStats) => {
+    // A mod made only of reload speed and magazine size (with a target only: without one, burst DPS is the measure
+    // and the page shows "with reloads" beside it).
+    const HANDLING = /^(reloadSpeed|magazine)$/;
+    const handlingOnly = s => { if (!info.target || !info.statsOf || !s || !s.mod) return false; const stats = info.statsOf(s); return stats.length > 0 && stats.every(st => HANDLING.test(st)); };
+    const tryWithout = (label, kind, change, utility, uncounted, trigger, noStats, handling) => {
       const r = evaluate(change());
       const share = base > 0 ? (base - r.dps) / base : 0;
-      slots.push({ label, kind, share, utility: !!utility, uncounted: uncounted === true, partly: uncounted === 'partly', trigger: !!trigger, unread: !!noStats });
+      slots.push({ label, kind, share, utility: !!utility, uncounted: uncounted === true, partly: uncounted === 'partly', trigger: !!trigger, unread: !!noStats, handling: !!handling });
     };
     (build.mods || []).forEach((s, i) => {
       if (!s || !s.mod) return;
-      tryWithout(s.mod.name + ' (slot ' + (i + 1) + ')', 'mod', () => Object.assign({}, build, { mods: build.mods.map((x, j) => j === i ? null : x) }), info.isUtility && info.isUtility(s.mod), uncountedOnly(s), triggered(s), unread(s));
+      tryWithout(s.mod.name + ' (slot ' + (i + 1) + ')', 'mod', () => Object.assign({}, build, { mods: build.mods.map((x, j) => j === i ? null : x) }), info.isUtility && info.isUtility(s.mod), uncountedOnly(s), triggered(s), unread(s), handlingOnly(s));
     });
     if (build.exilus && build.exilus.mod) tryWithout(build.exilus.mod.name + ' (Exilus)', 'exilus', () => Object.assign({}, build, { exilus: null }), true);
     if (build.arcane && build.arcane.mod) tryWithout(build.arcane.mod.name + ' (arcane)', 'arcane', () => Object.assign({}, build, { arcane: null }), false, uncountedOnly(build.arcane), triggered(build.arcane), unread(build.arcane));
@@ -57,7 +61,12 @@
       if (s.trigger && !s.uncounted && s.share < 0.005) { add('info', s.label + ' adds damage only when its triggered part is up (on-kill stacks, the combo counter, status types or arcane stacks under Conditions); as set now it adds nothing.', { slot: s.label }); continue; }
       if ((s.uncounted || s.partly) && Math.abs(s.share) < 0.005) { add('info', s.label + ' works on things Pantheon does not count yet (status over time, weak points or utility), so it shows no gain here.', { slot: s.label }); continue; }
       if (s.unread && !s.trigger && Math.abs(s.share) < 0.005) { add('info', s.label + ' does something Pantheon does not read as a number (its effect is written as a sentence, or is not about damage), so it shows no gain here.', { slot: s.label }); continue; }
-      if (s.share < 0) add('bad', s.label + ' lowers damage ' + against + ' by ' + pct(-s.share) + '.', { slot: s.label });
+      // (s54) Reload speed and magazine size count over several magazines. Against one enemy, measured by the time
+      // to kill it, they show no gain: that is not a fault of the build (a player's builds: Primed Fast Hands,
+      // Tactical Pump, Primed Slip Magazine and others stood under "to fix").
+      if (s.handling && Math.abs(s.share) < 0.005) { add('info', s.label + ' is about reloading or magazine size, which count over several magazines, so it shows no gain ' + against + '.', { slot: s.label }); continue; }
+      // (s54) A loss too small to show is no loss: it read "lowers damage by 0%".
+      if (s.share < -0.0005) add('bad', s.label + ' lowers damage ' + against + ' by ' + pct(-s.share) + '.', { slot: s.label });
       else if (s.share < 0.005) add('bad', s.label + ' adds nothing to damage ' + against + '.', { slot: s.label });
       else if (s.share < 0.03) add('warn', s.label + ' adds only ' + pct(s.share) + ' ' + against + '.', { slot: s.label });
     }
