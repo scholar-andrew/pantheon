@@ -3299,6 +3299,12 @@ info={
         $settings = [pscustomobject]@{ title = 'Settings'; texts = @(); buttons = @('Verify', 'Optimize', 'Ok', 'Cancel') }
         $other = [pscustomobject]@{ title = 'Warframe'; texts = @('Could not connect. Retry?'); buttons = @('Yes', 'No') }
         $noYes = [pscustomobject]@{ title = 'Warframe'; texts = @('Optimize?'); buttons = @('Maybe') }
+        # (s54) The launcher's own prompt, as it was read from the real launcher on 2026-11-30 (its size will differ).
+        $real = [pscustomobject]@{ title = 'Optimize Your Install?'; texts = @("Speed up mission loading and trim wasted hard drive space (1234 MB)?`r`nWarning: it may take a while to finish."); buttons = @('Yes', 'No') }
+        (Select-PantheonOptimizeButton -Dialog $real) -eq 'Yes' -and
+            # (s54) The launcher is told from other programs called Launcher.exe by where it sits: the game's own copy and Steam's.
+            (Test-PantheonLauncherPath 'C:\Users\someone\AppData\Local\Warframe\Downloaded\Public\Tools\Launcher.exe') -and (Test-PantheonLauncherPath 'D:\Steam\steamapps\common\Warframe\Tools\Launcher.exe') -and
+            -not (Test-PantheonLauncherPath 'C:\Games\Other\Tools\Launcher.exe') -and -not (Test-PantheonLauncherPath 'C:\Warframe\Launcher.exe') -and -not (Test-PantheonLauncherPath '') -and
         (Select-PantheonOptimizeButton -Dialog $ask) -eq 'Yes' -and (Select-PantheonOptimizeButton -Dialog $ask2) -eq 'OK' -and (Select-PantheonOptimizeButton -Dialog $ask3) -eq 'Optimize Now' -and
             $null -eq (Select-PantheonOptimizeButton -Dialog $settings) -and $null -eq (Select-PantheonOptimizeButton -Dialog $other) -and $null -eq (Select-PantheonOptimizeButton -Dialog $noYes) -and $null -eq (Select-PantheonOptimizeButton -Dialog $null)
     }

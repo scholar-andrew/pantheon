@@ -196,9 +196,11 @@ function Get-PantheonUpdaterStep {
 # ---- What touches Windows (not run in any test) ----
 
 function Initialize-PantheonUpdaterNative {
-    if ('Pantheon.UpdaterWin' -as [type]) { return }
-    Add-Type -Namespace Pantheon -Name UpdaterWin -MemberDefinition @'
+    if ('Pantheon.UpdaterWin2' -as [type]) { return }
+    Add-Type -Namespace Pantheon -Name UpdaterWin2 -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+[DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr hwnd);
+[DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr hwnd);
 '@
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 }
@@ -210,8 +212,17 @@ function Get-PantheonWarframeProcesses {
     try {
         foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name = 'Warframe.x64.exe'" -ErrorAction Stop)) { if ([string]$p.CommandLine -notmatch '-applet:') { $game = $true } }
     } catch { $game = [bool](Get-Process -Name 'Warframe.x64' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }) }
-    $launcher = @(Get-Process -Name 'Launcher' -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -match '\\Warframe\\Tools\\Launcher\.exe$' } catch { $false } })
+    $launcher = @(Get-Process -Name 'Launcher' -ErrorAction SilentlyContinue | Where-Object { try { Test-PantheonLauncherPath $_.Path } catch { $false } })
     return [pscustomobject]@{ game = $game; launcher = $launcher }
+}
+
+function Test-PantheonLauncherPath {
+    # Is this the Warframe launcher's own program? Other programs are called Launcher.exe too. The game's own copy
+    # sits under "...\Warframe\Downloaded\Public\Tools" (seen on a real install, 2026-11-30: with "\Warframe\Tools"
+    # alone the launcher was never found, so its prompt was never read and it was never closed); Steam's under
+    # "...\steamapps\common\Warframe\Tools".
+    param([string]$Path)
+    return ([string]$Path -match '(?i)\\Warframe\\(?:[^\\]+\\)*Tools\\Launcher\.exe$')
 }
 
 function Start-PantheonWarframeLauncher {
@@ -264,7 +275,13 @@ function Invoke-PantheonLauncherButton {
     Initialize-PantheonUpdaterNative
     $h = $Dialog.handles[$Button]
     if ($null -eq $h -or $h -eq [IntPtr]::Zero) { return $false }
-    return [Pantheon.UpdaterWin]::PostMessage($h, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)   # BM_CLICK
+    # The dialog is told that its button was pressed (WM_COMMAND with the button's own number), which it takes whether
+    # or not it is the window in front. A click posted to the button itself (BM_CLICK) is dropped by a dialog that is
+    # not the active window: tried on the launcher's real "Optimize Your Install?" prompt, 2026-11-30, and nothing
+    # happened. BM_CLICK stays as the way for a button with no dialog or number of its own.
+    $dialogWindow = [Pantheon.UpdaterWin2]::GetParent($h); $number = [Pantheon.UpdaterWin2]::GetDlgCtrlID($h)
+    if ($dialogWindow -ne [IntPtr]::Zero -and $number -gt 0) { return [Pantheon.UpdaterWin2]::PostMessage($dialogWindow, 0x0111, [IntPtr]$number, $h) }
+    return [Pantheon.UpdaterWin2]::PostMessage($h, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)   # BM_CLICK
 }
 
 function Stop-PantheonWarframeLauncher {
@@ -274,7 +291,7 @@ function Stop-PantheonWarframeLauncher {
     foreach ($p in @($Launcher)) {
         try {
             if ($Force) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
-            elseif ($p.MainWindowHandle -ne 0) { [void][Pantheon.UpdaterWin]::PostMessage($p.MainWindowHandle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }   # WM_CLOSE
+            elseif ($p.MainWindowHandle -ne 0) { [void][Pantheon.UpdaterWin2]::PostMessage($p.MainWindowHandle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }   # WM_CLOSE
         } catch { }
     }
 }
@@ -566,5 +583,5 @@ function Update-PantheonUpdateWake {
 
 Export-ModuleMember -Function Get-PantheonWarframeLogDir, ConvertTo-PantheonBuildStamp, Get-PantheonInstalledBuild, Get-PantheonLauncherProgress, Get-PantheonDefragProgress,
     Select-PantheonOptimizeButton, Get-PantheonUpdaterStep, Get-PantheonWarframeProcesses, Start-PantheonWarframeLauncher, Get-PantheonLauncherDialogs, Invoke-PantheonLauncherButton,
-    Stop-PantheonWarframeLauncher, Get-PantheonUpdaterRecord, Save-PantheonUpdaterRecord, Update-PantheonGameUpdater,
+    Test-PantheonLauncherPath, Stop-PantheonWarframeLauncher, Get-PantheonUpdaterRecord, Save-PantheonUpdaterRecord, Update-PantheonGameUpdater,
     Test-PantheonWakeWindow, Get-PantheonWakePlan, Get-PantheonWakeStep, ConvertTo-PantheonWakeTime, Set-PantheonWakeTask, Get-PantheonWakeNote, Update-PantheonUpdateWake, Set-PantheonKeepAwake, Get-PantheonLastInputMs
