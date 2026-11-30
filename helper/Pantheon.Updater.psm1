@@ -436,7 +436,7 @@ function Get-PantheonWakeStep {
     # What to do about staying awake and sleeping again, with no side effect.
     # $Now ms; $Plan (Get-PantheonWakePlan, or $null); $Wake: what the wake task wrote ({ at, wasAsleep }, or $null);
     # $Record: { phase (the updater's), awakeFor (the window's `from` Pantheon is holding the PC awake for, or 0),
-    #   updatedAt (when an update was last seen through) }; $Facts: { updateOut (the servers run a newer build),
+    #   updatedAt (when an update was last seen through), startedAt (when Pantheon last started the launcher) }; $Facts: { updateOut (the servers run a newer build),
     #   lastInputAt (when the player last touched the PC) }.
     # Returns { hold (keep the PC awake now), sleep (put it to sleep now), missed (the window to remember as passed
     #   with no update, or $null), done (the hold is over), why }.
@@ -448,7 +448,12 @@ function Get-PantheonWakeStep {
     $holding = [long]$Record.awakeFor
     $inWindow = ($Plan -and $Now -ge [long]$Plan.wakeAt -and $Now -lt [long]$Plan.to)
     if (-not $holding) {
-        if ($inWindow) { $out.hold = $true; $out.why = 'Waiting for the update that is expected' } elseif ($busy) { $out.hold = $true; $out.why = 'Seeing the update through' }
+        # A window whose update was already seen through is not waited in again (the hold ended once, and with it
+        # came the one decision about sleeping).
+        $seenAlready = ($Plan -and [long]$Record.updatedAt -ge [long]$Plan.wakeAt)
+        if ($busy) { $out.hold = $true; $out.why = 'Seeing the update through' }
+        elseif ($inWindow -and -not $seenAlready) { $out.hold = $true; $out.why = 'Waiting for the update that is expected' }
+        elseif ($inWindow) { $out.why = 'The update expected in this window was seen through' }
         return [pscustomobject]$out
     }
     if ($busy) { $out.hold = $true; $out.why = 'Seeing the update through'; return [pscustomobject]$out }
@@ -458,9 +463,24 @@ function Get-PantheonWakeStep {
     $out.done = $true
     if (-not $seenThrough -and -not $Facts.updateOut) { $out.missed = $holding; $out.why = 'The update did not come in this window' } else { $out.why = 'Done' }
     $asleepBefore = ($Wake -and $Wake.wasAsleep -and [long]$Wake.at -ge $holding - 2 * $script:WakeLeadMs)
-    $untouched = ($Wake -and [long]$Facts.lastInputAt -le [long]$Wake.at + 60000)
+    # Starting the launcher counts to Windows as input (seen on a real PC: the last input was the second it was
+    # started). Input in the seconds around Pantheon's own start of the launcher is therefore not the player's.
+    $started = [long]$Record.startedAt
+    $ownStart = ($started -gt 0 -and [long]$Facts.lastInputAt -ge $started - 1000 -and [long]$Facts.lastInputAt -le $started + 10000)
+    $untouched = ($Wake -and ([long]$Facts.lastInputAt -le [long]$Wake.at + 60000 -or $ownStart))
     if ($asleepBefore -and $untouched) { $out.sleep = $true }
     return [pscustomobject]$out
+}
+
+function Get-PantheonWakeTaskTime {
+    # When the wake task should stand, with no side effect. $Now ms; $Plan (Get-PantheonWakePlan, or $null); $TaskAt:
+    # when the task stands now (0: there is none). Returns the time for the task (0: none).
+    # A task that is about to run or has just run is left as it is: Windows wakes the PC some seconds before the
+    # task's time, and a task removed in those seconds never runs, so nothing would say the PC had been asleep.
+    param([long]$Now, $Plan, [long]$TaskAt)
+    if ($TaskAt -gt 0 -and $Now -ge $TaskAt - 120000 -and $Now -lt $TaskAt + 120000) { return $TaskAt }
+    if ($Plan -and [long]$Plan.wakeAt -gt $Now + 60000) { return [long]$Plan.wakeAt }
+    return 0L
 }
 
 function ConvertTo-PantheonWakeTime {
@@ -566,7 +586,7 @@ function Update-PantheonUpdateWake {
     }
     $rec.wakeMissed = @($missed | Select-Object -Last 10)
     $rec.wakePlan = $plan
-    $wantAt = $(if ($plan -and [long]$plan.wakeAt -gt $now + 60000) { [long]$plan.wakeAt } else { 0L })
+    $wantAt = Get-PantheonWakeTaskTime -Now $now -Plan $plan -TaskAt ([long]$rec.wakeTaskAt)
     if ($wantAt -ne [long]$rec.wakeTaskAt) {
         $why = Set-PantheonWakeTask -WakeAt $wantAt -DataRoot $Settings.DataRoot
         if ($why) { $rec.wakeProblem = $why } else { $rec.wakeTaskAt = $wantAt; $rec.wakeProblem = '' }
@@ -584,4 +604,4 @@ function Update-PantheonUpdateWake {
 Export-ModuleMember -Function Get-PantheonWarframeLogDir, ConvertTo-PantheonBuildStamp, Get-PantheonInstalledBuild, Get-PantheonLauncherProgress, Get-PantheonDefragProgress,
     Select-PantheonOptimizeButton, Get-PantheonUpdaterStep, Get-PantheonWarframeProcesses, Start-PantheonWarframeLauncher, Get-PantheonLauncherDialogs, Invoke-PantheonLauncherButton,
     Test-PantheonLauncherPath, Stop-PantheonWarframeLauncher, Get-PantheonUpdaterRecord, Save-PantheonUpdaterRecord, Update-PantheonGameUpdater,
-    Test-PantheonWakeWindow, Get-PantheonWakePlan, Get-PantheonWakeStep, ConvertTo-PantheonWakeTime, Set-PantheonWakeTask, Get-PantheonWakeNote, Update-PantheonUpdateWake, Set-PantheonKeepAwake, Get-PantheonLastInputMs
+    Test-PantheonWakeWindow, Get-PantheonWakePlan, Get-PantheonWakeStep, Get-PantheonWakeTaskTime, ConvertTo-PantheonWakeTime, Set-PantheonWakeTask, Get-PantheonWakeNote, Update-PantheonUpdateWake, Set-PantheonKeepAwake, Get-PantheonLastInputMs

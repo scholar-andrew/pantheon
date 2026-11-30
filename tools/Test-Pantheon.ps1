@@ -3405,6 +3405,37 @@ info={
             $doneSleep.done -and $doneSleep.sleep -and $null -eq $doneSleep.missed -and $doneAwake.done -and -not $doneAwake.sleep -and $doneTouched.done -and -not $doneTouched.sleep -and
             $missed.done -and $missed.missed -eq $t -and $missed.sleep -and -not $missed.hold -and $oldWake.done -and -not $oldWake.sleep -and $byHand.hold
     }
+    Test-Check 'Plan 32: a window whose update was seen through is not waited in again: once that hold has ended the PC is not held awake for the same window a second time, but an update under way is still seen through' {
+        $H = 3600000L; $t = 1800000000000
+        $plan = [pscustomobject]@{ wakeAt = $t - 300000; from = $t; to = $t + 3 * $H; reason = 'your time'; text = '' }
+        $quiet = [pscustomobject]@{ updateOut = $false; lastInputAt = $t - 9 * $H }
+        $rec = { param($phase, $for, $upd) [pscustomobject]@{ phase = $phase; awakeFor = $for; updatedAt = $upd } }
+        $after = Get-PantheonWakeStep -Now ($t + 600000) -Plan $plan -Wake $null -Record (& $rec 'idle' 0 ($t - 200000)) -Facts $quiet
+        $olderUpdate = Get-PantheonWakeStep -Now ($t + 600000) -Plan $plan -Wake $null -Record (& $rec 'idle' 0 ($t - 48 * $H)) -Facts $quiet
+        $another = Get-PantheonWakeStep -Now ($t + 600000) -Plan $plan -Wake $null -Record (& $rec 'updating' 0 ($t - 200000)) -Facts $quiet
+        -not $after.hold -and -not $after.done -and -not $after.sleep -and $olderUpdate.hold -and $another.hold
+    }
+    Test-Check 'Plan 32: starting the launcher is not the player touching the PC: input in the seconds around Pantheon''s own start of the launcher does not stop the PC being put back to sleep, and input at any other time after the wake does' {
+        $H = 3600000L; $t = 1800000000000
+        $plan = [pscustomobject]@{ wakeAt = $t - 300000; from = $t; to = $t + 3 * $H; reason = 'your time'; text = '' }
+        $asleep = [pscustomobject]@{ at = $t - 600000; wasAsleep = $true }
+        $start = $t - 240000
+        $rec = [pscustomobject]@{ phase = 'idle'; awakeFor = $t; updatedAt = $start + 20000; startedAt = $start }
+        $step = { param($inputAt) Get-PantheonWakeStep -Now ($t - 120000) -Plan $plan -Wake $asleep -Record $rec -Facts ([pscustomobject]@{ updateOut = $true; lastInputAt = $inputAt }) }
+        (& $step ($start + 300)).sleep -and (& $step ($start + 9000)).sleep -and -not (& $step ($start + 30000)).sleep -and -not (& $step ($start - 20000)).sleep -and (& $step ($t - 9 * $H)).sleep
+    }
+    Test-Check 'Plan 32: the wake task is left alone around its own time: Windows wakes the PC some seconds early, and a task removed then would never run; it is made for the next window, and removed once its time is well past' {
+        $M = 60000L; $t = 1800000000000
+        $plan = [pscustomobject]@{ wakeAt = $t; from = $t + 5 * $M; to = $t + 185 * $M }
+        $next = [pscustomobject]@{ wakeAt = $t + 24 * 60 * $M; from = $t + 24 * 60 * $M + 5 * $M; to = $t + 27 * 60 * $M }
+        (Get-PantheonWakeTaskTime -Now ($t - 30 * $M) -Plan $plan -TaskAt 0) -eq $t -and
+            (Get-PantheonWakeTaskTime -Now ($t - 24000) -Plan $plan -TaskAt $t) -eq $t -and
+            (Get-PantheonWakeTaskTime -Now ($t + 30000) -Plan $plan -TaskAt $t) -eq $t -and
+            (Get-PantheonWakeTaskTime -Now ($t + 3 * $M) -Plan $plan -TaskAt $t) -eq 0 -and
+            (Get-PantheonWakeTaskTime -Now ($t + 3 * $M) -Plan $next -TaskAt $t) -eq $next.wakeAt -and
+            (Get-PantheonWakeTaskTime -Now ($t - 30000) -Plan $plan -TaskAt 0) -eq 0 -and
+            (Get-PantheonWakeTaskTime -Now $t -Plan $null -TaskAt 0) -eq 0
+    }
     Test-Check 'Plan 32: the wake switch is off at first and saved as on or off; the player''s own time is a date and time or nothing; the updater''s page carries the wake''s state; in a test run no task is made' {
         $u0 = (Invoke-TestRequest -Path '/api/updater' -Headers $auth).Body | ConvertFrom-Json
         $ok = Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $auth -Body '{"gameUpdaterWake":"on","gameUpdaterWakeAt":"2026-12-09 11:00"}'
