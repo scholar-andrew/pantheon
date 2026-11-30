@@ -447,6 +447,10 @@
     const names = w => W.gearGifts(w, sources).map(g => g.name).join(), sum = w => W.giftSum(W.gearGifts(w, sources));
     const tb = W.gearGifts(blade, sources)[0];
     const crit = W.computeWeapon({ weapon: rifle, mods: [{ mod: { name: 'VS', compatName: 'Rifle', levelStats: [{ stats: ['+120% Critical Damage'] }] }, rank: 0 }], extraSum: W.giftSum([tb]), conditions: {} });
+    // (s54) A bond mod is left out when what it waits for is known not to hold, and counted when it holds or is not known.
+    const withFacts = facts => W.gearGifts(rifle, [Object.assign({}, sources[1], { companion: facts })]);
+    const low = withFacts({ critChance: 0.25, shields: 900 }), high = withFacts({ critChance: 1.075, shields: 1500 });
+    if (!(low.every(g => g.met === false) && W.giftSum(low).critMultiplierFlat === undefined && high.every(g => g.met === true) && near(W.giftSum(high).critMultiplierFlat, 1.2) && tb.met === null)) return false;
     return names(pistol) === 'Amalgam Furax Body Count,Tenacious Bond,Reinforced Bond' && near(sum(pistol).fireRate, 1.05) && near(sum(pistol).critMultiplierFlat, 1.2) &&
       names(rifle) === 'Tenacious Bond,Reinforced Bond' && near(sum(rifle).fireRate, 0.6) && names(blade) === 'Tenacious Bond' && sum(blade).fireRate === undefined &&
       /over 50%/.test(tb.needs) && W.gearGifts(pistol, sources)[0].needs === '' && near(crit.critMultiplier, 2 * 2.2 + 1.2) && W.gearGifts(pistol, []).length === 0 && W.gearGifts(pistol, null).length === 0;
@@ -476,6 +480,19 @@
     const delay = m('Critical Delay', ['+200% Critical Chance', '-20% Fire Rate']), cannon = m('Semi-Rifle Cannonade', ['+240% Damage', '+1.5 Punch Through']), speed = m('Speed Trigger', ['+60% Fire Rate']);
     const locked = W.computeWeapon({ weapon: vectis, mods: [cannon, delay, speed], conditions: {} }), free = W.computeWeapon({ weapon: vectis, mods: [delay], conditions: {} });
     return near(locked.arsenalFireRate, 1.5) && near(locked.fireRate, 1.5) && locked.fireRateLocked === true && near(locked.critChance, 0.75) && near(free.arsenalFireRate, 1.2) && free.fireRateLocked === false;
+  });
+  // (s54) A Panzer Vulpaphyla's claws in the game's Arsenal, 2026-11-30: Bite, Maul, Sepsis Claws, Radon Claws, Flame
+  // Gland, Shock Collar, Venom Teeth: critical chance 107.5%, critical damage 8x, status 76.2%, Toxin 2,167.2,
+  // Radiation 232.2, Slash 193.5, Total 2,592.9.
+  T('companion claws: worked out from the wiki\'s attack with the claws\' own mods; Sepsis Claws turns every element to Toxin and leaves a mod\'s Radiation', () => {
+    const gear = { companions: { '/t/Panzer': { attacks: [{ name: 'Panzer Claws', damage: { Slash: 45, Toxin: 45 }, critChance: 0.25, critMultiplier: 2, statusChance: 0.125 }] } } };
+    const rec = window.PantheonCompanion.clawsRecord(gear, { uniqueName: '/t/Panzer' }, window.PantheonDamage.SLOTS);
+    const m = (name, stats) => ({ mod: { name, uniqueName: '/t/' + name, compatName: 'Claws', levelStats: [{ stats }] }, rank: 0 });
+    const mods = [m('Bite', ['+330% Critical Chance', '+220% Critical Damage']), m('Maul', ['+330% Melee Damage']), m('Sepsis Claws', ['+330% <DT_POISON_COLOR>Toxin', '+330% Status Chance', 'Converts all elemental damage from these claws to <DT_POISON_COLOR>Toxin damage']),
+      m('Radon Claws', ['+60% <DT_RADIATION_COLOR>Radiation', '+80% Critical Damage']), m('Flame Gland', ['+60% <DT_FIRE_COLOR>Heat', '+60% Status Chance']), m('Shock Collar', ['+60% <DT_ELECTRICITY_COLOR>Electricity', '+60% Status Chance']), m('Venom Teeth', ['+60% <DT_POISON_COLOR>Toxin', '+60% Status Chance'])];
+    const r = W.computeWeapon({ weapon: rec, mods, conditions: {} }), shown = t => r.preTypes[t] * (1 + r.damageBonus), off = (a, b) => Math.abs(a - b) < 0.06;
+    return rec.totalDamage === 90 && near(r.critChance, 1.075) && near(r.critMultiplier, 8) && off(r.statusChance * 100, 76.25) && off(shown('Toxin'), 2167.2) && off(shown('Radiation'), 232.2) && off(shown('Slash'), 193.5) &&
+      off(r.preTotal * (1 + r.damageBonus), 2592.9) && r.preTypes.Gas === undefined && r.preTypes.Electricity === undefined && window.PantheonCompanion.clawsRecord(gear, { uniqueName: '/t/None' }, window.PantheonDamage.SLOTS) === null;
   });
   T('bonus element: a Kuva, Tenet or Coda weapon\'s bonus element is part of the base damage its elemental mods work on', () => {
     const slots = window.PantheonDamage.SLOTS, dps = new Array(20).fill(0); dps[slots.indexOf('Radiation')] = 21;

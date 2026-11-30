@@ -669,6 +669,10 @@
     // Stable sort: inside one slot (a riven with several elements) the listed order stays; only the
     // innate group (slot 99) is ordered Heat > Cold > Electricity > Toxin (codex 3.4).
     elementOrder.sort((a, b) => a.slot - b.slot || (a.slot === 99 ? PRIMARY.indexOf(a.type) - PRIMARY.indexOf(b.type) : 0));
+    // (s54) Sepsis Claws: "Converts all elemental damage from these claws to Toxin damage". Heat, Cold, Electricity
+    // and Toxin all become Toxin; an element a mod adds already combined (Radon Claws' Radiation) stays. A Panzer
+    // Vulpaphyla's claws in the game, 2026-11-30: Toxin 2,167.2 = 5.6 x 387, Radiation 232.2, Slash 193.5.
+    if ((build.mods || []).some(s => s && s.mod && (s.mod.levelStats || []).some(l => (l.stats || []).some(t => /Converts all elemental damage from these claws to Toxin/i.test(String(t).replace(/<[^>]+>/g, '')))))) for (const e of elementOrder) if (PRIMARY.includes(e.type)) e.type = 'Toxin';
     const elements = combineElements(elementOrder);
     // (s54) Tau from a mod with a physical mod on the same weapon: Bind, Marrow or Rend. An estimate until the Tau
     // update's own notes are read (PantheonDamage.TAU_RULE): the Tau damage the mods add is counted as the new type,
@@ -1389,23 +1393,25 @@
     { re: /\+(\d+(?:\.\d+)?)% Fire Rate for Secondary Weapons/i, fits: w => w.productCategory === 'Pistols', sum: m => ({ fireRate: Number(m[1]) / 100 }), words: m => '+' + m[1] + '% fire rate on secondary weapons' },
     { re: /\+(\d+(?:\.\d+)?)% Reload Speed on Shotguns/i, fits: (w, cls) => cls === 'Shotgun', sum: m => ({ reloadSpeed: Number(m[1]) / 100 }), words: m => '+' + m[1] + '% reload speed on shotguns' },
     { re: /If the Companion exceeds (\d+(?:\.\d+)?) Max Shields or Overshields then your fire rate is increased (\d+(?:\.\d+)?)%/i, fits: w => !isMelee(w), sum: m => ({ fireRate: Number(m[2]) / 100 }), words: m => '+' + m[2] + '% fire rate',
-      needs: m => 'your companion has over ' + m[1] + ' shields or Overshields' },
+      needs: m => 'your companion has over ' + m[1] + ' shields or Overshields', met: (m, c) => (c && c.shields != null ? c.shields > Number(m[1]) : null) },
     { re: /If the Companion's Critical Chance is over (\d+(?:\.\d+)?)% then you gain \+(\d+(?:\.\d+)?)x Final Critical Damage Multiplier/i, fits: () => true, sum: m => ({ critMultiplierFlat: Number(m[2]) }), words: m => '+' + m[2] + ' critical damage, after the mods',
-      needs: m => 'your companion\'s critical chance is over ' + m[1] + '%' }
+      needs: m => 'your companion\'s critical chance is over ' + m[1] + '%', met: (m, c) => (c && c.critChance != null ? c.critChance * 100 > Number(m[1]) : null) }
   ];
-  // sources: [{ from (its name), mods: [{ mod, rank }] }], this weapon's own mods left out.
-  // -> [{ from, name (the mod), sum, words, needs ('' when it waits for nothing) }].
+  // sources: [{ from (its name), mods: [{ mod, rank }], companion: { critChance, shields } (what is known of it) }],
+  // this weapon's own mods left out.
+  // -> [{ from, name (the mod), sum, words, needs ('' when it waits for nothing), met (true, false, or null when
+  // Pantheon cannot tell: then it is counted and the page says so) }]. giftSum leaves out what is not met.
   function gearGifts(w, sources) {
     const out = [], cls = weaponClass(w || {});
     for (const src of sources || []) for (const slot of (src && src.mods) || []) {
       const mod = slot && slot.mod, levels = (mod && mod.levelStats) || [];
       if (!levels.length) continue;
       const text = (levels[Math.max(0, Math.min(levels.length - 1, Math.round(Number(slot.rank) || 0)))].stats || []).join(' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
-      for (const rule of GEAR_GIFTS) { const m = rule.re.exec(text); if (m && rule.fits(w || {}, cls)) out.push({ from: src.from || '', name: mod.name || '', sum: rule.sum(m), words: rule.words(m), needs: rule.needs ? rule.needs(m) : '' }); }
+      for (const rule of GEAR_GIFTS) { const m = rule.re.exec(text); if (m && rule.fits(w || {}, cls)) out.push({ from: src.from || '', name: mod.name || '', sum: rule.sum(m), words: rule.words(m), needs: rule.needs ? rule.needs(m) : '', met: rule.met ? rule.met(m, src.companion || null) : true }); }
     }
     return out;
   }
-  function giftSum(gifts) { const out = {}; for (const g of gifts || []) for (const [k, v] of Object.entries((g && g.sum) || {})) out[k] = (out[k] || 0) + (Number(v) || 0); return out; }
+  function giftSum(gifts) { const out = {}; for (const g of gifts || []) if (g && g.met !== false) for (const [k, v] of Object.entries((g && g.sum) || {})) out[k] = (out[k] || 0) + (Number(v) || 0); return out; }
   function shardsFor(weapon) {
     const cat = (weapon || {}).productCategory;
     return WEAPON_SHARDS.filter(x => !x.category || x.category === cat);

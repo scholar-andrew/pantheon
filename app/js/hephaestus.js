@@ -612,7 +612,25 @@ function forgeFromLoadout(idx, w, owned, configNo, presetId) {
       if (!item || copies.includes(item)) continue;
       const builds = item.builds || [], cfg = s.config != null ? builds.find(c => c.config === s.config) : builds[0];
       if (!cfg) continue;
-      sources.push({ from: (key === 'companion' ? 'your companion ' : '') + item.name, mods: (cfg.mods || []).concat([cfg.exilus]).filter(Boolean).map(m => ({ mod: idx.modById.get(m.type), rank: m.rank })).filter(m => m.mod) });
+      const src = { from: (key === 'companion' ? 'your companion ' : '') + item.name, mods: (cfg.mods || []).concat([cfg.exilus]).filter(Boolean).map(m => ({ mod: idx.modById.get(m.type), rank: m.rank })).filter(m => m.mod) };
+      // What is known of the companion, for a bond mod that waits on it: its shields, and a beast's critical chance
+      // from its claws as the loadout has them modded.
+      if (key === 'companion') {
+        const facts = {};
+        try {
+          const c = typeof companionForgeList === 'function' ? companionForgeList().find(x => x.uniqueName === item.type) : null;
+          if (c) {
+            const ev = PantheonCompanion.evaluate(c, src.mods, null);
+            if (ev && ev.stats && ev.stats.shields && !ev.needsFrame) facts.shields = ev.stats.shields.value;
+            const rec = wiki && wiki.gear ? PantheonCompanion.clawsRecord(wiki.gear, c, PantheonDamage.SLOTS) : null, cs = lo.slots.companionClaws;
+            const claws = cs && cs.itemId ? account.arsenal.find(a => a.id && String(a.id).toLowerCase() === String(cs.itemId).toLowerCase()) : null;
+            const ccfg = claws ? ((claws.builds || []).find(b => b.config === cs.config) || (claws.builds || [])[0]) : null;
+            if (rec && ccfg) facts.critChance = PantheonWeapon.computeWeapon({ weapon: rec, mods: (ccfg.mods || []).filter(Boolean).map(m => ({ mod: idx.modById.get(m.type), rank: m.rank })).filter(m => m.mod), conditions: {} }).critChance;
+          }
+        } catch (e) { /* not known: the bond mod is counted and the page says so */ }
+        src.companion = facts;
+      }
+      sources.push(src);
     }
     gifts = PantheonWeapon.gearGifts(w, sources);
   } catch (e) { gifts = []; }
@@ -628,7 +646,7 @@ function forgeFrameGotText(got) {
   if (got.arcanes) parts.push(got.arcanes + (got.arcanes === 1 ? ' arcane that buffs' : ' arcanes that buff') + ' this weapon');
   if (got.aura) parts.push('aura ' + got.aura);
   if (got.shards) parts.push(got.shards + ' Archon shard' + (got.shards === 1 ? '' : 's') + ' that act' + (got.shards === 1 ? 's' : '') + ' on it');
-  for (const g of got.gifts || []) parts.push(g.name + ' on ' + g.from + ' (' + g.words + (g.needs ? '; counted as if ' + g.needs : '') + ')');
+  for (const g of got.gifts || []) parts.push(g.name + ' on ' + g.from + ' (' + (g.met === false ? 'not counted: it needs that ' + g.needs : g.words + (g.needs ? (g.met === true ? '; ' + g.needs : '; counted as if ' + g.needs) : '')) + ')');
   return parts.length ? parts.join(', ') : 'nothing on it changes this weapon';
 }
 

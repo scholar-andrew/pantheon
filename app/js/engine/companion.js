@@ -176,6 +176,16 @@
       return { name: a.name || 'Attack', types, total, critChance: cc, critMultiplier: cm, statusChance: Number(a.statusChance) || 0, average: total * (1 + cc * (cm - 1)) };
     });
   }
+  // (s54) A beast's claws as a weapon the weapon engine can work out: the wiki's first attack as a melee record. With
+  // the claws' own mods it gives what the game's Arsenal lists (a Panzer Vulpaphyla's claws, 2026-11-30: critical
+  // chance 107.5%, critical damage 8x, status 76.2%, Total 2,592.9). slots: the damage types in the game's order.
+  function clawsRecord(gear, c, slots) {
+    const a = attacksOf(gear, c)[0];
+    if (!a || !(a.total > 0) || !Array.isArray(slots)) return null;
+    const dps = new Array(Math.max(20, slots.length)).fill(0);
+    for (const t of a.types) { const i = slots.indexOf(t.type); if (i >= 0) dps[i] = t.value; }
+    return { name: a.name || 'Claws', uniqueName: (c && c.uniqueName ? c.uniqueName : '') + '#claws', productCategory: 'Melee', damagePerShot: dps, totalDamage: a.total, criticalChance: a.critChance, criticalMultiplier: a.critMultiplier, procChance: a.statusChance, fireRate: 1 };
+  }
   // Its own precepts: the mods only it (or its plain cousin, or its kind of robot) takes, with their words at the top
   // rank. These are a companion's abilities; Pantheon shows what they say and does not turn them into numbers.
   function precepts(c, mods) {
@@ -185,7 +195,7 @@
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  const api = { slotsOf, vehicle, SLOTS, STATS, LABEL, kindOf, compats, modFits, modGives, evaluate, robots, moaStats, fitCapacity, attacksOf, precepts };
+  const api = { slotsOf, vehicle, SLOTS, STATS, LABEL, kindOf, compats, modFits, modGives, evaluate, robots, moaStats, fitCapacity, attacksOf, clawsRecord, precepts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonCompanion = api;
 })(typeof window !== 'undefined' ? window : globalThis);
