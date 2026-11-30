@@ -3,7 +3,8 @@
 // by their path: Abilities (the three Battle slots), Tactical (the three Tactical slots), and Piloting, Gunnery and
 // Engineering (the Integrated slots; the ones named "... Matrix" are auras). The game's layout, taken from the
 // WARFRAME Wiki's Plexus page as remembered, NOT read from data: one aura, eight Integrated, three Battle, three
-// Tactical. A mod's lines are DE's own words at each rank; Pantheon adds up the percent lines that read alike and
+// Tactical. (s54) Seen so in the game, 2026-11-30: its Plexus screen counts "Integrated 9/9" with the aura among
+// them, "Battle 3/3" and "Tactical 3/3". A mod's lines are DE's own words at each rank; Pantheon adds up the percent lines that read alike and
 // leaves every line in words. What is NOT here: the Railjack's own parts (shields, engines, reactor houses beyond
 // the reactor's ability stats, which Mimir's ability view has), its guns, and so its hull, speed and damage.
 'use strict';
