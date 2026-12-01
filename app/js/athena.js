@@ -314,15 +314,18 @@ function renderAthena() {
       gap && typeof planner !== 'undefined' && typeof PantheonBlocks !== 'undefined' ? el('div', { class: 'row-actions' }, el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Plan a build against ' + t.name,
         onclick: () => { planner.target = t.name; planner.level = athenaState.level; planner.steelPath = athenaState.steelPath; planner.results = null; PantheonBlocks.rememberTab('omoikane', 'weapon'); show('omoikane'); } }, 'Plan a build for this')) : null);
   });
-  parts.push(el('section', { class: 'section' }, el('h2', {}, 'Your best against each'), el('div', { class: 'cards' }, ...tiles)));
+  // (s54, the owner's pick of 2026-11-30) The page's four parts are tabs, the answer first; before, they followed
+  // one another down one long page. What each tab holds is gathered here.
+  const tab = { best: [], week: [], frames: [], every: [] };
+  tab.best.push(el('section', { class: 'section' }, el('h2', {}, 'Your best against each'), el('div', { class: 'cards' }, ...tiles)));
   const gaps = targets.filter((t, i) => !best[i] || best[i].times[i] > ATHENA_GAP_SECONDS);
-  parts.push(el('p', { role: 'status' }, gaps.length ? 'Gaps: nothing of yours kills ' + who + (gaps.length > 2 ? gaps.slice(0, -1).map(t => t.name).join(', ') + ' or ' + gaps[gaps.length - 1].name : gaps.map(t => t.name).join(' or ')) + ' in under ' + ATHENA_GAP_SECONDS + ' seconds. Omoikane\'s weapon planner can suggest a build for that enemy.'
+  tab.best.push(el('p', { role: 'status' }, gaps.length ? 'Gaps: nothing of yours kills ' + who + (gaps.length > 2 ? gaps.slice(0, -1).map(t => t.name).join(', ') + ' or ' + gaps[gaps.length - 1].name : gaps.map(t => t.name).join(' or ')) + ' in under ' + ATHENA_GAP_SECONDS + ' seconds. Omoikane\'s weapon planner can suggest a build for that enemy.'
     : 'No gaps: for every faction you have a build that kills its enemy in under ' + ATHENA_GAP_SECONDS + ' seconds.'));
 
   // The briefing: this week's Sortie and Archon Hunt missions, each with your best build for it.
-  parts.push(athenaBriefSection(idx, list));
+  tab.week.push(athenaBriefSection(idx, list));
   // Your Warframe configs, role by role (s50).
-  try { const frames = athenaFrameSection(idx); if (frames) parts.push(frames); } catch (e) { /* the Warframe measures are not loaded */ }
+  try { const frames = athenaFrameSection(idx); if (frames) tab.frames.push(frames); } catch (e) { /* the Warframe measures are not loaded */ }
 
   // Every build, its time against each enemy; sorted by the chosen enemy.
   const filter = el('input', { class: 'field', type: 'search', placeholder: 'Filter by weapon or build name', 'aria-label': 'Filter the builds', value: athenaState.filter });
@@ -344,7 +347,13 @@ function renderAthena() {
   const clearSpot = clearSelectionSpot('athena');
   filter.addEventListener('input', () => { athenaState.filter = filter.value; draw(); });
   draw();
-  parts.push(el('section', { class: 'section' }, el('h2', {}, 'Every build'), el('p', { class: 'dim' }, 'Time to kill one enemy of each faction. Click a faction to sort by it.'), el('div', { class: 'row-actions' }, filter, clearSpot), wrap));
+  tab.every.push(el('section', { class: 'section' }, el('h2', {}, 'Every build'), el('p', { class: 'dim' }, 'Time to kill one enemy of each faction. Click a faction to sort by it.'), el('div', { class: 'row-actions' }, filter, clearSpot), wrap));
+  parts.push(subTabs('athena', [
+    { id: 'best', label: 'Your best against each', draw: () => tab.best },
+    { id: 'week', label: 'This week\'s missions', draw: () => tab.week },
+    ...(tab.frames.length ? [{ id: 'frames', label: 'Your Warframes, role by role', draw: () => tab.frames }] : []),
+    { id: 'every', label: 'Every build', count: rows.length, draw: () => tab.every }
+  ]));
   parts.push(plainDetails('athena.how', 'How we worked it out',
     el('p', { class: 'dim' }, 'The builds: every build saved in Hephaestus and every config on your own primary, secondary and melee weapons that has mods fitted.'),
     el('p', { class: 'dim' }, 'The enemies: one of each faction, the same ones the weapon planner uses (' + targets.map(t => t.label).join(', ') + '), scaled to the level and mode you set, from the wiki\'s enemy table.'),
