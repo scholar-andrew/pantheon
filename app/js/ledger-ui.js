@@ -64,7 +64,7 @@ function ledgerTools(w, pickMode) {
     const faction = rec ? PantheonWeapon.scaleEnemy(rec, 100, true).faction : 'Grineer';
     return auditAgainst(b, name, faction);
   };
-  const auditAgainst = (b, name, faction) => PantheonThoth.audit(b, x => evaluate(x, { name, level: 100, steelPath: true }), {
+  const auditAgainst = (b, name, faction) => PantheonThoth.audit(b, x => evaluate(x, { name, level: 200, steelPath: true }), {
     target: { name, faction }, damageTypes: wiki && wiki.damage, typeMultiplier: PantheonWeapon.typeMultiplier,
     isUtility: m => !!(m && m.isUtility),
     hasTrigger: s => PantheonWeapon.modEffects(s.mod, s.rank).conditional.some(c => c.effects.length),
@@ -170,5 +170,5 @@ function drawLedger(wrap, idx, w) {
     el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Your grade'), pick, nextBtn, addBtn, msg),
     el('p', { class: 'dim' }, thisLine),
     forgeDetails('ledger', 'Your rated builds: ' + samples.length + ' builds, ' + rated + ' rated', refTable,
-      el('p', { class: 'dim' }, (sugHow ? sugHow + ' ' : '') + 'Every build is measured the same way: its first fire mode against a Heavy Gunner, Corpus Tech, Ancient Healer and Corrupted Heavy Gunner at level 50 and at level 100 on the Steel Path (which adds 100 levels, so 200 in the game), with the conditions saved in the build. "Test damage a second" is the average over those. Grades are yours: Pantheon suggests one from your rated builds most like this one (plain statistics), once ' + PantheonLedger.MIN_RATED + ' are rated. Kept in %APPDATA%\\Pantheon\\samples.json.')));
+      el('p', { class: 'dim' }, (sugHow ? sugHow + ' ' : '') + 'Every build is measured the same way: its first fire mode against a Heavy Gunner, Corpus Tech, Ancient Healer and Corrupted Heavy Gunner at level 50 and at level 200 on the Steel Path, with the conditions saved in the build. "Test damage a second" is the average over those. Grades are yours: Pantheon suggests one from your rated builds most like this one (plain statistics), once ' + PantheonLedger.MIN_RATED + ' are rated. Kept in %APPDATA%\\Pantheon\\samples.json.')));
 }

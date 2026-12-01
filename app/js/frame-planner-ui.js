@@ -350,7 +350,7 @@ function framePlannerBodiesTogether(r) {
 // What 10 means for the "Exalted weapon" part: the most damage any exalted weapon was found to do at 100% Strength.
 function framePlannerExaltedBestKey() {
   const s = planner.scoring;
-  return ['x1', catalogueBuild, planner.target, planner.level, planner.steelPath ? 'sp' : '', JSON.stringify(PantheonPlanner.crowdOf(planner.profile)), JSON.stringify(s.fight), account ? account.mods.length : 0].join('|');
+  return ['x2', catalogueBuild, planner.target, planner.level, planner.steelPath ? 'sp' : '', JSON.stringify(PantheonPlanner.crowdOf(planner.profile)), JSON.stringify(s.fight), account ? account.mods.length : 0].join('|');
 }
 // The build's measures with its best exalted weapon as a part of Ability damage, and the bests with that part's best.
 function framePlannerWithExalted(r, bests, xb) {

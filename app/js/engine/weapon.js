@@ -922,15 +922,14 @@
   }
 
   // enemy: wiki record { General:{Faction}, Stats:{Health, Shield, Armor, BaseLevel} }
-  // What to spawn in the Simulacrum to see the hits Pantheon predicts for a target. Pantheon's Steel Path is a Steel
-  // Path mission's: the level set plus 100, and 2.5 times the health and shields (scaleEnemy). The Simulacrum's own
-  // Steel Path switch keeps the level it is given (WARFRAME Wiki, Simulacrum, read 2026-11-30), and a hit's number
-  // depends on the enemy's level (its armour), not on its health. So the enemy is spawned at the level Pantheon
-  // worked with, with that switch off. The Simulacrum's highest level is five times the Mastery Rank plus 30 (the
-  // same page; 25 more in some rooms). level, steelPath: the target's; masteryRank: 0 when it is not known.
+  // What to spawn in the Simulacrum to see the hits Pantheon predicts for a target: the target's own level (the
+  // level is the one the game shows, with Steel Path or without: see scaleEnemy). The Simulacrum's highest level is
+  // five times the Mastery Rank plus 30 (WARFRAME Wiki, Simulacrum, read 2026-11-30; 25 more in some rooms).
+  // level: the target's; masteryRank: 0 when it is not known. (steelPath is taken for the callers' sake; it no
+  // longer changes the level.)
   // Returns { level (to spawn at), cap (the highest the Simulacrum allows, or null), over (it cannot be spawned) }.
   function simulacrumSpawn(level, steelPath, masteryRank) {
-    const lvl = (Number(level) || 1) + (steelPath ? 100 : 0), mr = Number(masteryRank) || 0;
+    const lvl = Number(level) || 1, mr = Number(masteryRank) || 0;
     const cap = mr > 0 ? 5 * mr + 30 : null;
     return { level: lvl, cap, over: cap != null && lvl > cap + 25 };
   }
@@ -943,7 +942,13 @@
     const own = g.Faction && !/^(Unknown|\?)$/.test(g.Faction) ? g.Faction : null;
     const faction = override || own || 'Grineer';
     const baseLevel = Number(st.BaseLevel) || 1;
-    const lvl = Number(level) + (steelPath ? 100 : 0);
+    // (s54, the owner's choice of 2026-11-30) `level` is the level the game shows over the enemy, with Steel Path or
+    // without. Steel Path multiplies the health and shields; it no longer adds 100 to the level set (a Steel Path
+    // mission's enemies do stand 100 levels above the star chart's number: that higher level is the one to set).
+    // Before this, level 100 with Steel Path was worked out as level 200. Every fixed yardstick that said "level 100
+    // on the Steel Path" now says level 200, so it measures the same enemy as before; saved builds were moved the
+    // same way (helper/Pantheon.Builds.psm1).
+    const lvl = Number(level);
     // Level scaling follows the enemy's own faction (Unknown -> the Grineer curve, as before); weaknesses and bane use `faction`.
     const scaleAs = own || 'Grineer';
     const hc = healthCurve(scaleAs), sc = /Corpus/.test(scaleAs) ? SHIELD.Corpus : SHIELD.default;

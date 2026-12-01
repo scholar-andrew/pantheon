@@ -2348,6 +2348,21 @@ info={
     [void](Invoke-TestRequest -Path '/api/builds/save' -Method 'POST' -Headers $auth -Body (& $buildJson 'zzzzzzzz00000000' 'Second' ''))
     $list = ((Invoke-TestRequest -Path '/api/builds' -Headers $auth).Body | ConvertFrom-Json).builds
     Test-Check 'saving the same id replaces it; newest first' { @($list).Count -eq 2 -and $list[0].name -eq 'Second' -and $list[1].name -eq 'Braton renamed' }
+    Test-Check 'a builds file from before the level meant the level shown (version 1): a Steel Path build''s level is raised by the 100 Steel Path used to add, once; the file is written as version 2 at the next save and the level is not raised again' {
+        $keep = Get-Content $buildsFile -Raw
+        try {
+            $wasLevel = [int]$list[0].target.level
+            $isV2 = ($keep -match '"version":\s*2')
+            [System.IO.File]::WriteAllText($buildsFile, ($keep -replace '"version":\s*2', '"version": 1'), (New-Object System.Text.UTF8Encoding($false)))
+            $old = ((Invoke-TestRequest -Path '/api/builds' -Headers $auth).Body | ConvertFrom-Json).builds
+            [void](Invoke-TestRequest -Path '/api/builds/save' -Method 'POST' -Headers $auth -Body (& $buildJson 'thirdbuild000000' 'Third' ''))
+            $now = Get-Content $buildsFile -Raw
+            $after = ((Invoke-TestRequest -Path '/api/builds' -Headers $auth).Body | ConvertFrom-Json).builds
+            $second = @($after | Where-Object { $_.name -eq 'Second' })[0]; $third = @($after | Where-Object { $_.name -eq 'Third' })[0]
+            $isV2 -and $list[0].target.steelPath -eq $true -and [int]$old[0].target.level -eq $wasLevel + 100 -and ($now -match '"version":\s*2') -and
+                [int]$second.target.level -eq $wasLevel + 100 -and [int]$third.target.level -eq $wasLevel
+        } finally { [System.IO.File]::WriteAllText($buildsFile, $keep, (New-Object System.Text.UTF8Encoding($false))) }
+    }
     Test-Check 'bad weapon id refused' { (Invoke-TestRequest -Path '/api/builds/save' -Method 'POST' -Headers $auth -Body ((& $buildJson 'badweapon0000000' 'X' '') -replace '/Lotus/Weapons/Tenno/Rifle/Rifle', '../../evil')).Status -eq 400 }
     Test-Check 'empty build name refused' { (Invoke-TestRequest -Path '/api/builds/save' -Method 'POST' -Headers $auth -Body (& $buildJson 'emptyname0000000' '  ' '')).Status -eq 400 }
     Test-Check 'more than 8 mods refused' { (Invoke-TestRequest -Path '/api/builds/save' -Method 'POST' -Headers $auth -Body ((& $buildJson 'ninemods00000000' 'Nine' '') -replace ',null,null\]', ',null,null,null,null,null,null,null,null]')).Status -eq 400 }

@@ -102,13 +102,17 @@
   const lancer = { General: { Faction: 'Grineer' }, Stats: { Health: 100, Armor: 100, Shield: 0, BaseLevel: 1 } };
   T('enemy at its base level keeps its base stats', () => { const e = W.scaleEnemy(lancer, 1, false); return near(e.health, 100) && near(e.armor, 100); });
   T('What to spawn in the Simulacrum for a hit check: the level set, or 100 above it with Steel Path; its highest level is five times the Mastery Rank plus 30, 25 more in some rooms, and a level above that cannot be spawned; with no rank known nothing is said about a limit', () => {
-    const a = W.simulacrumSpawn(100, false, 30), b = W.simulacrumSpawn(100, true, 30), c = W.simulacrumSpawn(110, true, 30), d = W.simulacrumSpawn(100, true, 0), e = W.simulacrumSpawn(60, true, 10);
+    const a = W.simulacrumSpawn(100, false, 30), b = W.simulacrumSpawn(200, true, 30), c = W.simulacrumSpawn(210, true, 30), d = W.simulacrumSpawn(200, true, 0), e = W.simulacrumSpawn(160, false, 10);
     return a.level === 100 && a.cap === 180 && !a.over && b.level === 200 && b.cap === 180 && !b.over && c.level === 210 && c.over
       && d.level === 200 && d.cap === null && !d.over && e.level === 160 && e.cap === 80 && e.over;
   });
-  T('Steel Path adds 100 levels and x2.5 health', () => {
-    const sp = W.scaleEnemy(lancer, 1, true), plain = W.scaleEnemy(lancer, 101, false);
-    return sp.level === 101 && near(sp.health, plain.health * 2.5);
+  // (s54) The owner's choice of 2026-11-30: the level set is the level the game shows; before, Steel Path added 100.
+  T('Steel Path keeps the level that is set and gives x2.5 health and shields; the armour is that level\'s own', () => {
+    const sp = W.scaleEnemy(lancer, 101, true), plain = W.scaleEnemy(lancer, 101, false);
+    const corpus = { General: { Faction: 'Corpus' }, Stats: { Health: 100, Shield: 100, BaseLevel: 1 } };
+    const csp = W.scaleEnemy(corpus, 150, true), cplain = W.scaleEnemy(corpus, 150, false);
+    return sp.level === 101 && plain.level === 101 && near(sp.health, plain.health * 2.5) && near(sp.armor, plain.armor)
+      && W.scaleEnemy(lancer, 1, true).level === 1 && near(csp.shield, cplain.shield * 2.5) && near(csp.health, cplain.health * 2.5);
   });
   T('armour is capped at 2,700', () => W.scaleEnemy({ General: { Faction: 'Grineer' }, Stats: { Health: 1, Armor: 500, BaseLevel: 1 } }, 9999, false).armor === 2700);
 

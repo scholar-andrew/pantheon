@@ -7,12 +7,13 @@
 
 (function (global) {
   const GRADES = ['S+', 'S', 'S-', 'A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D', 'D-', 'F'];
-  // One enemy per main faction from the wiki table, at level 50 and at level 100 on the Steel Path.
+  // One enemy per main faction from the wiki table, at level 50 and at level 200 on the Steel Path.
   const BENCHMARKS = [
     { key: 'grineer', name: 'Heavy Gunner' }, { key: 'corpus', name: 'Corpus Tech' },
     { key: 'infested', name: 'Ancient Healer' }, { key: 'orokin', name: 'Corrupted Heavy Gunner' }
   ];
-  const LEVELS = [{ key: '50', level: 50, steelPath: false }, { key: 'sp100', level: 100, steelPath: true }];
+  // (The key 'sp100' is kept: samples already rated carry it. It was "level 100 plus Steel Path's 100"; it is level 200.)
+  const LEVELS = [{ key: '50', level: 50, steelPath: false }, { key: 'sp100', level: 200, steelPath: true }];
   // The metrics a sample keeps (all numbers). bench_<faction>_<level> = effective DPS against that enemy.
   const METRIC_KEYS = ['burstDps', 'sustainedDps', 'modGain', 'critChance', 'critMultiplier', 'statusChance', 'avgCrit', 'filledSlots', 'findingsBad', 'findingsWarn', 'benchMean']
     .concat(...BENCHMARKS.map(b => LEVELS.map(l => 'bench_' + b.key + '_' + l.key)));

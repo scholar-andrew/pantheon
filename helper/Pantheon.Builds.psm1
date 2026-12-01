@@ -26,8 +26,17 @@ function Get-PantheonBuilds {
         if (-not (Test-Path -LiteralPath $candidate)) { continue }
         try {
             $data = [System.IO.File]::ReadAllText($candidate, $script:Utf8NoBom) | ConvertFrom-Json
+            # (s54) A file of version 1 was written when Steel Path added 100 levels to the level set. The level is
+            # now the one the game shows, so such a build's level is raised by that 100: it is measured against the
+            # same enemy as before. The file is written as version 2 the next time a build is saved.
+            $old = ([int](Get-PantheonProperty $data 'version') -lt 2)
             $list = @()
-            foreach ($b in @($data.builds)) { $clean = ConvertTo-PantheonBuild -Value $b; if ($clean) { $list += $clean } }
+            foreach ($b in @($data.builds)) {
+                $clean = ConvertTo-PantheonBuild -Value $b
+                if (-not $clean) { continue }
+                if ($old -and $clean.target.steelPath) { $clean.target.level = [int][Math]::Min(9999, [int]$clean.target.level + 100) }
+                $list += $clean
+            }
             return @($list | Sort-Object -Property @{ Expression = { $_.savedAt }; Descending = $true })
         } catch { continue }
     }
@@ -233,7 +242,7 @@ function Save-PantheonBuildList {
     param($Settings, $Builds)
     $path = Get-PantheonBuildsPath -Settings $Settings
     if (-not (Test-Path -LiteralPath $Settings.ConfigRoot)) { [void](New-Item -ItemType Directory -Path $Settings.ConfigRoot -Force) }
-    $json = ConvertTo-Json -InputObject ([ordered]@{ version = 1; builds = @($Builds) }) -Depth 8
+    $json = ConvertTo-Json -InputObject ([ordered]@{ version = 2; builds = @($Builds) }) -Depth 8
     $tmp = $path + '.tmp'
     [System.IO.File]::WriteAllText($tmp, $json, $script:Utf8NoBom)
     if (Test-Path -LiteralPath $path) { Copy-Item -LiteralPath $path -Destination ($path + '.prev') -Force }

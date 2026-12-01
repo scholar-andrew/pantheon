@@ -8,7 +8,7 @@
 // omoikane.js (omoikaneBuildList, omoikaneEquippedSaved), planner-ui.js (PLANNER_TARGETS) and thoth.js (thothOpen).
 'use strict';
 
-const athenaState = { key: '', rows: null, running: null, level: 100, steelPath: true, status: true, sort: 0, filter: '', wikiAsked: false, asked: false, mods: [] };
+const athenaState = { key: '', rows: null, running: null, level: 200, steelPath: true, status: true, sort: 0, filter: '', wikiAsked: false, asked: false, mods: [] };
 // (s52) What the picked Netracell and Deep Archimedea modifiers do to a time to kill (PantheonAthena.modifiers).
 function athenaModFactor() { return typeof PantheonAthena !== 'undefined' && PantheonAthena.modifiers ? PantheonAthena.modifiers(athenaState.mods).factor : 1; }
 // The pick-list: every keyglyph, deviation and risk variable the wiki lists, each with what it does; the ones that
@@ -80,7 +80,7 @@ function athenaReach(idx, entry, name) {
 // a mark of what the build was made of, so a later visit measures only the builds that are new or changed. All of
 // it is thrown away when the game data, Pantheon's version, the level, the mode or the picked modifiers change.
 // Bump ATHENA_MEMO_VERSION when the weapon maths changes in a way a version number does not show.
-const ATHENA_MEMO_KEY = 'pantheon.athena.times', ATHENA_MEMO_VERSION = 1;
+const ATHENA_MEMO_KEY = 'pantheon.athena.times', ATHENA_MEMO_VERSION = 2;   // 2 (s54): the level is the one the game shows; Steel Path no longer adds 100 to it
 let athenaMemo = null;   // { settings, times: { <the build's key>: [mark, seconds or null for each enemy] } }
 function athenaHash(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
 // What a build is made of, as a short mark: a saved build's whole record, or a config of yours with the weapon's own state.

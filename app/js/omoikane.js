@@ -9,7 +9,7 @@
 let omoikaneMessage = '';
 let omoikaneBuild = '';        // the build the upgrade ladder is shown for ('' = none picked): 's|<saved id>' or 'e|<item id>|<config>'
 let omoikaneBench = 'sp';      // what the ladder measures: 'burst' (burst damage, no enemy), 'sp' (a Steel Path Heavy Gunner) or 'sps' (the same with status effects)
-const omoikaneBenchOf = key => key === 'sp' || key === 'sps' ? { name: 'Heavy Gunner', level: 100, steelPath: true, status: key === 'sps' } : null;
+const omoikaneBenchOf = key => key === 'sp' || key === 'sps' ? { name: 'Heavy Gunner', level: 200, steelPath: true, status: key === 'sps' } : null;
 let omoikaneWikiAsked = false, omoikaneBuildsAsked = false;
 const OMOIKANE_PAGE = { have: 'ganesha', ready: 'ganesha', order: 'ganesha', parts: 'ganesha', buy: 'ganesha', world: 'kairos', credits: 'seshat', closest: 'ganesha', mastery: 'lugh', coming: 'ganesha' };
 const OMOIKANE_PAGE_NAME = { ganesha: 'Ganesha', kairos: 'Kairos', seshat: 'Seshat', lugh: 'Lugh' };
@@ -78,7 +78,7 @@ function omoikaneLadderSection() {
   const pickBuild = el('select', { class: 'field', 'aria-label': 'The build to make a ladder for' }, el('option', { value: '' }, 'Choose a build (' + list.length + ')'), ...list.map(b => el('option', { value: b.key }, b.label)));
   pickBuild.value = list.some(b => b.key === omoikaneBuild) ? omoikaneBuild : '';
   pickBuild.addEventListener('change', () => { omoikaneBuild = pickBuild.value; omoikaneRedraw(); });
-  const pickBench = el('select', { class: 'field', 'aria-label': 'What the ladder measures' }, el('option', { value: 'sp' }, 'Against a Steel Path Heavy Gunner, level 100'), el('option', { value: 'sps' }, 'The same, with status effects (slower)'), el('option', { value: 'burst' }, 'Burst damage, no enemy'));
+  const pickBench = el('select', { class: 'field', 'aria-label': 'What the ladder measures' }, el('option', { value: 'sp' }, 'Against a Steel Path Heavy Gunner, level 200'), el('option', { value: 'sps' }, 'The same, with status effects (slower)'), el('option', { value: 'burst' }, 'Burst damage, no enemy'));
   pickBench.value = omoikaneBench;
   pickBench.addEventListener('change', () => { omoikaneBench = pickBench.value; omoikaneRedraw(); });
   kids.push(el('p', {}, pickBuild, ' ', pickBench));
@@ -179,7 +179,7 @@ function omoikaneInterplaySection() {
 // The builds are Athena's list (saved builds and the configs on your own weapons); the numbers are the ledger's
 // measures and the time to kill each faction's enemy at the level set here. The best of each row is marked.
 const OMOIKANE_COMPARE_MAX = 4;
-const omoikaneCompare = { picks: [], level: 100, steelPath: true, key: '', cols: null };
+const omoikaneCompare = { picks: [], level: 200, steelPath: true, key: '', cols: null };
 function omoikaneCompareMeasure(idx, entry, targets) {
   const values = {};
   try {

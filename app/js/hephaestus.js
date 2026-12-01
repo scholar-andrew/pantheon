@@ -1654,12 +1654,7 @@ function renderHephaestus() {
   const sp = el('input', { type: 'checkbox', 'aria-label': 'Steel Path' }); sp.checked = forge.target.steelPath;
   const strip = el('select', { class: 'field field-small', 'aria-label': 'Armour removed' }, ...[0, 25, 50, 75, 100].map(n => el('option', { value: String(n) }, n + '% armour removed')));
   strip.value = String(forge.target.strip);
-  // (s54, the owner's report of 2026-11-30) With Steel Path ticked the enemy is 100 levels above the number in the
-  // box, as in a Steel Path mission: said beside the box, so the level the Damage view names is no surprise.
-  const spNote = el('span', { class: 'dim', role: 'status' });
-  const spNoteDraw = () => { spNote.textContent = sp.checked ? '= level ' + ((Number(level.value) || 1) + 100) + ' in the game: a Steel Path mission runs 100 levels above the number set here.' : ''; };
-  spNoteDraw();
-  const targetUpdate = () => { forge.target = { name: targetBox.value, level: Number(level.value) || 1, steelPath: sp.checked, strip: Number(strip.value) || 0 }; spNoteDraw(); recompute(); };
+  const targetUpdate = () => { forge.target = { name: targetBox.value, level: Number(level.value) || 1, steelPath: sp.checked, strip: Number(strip.value) || 0 }; recompute(); };
   [targetBox, level, sp, strip].forEach(n => n.addEventListener('change', targetUpdate));
   loadWiki().then(w => { enemyList.replaceChildren(...Object.keys(w.enemies).sort().map(n => el('option', { value: n }))); recompute(); });
 
@@ -1847,11 +1842,11 @@ function renderHephaestus() {
     hitWrap.replaceChildren(head,
       el('p', {}, 'Test the build in the Simulacrum and type the damage numbers you see. Pantheon says which hits it expected.'),
       el('ol', {},
-        // (s54) The level to spawn at is the one the numbers were worked out for: with Steel Path, 100 above the box.
+        // (s54) The level to spawn at is the target's own; the Simulacrum's limit is said when it is in the way.
         (() => {
           const spawn = PantheonWeapon.simulacrumSpawn(forge.target.level, forge.target.steelPath, account && account.summary ? account.summary.mr : 0);
           return el('li', {}, 'Spawn ' + forge.target.name + ' at level ' + spawn.level + '.'
-            + (forge.target.steelPath ? ' That is your level ' + forge.target.level + ' plus the 100 a Steel Path mission adds. Leave the Simulacrum\'s own Steel Path switch off: the numbers here are for that level alone, and a hit\'s number does not depend on the enemy\'s extra health.' : '')
+            + (forge.target.steelPath ? ' The Simulacrum\'s own Steel Path switch may stay off for this check: a hit\'s number depends on the enemy\'s level, not on its extra health.' : '')
             + (!spawn.over && spawn.cap != null && spawn.level > spawn.cap ? ' The usual Simulacrum stops at about level ' + spawn.cap + ' at your Mastery Rank; some rooms go 25 higher, which is enough here.' : '')
             + (spawn.over ?' The Simulacrum will not go that high at your Mastery Rank (its limit is about level ' + spawn.cap + ', 25 more in some rooms): untick Steel Path above, or set a lower level, and check at that.' : ''));
         })(),
@@ -2113,7 +2108,7 @@ function renderHephaestus() {
   // Target and conditions (plain pages, s37): what most players set is shown; the rest is under "Advanced settings",
   // kept open across redraws. Every box keeps its default and its tooltip.
   buildTab.push(el('section', { class: 'section' }, el('h2', {}, 'Target and conditions'),
-    enemyList, el('div', { class: 'row-actions' }, targetBox, el('span', { class: 'dim' }, 'Level'), level, el('label', { class: 'dim', title: 'A Steel Path mission: the enemies are 100 levels above the number set here and have 2.5 times the health and shields.' }, sp, ' Steel Path'), strip, spNote),
+    enemyList, el('div', { class: 'row-actions' }, targetBox, el('span', { class: 'dim', title: 'The level the game shows over the enemy. In a Steel Path mission that is 100 above the star chart\'s number.' }, 'Level'), level, el('label', { class: 'dim', title: 'Steel Path: the enemy has 2.5 times the health and shields. The level stays the one you set.' }, sp, ' Steel Path'), strip),
     el('div', { class: 'row-actions' }, aimingTick.node,
       el('span', { class: 'dim', title: 'Weak points, for guns: the share of your hits that land on one. It changes the damage per second and the fight, not the damage per shot. A share above 0 also counts effects triggered by a weak point hit.' }, 'Headshots / weak point hits %'), weakShare,
       el('span', { class: 'dim', title: 'Melee only: x2 after 20 hits, +1 per 20 more, x12 at 220 (x13 Venka Prime). It multiplies heavy attacks and drives Blood Rush and Weeping Wounds; it does not multiply normal hits.' }, 'Combo (melee)'), comboBox,

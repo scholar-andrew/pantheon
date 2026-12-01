@@ -39,7 +39,7 @@ function plannerCacheSet(name, key, value, keep) {
 const planner = {
   slot: 'LongGuns', weaponId: '', anchorMods: [], anchorArcane: '',
   profile: plannerStore.get('profile', null), scoring: plannerStore.get('scoring', null),
-  target: 'Heavy Gunner', level: 100, steelPath: true, owned: false, forma: true, rankBy: 'game', mrOnly: true,
+  target: 'Heavy Gunner', level: 200, steelPath: true, owned: false, forma: true, rankBy: 'game', mrOnly: true,
   running: null, results: null, message: '', bests: {}, why: {}, showScoring: false,
   // Plan 23 (s48): the Warframe's Ability Strength an exalted weapon is worked out at, in percent.
   exStrength: Math.max(10, Math.min(1000, Number(plannerStore.get('exStrength', 100)) || 100)),
@@ -346,7 +346,7 @@ function plannerKey(gameOnly) {
   // cannot be fitted together (bests found with such pairs are stale).
   // v9: the weapons' real slot polarities (their own, your Forma, your corrections) in capacity and Forma.
   // v10 (s48): mods for semi-automatic weapons only are no longer fitted to other triggers.
-  return ['v11', JSON.stringify(typeof savedSlotPolaritiesAll === 'function' ? Object.entries(savedSlotPolaritiesAll()).map(([k, v]) => [k, v.mods, v.exilus]) : []), catalogueBuild, planner.slot, planner.target, planner.level, planner.steelPath ? 'sp' : '', planner.forma ? 'f' : '', JSON.stringify(PantheonPlanner.crowdOf(planner.profile)), JSON.stringify(s.measures), JSON.stringify(s.ccWeights), JSON.stringify(s.survivalWeights), JSON.stringify(Object.assign({}, s.fight, { outsideFrame: undefined })), JSON.stringify(s.caps || {})].concat(gameOnly ? [] : [account && account.summary ? account.mods.length + '/' + (account.arsenal || []).length : 0]).join('|');
+  return ['v12', JSON.stringify(typeof savedSlotPolaritiesAll === 'function' ? Object.entries(savedSlotPolaritiesAll()).map(([k, v]) => [k, v.mods, v.exilus]) : []), catalogueBuild, planner.slot, planner.target, planner.level, planner.steelPath ? 'sp' : '', planner.forma ? 'f' : '', JSON.stringify(PantheonPlanner.crowdOf(planner.profile)), JSON.stringify(s.measures), JSON.stringify(s.ccWeights), JSON.stringify(s.survivalWeights), JSON.stringify(Object.assign({}, s.fight, { outsideFrame: undefined })), JSON.stringify(s.caps || {})].concat(gameOnly ? [] : [account && account.summary ? account.mods.length + '/' + (account.arsenal || []).length : 0]).join('|');
 }
 
 // The bench a build is measured against: the target, its level and Steel Path, and with "Count status effects" the

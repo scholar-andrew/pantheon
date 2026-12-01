@@ -1,7 +1,7 @@
 // Thoth: every build you have, weighed at once (session s48; roadmap F3 "Thoth's scales", the build audit that until
 // now showed only inside Hephaestus, one build at a time). It lists the builds saved in Hephaestus and the configs on
 // your own weapons (Omoikane's list: omoikaneBuildList), runs each through the same audit Hephaestus shows
-// (PantheonThoth.audit by way of ledgerTools: what each slot adds against a level 100 Steel Path enemy you pick, damage
+// (PantheonThoth.audit by way of ledgerTools: what each slot adds against a level 200 Steel Path enemy you pick, damage
 // types the target resists or is weak to, the same mod twice, empty slots), and puts the builds with something to fix
 // first. Nothing is stored; the audits are worked out in small steps so the page stays usable, and kept until the
 // builds, the account or the game data change. A second tab looks over the configs on your own Warframes (what a
@@ -243,7 +243,7 @@ function thothWeapons(idx) {
   tSel.value = thothState.target;
   tSel.addEventListener('change', () => { thothState.target = tSel.value; thothRedraw(); });
   if (targets.length > 1) parts.push(el('p', {}, 'Check against ', tSel));
-  parts.push(el('p', {}, rows.length + (rows.length === 1 ? ' build' : ' builds') + ' checked against a level 100 Steel Path ' + thothState.target + ': ' + toFix + ' with something to fix, ' + toLook + ' worth a look, ' + fine + ' with nothing found.'));
+  parts.push(el('p', {}, rows.length + (rows.length === 1 ? ' build' : ' builds') + ' checked against a level 200 Steel Path ' + thothState.target + ': ' + toFix + ' with something to fix, ' + toLook + ' worth a look, ' + fine + ' with nothing found.'));
 
   const filter = el('input', { class: 'field', type: 'search', placeholder: 'Filter by weapon or build name', 'aria-label': 'Filter the builds', value: thothState.filter });
   const pick = (id, label) => el('button', { class: 'btn ' + (thothState.show === id ? 'btn-main' : 'btn-quiet'), type: 'button', 'aria-pressed': String(thothState.show === id), onclick: () => { thothState.show = id; thothRedraw(); } }, label);
