@@ -158,7 +158,11 @@
     return parts;
   }
 
-  const api = { CATEGORIES, DAMAGE, DAMAGE_WITH_WORD, EXTRA, PLAIN, NEVER, PHRASES, PLANETS, build, find, lookup, split, tidy };
+  // True when the text before a name is only a count of it: "33 Ã— ", "+1,200 ", "3x ", "" (nothing). A chip or a
+  // reward line writes its picture, then the count, then the name: the picture is still that name's.
+  function onlyCount(before) { return /^\s*(?:[+\-\u2212]?\s*\d[\d.,\u00a0 ]*\s*[x\u00d7]?)?\s*$/i.test(String(before == null ? '' : before)); }
+
+  const api = { CATEGORIES, DAMAGE, DAMAGE_WITH_WORD, EXTRA, PLAIN, NEVER, PHRASES, PLANETS, build, find, lookup, split, tidy, onlyCount };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonNames = api;
 })(typeof window !== 'undefined' ? window : globalThis);

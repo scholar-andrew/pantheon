@@ -165,7 +165,8 @@ function sweepBareNames(root) {
     if (!hits.length) continue;
     const leave = p.closest(NAMES_LEAVE);
     hits.forEach((h, i) => {
-      if (i === 0 && !n.data.slice(0, h.start).trim() && namesPictureBefore(n)) return;   // has its picture before it
+      // Has its picture before it; a count may stand between the two ("33 Ã— Insignia" on a chip).
+      if (i === 0 && PantheonNames.onlyCount(n.data.slice(0, h.start)) && namesPictureBefore(n)) return;
       if (leave && leave.matches('.modcard, .arcane-card, .shard-card, .sp-card, .dmg-chip, .badge')) return;   // the block shows the picture itself
       out.bare.push({ name: h.entry.name, kind: h.entry.kind, why: leave ? 'in ' + (leave.tagName.toLowerCase() + (leave.className ? '.' + String(leave.className).split(' ')[0] : '')) : 'not decorated', text: n.data.trim().slice(0, 80) });
     });

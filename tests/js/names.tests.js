@@ -103,4 +103,9 @@
         text.length === 3 && text[0].textContent === 'Braton' && text[1] === ' and ' && text[2].textContent === 'Heat';
     } finally { namesIdx = keepIdx; namesKey = keepKey; }
   });
+  T('names: a count before a name does not part it from its picture: "33 Ã— ", "+1,200 ", "3x " and nothing at all are only a count; words, or a count with words, are not', () => {
+    const N = window.PantheonNames;
+    return N.onlyCount('') && N.onlyCount('  ') && N.onlyCount('33 \u00d7 ') && N.onlyCount('+1,200 ') && N.onlyCount('3x ') && N.onlyCount('\u2212 5 ') && N.onlyCount('1.5 ') && N.onlyCount(null)
+      && !N.onlyCount('Build a ') && !N.onlyCount('33 spare ') && !N.onlyCount('from 3 ') && !N.onlyCount('x ');
+  });
 })(window.PantheonTest);
