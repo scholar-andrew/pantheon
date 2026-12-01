@@ -1,5 +1,11 @@
 # Version history
 
+## 0.0.5
+- Warframe updates: while Pantheon is at work on an update, a small window in the corner of the screen, on top of other windows, says what it is doing. Its **Stop task** button makes Pantheon let go at once: nothing more is pressed, the launcher is left open for you, and the PC is not put to sleep.
+- Warframe updates: if you are using the PC when an update is out, Pantheon asks first. The window gives you 30 seconds to choose **Go ahead** or **Not now**, then starts the launcher; after Not now it waits until the PC has been left alone for ten minutes.
+- Warframe updates, waking the PC: after the update the PC is put back to sleep as promised (in 0.0.4 it stayed awake), and only after a minute's countdown that any key, any mouse movement or **Stay awake** ends.
+- Warframe updates, waking the PC: Pantheon waits for an expected update until a time of day you set (17:00 at first), so an update that comes late is still fetched the same day. It no longer tries again on the days after.
+
 ## 0.0.4
 - Warframe updates (Settings): a new switch, **See a Warframe update through**, off at first. When the game's servers run a newer build than the one installed, Pantheon starts the Warframe launcher so it fetches the update, answers Yes if the launcher asks to optimize the game files, closes the launcher and tells you at each step. It does nothing while Warframe is running and never starts the game. Each step was tried on the real launcher; a whole update from start to end has not been seen yet.
 - Warframe updates: a second switch, **Wake the PC when an update is expected**, off at first. Pantheon asks Windows to wake the PC five minutes before a date or time DE announced for an update in its news, or a time you enter (never a guess from the hour updates usually come at), sees the update through, and puts the PC back to sleep only if it was asleep and nobody has touched it since.
