@@ -1,5 +1,12 @@
 # Version history
 
+## 0.0.6
+- Getting around: the six pages used most are in the top row, each with a few plain words for what it does. **All pages** opens every page sorted into five groups (Build, Goals, Now, Account, Reference), with a **Go to** box that finds a page by its name or by what you want to do. Ctrl+K opens it from anywhere, and the name Pantheon opens Home.
+- Hephaestus: the row of tabs says what you are building, with Saved builds at its right end. A picked weapon is named in a strip, and its six views (Mods, Damage, Grade and cost, Check against the game, Hit check, Patch notes) sit under it; no view is empty any more.
+- Muninn: six tabs, each a whole view of the account: Overview, Arsenal, Mods and Rivens, Resources, Helminth and Focus, Standing and Intrinsics.
+- Athena: its four parts are tabs: Your best against each, This week's missions, Your Warframes role by role, Every build.
+- Norns: the glance list stays at the side and a row jumps to its read. **Find** leaves only the reads an item is in, and **Show** leaves what came in, what went out or what ranked up. Where you played is a tab of its own.
+
 ## 0.0.5
 - Warframe updates: while Pantheon is at work on an update, a small window in the corner of the screen, on top of other windows, says what it is doing. Its **Stop task** button makes Pantheon let go at once: nothing more is pressed, the launcher is left open for you, and the PC is not put to sleep.
 - Warframe updates: if you are using the PC when an update is out, Pantheon asks first. The window gives you 30 seconds to choose **Go ahead** or **Not now**, then starts the launcher; after Not now it waits until the PC has been left alone for ten minutes.

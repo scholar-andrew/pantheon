@@ -42,7 +42,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.Window.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Updater.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 
-$script:PantheonVersion = '0.0.5'
+$script:PantheonVersion = '0.0.6'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
