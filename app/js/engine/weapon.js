@@ -922,6 +922,19 @@
   }
 
   // enemy: wiki record { General:{Faction}, Stats:{Health, Shield, Armor, BaseLevel} }
+  // What to spawn in the Simulacrum to see the hits Pantheon predicts for a target. Pantheon's Steel Path is a Steel
+  // Path mission's: the level set plus 100, and 2.5 times the health and shields (scaleEnemy). The Simulacrum's own
+  // Steel Path switch keeps the level it is given (WARFRAME Wiki, Simulacrum, read 2026-11-30), and a hit's number
+  // depends on the enemy's level (its armour), not on its health. So the enemy is spawned at the level Pantheon
+  // worked with, with that switch off. The Simulacrum's highest level is five times the Mastery Rank plus 30 (the
+  // same page; 25 more in some rooms). level, steelPath: the target's; masteryRank: 0 when it is not known.
+  // Returns { level (to spawn at), cap (the highest the Simulacrum allows, or null), over (it cannot be spawned) }.
+  function simulacrumSpawn(level, steelPath, masteryRank) {
+    const lvl = (Number(level) || 1) + (steelPath ? 100 : 0), mr = Number(masteryRank) || 0;
+    const cap = mr > 0 ? 5 * mr + 30 : null;
+    return { level: lvl, cap, over: cap != null && lvl > cap + 25 };
+  }
+
   function scaleEnemy(enemy, level, steelPath) {
     const g = (enemy && enemy.General) || {}, st = (enemy && enemy.Stats) || {};
     // The health class its damage uses: FactionDamageOverride when it names one (Void Angels: "Zariman"), else Faction
@@ -1625,7 +1638,7 @@
     return { same: !onlyPicture.length && !onlyBuild.length, onlyPicture, onlyBuild, complete };
   }
 
-  const api = { TYPES, DT_TAG, SUM_ZERO, SHELL_RELOAD, WEAPON_SHARDS, gearGifts, giftSum, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts, burstFacts };
+  const api = { TYPES, DT_TAG, SUM_ZERO, SHELL_RELOAD, WEAPON_SHARDS, gearGifts, giftSum, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, simulacrumSpawn, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts, burstFacts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonWeapon = api;
 })(typeof window !== 'undefined' ? window : globalThis);

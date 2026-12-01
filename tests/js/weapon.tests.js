@@ -101,6 +101,11 @@
   // --- targets (codex 6-8) ---
   const lancer = { General: { Faction: 'Grineer' }, Stats: { Health: 100, Armor: 100, Shield: 0, BaseLevel: 1 } };
   T('enemy at its base level keeps its base stats', () => { const e = W.scaleEnemy(lancer, 1, false); return near(e.health, 100) && near(e.armor, 100); });
+  T('What to spawn in the Simulacrum for a hit check: the level set, or 100 above it with Steel Path; its highest level is five times the Mastery Rank plus 30, 25 more in some rooms, and a level above that cannot be spawned; with no rank known nothing is said about a limit', () => {
+    const a = W.simulacrumSpawn(100, false, 30), b = W.simulacrumSpawn(100, true, 30), c = W.simulacrumSpawn(110, true, 30), d = W.simulacrumSpawn(100, true, 0), e = W.simulacrumSpawn(60, true, 10);
+    return a.level === 100 && a.cap === 180 && !a.over && b.level === 200 && b.cap === 180 && !b.over && c.level === 210 && c.over
+      && d.level === 200 && d.cap === null && !d.over && e.level === 160 && e.cap === 80 && e.over;
+  });
   T('Steel Path adds 100 levels and x2.5 health', () => {
     const sp = W.scaleEnemy(lancer, 1, true), plain = W.scaleEnemy(lancer, 101, false);
     return sp.level === 101 && near(sp.health, plain.health * 2.5);
