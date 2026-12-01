@@ -731,7 +731,9 @@
     const statusFor = w.critFromStatus && Number(w.critFromStatus.from) > 0 ? Number(w.critFromStatus.from) * statMult + sum.statusChanceFlat : plainStatus;
     const critBase = (Number(w.criticalChance) || 0) + grow(w.critFromStatus, statusFor), statusBase = (Number(w.procChance) || 0) + grow(w.statusFromCrit, plainCrit);
     const critChance = critBase * critMult + sum.critChanceFlat;
-    let critMultiplier = (Number(w.criticalMultiplier) || 1) * (1 + sum.critDamage);
+    // (The weapon's own multiplier in the game's steps: quantCritMultiplier.)
+    const baseCritMultiplier = settings.critSteps ? quantCritMultiplier(Number(w.criticalMultiplier) || 1) : (Number(w.criticalMultiplier) || 1);
+    let critMultiplier = baseCritMultiplier * (1 + sum.critDamage);
     const statusChance = statusBase * statMult + sum.statusChanceFlat;
     // Melee Doughty (wiki): Puncture's share of the damage x status chance, per 10%, added to the critical multiplier, to +50.
     // Arcane Crepuscular: a flat bonus on top of the modded multiplier (wiki).
@@ -762,7 +764,7 @@
       // N hits. Condition's Perfection's status chance is added to status chance mods (the page does not say how).
       if (sum.tennokai) {
         const tPerHit = (perShot / mult) * (1 + sum.damage + sum.heavyDamage + sum.tennokaiDamage) * heavyMultiplier * combo;
-        const tCritMultiplier = critMultiplier + (Number(w.criticalMultiplier) || 1) * sum.tennokaiCritDamage;
+        const tCritMultiplier = critMultiplier + baseCritMultiplier * sum.tennokaiCritDamage;
         const chance = sum.tennokaiEvery ? 1 / sum.tennokaiEvery : Math.min(1, 0.15 * (1 + sum.tennokaiChance));
         heavy.tennokai = { perHit: tPerHit, critMultiplier: tCritMultiplier, avgHit: tPerHit * (1 + hcc * (tCritMultiplier - 1)), chance, every: sum.tennokaiEvery || null,
           statusChance: (Number(w.procChance) || 0) * (1 + sum.statusChance + sum.statusChancePerCombo * (combo - 1) + sum.tennokaiStatusChance) * (1 + sum.statusChanceFinal) };
@@ -928,6 +930,19 @@
   // level: the target's; masteryRank: 0 when it is not known. (steelPath is taken for the callers' sake; it no
   // longer changes the level.)
   // Returns { level (to spawn at), cap (the highest the Simulacrum allows, or null), over (it cannot be spawned) }.
+  // The game keeps a weapon's base critical damage multiplier as a 12-bit number: one of 4,096 steps from 0 to 32
+  // (WARFRAME Wiki, Critical Hit, "Quantization", read 2026-11-30: "This applies before mods, but after certain
+  // effects that are additive to the base value"; the sums are done in 32-bit floats). A Lato's 1.8 is really
+  // 1.79731, so with Target Cracker 2.8757 and not 2.88. Seen in the Simulacrum the same day: a critical head hit
+  // Pantheon gave as 1,596.7 showed 1,594, which is what the stepped multiplier gives (1,594.3).
+  // settings.critSteps: on in the app. The engine's own tests turn it off (tests/js/exact-crit.js): they are written
+  // with plain arithmetic ("1.8 x 1.6 = 2.88"), and the steps have a test of their own.
+  const settings = { critSteps: true };
+  function quantCritMultiplier(x) {
+    const v = Math.fround(Math.min(32, Math.max(0, Number(x) || 0)));
+    return Math.floor(Math.fround(v * Math.fround(4095 / 32)) + 0.5) * 32 / 4095;
+  }
+
   function simulacrumSpawn(level, steelPath, masteryRank) {
     const lvl = Number(level) || 1, mr = Number(masteryRank) || 0;
     const cap = mr > 0 ? 5 * mr + 30 : null;
@@ -1643,7 +1658,7 @@
     return { same: !onlyPicture.length && !onlyBuild.length, onlyPicture, onlyBuild, complete };
   }
 
-  const api = { TYPES, DT_TAG, SUM_ZERO, SHELL_RELOAD, WEAPON_SHARDS, gearGifts, giftSum, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, simulacrumSpawn, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts, burstFacts };
+  const api = { TYPES, DT_TAG, SUM_ZERO, SHELL_RELOAD, WEAPON_SHARDS, gearGifts, giftSum, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, simulacrumSpawn, quantCritMultiplier, settings, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts, burstFacts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonWeapon = api;
 })(typeof window !== 'undefined' ? window : globalThis);

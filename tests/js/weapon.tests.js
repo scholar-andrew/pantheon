@@ -101,6 +101,20 @@
   // --- targets (codex 6-8) ---
   const lancer = { General: { Faction: 'Grineer' }, Stats: { Health: 100, Armor: 100, Shield: 0, BaseLevel: 1 } };
   T('enemy at its base level keeps its base stats', () => { const e = W.scaleEnemy(lancer, 1, false); return near(e.health, 100) && near(e.armor, 100); });
+  // (s54) Seen in the Simulacrum, 2026-11-30: a Lato with Target Cracker, a critical head hit of 1,594 where the plain
+  // multiplier 1.8 x 1.6 = 2.88 gives 1,596.7.
+  T('The base critical multiplier is kept in the game\'s 12-bit steps before mods: a Lato\'s 1.8 is 1.79731 and with +60% critical damage 2.8757; a multiplier that is a whole step (2.0, 3.0) hardly moves; it is held between 0 and 32', () => {
+    const q = W.quantCritMultiplier;
+    const lato = { name: 'T', uniqueName: '/t/Lato', productCategory: 'Pistols', damagePerShot: [10, 10, 20].concat(new Array(17).fill(0)), totalDamage: 40, criticalChance: 0.1, criticalMultiplier: 1.8, procChance: 0.06, fireRate: 6.67 };
+    // (The steps are off for the other tests: exact-crit.js. On here, as in the app.)
+    let r, plain;
+    W.settings.critSteps = true;
+    try { r = W.computeWeapon({ weapon: lato, mods: [], conditions: {} }); } finally { W.settings.critSteps = false; }
+    plain = W.computeWeapon({ weapon: lato, mods: [], conditions: {} });
+    return near(plain.critMultiplier, 1.8) && near(q(1.8), 230 * 32 / 4095) && Math.abs(q(1.8) - 1.79731) < 1e-5 && Math.abs(q(1.8) * 1.6 - 2.8757) < 1e-4
+      && Math.abs(q(2) - 2) < 1e-3 && Math.abs(q(3) - 3) < 1e-3 && q(40) === 32 && q(-1) === 0
+      && near(r.critMultiplier, q(1.8)) && Math.abs(33.6 * 8.25 * 2 * q(1.8) * 1.6 - 1594.3) < 0.1;
+  });
   T('What to spawn in the Simulacrum for a hit check: the level set, or 100 above it with Steel Path; its highest level is five times the Mastery Rank plus 30, 25 more in some rooms, and a level above that cannot be spawned; with no rank known nothing is said about a limit', () => {
     const a = W.simulacrumSpawn(100, false, 30), b = W.simulacrumSpawn(200, true, 30), c = W.simulacrumSpawn(210, true, 30), d = W.simulacrumSpawn(200, true, 0), e = W.simulacrumSpawn(160, false, 10);
     return a.level === 100 && a.cap === 180 && !a.over && b.level === 200 && b.cap === 180 && !b.over && c.level === 210 && c.over
