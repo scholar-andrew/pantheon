@@ -64,7 +64,16 @@
     // (s54) A fire mode with a magazine of its own (a wiki row's `magazine`, set through corrections.json): a Fulmin's
     // battery holds 60, which is 6 Semi-Auto shots (the game data's magazine) and 60 Full Auto ones. The game's
     // Arsenal lists Magazine 60 on its Auto block (read 2026-11-30; a Fulmin Prime 80).
-    const ownFacts = src => (src && Number(src.magazine) > 0 ? { magazineSize: Number(src.magazine) } : {});
+    // (s54) What the game's Arsenal lists for a battery weapon's fire mode, where that is not its shots and its whole
+    // refill: `arsenalMagazine` (the battery) and `arsenalReload` (the wait before it refills), also through
+    // corrections.json. They change only what the bench lists (PantheonWeapon.kataExpected), never the damage.
+    const ownFacts = src => {
+      const o = {};
+      if (src && Number(src.magazine) > 0) o.magazineSize = Number(src.magazine);
+      if (src && Number(src.arsenalMagazine) > 0) o.arsenalMagazine = Number(src.arsenalMagazine);
+      if (src && Number(src.arsenalReload) > 0) o.arsenalReload = Number(src.arsenalReload);
+      return o;
+    };
     const modes = groups.map((g, gi) => {
       const fromDe = gi === deIndex;
       const out = g.map((a, ai) => {

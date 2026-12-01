@@ -121,6 +121,26 @@
     return mode(plain, 'Full Auto Mode').magazineSize === 6 && mode(sp, 'Full Auto Mode').magazineSize === 60 && mode(sp, 'Semi-Auto Mode').magazineSize === 6 &&
       auto.magazine === 60 && semi.magazine === 6 && auto.sustainedDps > 2 * autoBefore.sustainedDps && near(auto.sustainedDps / auto.burstDps, (60 / 9.33) / (60 / 9.33 + 3));
   });
+  // (s54) The owner's choice of 2026-11-30: a battery weapon reads as the Arsenal lists it. Read on a Fulmin: Magazine
+  // 60 and Reload 1 s in both fire modes, where the Semi-Auto mode fires 6 shots and a full refill takes 3 s.
+  T('A battery weapon reads as the game\'s Arsenal lists it: the battery and the wait before it refills, with the shots and the full refill as a note; the damage still counts the shots; a magazine mod moves the battery as it moves the shots; a weapon with no such figures is unchanged', () => {
+    const gun = { name: 'Testfulmin', uniqueName: '/t/Fulmin', productCategory: 'LongGuns', trigger: 'SEMI', damagePerShot: [100, 0, 0, 0, 0, 400], totalDamage: 500, criticalChance: 0.3, criticalMultiplier: 2.2, procChance: 0.16, fireRate: 2.17, magazineSize: 6, reloadTime: 3 };
+    const table = { '/t/Fulmin': { name: 'Testfulmin', attacks: [
+      { name: 'Full Auto Mode', index: 1, damage: { Electricity: 25, Puncture: 8 }, critChance: 0.28, critMultiplier: 2.4, statusChance: 0.1, fireRate: 9.33, multishot: 1 },
+      { name: 'Semi-Auto Mode', index: 2, damage: { Electricity: 400, Impact: 100 }, critChance: 0.3, critMultiplier: 2.2, statusChance: 0.16, fireRate: 2.17, multishot: 1 }] } };
+    const fixed = A.applyCorrections(table, { weapons: { '/t/Fulmin': { attacks: {
+      'Full Auto Mode': { set: { magazine: 60, arsenalReload: 1 }, source: 'the game' }, 'Semi-Auto Mode': { set: { arsenalMagazine: 60, arsenalReload: 1 }, source: 'the game' } } } } });
+    const sp = A.splitAttacks(gun, fixed['/t/Fulmin']), plain = A.splitAttacks(gun, table['/t/Fulmin']);
+    const mode = (s, n) => s.modes.find(m => m.name === n).attacks[0].weapon;
+    const rows = (w, mods) => W.kataExpected({ weapon: w, mods: mods || [], conditions: {} }), row = (list, k) => list.find(x => x.key === k);
+    const semi = rows(mode(sp, 'Semi-Auto Mode')), auto = rows(mode(sp, 'Full Auto Mode')), before = rows(mode(plain, 'Semi-Auto Mode'));
+    const dps = W.computeWeapon({ weapon: mode(sp, 'Semi-Auto Mode'), mods: [], conditions: {} });
+    return row(semi, 'magazine').value === 60 && row(semi, 'magazine').counts === 6 && /6 shots in this fire mode/.test(row(semi, 'magazine').note)
+      && near(row(semi, 'reload').value, 1) && near(row(semi, 'reload').counts, 3) && /full refill takes 3 s/.test(row(semi, 'reload').note)
+      && row(auto, 'magazine').value === 60 && !row(auto, 'magazine').note && near(row(auto, 'reload').value, 1)
+      && row(before, 'magazine').value === 6 && !row(before, 'magazine').note && near(row(before, 'reload').value, 3) && !row(before, 'reload').note
+      && dps.magazine === 6 && near(dps.reload, 3);
+  });
   // (s54) Read in the game on a Braton Vandal and Lato Vandal, 2026-11-29.
   T('Incarnon evolutions: the Arsenal counts a waiting evolution in the form (channelled ability, reload from empty) and "just switched" in both', () => {
     const I = window.PantheonIncarnon, AW = A.ARSENAL_WHEN, near = (a, b) => Math.abs(a - b) < 1e-6;

@@ -101,10 +101,16 @@
    "name": "Fulmin",
    "attacks": {
     "Full Auto Mode": {
-     "set": { "magazine": 60 },
+     "set": { "magazine": 60, "arsenalReload": 1 },
      "was": { "magazine": 6 },
      "conflict": "The game data gives one magazine for the weapon, in Semi-Auto shots; the Full Auto mode fires ten times as many from the same battery.",
-     "source": "Warframe's Arsenal, 2026-11-30: the Fulmin lists Magazine 60 for both fire modes and the Fulmin Prime 80. The game data's magazine (6 and 8) counts Semi-Auto shots, which use 10 of the battery each (WARFRAME Wiki, Fulmin); a Full Auto shot uses 1.",
+     "source": "Warframe's Arsenal, 2026-11-30: the Fulmin lists Magazine 60 for both fire modes and the Fulmin Prime 80. The game data's magazine (6 and 8) counts Semi-Auto shots, which use 10 of the battery each (WARFRAME Wiki, Fulmin); a Full Auto shot uses 1. arsenalReload: the Arsenal lists Reload 1 s, the wait before the battery refills; the game data's 3 s is the whole refill.",
+     "readAt": 1796047189576
+    },
+    "Semi-Auto Mode": {
+     "set": { "arsenalMagazine": 60, "arsenalReload": 1 },
+     "conflict": "Shown only: the Arsenal lists the battery (60) and the wait before it refills (1 s); the damage is worked out with the game data's 6 shots and 3 s.",
+     "source": "Warframe's Arsenal, 2026-11-30: the Fulmin lists Magazine 60 and Reload 1 s for both fire modes.",
      "readAt": 1796047189576
     }
    }
@@ -113,10 +119,16 @@
    "name": "Fulmin Prime",
    "attacks": {
     "Full Auto Mode": {
-     "set": { "magazine": 80 },
+     "set": { "magazine": 80, "arsenalReload": 0.7 },
      "was": { "magazine": 8 },
      "conflict": "As the Fulmin.",
-     "source": "Warframe's Arsenal, 2026-11-30: the Fulmin lists Magazine 60 for both fire modes and the Fulmin Prime 80. The game data's magazine (6 and 8) counts Semi-Auto shots, which use 10 of the battery each (WARFRAME Wiki, Fulmin); a Full Auto shot uses 1.",
+     "source": "Warframe's Arsenal, 2026-11-30: the Fulmin lists Magazine 60 for both fire modes and the Fulmin Prime 80. The game data's magazine (6 and 8) counts Semi-Auto shots, which use 10 of the battery each (WARFRAME Wiki, Fulmin); a Full Auto shot uses 1. arsenalReload: the Arsenal lists Reload 0.7 s on the Fulmin Prime, the wait before the battery refills.",
+     "readAt": 1796047189576
+    },
+    "Semi-Auto Mode": {
+     "set": { "arsenalMagazine": 80, "arsenalReload": 0.7 },
+     "conflict": "Shown only, as the Fulmin.",
+     "source": "Warframe's Arsenal, 2026-11-30: the Fulmin Prime lists Magazine 80 and Reload 0.7 s for both fire modes.",
      "readAt": 1796047189576
     }
    }

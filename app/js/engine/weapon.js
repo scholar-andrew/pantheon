@@ -1469,8 +1469,23 @@
     ];
     if (!melee) {
       rows.push({ key: 'multishot', label: 'Multishot', unit: '', value: r.multishot });
-      if (r.magazine) rows.push({ key: 'magazine', label: 'Magazine', unit: '', value: r.magazine });
-      if (r.reload) rows.push({ key: 'reload', label: 'Reload', unit: 's', value: r.reload });
+      // (s54, the owner's choice of 2026-11-30) A battery weapon reads as the game's Arsenal lists it: the battery
+      // and the wait before it refills, not this fire mode's shots and the whole refill (a Fulmin: 60 and 1 s, where
+      // its Semi-Auto mode fires 6 shots and a full refill takes 3 s). The Arsenal's two figures are given per fire
+      // mode through corrections.json (arsenalMagazine, arsenalReload on the weapon record); mods move them as they
+      // move the weapon's own. The shots and the full refill stay beside them as a note, and `counts` keeps the
+      // number the damage is worked out with.
+      const aw = calm.weapon || {}, baseMag = Number(aw.magazineSize) || 0, baseReload = Number(aw.reloadTime) || 0;
+      if (r.magazine) {
+        if (Number(aw.arsenalMagazine) > 0 && baseMag > 0) {
+          const shots = Math.round(r.magazine);
+          rows.push({ key: 'magazine', label: 'Magazine', unit: '', value: Math.round(Number(aw.arsenalMagazine) * r.magazine / baseMag), counts: r.magazine, note: shots + (shots === 1 ? ' shot' : ' shots') + ' in this fire mode' });
+        } else rows.push({ key: 'magazine', label: 'Magazine', unit: '', value: r.magazine });
+      }
+      if (r.reload) {
+        if (Number(aw.arsenalReload) > 0 && baseReload > 0) rows.push({ key: 'reload', label: 'Reload', unit: 's', value: Number(aw.arsenalReload) * r.reload / baseReload, counts: r.reload, note: 'the wait before it refills; a full refill takes ' + (Math.round(r.reload * 10) / 10) + ' s' });
+        else rows.push({ key: 'reload', label: 'Reload', unit: 's', value: r.reload });
+      }
       // (The arsenal lists Punch Through only when the weapon has some; it needs the weapon's own, from the wiki table.)
       if (r.punchThroughKnown && r.punchThrough > 0) rows.push({ key: 'punchThrough', label: 'Punch through', unit: '', value: r.punchThrough });
     } else if (r.heavy) {

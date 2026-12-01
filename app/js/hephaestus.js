@@ -1144,7 +1144,8 @@ function renderHephaestus() {
     table.append(el('tr', { class: 'bench-cols' }, el('th', {}, ''), el('th', { title: 'What the game\'s arsenal shows: nothing triggered.' }, 'Arsenal'), el('th', { title: 'With every conditional of this build turned on.' }, 'All on')));
     const line = (label, value, cls, info, full, text) => { const tr = el('tr', cls ? { class: cls } : {}, el('td', {}, label), ...two(value, full, text)); if (info) infoTip(tr, info); table.append(tr); };
     const magRow = shown.stats.find(r => r.key === 'magazine') || {};
-    const cardOf = a => { const c = (a && a.card) || {}; return Object.assign({}, c, { magazine: magRow.value || c.magazine, full: c.full ? Object.assign({}, c.full, { magazine: magRow.full || c.full.magazine }) : null }); };
+    // (A battery weapon's Magazine row lists the battery, as the game does; the cards keep the shots, `counts`.)
+    const cardOf = a => { const c = (a && a.card) || {}; return Object.assign({}, c, { magazine: magRow.counts || magRow.value || c.magazine, full: c.full ? Object.assign({}, c.full, { magazine: magRow.counts ? c.full.magazine : (magRow.full || c.full.magazine) }) : null }); };
     // What adds to a number of an attack: every fitted thing taken out in turn (PantheonAttacks.contributions), and the
     // Archon shards and the Incarnon evolutions as two more lines (the same number worked out without them).
     const sameIn = (other, a, key) => {
@@ -1163,7 +1164,8 @@ function renderHephaestus() {
       }
       return list;
     };
-    const stat = (row, a) => line(row.label, row.value, '', () => weaponStatInfo(row.key, row, { attack: cardOf(a || shown.attacks[0]), melee, sources: sourcesOf(a || shown.attacks[0], row.key) }), row.full, v => shownAs(v, row.unit === 'x' || row.key === 'fireRate' || row.key === 'chargeTime' ? 2 : 1) + unitText(row.unit));
+    // A row with a note (a battery weapon's shots under its Magazine) says it under the row's name.
+    const stat = (row, a) => line(row.note ? el('span', {}, row.label, el('span', { class: 'dim bench-note' }, ' (' + row.note + ')')) : row.label, row.value, '', () => weaponStatInfo(row.key, row, { attack: cardOf(a || shown.attacks[0]), melee, sources: sourcesOf(a || shown.attacks[0], row.key) }), row.full, v => shownAs(v, row.unit === 'x' || row.key === 'fireRate' || row.key === 'chargeTime' ? 2 : 1) + unitText(row.unit));
     // A gun's Incarnon form has no magazine or reload of its own: it runs on its charges (the game's screen lists
     // Punch Through and Max Charges there instead).
     const formGun = shown.incarnon && !melee;
