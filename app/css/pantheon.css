@@ -719,6 +719,12 @@ tr.has-info:focus-visible, .has-info:focus-visible { outline: 1px solid var(--ac
 .subtab:hover { color: var(--text); background: var(--tab-on); }
 .subtab[aria-selected="true"] { color: var(--accent-hot); border-bottom-color: var(--accent-hot); }
 .subtab:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: -2px; }
+/* Hephaestus: Saved builds stands apart at the right end of the row that says what is being built; the strip that
+   names the picked weapon, above its views. */
+#subtab-hephaestus-saved { margin-left: auto; }
+.weapon-strip { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--panel-2); padding: 8px 12px; margin: 0 0 10px; }
+.weapon-strip-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 200px; min-width: 0; }
+.weapon-strip-name { font-family: var(--display); font-size: var(--fs-2); letter-spacing: .04em; }
 .subtab-count { margin-left: 6px; font-family: var(--font); font-size: var(--fs-0); color: var(--text-dim); border: 1px solid var(--line); border-radius: 9px; padding: 0 6px; }
 .subtab-panel:focus-visible { outline: 1px solid var(--line); outline-offset: 4px; }
 

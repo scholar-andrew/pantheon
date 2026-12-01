@@ -1884,11 +1884,14 @@ function renderHephaestus() {
         el('p', { class: 'dim' }, 'Each slot is measured by working the build out without it, with the conditions and target above. Not checked yet: mod capacity and polarities, and slot order for elements.')));
   }
 
+  let weaponLayout = null;   // set below: puts the picked weapon's strip and its views on the Weapon tab
   function recompute() {
     const w = forge.weaponId && idx.byId.get(forge.weaponId);
     drawHistory(w || null);
+    if (weaponLayout) weaponLayout(w || null);
     if (!w) {
       // (s53, audit N8) Every tab that needs a weapon says so, not only Damage.
+      // (s54: these views are now shown only with a weapon picked; the words stay for a view opened by other code.)
       const none = what => el('p', { class: 'dim', 'data-no-weapon': '1' }, 'Pick a weapon on the Weapon tab to see ' + what + '.');
       results.replaceChildren(el('p', { class: 'dim' }, 'Pick a weapon to start.')); kataWrap.replaceChildren(none('what the game\'s Arsenal should show for it'));
       hitWrap.replaceChildren(none('the hit numbers to look for in the game')); thothWrap.replaceChildren(none('how its build is graded and what it costs')); ledgerWrap.replaceChildren();
@@ -2110,6 +2113,37 @@ function renderHephaestus() {
       el('div', { class: 'row-actions' }, el('span', { class: 'dim', title: 'The weak point\'s own multiplier: 3 on a usual humanoid head; some weak points are 1.5 or 1.' }, 'Weak point multiplier ×'), weakMult,
         el('label', { class: 'dim', title: 'A head: critical hits count double and Weak Point Damage counts 1.5 times. Untick for a weak point that is not a head.' }, weakHead, ' the weak point is a head')))));
   const damageTab = [results];
+  // (s54, the owner's pick of 2026-11-30) The weapon stays in view. The page's own tabs say what is being built. A
+  // picked weapon's six views (its mods, its damage, its grade and cost, the two checks against the game, its patch
+  // notes) sit under a strip that names it, on the Weapon tab. With no weapon picked there is only the picker, so no
+  // view is ever empty.
+  const WEAPON_VIEWS = ['mods', 'damage', 'grade', 'kata', 'hits', 'notes'];
+  const weaponStrip = el('div', { class: 'weapon-strip no-names' });
+  const weaponArea = el('div', { class: 'weapon-area' });
+  let weaponViews = null, weaponShown, weaponOpen = null;
+  weaponLayout = w => {
+    if (w) {
+      weaponStrip.replaceChildren(
+        typeof itemPicture === 'function' ? itemPicture(w.uniqueName, 'm', w.name) : null,
+        el('div', { class: 'weapon-strip-text' }, el('b', { class: 'weapon-strip-name' }, w.name),
+          el('span', { class: 'dim' }, forge.name ? 'Build: ' + forge.name : 'Not saved as a build yet')),
+        el('button', { class: 'btn btn-secondary', type: 'button', title: 'Pick another weapon',
+          onclick: () => { if (weaponViews) weaponViews.showTab('mods'); weaponBox.focus(); weaponBox.select(); } }, 'Change weapon'));
+    }
+    if (weaponShown === !!w) return;
+    weaponShown = !!w;
+    if (!w) { weaponViews = null; weaponArea.replaceChildren(...buildTab); return; }
+    weaponViews = subTabs('hephaestus.weapon', [
+      { id: 'mods', label: 'Mods', draw: () => buildTab },
+      { id: 'damage', label: 'Damage', draw: () => damageTab },
+      { id: 'grade', label: 'Grade and cost', draw: () => [thothWrap, ledgerWrap] },
+      { id: 'kata', label: 'Check against the game', draw: () => [kataWrap] },
+      { id: 'hits', label: 'Hit check', draw: () => [hitWrap] },
+      { id: 'notes', label: 'Patch notes', draw: () => [historyWrap] }
+    ], { open: weaponOpen || undefined });
+    weaponOpen = null;
+    weaponArea.replaceChildren(weaponStrip, weaponViews);
+  };
   // Plan 28 (s52): the loadout screen is the first tab (app/js/hephaestus-loadout.js). A slot's mod screen is the
   // Weapon or the Warframe tab, which then carry a way back to it.
   const hasLoadout = typeof renderForgeLoadout === 'function';
@@ -2122,9 +2156,13 @@ function renderHephaestus() {
     if (forge.weaponId && forge.weaponId !== forgeLoadout.seenWeapon) openTab = 'build';
     else if (typeof frameForge !== 'undefined' && frameForge.frameId && frameForge.frameId !== forgeLoadout.seenFrame) openTab = 'frame';
   }
+  // A view of the weapon asked for by its own name (or remembered from before the views moved under the Weapon tab)
+  // opens the Weapon tab on that view.
+  if (WEAPON_VIEWS.includes(openTab)) { weaponOpen = openTab; openTab = 'build'; }
+  else if (!openTab && WEAPON_VIEWS.includes(lastTab)) { weaponOpen = lastTab; openTab = 'build'; }
   forgeTabs = subTabs('hephaestus', [
     ...(hasLoadout ? [{ id: 'loadout', label: 'Loadout', draw: () => renderForgeLoadout() }] : []),
-    { id: 'build', label: 'Weapon', draw: () => [backBar(), hasLoadout ? forgeLoadoutGaveBox(idx) : null].concat(buildTab) },
+    { id: 'build', label: 'Weapon', draw: () => [backBar(), hasLoadout ? forgeLoadoutGaveBox(idx) : null, weaponArea] },
     // The Warframe build page (app/js/hephaestus-frame.js); it keeps and redraws itself.
     ...(typeof renderFrameForge === 'function' ? [{ id: 'frame', label: 'Warframe', draw: () => [backBar(), renderFrameForge()] }] : []),
     // Plan 28 step 4: the companion's mods and numbers (app/js/hephaestus-companion.js).
@@ -2132,14 +2170,16 @@ function renderHephaestus() {
     ...(typeof renderVehicleForge === 'function' ? [{ id: 'vehicle', label: 'Archwing and Necramech', draw: () => [backBar(), renderVehicleForge()] }] : []),
     ...(typeof renderOperatorForge === 'function' ? [{ id: 'operator', label: 'Operator and Amp', draw: () => [renderOperatorForge()] }] : []),
     ...(typeof renderRailjackForge === 'function' ? [{ id: 'railjack', label: 'Railjack', draw: () => [renderRailjackForge()] }] : []),
-    { id: 'saved', label: 'Saved builds', draw: () => [library].concat(typeof frameSavedBuildsSection === 'function' ? [frameSavedBuildsSection(() => { if (forgeTabs) forgeTabs.showTab('frame'); })] : [], [typeof gearSavedSection === 'function' ? gearSavedSection(id => { if (forgeTabs) forgeTabs.showTab(id); }) : null, forgeFormaSection(idx), forgeShareSection(idx, () => { drawLibrary(); if (forgeTabs) forgeTabs.showTab('saved'); })]) },
-    { id: 'damage', label: 'Damage', draw: () => damageTab },
-    { id: 'grade', label: 'Grade and cost', draw: () => [thothWrap, ledgerWrap] },
-    { id: 'kata', label: 'Check against the game', draw: () => [kataWrap] },
-    { id: 'hits', label: 'Hit check', draw: () => [hitWrap] },
-    { id: 'notes', label: 'Patch notes', draw: () => [historyWrap] }
+    { id: 'saved', label: 'Saved builds', draw: () => [library].concat(typeof frameSavedBuildsSection === 'function' ? [frameSavedBuildsSection(() => { if (forgeTabs) forgeTabs.showTab('frame'); })] : [], [typeof gearSavedSection === 'function' ? gearSavedSection(id => { if (forgeTabs) forgeTabs.showTab(id); }) : null, forgeFormaSection(idx), forgeShareSection(idx, () => { drawLibrary(); if (forgeTabs) forgeTabs.showTab('saved'); })]) }
   ], { open: openTab });
   forgeOpenTab = null;
+  // Asking the page for one of the weapon's views opens the Weapon tab on it.
+  const showPageTab = forgeTabs.showTab;
+  forgeTabs.showTab = id => {
+    if (!WEAPON_VIEWS.includes(id)) { showPageTab(id); return; }
+    showPageTab('build');
+    if (weaponViews) weaponViews.showTab(id); else weaponOpen = id;
+  };
   if (hasLoadout) forgeLoadout.tabs = forgeTabs;
   parts.push(forgeTabs);
   drawValence(); drawSlots(); recompute();
