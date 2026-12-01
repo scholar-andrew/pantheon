@@ -40,6 +40,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.Tray.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Shortcuts.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Window.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Updater.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 
 $script:PantheonVersion = '0.0.4'
 $script:MaxBodyBytes = 1048576
@@ -443,7 +444,9 @@ function Get-PantheonUserSettings {
         gameUpdater = 'off'
         # Plan 32, part 2: waking the PC when an update is expected is its own switch, off at first; and the player's
         # own time for an expected update ("2026-12-09 11:00", local time; '' for none).
-        gameUpdaterWake = 'off'; gameUpdaterWakeAt = '' }
+        gameUpdaterWake = 'off'; gameUpdaterWakeAt = ''
+        # The hour of the day the wait for an expected update lasts until ("17:00", local time).
+        gameUpdaterWakeUntil = '17:00' }
     $path = Join-Path $Settings.ConfigRoot 'settings.json'
     if (Test-Path -LiteralPath $path) {
         try {
@@ -463,6 +466,7 @@ function Get-PantheonUserSettings {
             if ($saved.PSObject.Properties.Name -contains 'keep') { $result.keep = @(@($saved.keep) | Where-Object { $_ -is [string] -and $_.Length -ge 1 -and $_.Length -le 80 -and $_ -notmatch '[<>]' } | Select-Object -First 300) }
             foreach ($k in @('ownWindow', 'keepRunning', 'wikiData', 'cephalon', 'marketPrices', 'gameUpdater', 'gameUpdaterWake')) { if ($saved.PSObject.Properties.Name -contains $k -and @('on', 'off') -contains $saved.$k) { $result[$k] = [string]$saved.$k } }
             if ($saved.PSObject.Properties.Name -contains 'gameUpdaterWakeAt' -and [string]$saved.gameUpdaterWakeAt -match '^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2})?$') { $result.gameUpdaterWakeAt = [string]$saved.gameUpdaterWakeAt }
+            if ($saved.PSObject.Properties.Name -contains 'gameUpdaterWakeUntil' -and [string]$saved.gameUpdaterWakeUntil -match '^([01]\d|2[0-3]):[0-5]\d$') { $result.gameUpdaterWakeUntil = [string]$saved.gameUpdaterWakeUntil }
             if ($saved.PSObject.Properties.Name -contains 'cephalonModel' -and $saved.cephalonModel -is [string] -and ($saved.cephalonModel -eq '' -or (Test-PantheonCephalonModelName $saved.cephalonModel))) { $result.cephalonModel = [string]$saved.cephalonModel }
             if ($saved.PSObject.Properties.Name -contains 'textSize' -and [string]$saved.textSize -match '^\d{2,3}$' -and [int]$saved.textSize -ge 50 -and [int]$saved.textSize -le 300) { $result.textSize = [int]$saved.textSize }
             if ($saved.PSObject.Properties.Name -contains 'invigorationName' -and $saved.invigorationName -is [string]) { $result.invigorationName = (ConvertTo-PantheonInvigorationName -Value $saved.invigorationName) }
@@ -734,10 +738,29 @@ function Update-PantheonUpdaterWatch {
         } catch { }
     }.GetNewClosure()
     $now = Get-PantheonNowMs
-    if (($now - [long]$State.UpdaterClock.at) -lt 15000) { return }
+    # The window on top (Pantheon.UpdaterPanel.psm1): Stop task and Stay awake are acted on at once, and the minute
+    # before the PC is put back to sleep ends on time, not at the next 15-second step.
+    $stay = $false; $soon = $false; $answer = ''
+    if ($State.UpdaterPanel) {
+        $box = $State.UpdaterPanel.Box
+        if ($box.Ended) { if ($box.Error) { Write-Host "Update window stopped: $($box.Error)" }; $State.UpdaterPanel = $null }
+        else {
+            if ($box.StopPressed) {
+                $box.StopPressed = $false
+                $stopped = Stop-PantheonUpdaterTask -Settings $State.Settings
+                Write-Host "Game updater: $($stopped.note)"
+                $soon = $true
+            }
+            if ($box.StayPressed) { $box.StayPressed = $false; $stay = $true; $soon = $true }
+            if ($box.GoPressed) { $box.GoPressed = $false; $answer = 'go'; $soon = $true }
+            if ($box.LaterPressed) { $box.LaterPressed = $false; $answer = 'later'; $soon = $true }
+            if ([long]$box.CountdownTo -gt 0 -and ($now -ge [long]$box.CountdownTo -or ($now - [long]$State.UpdaterClock.at) -ge 2000)) { $soon = $true }
+        }
+    }
+    if (-not $soon -and ($now - [long]$State.UpdaterClock.at) -lt 15000) { return }
     $State.UpdaterClock.at = $now
     $on = ($user.gameUpdater -eq 'on')
-    [void](Update-PantheonGameUpdater -Settings $State.Settings -On $on -WorldBuild $build -Notify $notify -Clock $null)
+    [void](Update-PantheonGameUpdater -Settings $State.Settings -On $on -WorldBuild $build -Notify $notify -Clock $null -Answer $answer)
     # Part 2: waking the PC for an update that is expected. The windows are the news watch's own (announced dates
     # and times in DE's posts; the usual hours are not woken for) and the player's own time.
     $wakeOn = ($on -and $user.gameUpdaterWake -eq 'on')
@@ -747,7 +770,19 @@ function Update-PantheonUpdaterWatch {
         $own = ConvertTo-PantheonWakeTime ([string]$user.gameUpdaterWakeAt)
         if ($own -gt 0) { $windows += [pscustomobject]@{ from = $own; to = $own + 3 * 3600000; reason = 'your time'; text = [string]$user.gameUpdaterWakeAt } }
     }
-    $rec = Update-PantheonUpdateWake -Settings $State.Settings -On $wakeOn -Windows $windows -WorldBuild $build -Notify $notify
+    $untilMinutes = 17 * 60
+    if ([string]$user.gameUpdaterWakeUntil -match '^(\d{2}):(\d{2})$') { $untilMinutes = [int]$Matches[1] * 60 + [int]$Matches[2] }
+    $rec = Update-PantheonUpdateWake -Settings $State.Settings -On $wakeOn -Windows $windows -WorldBuild $build -Notify $notify -StayAwake $stay -UntilMinutes $untilMinutes
+    # What the window on top says now. Its thread is started the first time there is something to show
+    # (PANTHEON_UPDATER_PANEL=off: never).
+    $panel = Get-PantheonUpdaterPanel -Record (Get-PantheonUpdaterRecord -Settings $State.Settings)
+    if ($panel.show -and -not $State.UpdaterPanel -and $env:PANTHEON_UPDATER_PANEL -ne 'off') {
+        try { $State.UpdaterPanel = Start-PantheonUpdaterPanel } catch { Write-Host "No update window: $($_.Exception.Message)" }
+    }
+    if ($State.UpdaterPanel) {
+        $box = $State.UpdaterPanel.Box
+        $box.Line = [string]$panel.line; $box.CountdownTo = [long]$panel.countdownTo; $box.Step = [string]$panel.step; $box.Show = [bool]$panel.show
+    }
     # While the PC is held awake for a window, the build the servers run is asked for every five minutes.
     if ($rec -and [long]$rec.awakeFor) { try { [void](Update-PantheonWorldState -Settings $State.Settings -MaxAgeMs 300000) } catch { } }
 }
@@ -1033,6 +1068,7 @@ function Invoke-PantheonApi {
                     }
                     { $_ -eq 'ownWindow' -or $_ -eq 'keepRunning' -or $_ -eq 'wikiData' -or $_ -eq 'cephalon' -or $_ -eq 'marketPrices' -or $_ -eq 'gameUpdater' -or $_ -eq 'gameUpdaterWake' } { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes[$p.Name] = [string]$p.Value }
                     'gameUpdaterWakeAt' { if ([string]$p.Value -notmatch '^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2})?$') { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use a date and time like 2026-12-09 11:00, or nothing' }; return }; $changes.gameUpdaterWakeAt = [string]$p.Value }
+                    'gameUpdaterWakeUntil' { if ([string]$p.Value -notmatch '^([01]\d|2[0-3]):[0-5]\d$') { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use a time of day like 17:00' }; return }; $changes.gameUpdaterWakeUntil = [string]$p.Value }
                     'textSize' {
                         if ([string]$p.Value -notmatch '^\d{2,3}$' -or [int]$p.Value -lt 50 -or [int]$p.Value -gt 300) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use a whole number from 50 to 300' }; return }
                         $changes.textSize = [int]$p.Value
@@ -1821,6 +1857,7 @@ function Start-PantheonHelper {
         DeDropsCheckedAt = [long](Get-PantheonNowMs)   # first daily check 10 minutes after start (Huginn N-D)
         # R143: the background watch (world state, new game builds, phone alerts) and the tray icon.
         UpdaterClock = [pscustomobject]@{ at = 0L }   # plan 32: when the game updater last took a step
+        UpdaterPanel = $null                           # plan 32: the window on top while an update is seen through
         Watch      = [pscustomobject]@{ checkedAt = 0L; trayAt = 0L; on = $false; worldAt = 0L; dataTriedAt = 0L; lastRound = 0L; lastFound = 0; lastSentAt = 0L; roundListAt = 0L; jobHandled = $true; failedSignature = ''; problem = '' }
         WatchJob   = $null
         Tray       = $null
@@ -1938,6 +1975,7 @@ function Start-PantheonHelper {
         if ($state.Window) { try { Stop-PantheonWindow -Window $state.Window } catch { }; try { [void](Save-PantheonWindowPlace -Settings $state.Settings -Place $state.Window.Box.Place) } catch { } }
         if ($state.ShowEvent) { try { $state.ShowEvent.Close() } catch { } }
         if ($state.Tray) { try { Stop-PantheonTray -Tray $state.Tray } catch { } }
+        if ($state.UpdaterPanel) { try { Stop-PantheonUpdaterPanel -Panel $state.UpdaterPanel } catch { } }
     }
 }
 

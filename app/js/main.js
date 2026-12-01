@@ -307,7 +307,7 @@ function renderGameUpdater() {
   return el('section', { class: 'section' }, el('h2', {}, 'Warframe updates'),
     el('div', { class: 'setting-row' }, el('label', { class: 'sec-toggle' }, box, el('strong', {}, 'See a Warframe update through')),
       el('p', { class: 'dim' }, 'Off at first. On: when the game\'s servers run a newer build than the one installed here, Pantheon tells you, starts the Warframe launcher so it fetches the update, tells you when that is done, answers Yes if the launcher then asks to optimize the game files, tells you when that is done, and closes the launcher. It tells you through its icon by the clock, and on your phone where phone alerts are set up.'),
-      el('p', { class: 'dim' }, 'It does nothing while Warframe is running, and nothing if you have the launcher open yourself. It never starts the game. Pantheon must be running for this: turn on "keep running" above to have it wait in the background.'),
+      el('p', { class: 'dim' }, 'It does nothing while Warframe is running, and nothing if you have the launcher open yourself. It never starts the game. If you are using the PC when an update is out, it asks first: a small window gives you 30 seconds to choose Go ahead or Not now, and then starts the launcher; after Not now it waits until the PC has been left alone for ten minutes. While it works, the same window stays on top with a Stop task button. Pantheon must be running for this: turn on "keep running" above to have it wait in the background.'),
       el('p', { class: 'dim' }, 'Nothing is sent anywhere: the build the servers run is the one Pantheon already reads, and the rest is read from the game\'s own log files on this PC.'),
       status),
     (() => {
@@ -318,6 +318,8 @@ function renderGameUpdater() {
       wbox.addEventListener('change', () => saveSettings({ gameUpdaterWake: wbox.checked ? 'on' : 'off' }));
       const when = el('input', { class: 'field', type: 'datetime-local', 'aria-label': 'Your own time for an expected update', value: String(userSettings.gameUpdaterWakeAt || '').replace(' ', 'T') });
       when.addEventListener('change', () => saveSettings({ gameUpdaterWakeAt: when.value ? when.value.replace('T', ' ').slice(0, 16) : '' }));
+      const until = el('input', { class: 'field', type: 'time', 'aria-label': 'Wait for an expected update until this time of day', value: String(userSettings.gameUpdaterWakeUntil || '17:00') });
+      until.addEventListener('change', () => { if (until.value) saveSettings({ gameUpdaterWakeUntil: until.value.slice(0, 5) }); });
       const plan = el('p', { class: 'dim', role: 'status', 'data-wake-status': '' }, '');
       const sayWake = u => {
         const w = u && u.wake;
@@ -328,9 +330,10 @@ function renderGameUpdater() {
       sayWake(gameUpdaterState);
       api('/api/updater').then(sayWake).catch(() => {});
       return el('div', { class: 'setting-row' }, el('label', { class: 'sec-toggle' }, wbox, el('strong', {}, 'Wake the PC when an update is expected')),
-        el('p', { class: 'dim' }, 'Off at first, and only with the switch above on. On: when an update is expected at a known time (a date or time DE announced for it in its news, or a time you enter here; never a guess from the hour updates usually come at), Pantheon asks Windows to wake this PC five minutes before, keeps it awake for a few hours while it waits, and sees the update through. If the update does not come, it looks again at the same hour on the next three days.'),
+        el('p', { class: 'dim' }, 'Off at first, and only with the switch above on. On: when an update is expected at a known time (a date or time DE announced for it in its news, or a time you enter here; never a guess from the hour updates usually come at), Pantheon asks Windows to wake this PC five minutes before, keeps it awake while it waits, and sees the update through. It waits until the time of day you set below, so an update that comes late is still fetched the same day. If that time passes with no update, it stops waiting; it does not try on the days after.'),
         el('p', { class: 'dim' }, 'Afterwards the PC is put back to sleep only if it was asleep when it was woken and nobody has touched it since. This makes one task in Windows\' own Task Scheduler ("Pantheon - wake for a Warframe update"), removed when you switch this off. It works from sleep, not from a PC that is shut down, and Windows must allow wake timers (Power Options).'),
         el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Your own time for an expected update (optional):'), when),
+        el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Wait for the update until this time of day:'), until),
         plan);
     })());
 }
