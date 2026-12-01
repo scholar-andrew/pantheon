@@ -854,7 +854,21 @@
     return { state: behind > 0 ? 'old' : 'current', weeksOld: Math.max(0, behind), offers };
   }
 
-  const api = { buildAccount, loadoutsWith, SHARD_BUFFS, shardBuffName, railjack, describeChanges, features, valence, shards, lensOf, fittings, rankOf, gameWeek, invigorationState, invigoration, invigorationOf, invigorationActive, infusions, infusionCosts, INVIGORATIONS, presets, vehicles, parazon, nightwave, nightwaveSeason, syndicateName, actName, buildNames, kairosFacts };
+  // Norns: the lines of one inventory read that a player asked to see. lines: describeChanges' lines; show: 'all',
+  // 'in' (came in), 'out' (went out) or 'xp' (ranked up); words: text, every word of which must be in a line's name.
+  // Returns { gained, lost, xp, any }: XP lines apart, as the page lists them.
+  function pickChanges(lines, show, words) {
+    const ws = String(words || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = l => !ws.length || ws.every(w => String(l.label || '').toLowerCase().includes(w));
+    const list = (lines || []).filter(l => l && l.change !== 0 && hit(l));
+    const xp = list.filter(l => l.kind === 'xp' && l.change > 0), rest = list.filter(l => l.kind !== 'xp');
+    const want = k => !show || show === 'all' || show === k;
+    const out = { gained: want('in') ? rest.filter(l => l.change > 0) : [], lost: want('out') ? rest.filter(l => l.change < 0) : [], xp: want('xp') ? xp : [] };
+    out.any = out.gained.length + out.lost.length + out.xp.length > 0;
+    return out;
+  }
+
+  const api = { buildAccount, loadoutsWith, SHARD_BUFFS, shardBuffName, railjack, describeChanges, pickChanges, features, valence, shards, lensOf, fittings, rankOf, gameWeek, invigorationState, invigoration, invigorationOf, invigorationActive, infusions, infusionCosts, INVIGORATIONS, presets, vehicles, parazon, nightwave, nightwaveSeason, syndicateName, actName, buildNames, kairosFacts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonAccount = api;
 })(typeof window !== 'undefined' ? window : globalThis);

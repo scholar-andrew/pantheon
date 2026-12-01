@@ -1332,49 +1332,71 @@ function playLogParts() {
   return [el('section', { class: 'section' }, ...out)];
 }
 
+// What Norns shows: every change, or one kind of it, and the text an item is looked for by.
+const nornsView = { show: 'all', words: '' };
 function renderNorns() {
   // Plain pages (s38): each inventory read as a card. Gains and losses first, in game words ("+300 Kuva"); the XP each
-  // item gained folded into one line; Nightwave acts named once. The before → after numbers are on a hover.
+  // item gained folded into one line; Nightwave acts named once. The before â†’ after numbers are on a hover.
+  // (s54, the owner's pick of 2026-11-30) The glance list stays at the side and jumps to a read; "Find" leaves only
+  // the reads an item is in, and the Show buttons leave one kind of change. "Where you played" is a tab of its own.
   const parts = [el('h1', {}, 'Norns'), el('p', { class: 'lead' }, 'What changed in your account over time, and where you played.')];
-  if (!account) parts.push(el('p', { class: 'dim' }, 'No account yet. Load it in Muninn.'));
-  else if (!accountHistory.length) parts.push(el('p', { class: 'dim' }, 'No history yet. It starts with your next inventory read.'));
+  const changed = [];
+  if (!account) changed.push(el('p', { class: 'dim' }, 'No account yet. Load it in Muninn.'));
+  else if (!accountHistory.length) changed.push(el('p', { class: 'dim' }, 'No history yet. It starts with your next inventory read.'));
   else {
     const itemName = id => { const row = account.arsenal.find(a => a.id === id); return row ? (row.customName || row.name) : null; };
-    const signed = (n, u) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toLocaleString() + (u || '');
-    const lineEl = l => el('li', { class: 'reward-item', title: l.before.toLocaleString() + (l.unit || '') + ' → ' + l.after.toLocaleString() + (l.unit || '') }, changePicture(l), (l.kind === 'invig' || l.kind === 'nwact') ? l.label : signed(l.change, l.unit) + ' ' + l.label.replace(/ \(%\)$/, ''));
-    // Plan 22 (s50): the timeline at a glance: one row an inventory read, a bar for how much was gained and how much
-    // spent (against the busiest read shown), and the pictures of the first things gained. The cards below say what.
-    const glance = accountHistory.slice(0, 20).filter(r => !r.first).map(record => {
-      const lines = PantheonAccount.describeChanges(record, catalogue, 0, { itemName }).filter(l => l.change !== 0 && l.kind !== 'xp');
-      return { at: record.at, gained: lines.filter(l => l.change > 0), lost: lines.filter(l => l.change < 0) };
-    });
-    const busiest = Math.max(1, ...glance.map(g => g.gained.length + g.lost.length));
-    if (glance.length > 1) {
-      const rows = glance.map(g => {
-        const bar = el('span', { class: 'tl-bar', role: 'img', 'aria-label': g.gained.length + ' kinds of thing gained, ' + g.lost.length + ' spent or used up' },
-          el('i', { class: 'tl-gain', style: 'width:' + (100 * g.gained.length / busiest).toFixed(1) + '%' }), el('i', { class: 'tl-loss', style: 'width:' + (100 * g.lost.length / busiest).toFixed(1) + '%' }));
-        const pics = g.gained.map(l => changePicture(l)).filter(Boolean).slice(0, 8);
-        return el('li', { class: 'tl-row' }, el('span', { class: 'tl-when dim' }, formatLocal(g.at)), bar,
-          el('span', { class: 'tl-count' }, '+' + g.gained.length + (g.lost.length ? ' / −' + g.lost.length : '')), el('span', { class: 'tl-pics' }, ...pics));
-      });
-      parts.push(el('section', { class: 'section' }, el('h2', {}, 'At a glance'),
-        el('p', { class: 'dim' }, 'Each row is one inventory read, newest first: how many kinds of thing came in (gold) and went out (grey), with the first things gained.'),
-        el('ul', { class: 'plain tl-list no-names' }, ...rows)));
-    }
-    for (const record of accountHistory.slice(0, 20)) {
-      if (record.first) { parts.push(el('section', { class: 'card section' }, el('h2', {}, formatLocal(record.at)), el('p', { class: 'dim' }, 'First inventory read: later changes are counted from here.'))); continue; }
-      const all = PantheonAccount.describeChanges(record, catalogue, 0, { itemName }).filter(l => l.change !== 0);
-      const xp = all.filter(l => l.kind === 'xp' && l.change > 0), rest = all.filter(l => l.kind !== 'xp');
-      const gained = rest.filter(l => l.change > 0), lost = rest.filter(l => l.change < 0);
-      const kids = [el('h2', {}, formatLocal(record.at))];
-      if (gained.length) kids.push(el('p', {}, el('strong', {}, 'Gained')), el('ul', {}, ...gained.slice(0, 15).map(lineEl)), gained.length > 15 ? el('p', { class: 'dim' }, '…and ' + (gained.length - 15) + ' more.') : null);
-      if (lost.length) kids.push(el('p', {}, el('strong', {}, 'Spent or used up')), el('ul', {}, ...lost.slice(0, 15).map(lineEl)), lost.length > 15 ? el('p', { class: 'dim' }, '…and ' + (lost.length - 15) + ' more.') : null);
-      if (xp.length) kids.push(plainDetails('norns.xp.' + record.at, 'XP on ' + xp.length + (xp.length === 1 ? ' item' : ' items'), el('ul', {}, ...xp.slice(0, 40).map(lineEl))));
-      if (!gained.length && !lost.length && !xp.length) kids.push(el('p', { class: 'dim' }, 'Nothing changed.'));
-      parts.push(el('section', { class: 'card section' }, ...kids));
-    }
+    const signed = (n, u) => (n > 0 ? '+' : n < 0 ? 'âˆ’' : '') + Math.abs(n).toLocaleString() + (u || '');
+    const lineEl = l => el('li', { class: 'reward-item', title: l.before.toLocaleString() + (l.unit || '') + ' â†’ ' + l.after.toLocaleString() + (l.unit || '') }, changePicture(l), (l.kind === 'invig' || l.kind === 'nwact') ? l.label : signed(l.change, l.unit) + ' ' + l.label.replace(/ \(%\)$/, ''));
+    // Each read's lines, worked out once; the controls only choose among them.
+    const reads = accountHistory.slice(0, 20).map(record => ({ at: record.at, first: !!record.first,
+      lines: record.first ? [] : PantheonAccount.describeChanges(record, catalogue, 0, { itemName }).filter(l => l.change !== 0) }));
+    const glanceWrap = el('ul', { class: 'plain tl-list tl-side no-names' }), cards = el('div', { class: 'norns-cards' });
+    const draw = () => {
+      const filtering = nornsView.show !== 'all' || nornsView.words.trim() !== '', cap = filtering ? 60 : 15;
+      const picked = reads.map(r => Object.assign({ read: r }, PantheonAccount.pickChanges(r.lines, nornsView.show, nornsView.words)));
+      const shown = picked.filter(p => (filtering ? p.any : true));
+      // The glance list: one row a read, a bar for how much came in and went out (against the busiest read shown).
+      const busiest = Math.max(1, ...shown.map(p => p.gained.length + p.lost.length));
+      glanceWrap.replaceChildren(...shown.filter(p => !p.read.first).map(p => el('li', {}, el('button', { class: 'tl-jump', type: 'button', title: 'Go to this read',
+        onclick: () => { const card = document.getElementById('norns-read-' + p.read.at); if (card) { card.scrollIntoView({ block: 'start', behavior: 'smooth' }); card.focus({ preventScroll: true }); } } },
+        el('span', { class: 'tl-when' }, formatLocal(p.read.at)),
+        el('span', { class: 'tl-bar', role: 'img', 'aria-label': p.gained.length + ' kinds of thing gained, ' + p.lost.length + ' spent or used up' },
+          el('i', { class: 'tl-gain', style: 'width:' + (100 * p.gained.length / busiest).toFixed(1) + '%' }), el('i', { class: 'tl-loss', style: 'width:' + (100 * p.lost.length / busiest).toFixed(1) + '%' })),
+        el('span', { class: 'tl-count' }, '+' + p.gained.length + (p.lost.length ? ' / âˆ’' + p.lost.length : ''))))));
+      const out = [];
+      for (const p of shown) {
+        const r = p.read;
+        if (r.first) { if (!filtering) out.push(el('section', { class: 'card section' }, el('h2', {}, formatLocal(r.at)), el('p', { class: 'dim' }, 'First inventory read: later changes are counted from here.'))); continue; }
+        const kids = [el('h2', {}, formatLocal(r.at))];
+        if (p.gained.length) kids.push(el('p', {}, el('strong', {}, 'Gained')), el('ul', {}, ...p.gained.slice(0, cap).map(lineEl)), p.gained.length > cap ? el('p', { class: 'dim' }, 'â€¦and ' + (p.gained.length - cap) + ' more.') : null);
+        if (p.lost.length) kids.push(el('p', {}, el('strong', {}, 'Spent or used up')), el('ul', {}, ...p.lost.slice(0, cap).map(lineEl)), p.lost.length > cap ? el('p', { class: 'dim' }, 'â€¦and ' + (p.lost.length - cap) + ' more.') : null);
+        if (p.xp.length) {
+          const box = plainDetails('norns.xp.' + r.at, 'XP on ' + p.xp.length + (p.xp.length === 1 ? ' item' : ' items'), el('ul', {}, ...p.xp.slice(0, 40).map(lineEl)));
+          if (nornsView.show === 'xp' || (filtering && !p.gained.length && !p.lost.length)) box.open = true;
+          kids.push(box);
+        }
+        if (!p.any) kids.push(el('p', { class: 'dim' }, 'Nothing changed.'));
+        out.push(el('section', { class: 'card section', id: 'norns-read-' + r.at, tabindex: '-1' }, ...kids));
+      }
+      if (!out.length) out.push(el('p', { role: 'status' }, 'Nothing in the last ' + reads.length + ' reads matches. Try another word, or Show: Everything.'));
+      cards.replaceChildren(...out);
+    };
+    const find = el('input', { class: 'field', type: 'search', placeholder: 'An item: when did it come in or go out?', 'aria-label': 'Find an item in the history', value: nornsView.words });
+    find.addEventListener('input', () => { nornsView.words = find.value; draw(); });
+    const showRow = el('span', { class: 'choice-row', role: 'group', 'aria-label': 'Show which changes' });
+    const drawShow = () => showRow.replaceChildren(...[['all', 'Everything'], ['in', 'Came in'], ['out', 'Went out'], ['xp', 'Ranked up']].map(([k, label]) => el('button', {
+      class: 'btn ' + (nornsView.show === k ? 'btn-main' : 'btn-secondary'), type: 'button', 'aria-pressed': String(nornsView.show === k), onclick: () => { nornsView.show = k; drawShow(); draw(); } }, label)));
+    drawShow(); draw();
+    changed.push(el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Find'), find, el('span', { class: 'dim' }, 'Show'), showRow));
+    changed.push(el('div', { class: 'norns-cols' },
+      el('aside', { class: 'norns-side', 'aria-label': 'At a glance: the last reads, newest first' }, el('h2', {}, 'At a glance'),
+        el('p', { class: 'dim' }, 'One row a read, newest first: what came in (gold) and went out (grey). A row jumps to its read.'), glanceWrap),
+      cards));
   }
-  parts.push(...playLogParts());
+  parts.push(subTabs('norns', [
+    { id: 'changed', label: 'What changed', draw: () => changed },
+    { id: 'played', label: 'Where you played', draw: () => playLogParts() }
+  ]));
   return parts;
 }
 

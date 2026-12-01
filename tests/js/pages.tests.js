@@ -26,4 +26,20 @@
       && P.find('build')[0] === 'hephaestus' && P.find('build').includes('athena') && P.find('build').includes('thoth')
       && P.find('goals costs')[0] === 'ganesha' && P.find('zzz').length === 0 && P.find('build zzz').length === 0;
   });
+
+  T('Norns: the lines of a read a player asked to see: everything, only what came in, only what went out or only what ranked up; an item is found by every word typed; XP lines stay apart; a read with nothing to show says so', () => {
+    const A = window.PantheonAccount;
+    const lines = [
+      { kind: 'item', label: 'Braton Prime Barrel', change: 1 }, { kind: 'resource', label: 'Kuva', change: 300 }, { kind: 'resource', label: 'Kuva Lich token', change: -2 },
+      { kind: 'resource', label: 'Orokin Cell', change: -5 }, { kind: 'xp', label: 'Braton Prime', change: 4000 }, { kind: 'item', label: 'Unchanged', change: 0 }
+    ];
+    const all = A.pickChanges(lines, 'all', ''), came = A.pickChanges(lines, 'in', ''), went = A.pickChanges(lines, 'out', ''), xp = A.pickChanges(lines, 'xp', '');
+    const kuva = A.pickChanges(lines, 'all', 'kuva'), two = A.pickChanges(lines, 'all', 'PRIME braton'), none = A.pickChanges(lines, 'in', 'orokin'), empty = A.pickChanges(null, 'all', '');
+    return all.gained.length === 2 && all.lost.length === 2 && all.xp.length === 1 && all.any
+      && came.gained.length === 2 && came.lost.length === 0 && came.xp.length === 0
+      && went.gained.length === 0 && went.lost.length === 2 && xp.xp.length === 1 && xp.gained.length === 0 && xp.any
+      && kuva.gained.length === 1 && kuva.lost.length === 1 && kuva.xp.length === 0
+      && two.gained.length === 1 && two.xp.length === 1 && two.lost.length === 0
+      && !none.any && !empty.any && A.pickChanges(lines, undefined, '').gained.length === 2;
+  });
 })(window.PantheonTest);
