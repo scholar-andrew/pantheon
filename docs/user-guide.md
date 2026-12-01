@@ -15,6 +15,8 @@ Pantheon is in early development. This guide grows as features arrive.
 
 **Clear selection.** Any view that fills in when you pick something (a weapon or Warframe in Hephaestus, the planners' pick, Thoth's enemy and filter, Athena's sorting, Mímir's item page and search, Lachesis's filters, a goal's details in Ganesha) shows a **✕ Clear selection** button beside what you picked. It empties the view and brings back how the page starts; the pick is forgotten, so the page does not fill itself again when you come back.
 
+**Getting around.** The six pages used most are in the row at the top, each with a few plain words under its name for what it does. **All pages**, at the left of the row, opens every page sorted into five groups (Build, Goals, Now, Account, Reference), each with a line for what it does; the page you are on is marked. The **Go to** box at the top of that panel finds a page by its name or by what you want to do ("shops", "mastery", "news"): Enter opens the best match, the arrow keys move through the list, Escape closes it. **Ctrl+K** opens it from anywhere. The name **Pantheon** at the top left opens Home.
+
 Each page is named after a figure from mythology. The small **(i)** beside a page's title opens a note on where the name comes from and what it stands for in Pantheon; hovering a name in the tabs or the menu shows the same words.
 
 ## Home
@@ -28,7 +30,7 @@ At the top right of every page:
 - **Live extras** (off until you switch them on, under the Invasions or Syndicate list): which two missions each side of an invasion asks for, and the Zariman, Cavia and Hex bounties. The game's own live info has neither; a community service (browse.wf) does. Switched on, Pantheon asks it every ten minutes; nothing about you is sent.
 
 ## Mímir (game data)
-Open **Menu**, then **Mímir**.
+Open **All pages**, then **Mímir**.
 - Pantheon downloads the game's own item data from Digital Extremes when it starts after a game update. You can also press **Update game data now**.
 - The table lists each data file, how many entries it has and whether it passed its checks. If a download fails or looks wrong, Pantheon keeps using the data it already had.
 - **Search** finds any frame, weapon, mod, arcane, relic, component, blueprint, resource, star-chart node or enemy by name. Pick a name to see **where to get it**: missions with rotation, relics with refinement, enemies, bounties and syndicates, with the published chance and amount. For an enemy it shows base level, health, shield and armor.
@@ -154,7 +156,7 @@ Pantheon's live check (coming) reads Warframe's screen: the enemy's health bar, 
 - It saves frames (full-size screenshots of the Warframe window), the status icons it caught (small pictures) and a log of what it read in `%LOCALAPPDATA%\Pantheon\trainer\<date-time>\`, and your icon answers in `reviewed-glyphs.json` there. It stops saving frames after 3,000 per session or when the folder reaches 5 GB (it keeps logging). Delete the folder any time; nothing is sent anywhere.
 
 ## Muninn (your account)
-Open **Menu**, then **Muninn**.
+Open **All pages**, then **Muninn**.
 - If AlecaFrame is installed and you've played since it started, Pantheon reads its inventory file automatically and again whenever it changes. **Read AlecaFrame now** reads it at once; **Turn AlecaFrame reading off** stops it.
 - Without AlecaFrame, choose an inventory JSON file under **Or import an inventory JSON file**.
 - Several accounts on one PC are kept apart; pick one in the **Account** list and use **Rename** to name it.
@@ -196,7 +198,7 @@ In the top row. Needs your account (Muninn).
 - Under **The shop table**, a notice appears when the game data on your PC is newer than the table: a game update can add vendors and wares, and **Read the shops again from the wiki** picks them up.
 
 ## Thoth (your builds, checked)
-Open **Menu**, then **Thoth**. It checks every build you have at once: the builds you saved in Hephaestus and every config on your own primary, secondary and melee weapons that has mods fitted.
+Open **All pages**, then **Thoth**. It checks every build you have at once: the builds you saved in Hephaestus and every config on your own primary, secondary and melee weapons that has mods fitted.
 - Three rings say how many builds have something to fix, how many are worth a look, and how many show nothing to change.
 - Each build lists what was found: a mod that adds nothing to the damage or lowers it, a mod fitted twice, an empty slot, a mod that adds very little, and damage the enemy resists. **Check against** picks the enemy (one of each faction; the Heavy Gunner to begin with). The check is against that enemy at level 100 on the Steel Path, as in Hephaestus's own check.
 - **Open in Hephaestus** opens the build there to change it. **Show everything found** adds the notes that are not problems (what the enemy is weak to, mods that work on things this number leaves out).
@@ -218,7 +220,7 @@ A list of every source Pantheon uses: the game's public data, the drop tables, t
 **Possibly out of date** (below the wiki tables): numbers that a kept patch note, newer than a wiki table, says changed on something that table holds (an ability, a weapon's attacks or slots, an enemy), with the change and the update. Pantheon may still use the old number there until the table is refreshed. Each change is dated by the post it came from (an update or a hotfix). Weapon attacks are flagged only for damage numbers (fire rate, magazine and critical numbers come from DE's export), and a Warframe only for its abilities and passive. It cannot see a wiki page that was itself behind when it was read, changes older than the kept notes, or changes worded without numbers, so "None" is not a guarantee.
 
 ## Huginn (DE's news and patch notes)
-Open **Menu**, then **Huginn**.
+Open **All pages**, then **Huginn**.
 - **Latest** lists Digital Extremes' posts, newest first: PC update notes (updates and hotfixes, with their version numbers), Developer Workshops, Announcements and the game's in-game news. Pick a source or a kind, or type words from the title. Pick a title to read the post: its text as DE wrote it (headings, paragraphs, lists; pictures are links, not loaded), the dates it mentions in your time, and a link to the original.
 - **Releases** puts each update together with its hotfixes (Update 44.1 with Hotfixes 44.1.1 to 44.1.4.1). Open one to read it two ways. **By item**: every frame, weapon, mod, arcane, ability, resource, quest and place the notes name, the most-mentioned first, each with the lines that name it, which hotfix they came from, and whether they are an addition, a change, a fix or a known issue. An ability counts for its Warframe (Hall of Mirrors under Mirage). Pick an item's name to see its card, as in Mímir. Names are joined once the game data is downloaded (Mímir). **By section**: the additions, changes, fixes and known issues of the update and all its hotfixes, one after another.
 - **For you** (in an open release, first when your account is loaded): what the notes name that touches you, the closest first, each with why: gear you took on recorded missions (from Lachesis, the most used first), a Ganesha goal's own thing, an ability you infused on another frame, gear you own with a config set up, a mod or arcane fitted on your gear (and on what), other gear you own, a resource or part your goals still need (and how many), a mod you hold but have fitted nowhere. Each shows its number changes and the lines that name it. Pantheon's own rules, no AI. Not yet: drop-table changes for what you farm.
@@ -288,7 +290,7 @@ Needs EE.log reading turned on in Muninn. Every mission Pantheon reads from the 
 - **Explore your missions**: filter on anything (mission type, node, planet, faction, mode, squad, preset, Warframe, item, outcome, day, week, hour, length, minutes), group by any of them, sort by any measure (missions, time, fastest, success, credits per hour, a chosen reward per hour, XP) and save the view by name. Ready-made views answer common questions: rewards per hour by mission type, the best node for a reward, fastest runs, your weekly trend, solo vs squad, gear you use most, per play session, the days and hours you play, and presets. A reward per hour only counts missions with their own inventory snapshots.
 
 ## Settings
-Open **Menu**, then **Settings**.
+Open **All pages**, then **Settings**.
 - **Theme**: one look for every page. Choose **Vitruvian Blueprint** (the default), **Pantheon**, **Nocturne**, **Dune**, **Tide**, **Watercolour** (the light theme) or **Quiet** (plain, no decoration or motion). The change shows at once and is remembered.
 - **Background motion**: **Follow Windows** (motion stops when Windows' reduce-motion setting is on), **Reduced** or **Full**.
 - **Window**: **Open Pantheon in its own window** (on at first; a change counts from the next start), **Keep Pantheon running in the background when the window is closed** (off at first: closing the window quits Pantheon) and the text size. The first start in the own window begins with fresh page choices (the last tab you were on, planner settings): the window keeps its own, apart from your browser's.

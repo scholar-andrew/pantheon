@@ -25,7 +25,7 @@ a:hover, a:focus-visible { color: var(--text); text-decoration-color: currentCol
 /* The header stays at the top while the page scrolls (session 15.5), above the page but below the side menu. */
 .topbar { position: sticky; top: 0; z-index: 4; }
 .topbar { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--bar); border-bottom: 1px solid var(--line); flex-wrap: wrap; backdrop-filter: blur(6px); }
-.brand { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-size: var(--fs-2); letter-spacing: .18em; color: var(--accent); margin-right: 8px; text-transform: uppercase; }
+.brand { background: none; border: 0; padding: 4px 2px; cursor: pointer; border-radius: var(--tab-radius); display: flex; align-items: center; gap: 8px; font-family: var(--display); font-size: var(--fs-2); letter-spacing: .18em; color: var(--accent); margin-right: 8px; text-transform: uppercase; }
 .brand svg { width: 22px; height: 22px; }
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
 /* The boosters icon (s47), pushed to the header's right end: a quiet outline with nothing running, the first
@@ -215,12 +215,27 @@ a:hover, a:focus-visible { color: var(--text); text-decoration-color: currentCol
 .world-left { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent-hot); white-space: nowrap; }
 .tab { background: none; border: 1px solid transparent; color: var(--text-dim); padding: 6px 12px; border-radius: var(--tab-radius); cursor: pointer; font: inherit; font-family: var(--display); letter-spacing: .05em; text-align: left; }
 .tab .job { display: block; font-family: var(--font); letter-spacing: 0; font-size: var(--fs-0); color: var(--text-dim); }
-.tab[aria-selected="true"] { color: var(--text); background: var(--tab-on); box-shadow: var(--tab-glow); }
-.tab:focus-visible, .menu-button:focus-visible, .side-item:focus-visible, .theme-option:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 2px; }
+.tab[aria-current="page"], .tab[aria-selected="true"] { color: var(--text); background: var(--tab-on); box-shadow: var(--tab-glow); }
+.tab:focus-visible, .menu-button:focus-visible, .brand:focus-visible, .side-item:focus-visible, .theme-option:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 2px; }
 .menu-button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--tab-radius); padding: 6px 12px; cursor: pointer; font: inherit; }
-.side-menu { position: fixed; top: 56px; left: 0; bottom: 36px; width: 240px; background: var(--panel-solid); border-right: 1px solid var(--line); padding: 8px; overflow-y: auto; z-index: 5; }
-.side-item { display: block; width: 100%; background: none; border: 0; color: var(--text); text-align: left; padding: 8px 10px; border-radius: var(--tab-radius); cursor: pointer; font: inherit; font-family: var(--display); letter-spacing: .04em; }
+/* The "All pages" panel: every page in its group, under a "Go to" box. It opens under the header's left end. */
+.side-menu { position: fixed; top: 56px; left: 16px; width: min(1000px, calc(100vw - 32px)); max-height: calc(100vh - 104px); background: var(--panel-solid); border: 1px solid var(--accent); border-radius: var(--radius); padding: 14px 16px 16px; overflow-y: auto; z-index: 5; box-shadow: 0 12px 32px rgba(0, 0, 0, .45); }
+.side-menu[hidden] { display: none; }
+.goto-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.goto-row label { color: var(--text-dim); }
+.goto-row .field { flex: 1 1 260px; width: auto; }
+.goto-hint { color: var(--text-dim); font-size: var(--fs-0); }
+.page-groups { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.page-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.page-group[hidden] { display: none; }
+.page-group-name { margin: 0 0 2px; padding: 0 10px; font-family: var(--font); font-size: var(--fs-0); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--text-dim); }
+.side-item { display: block; width: 100%; background: none; border: 0; border-left: 2px solid transparent; color: var(--text); text-align: left; padding: 6px 8px; border-radius: var(--tab-radius); cursor: pointer; font: inherit; font-family: var(--display); letter-spacing: .04em; }
+.side-item[hidden] { display: none; }
 .side-item .job { display: block; font-family: var(--font); letter-spacing: 0; font-size: var(--fs-0); color: var(--text-dim); }
+.side-item[aria-current="page"] { background: var(--tab-on); border-left-color: var(--accent-hot); color: var(--accent-hot); }
+.side-item-first { background: var(--tab-on); border-left-color: var(--accent); }
+@media (max-width: 900px) { .page-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .page-groups { grid-template-columns: 1fr; } .goto-hint { display: none; } }
 .side-item:hover, .tab:hover { background: var(--tab-on); }
 .main { padding: 16px; max-width: 1100px; width: 100%; margin: 0 auto; }
 h1 { font-family: var(--display); font-size: var(--fs-3); margin: 0 0 4px; font-weight: 600; letter-spacing: .04em; }
@@ -325,7 +340,7 @@ html[data-motion="reduced"] .fx, html[data-motion="reduced"] .fx * { animation: 
 @media (prefers-reduced-motion: reduce) { html[data-motion="auto"] .fx, html[data-motion="auto"] .fx * { animation: none !important; } }
 html[data-motion="reduced"] .mote { display: none; }
 @media (prefers-reduced-motion: reduce) { html[data-motion="auto"] .mote { display: none; } }
-@media (max-width: 640px) { .main { padding: 12px; } .side-menu { width: 100%; } }
+@media (max-width: 640px) { .main { padding: 12px; } .side-menu { left: 8px; width: calc(100vw - 16px); } }
 .forge-riven { margin-top: 10px; padding-top: 6px; }
 .forge-riven h3 { margin: 0 0 6px; }
 
@@ -653,7 +668,7 @@ tr.has-info:focus-visible, .has-info:focus-visible { outline: 1px solid var(--ac
 .evo-slot.evo-fixed { cursor: help; } .evo-slot.evo-fixed .evo-mark { background: var(--accent-hot); } .evo-slot.evo-fixed .evo-mark b { color: var(--panel-solid); }
 /* A weapon's Incarnon evolutions: a row under the mods, where a Warframe has its Archon shards. */
 .evo-row { display: grid; justify-items: center; gap: 4px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); width: 100%; }
-.evo-title { font-size: var(--fs-0); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-hot); }
+.evo-title { font-size: var(--fs-0); letter-spacing: .12em; text-transform: uppercase; color: var(--text-dim); }
 .evo-slots { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; }
 .evo-slot { display: grid; justify-items: center; gap: 2px; width: 128px; background: none; border: 1px solid transparent; border-radius: var(--radius); padding: 4px 4px 5px; color: inherit; font: inherit; cursor: pointer; }
 .evo-slot:hover, .evo-slot:focus-visible, .evo-slot.evo-open { border-color: var(--accent-hot); background: var(--panel-2); }
@@ -676,7 +691,7 @@ tr.has-info:focus-visible, .has-info:focus-visible { outline: 1px solid var(--ac
 .evo-choice b { color: var(--accent-hot); } .evo-choice span { font-size: var(--fs-0); color: var(--text-dim); }
 /* Slots of something else that acts on the build (a weapon's "From your Warframe"). */
 .bg-more { display: grid; justify-items: center; gap: 2px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); width: 100%; }
-.bg-more-title { font-size: var(--fs-0); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-hot); }
+.bg-more-title { font-size: var(--fs-0); letter-spacing: .12em; text-transform: uppercase; color: var(--text-dim); }
 /* A section under the mods: its name with a switch (Incarnon evolutions, From your Warframe, Archon shards). */
 .sec-head { display: inline-flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; }
 .sec-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }

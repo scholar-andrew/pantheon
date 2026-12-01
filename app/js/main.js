@@ -1,31 +1,14 @@
-// Pantheon page shell (M0): top tabs for daily modules, a side menu for the rest,
-// and the Home status cards. Talks only to the local helper (same origin) with the session token.
+// Pantheon page shell (M0): a top row for the pages used most, the "All pages" panel for every page in its group
+// with a "Go to" box (the list and the search are in engine/pages.js), and the Home status cards. Talks only to the
+// local helper (same origin) with the session token.
 'use strict';
 
 const TOKEN = document.querySelector('meta[name="pantheon-token"]').content;
 
-const DAILY = [
-  { id: 'home', name: 'Pantheon', job: 'Home' },
-  { id: 'hephaestus', name: 'Hephaestus', job: 'Forge', milestone: 'M3' },
-  { id: 'athena', name: 'Athena', job: 'War', milestone: 'M5' },
-  { id: 'ganesha', name: 'Ganesha', job: 'Paths', milestone: 'M6' },
-  { id: 'kairos', name: 'Kairos', job: 'Timing', milestone: 'M9' },
-  { id: 'lachesis', name: 'Lachesis', job: 'Fortune', milestone: 'M7' },
-  { id: 'ebisu', name: 'Ebisu', job: 'Trade', milestone: 'M9' }   // plan 24: standing, trade-ins and shops (the owner: in the top row)
-];
-const MORE = [
-  { id: 'muninn', name: 'Muninn', job: 'Memory', milestone: 'M2' },
-  { id: 'norns', name: 'Norns', job: 'Timeline', milestone: 'M2' },
-  { id: 'thoth', name: 'Thoth', job: 'Grades', milestone: 'M3' },
-  { id: 'omoikane', name: 'Omoikane', job: 'Counsel', milestone: 'M8' },
-  { id: 'seshat', name: 'Seshat', job: 'Ledger', milestone: 'M6' },
-  { id: 'lugh', name: 'Lugh', job: 'Mastery', milestone: 'M9' },
-  { id: 'mimir', name: 'Mímir', job: 'Knowledge', milestone: 'M1' },
-  { id: 'huginn', name: 'Huginn', job: 'News', milestone: 'M9' },
-  { id: 'hermes', name: 'Hermes', job: 'Connections', milestone: 'M2' },
-  { id: 'settings', name: 'Settings', job: '', milestone: 'M1' }
-];
-
+// The pages (engine/pages.js). DAILY: home and the top row; MORE: the rest. Both keep their names for the code that
+// looks a page up by its id.
+const DAILY = [PantheonPages.all()[0]].concat(PantheonPages.row());
+const MORE = PantheonPages.all().filter(p => p.id !== 'home' && !p.row);
 let current = 'home';
 let lastStatus = null;
 let dataStatus = null;
@@ -520,24 +503,88 @@ function plainStatus(message) {
   return typeof message === 'string' ? el('p', { role: 'status' }, message) : el('p', { role: 'status', title: message.detail ? 'Details: ' + message.detail : '' }, message.text);
 }
 
+// The top row (the pages used most, a few plain words under each name) and the "All pages" panel (every page in its
+// group, with a line for what it does). The page that is open is marked in both.
 function renderNav() {
+  const myth = name => (typeof mythText === 'function' ? mythText(name) : '');
   const tabs = document.getElementById('tabs');
-  tabs.replaceChildren(...DAILY.map(m => el('button', {
-    class: 'tab', type: 'button', role: 'tab', 'aria-selected': String(m.id === current), title: typeof mythText === 'function' ? mythText(m.name) : '',
+  tabs.replaceChildren(...PantheonPages.row().map(m => el('button', {
+    class: 'tab', type: 'button', 'aria-current': m.id === current ? 'page' : null, title: myth(m.name),
     onclick: () => show(m.id)
   }, m.name, el('span', { class: 'job' }, m.job))));
   const side = document.getElementById('sideNav');
-  side.replaceChildren(...MORE.map(m => el('button', {
-    class: 'side-item', type: 'button', title: typeof mythText === 'function' ? mythText(m.name) : '', onclick: () => { show(m.id); toggleMenu(false); }
-  }, m.name, el('span', { class: 'job' }, m.job))));
+  side.replaceChildren(...PantheonPages.GROUPS.map(g => el('div', { class: 'page-group', 'data-group': g.id },
+    el('h2', { class: 'page-group-name' }, g.name),
+    ...g.pages.map(m => el('button', {
+      class: 'side-item', type: 'button', 'data-page': m.id, 'aria-current': m.id === current ? 'page' : null, title: myth(m.name),
+      onclick: () => { show(m.id); toggleMenu(false); }
+    }, m.name, el('span', { class: 'job' }, m.does))))));
+  filterPages();
 }
 
-function toggleMenu(open) {
+// "Go to": only the pages the text finds are left in the panel, the best one marked as the one Enter opens.
+function filterPages() {
+  const box = document.getElementById('goTo'), side = document.getElementById('sideNav');
+  if (!box || !side) return [];
+  const found = PantheonPages.find(box.value), typed = box.value.trim() !== '';
+  for (const item of side.querySelectorAll('.side-item')) {
+    item.hidden = !found.includes(item.dataset.page);
+    item.classList.toggle('side-item-first', typed && found[0] === item.dataset.page);
+  }
+  for (const group of side.querySelectorAll('.page-group')) group.hidden = ![...group.querySelectorAll('.side-item')].some(i => !i.hidden);
+  document.getElementById('goToNone').hidden = found.length > 0;
+  return found;
+}
+
+// The panel sits right under the header, however many lines the header takes in a narrow window.
+function placeMenu() {
+  const menu = document.getElementById('sideMenu');
+  const under = Math.round(document.querySelector('.topbar').getBoundingClientRect().bottom);
+  menu.style.top = under + 'px';
+  menu.style.maxHeight = 'calc(100vh - ' + (under + 48) + 'px)';
+}
+
+function toggleMenu(open, focusBox) {
   const menu = document.getElementById('sideMenu');
   const button = document.getElementById('menuButton');
   const next = open === undefined ? menu.hidden : open;
+  const was = !menu.hidden;
   menu.hidden = !next;
   button.setAttribute('aria-expanded', String(next));
+  const box = document.getElementById('goTo');
+  if (next && !was) { box.value = ''; filterPages(); }
+  if (next) placeMenu();
+  if (next && (focusBox || !was)) box.focus();
+  if (!next && was && menu.contains(document.activeElement)) button.focus();
+}
+
+// The panel's keys: in the box, Enter opens the best match and the down arrow goes into the list; in the list the
+// arrows move between the pages shown; Escape closes the panel. Ctrl+K opens it from anywhere. A press outside it
+// closes it.
+function wireMenu() {
+  const menu = document.getElementById('sideMenu'), box = document.getElementById('goTo'), button = document.getElementById('menuButton');
+  const shown = () => [...menu.querySelectorAll('.side-item')].filter(i => !i.hidden);
+  button.addEventListener('click', () => toggleMenu());
+  document.getElementById('brandHome').addEventListener('click', () => { show('home'); toggleMenu(false); });
+  box.addEventListener('input', filterPages);
+  box.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { const found = filterPages(); if (found.length) { e.preventDefault(); show(found[0]); toggleMenu(false); } }
+    else if (e.key === 'ArrowDown') { const first = shown()[0]; if (first) { e.preventDefault(); first.focus(); } }
+  });
+  menu.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); toggleMenu(false); button.focus(); return; }
+    if (!e.target.classList || !e.target.classList.contains('side-item')) return;
+    const items = shown(), at = items.indexOf(e.target);
+    const go = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? at - 1 : null;
+    if (go === null) return;
+    e.preventDefault();
+    if (go < 0) box.focus(); else if (items[go]) items[go].focus();
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); toggleMenu(true, true); }
+  });
+  document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target) && !button.contains(e.target)) toggleMenu(false); });
+  window.addEventListener('resize', () => { if (!menu.hidden) placeMenu(); });
 }
 
 function renderHome() {
@@ -2758,7 +2805,7 @@ async function refreshStatus() {
   }
 }
 
-document.getElementById('menuButton').addEventListener('click', () => toggleMenu());
+wireMenu();
 applyTheme();
 if (typeof watchMythTitles === 'function') watchMythTitles();   // the (i) beside a page's mythological name (app/js/myth.js)
 show('home');
