@@ -1167,6 +1167,9 @@ function renderMuninn() {
     return parts;
   }
   const s = account.summary;
+  // (s54, the owner's pick of 2026-11-30) Each tab is a whole view of the account; before, the tabs changed only
+  // the Arsenal list and everything else sat on every one of them. What each tab holds is gathered here.
+  const tab = { overview: [], arsenal: [], mods: [], resources: [], helminth: [], standing: [] };
   const card = (t, v, n) => el('section', { class: 'card' }, el('h2', {}, t), el('div', { class: 'value' }, v), el('div', { class: 'note' }, n || ''));
   const mrNote = s.mastered + ' items mastered · ' + s.questsDone + ' quests done' + (accountBaseline && accountBaseline.masteryRank ? ' · ' + provNote(accountBaseline.masteryRank, 'masteryRank') : '');
   // Platinum moved by trades after the snapshot (EE.log) wins over the snapshot's own number.
@@ -1174,15 +1177,16 @@ function renderMuninn() {
   const platNow = bp && bp.source === 'eelog' ? Number(bp.value) : s.platinum;
   const platNote = platNow.toLocaleString() + ' platinum' + (bp && bp.source === 'eelog' ? ' (after ' + accountBaseline.tradesSinceSnapshot + ' trade' + (accountBaseline.tradesSinceSnapshot === 1 ? '' : 's') + ' since the last inventory read)' : '');
   const fresh = accountBaseline && accountBaseline.freshness;
-  if (fresh && fresh.stale) parts.push(el('p', { class: 'dim', title: 'The game pulled your inventory from Digital Extremes at ' + formatLocal(fresh.gameRefreshedAt) + ', after AlecaFrame\'s last read (' + formatLocal(fresh.inventoryAt) + '). AlecaFrame writes its file again at login or a loading screen.' }, 'Counts may be a little behind. They update at your next loading screen.'));
-  parts.push(el('div', { class: 'cards section' },
+  if (fresh && fresh.stale) tab.overview.push(el('p', { class: 'dim', title: 'The game pulled your inventory from Digital Extremes at ' + formatLocal(fresh.gameRefreshedAt) + ', after AlecaFrame\'s last read (' + formatLocal(fresh.inventoryAt) + '). AlecaFrame writes its file again at login or a loading screen.' }, 'Counts may be a little behind. They update at your next loading screen.'));
+  tab.overview.push(el('div', { class: 'cards section' },
     card('Mastery Rank', String(s.mr ?? '?'), mrNote),
     card('Credits · Endo', s.credits.toLocaleString() + ' · ' + s.endo.toLocaleString(), platNote),
     card('Helminth', s.helminth.subsumed.length + ' frames subsumed', invigorationNote(s.helminth) + (s.helminth.invigorationsApplied != null ? ' · ' + (s.helminth.invigorationsApplied >= 10 ? 'Override available' : 'Override: ' + s.helminth.invigorationsApplied + ' / 10 Invigorations') : '')),
     card('Focus', s.focus.active || 'none', s.focus.points.map(p => p.school + ' ' + p.points.toLocaleString()).join(' · '))));
-  const sl = sourcesLine(); if (sl) parts.push(sl);
-  parts.push(helminthPanel(s.helminth));
-  if (typeof invigorationPanel === 'function') parts.push(invigorationPanel(s.helminth));   // s47: the next offers, predicted and checked (app/js/invigorations.js)
+  const sl = sourcesLine(); if (sl) tab.overview.push(sl);
+  tab.helminth.push(helminthPanel(s.helminth));
+  tab.helminth.push(el('div', { class: 'cards section' }, card('Focus', s.focus.active || 'none', s.focus.points.map(p => p.school + ' ' + p.points.toLocaleString()).join(' \u00b7 '))));
+  if (typeof invigorationPanel === 'function') tab.helminth.push(invigorationPanel(s.helminth));   // s47: the next offers, predicted and checked (app/js/invigorations.js)
 
   // Arsenal table by group.
   const groups = [...new Set(account.arsenal.map(a => a.group))];
@@ -1240,7 +1244,7 @@ function renderMuninn() {
   };
   filter.addEventListener('input', () => { muninnView.filter = filter.value; drawTable(); });
   drawTable();
-  parts.push(el('section', { class: 'section' }, el('h2', {}, 'Arsenal'), tabs, el('div', { class: 'row-actions' }, filter, lookRow), tableWrap));
+  tab.arsenal.push(el('section', { class: 'section' }, el('h2', {}, 'Arsenal'), tabs, el('div', { class: 'row-actions' }, filter, lookRow), tableWrap));
 
   // Resources, mods and arcanes, rivens.
   const listSection = (title, items, cols, rowFn, placeholder) => {
@@ -1252,16 +1256,29 @@ function renderMuninn() {
       wrap.replaceChildren(el('table', { class: 'data' }, el('tr', {}, ...cols.map(c => el('th', {}, c))), ...hits.map(rowFn)));
     };
     f.addEventListener('input', draw); draw();
-    return el('details', { class: 'diff section' }, el('summary', {}, title + ' (' + items.length + ')'), el('div', { class: 'row-actions' }, f), wrap);
+    // (On a tab of its own a list is shown open.)
+    const box = el('details', { class: 'diff section' }, el('summary', {}, title + ' (' + items.length + ')'), el('div', { class: 'row-actions' }, f), wrap);
+    box.open = true;
+    return box;
   };
-  parts.push(listSection('Resources', account.resources, ['Name', 'Count'], r => el('tr', {}, el('td', {}, r.name), el('td', {}, r.count.toLocaleString())), 'Filter resources'));
-  parts.push(listSection('Mods and arcanes', account.mods, ['Name', 'Type', 'Copies', 'Best rank'], m => el('tr', {}, el('td', {}, m.name), el('td', {}, m.kind), el('td', {}, String(m.copies)), el('td', {}, String(m.bestRank))), 'Filter mods and arcanes'));
-  parts.push(listSection('Rivens', account.rivens, ['Weapon', 'Rank', 'Rerolls', 'Stats (how good each roll is)'], r => el('tr', {},
+  tab.resources.push(listSection('Resources', account.resources, ['Name', 'Count'], r => el('tr', {}, el('td', {}, r.name), el('td', {}, r.count.toLocaleString())), 'Filter resources'));
+  tab.mods.push(listSection('Mods and arcanes', account.mods, ['Name', 'Type', 'Copies', 'Best rank'], m => el('tr', {}, el('td', {}, m.name), el('td', {}, m.kind), el('td', {}, String(m.copies)), el('td', {}, String(m.bestRank))), 'Filter mods and arcanes'));
+  tab.mods.push(listSection('Rivens', account.rivens, ['Weapon', 'Rank', 'Rerolls', 'Stats (how good each roll is)'], r => el('tr', {},
     el('td', {}, r.veiled ? 'Veiled ' + r.type + ' riven' + (r.challenge ? ' (' + r.challenge.progress + '/' + r.challenge.required + ')' : '') : (r.weapon || r.type)),
     el('td', {}, r.rank == null ? '' : String(r.rank)), el('td', {}, r.rerolls == null ? '' : String(r.rerolls)),
     el('td', {}, r.buffs.map(b => '+' + b.tag + ' ' + b.roll + '%').concat(r.curses.map(c => '−' + c.tag + ' ' + c.roll + '%')).join(', '))), 'Filter rivens'));
-  parts.push(listSection('Standing', s.standing, ['Syndicate', 'Rank', 'Standing'], x => el('tr', {}, el('td', {}, x.name), el('td', {}, String(x.rank ?? '')), el('td', {}, x.standing.toLocaleString())), 'Filter syndicates'));
-  parts.push(listSection('Intrinsics', s.intrinsics, ['Class', 'Rank'], x => el('tr', {}, el('td', {}, x.name), el('td', {}, String(x.rank))), 'Filter intrinsics'));
+  tab.standing.push(listSection('Standing', s.standing, ['Syndicate', 'Rank', 'Standing'], x => el('tr', {}, el('td', {}, x.name), el('td', {}, String(x.rank ?? '')), el('td', {}, x.standing.toLocaleString())), 'Filter syndicates'));
+  tab.standing.push(listSection('Intrinsics', s.intrinsics, ['Class', 'Rank'], x => el('tr', {}, el('td', {}, x.name), el('td', {}, String(x.rank))), 'Filter intrinsics'));
+  // How the account is loaded (the bar under the title) belongs to the Overview.
+  tab.overview.unshift(parts.splice(2, 1)[0]);
+  parts.push(subTabs('muninn', [
+    { id: 'overview', label: 'Overview', draw: () => tab.overview },
+    { id: 'arsenal', label: 'Arsenal', count: account.arsenal.length, draw: () => tab.arsenal },
+    { id: 'mods', label: 'Mods and Rivens', draw: () => tab.mods },
+    { id: 'resources', label: 'Resources', draw: () => tab.resources },
+    { id: 'helminth', label: 'Helminth and Focus', draw: () => tab.helminth },
+    { id: 'standing', label: 'Standing and Intrinsics', draw: () => tab.standing }
+  ]));
   return parts;
 }
 
