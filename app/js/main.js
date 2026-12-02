@@ -1072,10 +1072,21 @@ function helminthPanel(h) {
   const costText = c => Object.entries(c).sort((a, b) => b[1] - a[1]).map(([s, v]) => pct(v) + ' ' + s).join(', ');
   const frameCost = f => { const k = costs.lookup(f.name, f.week); return k ? ' [' + costText(k.cost) + (k.how === 'seen' ? '' : ', ' + k.how) + ']' : ''; };
   const out = [el('h2', {}, 'Helminth')];
-  if (secretions.length) out.push(el('p', {}, el('strong', {}, 'Secretions: '), secretions.slice().sort((a, b) => a.name.localeCompare(b.name)).map(x => x.name + ' ' + pct(x.percent)).join(' · ')));
-  out.push(el('p', {}, el('strong', {}, 'Invigorated now: '), active.length
-    ? active.map(a => a.name + ' (' + [a.invigoration.offensive, a.invigoration.utility].filter(Boolean).map(x => x.name).join(', ') + (a.invigoration.expiresAt ? ', ' + ((a.invigoration.expiresAt - now) / 86400000).toFixed(1) + ' days left' : '') + ')').join(' · ')
-    : 'none (a new one shows after your next login)'));
+  // (Redesign, s57) The secretions as bars of how full each tank is; the invigorated Warframes as cards with their
+  // picture, buffs and the days left as a bar of the week.
+  const sortedSec = secretions.slice().sort((a, b) => a.name.localeCompare(b.name));
+  if (secretions.length && typeof PantheonCharts !== 'undefined') out.push(el('h3', {}, 'Secretions'), PantheonCharts.bars(sortedSec.map(x => ({ label: x.name, value: x.percent, text: pct(x.percent) })), { label: 'Secretions, percent of the tank', max: 100 }));
+  else if (secretions.length) out.push(el('p', {}, el('strong', {}, 'Secretions: '), sortedSec.map(x => x.name + ' ' + pct(x.percent)).join(' · ')));
+  out.push(el('h3', {}, 'Invigorated now'));
+  if (active.length) out.push(el('div', { class: 'cov-cards' }, ...active.map(a => {
+    const days = a.invigoration.expiresAt ? (a.invigoration.expiresAt - now) / 86400000 : null;
+    return el('section', { class: 'figure cov-card' },
+      el('div', { class: 'cov-build' }, typeof itemPicture === 'function' ? itemPicture(a.picture || a.type, 's', '') : null, el('span', {}, a.name)),
+      el('div', { class: 'world-chips' }, ...[a.invigoration.offensive, a.invigoration.utility].filter(Boolean).map(x => el('span', { class: 'world-task' }, x.name))),
+      days != null ? el('div', { class: 'cov-meter', role: 'img', 'aria-label': days.toFixed(1) + ' of 7 days left' }, el('i', { style: 'width:' + Math.max(0, Math.min(100, days / 7 * 100)).toFixed(1) + '%' })) : null,
+      days != null ? el('div', { class: 'figure-note' }, days.toFixed(1) + ' days left') : null);
+  })));
+  else out.push(el('p', { class: 'dim' }, 'None (a new one shows after your next login).'));
   if (done.length) {
     out.push(el('p', {}, el('strong', {}, 'Recent infusions:')),
       el('ul', {}, ...done.map(d => el('li', {}, formatLocal(d.at) + ': ' + (d.override ? (d.count > 1 ? d.count + ' infusions, the last by Override: ' : 'Override: ') : d.count > 1 ? d.count + ' infusions: ' : '') + (d.frames.length ? d.frames.map(f => f.name + ([f.offensive, f.utility].some(Boolean) ? ' (' + [f.offensive, f.utility].filter(Boolean).map(x => x.name).join(', ') + ')' : '') + (d.count > 1 ? frameCost(f) : '')).join(', ') : (d.count === 1 && !d.override ? 'an infusion' : 'a Warframe') + ' (which one isn\'t known yet)')
@@ -1121,17 +1132,39 @@ function renderMuninn() {
   // Platinum moved by trades after the snapshot (EE.log) wins over the snapshot's own number.
   const bp = accountBaseline && accountBaseline.platinum;
   const platNow = bp && bp.source === 'eelog' ? Number(bp.value) : s.platinum;
-  const platNote = platNow.toLocaleString() + ' platinum' + (bp && bp.source === 'eelog' ? ' (after ' + accountBaseline.tradesSinceSnapshot + ' trade' + (accountBaseline.tradesSinceSnapshot === 1 ? '' : 's') + ' since the last inventory read)' : '');
   const fresh = accountBaseline && accountBaseline.freshness;
   if (fresh && fresh.stale) tab.overview.push(el('p', { class: 'dim', title: 'The game pulled your inventory from Digital Extremes at ' + formatLocal(fresh.gameRefreshedAt) + ', after AlecaFrame\'s last read (' + formatLocal(fresh.inventoryAt) + '). AlecaFrame writes its file again at login or a loading screen.' }, 'Counts may be a little behind. They update at your next loading screen.'));
-  tab.overview.push(el('div', { class: 'cards section' },
-    card('Mastery Rank', String(s.mr ?? '?'), mrNote),
-    card('Credits · Endo', s.credits.toLocaleString() + ' · ' + s.endo.toLocaleString(), platNote),
-    card('Helminth', s.helminth.subsumed.length + ' frames subsumed', invigorationNote(s.helminth) + (s.helminth.invigorationsApplied != null ? ' · ' + (s.helminth.invigorationsApplied >= 10 ? 'Override available' : 'Override: ' + s.helminth.invigorationsApplied + ' / 10 Invigorations') : '')),
-    card('Focus', s.focus.active || 'none', s.focus.points.map(p => p.school + ' ' + p.points.toLocaleString()).join(' · '))));
+  // (Redesign, s57) The overview as pictures: Mastery Rank large with how much of the arsenal is mastered as a ring,
+  // the currencies as figures, the Helminth's Override as a ring, the Focus schools as bars, and each arsenal group
+  // as a bar of mastered against not yet mastered. The words of the old cards stay as notes.
+  const C1 = typeof PantheonCharts !== 'undefined' ? PantheonCharts : null;
+  const ownedAll = account.arsenal.length, masteredAll = account.arsenal.filter(a => a.mastered).length;
+  const inv = s.helminth.invigorationsApplied;
+  const fig = (name, value, note) => el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, name), el('div', { class: 'figure-value' }, value), note ? el('div', { class: 'figure-note' }, note) : null);
+  tab.overview.push(el('div', { class: 'hero section' },
+    el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Mastery'),
+      el('div', { class: 'ebisu-left' }, C1 && ownedAll ? C1.scoreRing(masteredAll, ownedAll, { size: 84, text: Math.round(masteredAll / ownedAll * 100) + '%', label: 'of what you own is mastered', colour: 'var(--ok)' }) : null,
+        el('div', {}, el('div', { class: 'hero-num' }, el('b', {}, String(s.mr ?? '?')), el('span', {}, 'Mastery Rank')),
+          el('div', { class: 'hero-sub' }, masteredAll.toLocaleString() + ' of the ' + ownedAll.toLocaleString() + ' things you own are mastered'),
+          el('div', { class: 'hero-sub dim' }, mrNote)))),
+    el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Helminth'),
+      el('div', { class: 'ebisu-left' }, C1 && inv != null ? C1.scoreRing(Math.min(10, inv), 10, { size: 72, text: inv >= 10 ? '✓' : inv + '/10', label: 'Invigorations towards Override', colour: inv >= 10 ? 'var(--ok)' : 'var(--accent)' }) : null,
+        el('div', {}, el('div', { class: 'hero-num' }, el('b', {}, String(s.helminth.subsumed.length)), el('span', {}, 'Warframes subsumed')),
+          el('div', { class: 'hero-sub' }, inv == null ? '' : inv >= 10 ? 'Override available' : 'Override after ' + (10 - inv) + ' more Invigoration' + (10 - inv === 1 ? '' : 's')),
+          el('div', { class: 'hero-sub dim' }, invigorationNote(s.helminth)))))));
+  tab.overview.push(el('div', { class: 'figures section' },
+    fig('Credits', s.credits.toLocaleString()), fig('Endo', s.endo.toLocaleString()), fig('Platinum', platNow.toLocaleString(), bp && bp.source === 'eelog' ? 'after ' + accountBaseline.tradesSinceSnapshot + ' trade' + (accountBaseline.tradesSinceSnapshot === 1 ? '' : 's') + ' since the last inventory read' : ''),
+    fig('Focus school', s.focus.active || 'none')));
+  if (C1 && s.focus.points.length) tab.overview.push(el('section', { class: 'section' }, el('h2', {}, 'Focus'),
+    C1.bars(s.focus.points.map(p => ({ label: p.school + (p.school === s.focus.active ? ' (active)' : ''), value: p.points, text: p.points.toLocaleString() + ' points' })), { label: 'Focus points by school' })));
+  const groupRows = [...new Set(account.arsenal.map(a => a.group))].map(g => { const inG = account.arsenal.filter(a => a.group === g); return { label: g, parts: [{ label: 'Mastered', value: inG.filter(a => a.mastered).length }, { label: 'Not yet mastered', value: inG.filter(a => !a.mastered).length }] }; });
+  if (C1 && groupRows.length) tab.overview.push(el('section', { class: 'section' }, el('h2', {}, 'What you own'), C1.stackedBars(groupRows, { label: 'What you own, by kind, mastered and not' }),
+    el('p', { class: 'dim' }, 'Every piece of gear you own, by kind. The Arsenal tab shows each one.')));
   const sl = sourcesLine(); if (sl) tab.overview.push(sl);
   tab.helminth.push(helminthPanel(s.helminth));
-  tab.helminth.push(el('div', { class: 'cards section' }, card('Focus', s.focus.active || 'none', s.focus.points.map(p => p.school + ' ' + p.points.toLocaleString()).join(' \u00b7 '))));
+  tab.helminth.push(C1 && s.focus.points.length
+    ? el('section', { class: 'section' }, el('h2', {}, 'Focus'), C1.bars(s.focus.points.map(p => ({ label: p.school + (p.school === s.focus.active ? ' (active)' : ''), value: p.points, text: p.points.toLocaleString() + ' points' })), { label: 'Focus points by school' }))
+    : el('div', { class: 'cards section' }, card('Focus', s.focus.active || 'none', s.focus.points.map(p => p.school + ' ' + p.points.toLocaleString()).join(' \u00b7 '))));
   if (typeof invigorationPanel === 'function') tab.helminth.push(invigorationPanel(s.helminth));   // s47: the next offers, predicted and checked (app/js/invigorations.js)
 
   // Arsenal table by group.
