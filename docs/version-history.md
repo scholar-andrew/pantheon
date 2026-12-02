@@ -1,5 +1,12 @@
 # Version history
 
+## 0.0.7
+- Every page redrawn with pictures: rings, bars, cards and figures in place of long lists. A new **Today** page brings the next reset, the day's rings and the closest goals together; goals can be dragged into order.
+- Hephaestus: the Build page leads with three damage figures, each saying what it counts, and mods, auras and arcanes can be dragged on every build. Warframe and companion mods show what they add to survival, energy and health; shields, Overguard (Warframe by Warframe, with their augments and arcanes) and mod set bonuses are counted.
+- Build check grades each weapon build on one enemy, a group, its reach and its status share.
+- Settings has tabs, and a new **Update** tab: Pantheon looks on GitHub for a newer version every 6 hours, the Cephalon says so in the corner with a red mark, and with **Install updates by themselves** switched on it installs it, checked against its published checksum, and starts again on it. Your settings and account data are kept.
+- A copy run from a development folder is named **Pantheon (dev build)** on its shortcuts, window and tray.
+
 ## 0.0.6
 - Getting around: the six pages used most are in the top row, each with a few plain words for what it does. **All pages** opens every page sorted into five groups (Build, Goals, Now, Account, Reference), with a **Go to** box that finds a page by its name or by what you want to do. Ctrl+K opens it from anywhere, and the name Pantheon opens Home.
 - Hephaestus: the row of tabs says what you are building, with Saved builds at its right end. A picked weapon is named in a strip, and its six views (Mods, Damage, Grade and cost, Check against the game, Hit check, Patch notes) sit under it; no view is empty any more.
