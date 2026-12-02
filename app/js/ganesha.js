@@ -158,6 +158,14 @@ function renderGanesha() {
     try { ganeshaGoals = (await postJson('/api/goals/order', { ids: ids.concat(finished.map(g => g.id)) })).goals || ganeshaGoals; } catch (e) { ganeshaMessage = plainProblem('Couldn\'t move the goal.', e); }
     ganeshaRedraw();
   };
+  // (Redesign, s57) Drag a goal by its picture onto another goal: it takes that goal's place in the order.
+  const moveTo = async (fromId, toId) => {
+    const ids = active.map(g => g.id), i = ids.indexOf(fromId), j = ids.indexOf(toId);
+    if (i < 0 || j < 0 || i === j) return;
+    ids.splice(j, 0, ids.splice(i, 1)[0]);
+    try { ganeshaGoals = (await postJson('/api/goals/order', { ids: ids.concat(finished.map(g => g.id)) })).goals || ganeshaGoals; } catch (e) { ganeshaMessage = plainProblem('Couldn\'t move the goal.', e); }
+    ganeshaRedraw();
+  };
   const remove = async goal => {
     try { await postJson('/api/goals/delete', { id: goal.id }); await loadGaneshaGoals(); ganeshaMessage = 'Goal removed.'; } catch (e) { ganeshaMessage = plainProblem('Couldn\'t remove the goal.', e); }
     ganeshaRedraw();
@@ -227,15 +235,23 @@ function renderGanesha() {
         }
       }
     } catch (e) { shopLine = null; }
-    return el('section', { class: 'section goal-card' },
-      el('div', { class: 'goal-side' }, pic(goal.item, 'l', name), ring),
+    // (Redesign, s57) The figures of a goal as small cards: what is left to get, credits, build time, Foundry, mastery.
+    const fig = (title, value, note) => el('div', { class: 'figure goal-fig' }, el('div', { class: 'figure-name' }, title), el('div', { class: 'figure-value' }, value), note ? el('div', { class: 'figure-note' }, note) : null);
+    const figs = g.tree && !g.done ? el('div', { class: 'goal-figs' },
+      fig('Still to get', String((g.missing || []).length), (g.missing || []).length ? 'things' : 'nothing'),
+      fig('Credits', ganeshaNumber(g.credits), g.creditsShort ? ganeshaNumber(g.creditsShort) + ' short' : 'over ' + g.crafts + (g.crafts === 1 ? ' build' : ' builds')),
+      g.seconds ? fig('Build time', PantheonGoals.duration(g.seconds), 'the longest chain') : null,
+      g.building ? fig('In the Foundry', String(g.building), g.building === 1 ? 'part' : 'parts') : null,
+      g.mastery.needed > 0 ? fig('Mastery', 'Rank ' + g.mastery.needed, g.mastery.short ? 'you are ' + g.mastery.have : g.mastery.have == null ? '' : 'you have it') : null) : null;
+    const handle = el('div', { class: 'goal-side goal-handle', title: active.length > 1 ? 'Drag onto another goal to put it in that place' : '' }, pic(goal.item, 'l', name), ring);
+    const card = el('section', { class: 'section goal-card' },
+      handle,
       el('div', { class: 'goal-body' },
       el('h3', {}, (i + 1) + '. ' + name + (goal.count > 1 ? ' ×' + goal.count : '')),
-      el('p', { role: 'status' }, state),
+      el('p', { role: 'status', class: 'goal-state' }, state),
+      typeof todayParts === 'function' && g.tree && !g.done ? todayParts(g.tree) : null,
+      figs,
       chips,
-      g.tree && !g.done && g.mastery.needed > 0 && !g.mastery.short ? el('p', { class: 'dim' }, 'Needs Mastery Rank ' + g.mastery.needed + (g.mastery.have == null ? '.' : ': you have it.')) : null,
-      g.tree && !g.done && g.building ? el('p', { class: 'dim' }, 'Already in the Foundry: ' + g.building + (g.building === 1 ? ' part.' : ' parts.')) : null,
-      g.tree && !g.done ? el('p', { class: 'dim' }, 'Building it all: ' + ganeshaNumber(g.credits) + ' credits over ' + g.crafts + (g.crafts === 1 ? ' build.' : ' builds.')) : null,
       ...next,
       pathBox,
       shopLine,
@@ -246,9 +262,27 @@ function renderGanesha() {
         el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Mark ' + name + ' finished', onclick: () => save(goal, { done: true }) }, 'Finished'),
         el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Remove the goal ' + name, onclick: () => remove(goal) }, 'Remove')),
       ...(table ? [el('div', { class: 'table-wrap' }, table)] : [])));
+    if (active.length > 1 && typeof dragSource === 'function') {
+      dragSource(handle, () => ({ goal: goal.id, name }));
+      dropTarget(card, { cls: 'goal-drop', accept: what => !!what.goal && what.goal !== goal.id, drop: what => moveTo(what.goal, goal.id) });
+    }
+    return card;
   });
-  const goalsTab = [addSection, el('section', { class: 'section' }, el('h2', {}, 'Your goals'),
-    active.length ? el('p', { class: 'dim' }, 'The top goal gets your resources first. Move a goal up to finish it sooner.')
+  // (Redesign, s57) The goals at a glance: how many, how many can be built now, credits needed against held.
+  const summary = active.length ? (() => {
+    const ready = plan.goals.filter(g => g.ready).length, longest = Math.max(0, ...plan.goals.map(g => g.seconds || 0));
+    const need = plan.credits.needed, held = plan.credits.held || 0, share = need > 0 ? Math.min(1, held / need) : 1;
+    return el('div', { class: 'hero' },
+      el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Your goals'),
+        el('div', { class: 'hero-num' }, el('b', {}, String(active.length)), el('span', {}, ready ? ready + ' ready to build' : 'none ready to build yet')),
+        el('div', { class: 'hero-sub' }, plan.missing.length + (plan.missing.length === 1 ? ' thing' : ' things') + ' still to get' + (longest ? ' \u00b7 the longest build ' + PantheonGoals.duration(longest) : ''))),
+      el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Credits for every build'),
+        el('div', { class: 'hero-num' }, el('b', {}, ganeshaNumber(need)), el('span', {}, plan.credits.short ? ganeshaNumber(plan.credits.short) + ' short' : 'you have enough')),
+        el('div', { class: 'meter', role: 'img', 'aria-label': 'You have ' + Math.round(share * 100) + '% of the credits' }, el('i', { style: 'width:' + (share * 100).toFixed(1) + '%' })),
+        el('div', { class: 'hero-sub' }, 'You have ' + ganeshaNumber(held))));
+  })() : null;
+  const goalsTab = [addSection, el('section', { class: 'section' }, el('h2', {}, 'Your goals'), summary,
+    active.length ? el('p', { class: 'dim' }, 'The top goal gets your resources first. Drag a goal by its picture onto another to put it in that place, or use Up and Down.')
       : el('p', { class: 'dim' }, 'No goals yet. Find something above and set it as a goal.'),
     ...cards)];
   let missingTab = [el('p', { class: 'dim' }, active.length ? 'Nothing is missing: every goal can be built from what you own.' : 'Nothing to get yet: set a goal first.')];
@@ -262,9 +296,17 @@ function renderGanesha() {
       t.append(el('tr', {}, el('td', {}, pic(m.id, 's', ''), ' ' + ganeshaName(m.id)), el('td', {}, ganeshaNumber(m.count)), el('td', {}, m.goals + (m.goals === 1 ? ' goal' : ' goals')),
         el('td', { class: 'dim' }, ganeshaSources(m.id) || (m.blueprint ? 'No drop listed: usually the Market, a dojo lab, a quest or a vendor' : 'No drop listed'))));
     }
+    // (Redesign, s57) Each thing still to get as a card: its picture, how many, for how many goals, where from.
+    const whereOf = m => (m.goals > 1 ? 'for ' + m.goals + ' goals · ' : '') + (ganeshaSources(m.id) || (m.blueprint ? 'usually the Market, a dojo lab, a quest or a vendor' : 'no drop listed'));
+    const missCards = el('div', { class: 'miss-cards no-names' }, ...plan.missing.slice(0, 120).map(m => el('div', { class: 'figure miss-card', title: ganeshaName(m.id) + ': ' + whereOf(m) },
+      el('span', { class: 'miss-pic' }, pic(m.id, 'm', '')),
+      el('div', { class: 'figure-name' }, ganeshaName(m.id)),
+      el('div', { class: 'figure-value' }, '\u00d7' + ganeshaNumber(m.count)),
+      el('div', { class: 'figure-note miss-where' }, whereOf(m)))));
     missingTab = [el('section', { class: 'section' }, el('h2', {}, 'Everything still missing'),
       el('p', {}, 'Credits: ' + ganeshaNumber(plan.credits.needed) + ' needed · you have ' + ganeshaNumber(plan.credits.held) + (plan.credits.short ? ' · ' + ganeshaNumber(plan.credits.short) + ' short' : ' · enough')),
-      plan.missing.length ? el('div', { class: 'table-wrap' }, t) : el('p', { class: 'dim' }, 'Nothing is missing: every goal can be built from what you own.'))];
+      plan.missing.length ? missCards : el('p', { class: 'dim' }, 'Nothing is missing: every goal can be built from what you own.'),
+      plan.missing.length ? plainDetails('ganesha.missingTable', 'As a table', el('div', { class: 'table-wrap' }, t)) : null)];
   }
 
   // ---------- Buying what is sold ----------
@@ -277,9 +319,16 @@ function renderGanesha() {
         el('td', {}, t.held == null ? 'not known' : ganeshaNumber(t.held) + (t.short ? ' (' + ganeshaNumber(t.short) + ' short)' : '')), el('td', { class: 'dim' }, rank)));
     }
     const lt = el('ul', { class: 'goal-hits' }, ...buy.lines.slice(0, 60).map(l => el('li', {}, pic(l.id, 's', ''), ' ', ganeshaName(l.id) + (l.count > 1 ? ' ×' + ganeshaNumber(l.count) : '') + ': ' + ganeshaOfferText(l.offer, l.id).replace(/^Sold by /, '') + (l.count > 1 ? ' each' : ''))));
+    // (Redesign, s57) Each currency as a card: what it all costs, and a bar of how much of it you have.
+    const costCards = el('div', { class: 'figures' }, ...buy.totals.map(t => {
+      const share = t.held == null || !(t.amount > 0) ? null : Math.min(1, t.held / t.amount);
+      return el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, t.shop ? t.shop + ' standing' : t.currency), el('div', { class: 'figure-value' }, ganeshaNumber(t.amount)),
+        share == null ? el('div', { class: 'figure-note' }, 'what you have is not known') : el('div', { class: 'meter', role: 'img', 'aria-label': 'You have ' + Math.round(share * 100) + '%' }, el('i', { style: 'width:' + (share * 100).toFixed(1) + '%' })),
+        el('div', { class: 'figure-note' }, (t.held == null ? '' : 'you have ' + ganeshaNumber(t.held) + (t.short ? ' \u00b7 ' + ganeshaNumber(t.short) + ' short' : '')) + (t.rank && t.rank.have < t.rank.needed ? ' \u00b7 needs rank ' + (t.rank.title || t.rank.needed) : '')));
+    }));
     buyTab = [el('section', { class: 'section' }, el('h2', {}, 'Or buy what\'s always for sale'),
       el('p', { class: 'dim' }, 'Buying is optional: many of these also drop. Each is at its cheapest shop price.'),
-      el('div', { class: 'table-wrap' }, bt), lt)];
+      costCards, lt, plainDetails('ganesha.buyTable', 'Costs as a table', el('div', { class: 'table-wrap' }, bt)))];
   }
 
   // ---------- Finished ----------

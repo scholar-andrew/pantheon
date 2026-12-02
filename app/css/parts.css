@@ -155,3 +155,17 @@
 .world-tasks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .world-task { padding: 3px 10px; border-radius: 999px; background: var(--panel-2); font-size: var(--fs-0); }
 .world-task-goal { background: transparent; border: 1px solid var(--accent); color: var(--accent-hot); }
+
+/* Goals (Ganesha) in the new style (redesign, s57). */
+.goal-state { font-size: var(--fs-1); font-weight: 600; margin: 2px 0 6px; }
+.goal-figs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.goal-fig { padding: 6px 10px; min-width: 110px; }
+.goal-fig .figure-value { font-size: var(--fs-1); }
+.goal-handle.drag-source { cursor: grab; touch-action: none; }
+.goal-card.goal-drop { outline: 2px dashed var(--accent-hot); outline-offset: 3px; }
+.goal-card.bg-dragging { opacity: .45; }
+.miss-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+.miss-card { position: relative; padding-right: 60px; }
+.miss-pic { position: absolute; top: 8px; right: 8px; }
+.miss-pic img { width: 44px; height: 44px; object-fit: contain; }
+.miss-where { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
