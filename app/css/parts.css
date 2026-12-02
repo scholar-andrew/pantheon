@@ -205,3 +205,18 @@ td.cov-heat.cov-best { box-shadow: inset 0 0 0 2px var(--accent-hot); font-weigh
 .lach-fact { font-size: var(--fs-1); }
 .card.section .hero { margin-top: 6px; }
 .card.section .ch-bars, .card.section .ch-stack { max-width: none; }
+
+/* Mastery (Lugh) in the new style (redesign, s57). */
+.lugh-meter { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: var(--track); }
+.lugh-meter i, .lugh-key i { display: block; height: 100%; }
+.lugh-done { background: var(--ch-1); }
+.lugh-lev { background: var(--ch-2); }
+.lugh-key { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.lugh-key i { width: 12px; height: 8px; border-radius: 3px; background: var(--track); margin-left: 8px; }
+.lugh-key i.lugh-done { background: var(--ch-1); }
+.lugh-key i.lugh-lev { background: var(--ch-2); }
+.cov-card.lugh-open { border-color: var(--accent); }
+.cov-card.lugh-full { border-color: var(--ok); }
+.lugh-row { display: grid; grid-template-columns: 72px 1fr auto; align-items: center; gap: 8px; font-size: var(--fs-0, 13px); }
+.lugh-steel i { background: var(--fail); }
+.world-task.lugh-started { border-color: var(--accent); }

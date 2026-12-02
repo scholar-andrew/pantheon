@@ -54,19 +54,49 @@ function renderLugh() {
           : el('p', { class: 'dim' }, 'Nothing is left to get.')));
     }
   }
+  // (Redesign, s57) Mastery as pictures: a hero with the rank large and a ring of the share mastered, the three
+  // counts as figures, and a card per kind with its share large and one bar of mastered, levelling and not owned.
+  // The table stays under a box.
+  const C = typeof PantheonCharts !== 'undefined' ? PantheonCharts : null;
+  const levellingAll = m.kinds.reduce((n, k) => n + k.levelling.length, 0), unownedAll = m.kinds.reduce((n, k) => n + k.unowned.length, 0);
+  const kindCards = el('div', { class: 'cov-cards' }, ...m.kinds.map(k => {
+    const open = !!lughOpen[k.name], w = v => (k.total ? v / k.total * 100 : 0).toFixed(1) + '%';
+    return el('section', { class: 'figure cov-card' + (open ? ' lugh-open' : '') },
+      el('div', { class: 'figure-name' }, k.name),
+      el('div', { class: 'hero-num' }, el('b', {}, lughShare(k.mastered, k.total)), el('span', {}, k.mastered + ' of ' + k.total + ' mastered')),
+      el('div', { class: 'lugh-meter', role: 'img', 'aria-label': k.mastered + ' mastered, ' + k.levelling.length + ' levelling, ' + k.unowned.length + ' not owned, of ' + k.total },
+        el('i', { class: 'lugh-done', style: 'width:' + w(k.mastered) }), el('i', { class: 'lugh-lev', style: 'width:' + w(k.levelling.length) })),
+      el('div', { class: 'figure-note' }, k.levelling.length + ' levelling · ' + k.unowned.length + ' not owned'),
+      k.levelling.length + k.unowned.length ? el('button', { class: 'btn btn-quiet', type: 'button', 'aria-expanded': String(open), 'aria-label': (open ? 'Hide' : 'Show') + ' what is left for ' + k.name, onclick: () => { lughOpen[k.name] = !open; lughRedraw(); } }, open ? 'Hide' : 'Show what is left') : null);
+  }));
+  const mrNow = account.summary && account.summary.mr != null ? account.summary.mr : '?';
   tabsOf.mastery.push(el('section', { class: 'section' }, el('h2', {}, 'Mastery'),
-    el('div', { class: 'ring-row' }, typeof PantheonCharts !== 'undefined' ? PantheonCharts.scoreRing(m.mastered, m.total, { label: 'things mastered', size: 96, digits: 0 }) : null,
-      el('p', {}, 'Mastery Rank ' + (account.summary && account.summary.mr != null ? account.summary.mr : '?') + '. ' + m.mastered + ' of about ' + m.total + ' things mastered (' + lughShare(m.mastered, m.total) + ').')),
-    el('div', { class: 'table-wrap' }, table), ...details,
+    el('div', { class: 'hero' }, el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Mastery Rank'),
+      el('div', { class: 'ebisu-left' }, C ? C.scoreRing(m.mastered, m.total, { label: 'things mastered', size: 96, text: lughShare(m.mastered, m.total), colour: 'var(--ok)' }) : null,
+        el('div', {}, el('div', { class: 'hero-num' }, el('b', {}, String(mrNow)), el('span', {}, 'Mastery Rank')),
+          el('div', { class: 'hero-sub' }, m.mastered.toLocaleString() + ' of about ' + m.total.toLocaleString() + ' things mastered'))))),
+    el('div', { class: 'figures section' },
+      el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'Mastered'), el('div', { class: 'figure-value' }, m.mastered.toLocaleString())),
+      el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'Owned, still levelling'), el('div', { class: 'figure-value' }, levellingAll.toLocaleString()), el('div', { class: 'figure-note' }, 'the quickest mastery: you have them')),
+      el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'Not owned yet'), el('div', { class: 'figure-value' }, unownedAll.toLocaleString()))),
+    el('div', { class: 'lugh-key dim' }, el('i', { class: 'lugh-done' }), 'Mastered', el('i', { class: 'lugh-lev' }), 'Owned, levelling', el('i', {}), 'Not owned'),
+    kindCards, ...details,
+    plainDetails('lugh.masteryTable', 'As a table', el('div', { class: 'table-wrap' }, table)),
     plainDetails('lugh.mastery', 'How we worked it out', el('p', { class: 'dim' }, 'A thing counts as mastered once its mastery XP reaches its top rank, whether or not you still own it. The totals come from the game data and are about right: a few entries there are parts or variants the game does not count.'))));
 
   // ---------- Quests ----------
   const q = PantheonProgress.quests((gameFiles.ExportKeys && gameFiles.ExportKeys.ExportKeys) || [], account);
   if (q.total) {
     const left = q.list.filter(x => x.state !== 'done');
+    // (Redesign, s57) A ring of the quests finished; the ones left as chips, the started ones first and marked.
+    const started = left.filter(x => x.state === 'started'), notStarted = left.filter(x => x.state !== 'started');
     tabsOf.quests.push(el('section', { class: 'section' }, el('h2', {}, 'Quests'),
-      el('p', {}, q.done + ' of ' + q.total + ' quests finished (' + lughShare(q.done, q.total) + '). ', lughBar(q.done, q.total)),
-      left.length ? el('p', {}, el('b', {}, 'Not finished: '), left.map(x => x.name + (x.state === 'started' ? ' (started)' : '')).join(', ') + '.') : el('p', { class: 'dim' }, 'Every quest in the game data is finished.')));
+      el('div', { class: 'ebisu-left' }, typeof PantheonCharts !== 'undefined' ? PantheonCharts.scoreRing(q.done, q.total, { size: 84, text: lughShare(q.done, q.total), label: 'quests finished', colour: 'var(--ok)' }) : lughBar(q.done, q.total),
+        el('div', {}, el('div', { class: 'hero-num' }, el('b', {}, String(q.done)), el('span', {}, 'of ' + q.total + ' quests finished')),
+          left.length ? el('div', { class: 'hero-sub' }, started.length + ' started, ' + notStarted.length + ' not started') : null)),
+      started.length ? el('div', {}, el('h3', {}, 'Started'), el('div', { class: 'world-chips' }, ...started.map(x => el('span', { class: 'world-task lugh-started' }, x.name)))) : null,
+      notStarted.length ? el('div', {}, el('h3', {}, 'Not started'), el('div', { class: 'world-chips' }, ...notStarted.map(x => el('span', { class: 'world-task' }, x.name)))) : null,
+      left.length ? null : el('p', { class: 'dim' }, 'Every quest in the game data is finished.')));
   }
 
   // ---------- Star chart ----------
@@ -74,9 +104,21 @@ function renderLugh() {
   if (s.total) {
     const t = el('table', { class: 'data no-names' }, el('tr', {}, el('th', {}, 'Planet'), el('th', {}, 'Nodes done'), el('th', {}, 'Steel Path'), el('th', {}, 'Still to do')));
     for (const p of s.planets) t.append(el('tr', {}, el('td', {}, p.name), el('td', {}, p.done + ' of ' + p.total), el('td', {}, p.steel + ' of ' + p.total), el('td', { class: 'dim' }, p.left.slice(0, 12).join(', ') + (p.left.length > 12 ? ' and ' + (p.left.length - 12) + ' more' : ''))));
+    // (Redesign, s57) Two rings (the chart, the Steel Path) and a card per planet with both as bars; the table under a box.
+    const C2 = typeof PantheonCharts !== 'undefined' ? PantheonCharts : null;
+    const meter = (v, total, cls, label) => el('div', { class: 'cov-meter ' + cls, role: 'img', 'aria-label': label + ': ' + v + ' of ' + total }, el('i', { style: 'width:' + (total ? v / total * 100 : 0).toFixed(1) + '%' }));
     tabsOf.chart.push(el('section', { class: 'section' }, el('h2', {}, 'Star chart'),
-      el('p', {}, s.done + ' of ' + s.total + ' nodes done (' + lughShare(s.done, s.total) + '); ' + s.steel + ' on the Steel Path (' + lughShare(s.steel, s.total) + ').'),
-      el('div', { class: 'table-wrap' }, t)));
+      el('div', { class: 'hero' },
+        el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Star chart'), el('div', { class: 'ebisu-left' }, C2 ? C2.scoreRing(s.done, s.total, { size: 84, text: lughShare(s.done, s.total), label: 'nodes done', colour: 'var(--ok)' }) : null,
+          el('div', { class: 'hero-num' }, el('b', {}, String(s.done)), el('span', {}, 'of ' + s.total + ' nodes')))),
+        el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Steel Path'), el('div', { class: 'ebisu-left' }, C2 ? C2.scoreRing(s.steel, s.total, { size: 84, text: lughShare(s.steel, s.total), label: 'nodes on the Steel Path', colour: 'var(--fail)' }) : null,
+          el('div', { class: 'hero-num' }, el('b', {}, String(s.steel)), el('span', {}, 'of ' + s.total + ' nodes'))))),
+      el('div', { class: 'cov-cards' }, ...s.planets.map(p => el('section', { class: 'figure cov-card' + (p.done === p.total && p.steel === p.total ? ' lugh-full' : '') },
+        el('div', { class: 'figure-name' }, p.name),
+        el('div', { class: 'lugh-row' }, el('span', {}, 'Nodes'), meter(p.done, p.total, '', 'Nodes done'), el('b', {}, p.done + '/' + p.total)),
+        el('div', { class: 'lugh-row' }, el('span', {}, 'Steel Path'), meter(p.steel, p.total, 'lugh-steel', 'Steel Path'), el('b', {}, p.steel + '/' + p.total)),
+        p.left.length ? el('div', { class: 'figure-note', title: p.left.join(', ') }, 'Left: ' + p.left.slice(0, 4).join(', ') + (p.left.length > 4 ? ' and ' + (p.left.length - 4) + ' more' : '')) : null))),
+      plainDetails('lugh.chartTable', 'As a table, with every node still to do', el('div', { class: 'table-wrap' }, t))));
   }
 
   // ---------- Syndicates, intrinsics, focus ----------
@@ -88,8 +130,12 @@ function renderLugh() {
       el('p', {}, el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => show('ebisu') }, 'Standing, limits and trade-ins in Ebisu'))));
   }
   const small = [];
-  if ((sum.intrinsics || []).length) small.push(el('p', {}, el('b', {}, 'Intrinsics: '), sum.intrinsics.map(i => i.name + ' ' + i.rank).join(', ') + '.'));
-  if (sum.focus && (sum.focus.points || []).length) small.push(el('p', {}, el('b', {}, 'Focus: '), sum.focus.points.map(f => f.school + ' ' + lughNumber(f.points)).join(', ') + (sum.focus.active ? '. Active school: ' + sum.focus.active : '') + '.'));
+  // (Redesign, s57) Intrinsics as bars of rank out of 10, Focus as bars of points.
+  const C3 = typeof PantheonCharts !== 'undefined' ? PantheonCharts : null;
+  if ((sum.intrinsics || []).length) small.push(C3 ? el('div', {}, el('h3', {}, 'Intrinsics'), C3.bars(sum.intrinsics.map(i => ({ label: i.name, value: i.rank, text: 'rank ' + i.rank + ' of 10' })), { label: 'Intrinsics, rank of 10', max: 10 }))
+    : el('p', {}, el('b', {}, 'Intrinsics: '), sum.intrinsics.map(i => i.name + ' ' + i.rank).join(', ') + '.'));
+  if (sum.focus && (sum.focus.points || []).length) small.push(C3 ? el('div', {}, el('h3', {}, 'Focus'), C3.bars(sum.focus.points.map(f => ({ label: f.school + (f.school === sum.focus.active ? ' (active)' : ''), value: f.points, text: lughNumber(f.points) + ' points' })), { label: 'Focus points by school' }))
+    : el('p', {}, el('b', {}, 'Focus: '), sum.focus.points.map(f => f.school + ' ' + lughNumber(f.points)).join(', ') + (sum.focus.active ? '. Active school: ' + sum.focus.active : '') + '.'));
   if (sum.helminth) small.push(el('p', {}, el('b', {}, 'Helminth: '), (sum.helminth.subsumed || []).length + ' Warframes subsumed.'));
   if (small.length) tabsOf.more.push(el('section', { class: 'section' }, el('h2', {}, 'Other progress'), ...small));
   const none = text => [el('p', { class: 'dim' }, text)];
