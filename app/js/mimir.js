@@ -124,8 +124,16 @@ function mimirWeaponNumbers(row) {
   const facts = [e.criticalChance != null ? 'Critical chance ' + pct(e.criticalChance) : '', e.criticalMultiplier != null ? 'critical multiplier ' + (Math.round(e.criticalMultiplier * 100) / 100) + '\u00d7' : '',
     e.procChance != null ? 'status chance ' + pct(e.procChance) : '', e.fireRate != null ? (e.productCategory === 'Melee' ? 'attack speed ' : 'fire rate ') + (Math.round(e.fireRate * 100) / 100) : '',
     e.magazineSize ? 'magazine ' + e.magazineSize : '', e.reloadTime ? 'reload ' + (Math.round(e.reloadTime * 10) / 10) + ' s' : '', e.masteryReq ? 'Mastery Rank ' + e.masteryReq : ''].filter(Boolean);
+  // (Redesign, s57) The damage as one bar split by type, and the weapon's numbers as small figures.
+  const C = typeof PantheonCharts !== 'undefined' ? PantheonCharts : null;
+  const split = types.map((t, i) => ({ label: t, value: Math.round(dmg[i] * 10) / 10 })).filter(p => p.value > 0);
+  const fig = (name, value) => el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, name), el('div', { class: 'figure-value' }, value));
+  const figs = [e.criticalChance != null ? fig('Critical chance', pct(e.criticalChance)) : null, e.criticalMultiplier != null ? fig('Critical multiplier', (Math.round(e.criticalMultiplier * 100) / 100) + '\u00d7') : null,
+    e.procChance != null ? fig('Status chance', pct(e.procChance)) : null, e.fireRate != null ? fig(e.productCategory === 'Melee' ? 'Attack speed' : 'Fire rate', String(Math.round(e.fireRate * 100) / 100)) : null,
+    e.magazineSize ? fig('Magazine', String(e.magazineSize)) : null, e.reloadTime ? fig('Reload', (Math.round(e.reloadTime * 10) / 10) + ' s') : null, e.masteryReq ? fig('Mastery Rank', String(e.masteryReq)) : null].filter(Boolean);
   return [el('p', { class: 'chip-row' }, el('strong', {}, 'Damage a hit, no mods'), ...chips, el('span', { class: 'dim' }, '(' + n(Number(e.totalDamage)) + ' in all)')),
-    facts.length ? el('p', {}, facts.join(' \u00b7 ') + '.') : null];
+    C && split.length > 1 ? C.stackedBar(split, { label: 'Damage a hit by type' }) : null,
+    figs.length ? el('div', { class: 'figures' }, ...figs) : facts.length ? el('p', {}, facts.join(' \u00b7 ') + '.') : null];
 }
 // What the Foundry builds it from, and what it goes into, with pictures. The recipes are the game's own.
 let mimirRecipesFor = null, mimirRecipes = null, mimirUsedIn = null;

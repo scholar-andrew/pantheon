@@ -2497,8 +2497,16 @@ function renderFactions(container) {
     const rows = [...PantheonDrops.factionTable(w.damage).entries()].filter(([f]) => !/Shield|Overguard/.test(f)).sort((a, b) => a[0].localeCompare(b[0]));
     const chips = list => list.length ? el('span', { class: 'chip-row' }, ...list.map(t => (PantheonPictures.damageUrl(t) ? damageChip(t) : el('span', {}, t)))) : '—';
     for (const [f, v] of rows) table.append(el('tr', {}, el('td', {}, factionBadge(f, 's')), el('td', {}, chips(v.vulnerable)), el('td', {}, chips(v.resistant)), el('td', {}, String(counts[f] || 0))));
-    container.replaceChildren(el('div', { class: 'table-wrap' }, table),
+    // (Redesign, s57) A card per faction: its badge, what it is weak to and resists as damage chips, how many of its
+    // enemies the wiki lists; the table under a box.
+    const cards = el('div', { class: 'cov-cards' }, ...rows.map(([f, v]) => el('section', { class: 'figure cov-card' },
+      el('div', { class: 'figure-name' }, factionBadge(f, 's')),
+      el('div', { class: 'mm-fac-row' }, el('span', { class: 'mm-fac-label mm-weak' }, 'Weak to ×1.5'), chips(v.vulnerable)),
+      el('div', { class: 'mm-fac-row' }, el('span', { class: 'mm-fac-label mm-resist' }, 'Resists ×0.5'), chips(v.resistant)),
+      el('div', { class: 'figure-note' }, (counts[f] || 0) + ' enemies listed'))));
+    container.replaceChildren(cards,
       el('p', { class: 'dim' }, 'Weak to: takes 1.5× damage. Resists: takes 0.5× damage.'),
+      plainDetails('mimir.factionTable', 'As a table', el('div', { class: 'table-wrap' }, table)),
       plainDetails('mimir.factions', 'How we worked it out', el('p', { class: 'dim' }, 'Source: WARFRAME Wiki damage and enemy tables (CC BY-NC-SA), Pantheon\'s copy from ' + formatLocal(w.sources.readAt) + '. Shields and Overguard are left out of this table.')));
   });
 }
@@ -2574,6 +2582,8 @@ async function renderReview(container) {
       out.push(el('h3', {}, 'Which mods Pantheon can count'),
         el('p', {}, au.total + ' weapon mods (Conclave mods left out). Fully counted: ' + v('counted') + '. Counted when you set their condition: ' + v('set') + '. Only change handling: ' + v('handling')
           + '. Partly counted: ' + v('partly') + '. Not counted: ' + v('not counted') + '.'),
+        // (Redesign, s57) The same counts as one bar.
+        typeof PantheonCharts !== 'undefined' ? PantheonCharts.stackedBar([{ label: 'Fully counted', value: v('counted') }, { label: 'When you set their condition', value: v('set') }, { label: 'Handling only', value: v('handling') }, { label: 'Partly', value: v('partly') }, { label: 'Not counted', value: v('not counted') }], { label: 'Weapon mods Pantheon can count' }) : null,
         el('p', { class: 'dim' }, 'Worked out now by running every mod\'s text at its top rank through the reader Hephaestus uses. "Counted" means every line of the mod reaches the numbers; it does not mean the number has been checked against the game (Kata does that).'),
         list('Partly counted', names('partly')), list('Not counted', names('not counted')),
         groups('Mods Pantheon can\'t read yet', au.unknown, 'Numbers are written N; one line per kind of text, with the mods that carry it.'),
@@ -2595,6 +2605,17 @@ function renderMimir() {
   const status = el('section', { class: 'section' }, el('h2', {}, 'Game data'));
   const summary = dataSummary();
   status.append(el('p', {}, summary.value + (summary.note ? ' · ' + summary.note : '')));
+  // (Redesign, s57) The game data at a glance: a ring of the files that downloaded and checked, the game version, and
+  // when the drop tables are from.
+  if (d && d.files && d.files.length) {
+    const okN = d.files.filter(f => f.ok).length;
+    status.append(el('div', { class: 'ebisu-left mm-data' },
+      typeof PantheonCharts !== 'undefined' ? PantheonCharts.scoreRing(okN, d.files.length, { size: 72, text: okN + '/' + d.files.length, label: 'files checked', colour: okN === d.files.length ? 'var(--ok)' : 'var(--fail)' }) : null,
+      el('div', { class: 'figures' },
+        el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'Game version'), el('div', { class: 'figure-value mm-small', title: d.current ? d.current.buildLabel : '' }, d.current ? String(d.current.buildLabel).split('/')[0] : 'none')),
+        el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'Entries'), el('div', { class: 'figure-value' }, d.files.reduce((s, f) => s + (Number(f.entries) || 0), 0).toLocaleString())),
+        d.deDrops && d.deDrops.ok ? el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'Drop tables from'), el('div', { class: 'figure-value mm-small' }, d.deDrops.lastUpdate || 'an unknown date')) : null)));
+  }
   if (d && d.running && d.progress && d.progress.total) {
     const pct = Math.round(100 * d.progress.done / d.progress.total);
     const fill = el('i', {});
