@@ -87,3 +87,14 @@
 .comp-mods .shares-key, .build-grid > .shares-key { grid-column: 1 / -1; }
 .comp-slot .slot-shares { padding: 0 4px 3px; }
 .comp-slot .slot-shares { line-height: 1.3; font-size: var(--fs-0); text-align: left; }
+
+/* The Damage view's pictures (redesign, s57): the enemy's pool and armour, and a little room round each chart. */
+.target-pic { display: grid; grid-template-columns: minmax(0, 2fr) minmax(200px, 1fr); gap: 14px; align-items: center; margin: 0 0 12px; }
+.armor-meter { display: grid; gap: 6px; }
+.armor-meter .meter i { background: var(--fail); box-shadow: none; }
+.weapon-area .ch { margin-bottom: 12px; }
+.weapon-area .ch + .figure-name { margin-top: 6px; }
+@media (max-width: 720px) { .target-pic { grid-template-columns: 1fr; } }
+/* On the Damage view the charts use the whole width, like the cards above them. */
+.weapon-area .ch-stack, .weapon-area .ch-bars { max-width: none; }
+.target-pic .ch-stack { max-width: none; }

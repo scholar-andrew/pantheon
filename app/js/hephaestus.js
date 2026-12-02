@@ -2014,7 +2014,8 @@ function renderHephaestus() {
       noPerks: (livePerks || []).some(Boolean) ? once(() => modesOf(forgeArsenalPerks(w, bare, rawSplit, []))) : null
     };
     drawBench(w, seen.build, seen.split, seen.formBuild, alt);
-    const card = (t, v, n) => el('section', { class: 'card' }, el('h2', {}, t), el('div', { class: 'value' }, v), el('div', { class: 'note' }, n || ''));
+    // (Redesign, s57) A figure: its name, its value large, a line under it (parts.css .figure).
+    const card = (t, v, n) => el('section', { class: 'figure' }, el('div', { class: 'figure-name' }, t), el('div', { class: 'figure-value' }, v), n ? el('div', { class: 'figure-note' }, n) : null);
     // Plain pages (s37): a headline first, cards with one fact each, and every formula, source and caveat in
     // "How we worked it out" (maths) at the end of the results.
     const maths = [];
@@ -2040,7 +2041,7 @@ function renderHephaestus() {
         forgeShowShares(slotsWrap.querySelector('.build-grid'));
       }, 30);
     }
-    const out = [headline, el('h2', {}, 'More figures'), el('div', { class: 'cards' },
+    const out = [headline, el('h2', {}, 'More figures'), el('div', { class: 'figures' },
       // (s54) A melee weapon has hits, no shots, projectiles or reloads: PantheonInfo.hitWords.
       ...(words => [card(words.hit[0], fmt(r.perShot), words.hit[1]), card('While firing, hits only', fmt(r.burstDps, 0), words.second)].concat(words.reloads
         ? [card('With reloads', r.sustainedDps == null ? '—' : fmt(r.sustainedDps, 0), r.magazine ? 'damage a second · magazine ' + r.magazine + (r.ammoEfficiency ? ' (lasts ' + fmt(r.magazineShots, 0) + ' shots)' : '') + ', reload ' + fmt(r.reload, 2) + ' s' : 'no magazine')] : []))(PantheonInfo.hitWords(PantheonWeapon.isMelee(w), r.multishot)),
@@ -2056,7 +2057,7 @@ function renderHephaestus() {
     else if (r.punchThroughAdded) maths.push(el('p', { class: 'dim' }, 'Punch through: this weapon\'s own is not in the wiki\'s weapon table, so only what mods and the Warframe add is shown.'));
     if (r.heavy) {
       const h = r.heavy;
-      out.push(el('h2', {}, 'Heavy attack (combo x' + h.combo + ')'), el('div', { class: 'cards' },
+      out.push(el('h2', {}, 'Heavy attack (combo x' + h.combo + ')'), el('div', { class: 'figures' },
         card('Heavy hit', fmt(h.avgHit, 0), fmt(h.perHit, 0) + ' before critical hits · heavy multiplier x' + fmt(h.multiplier, 2)),
         card('Heavy critical', pct(h.critChance) + ' × ' + fmt(r.critMultiplier, 2), 'critical chance on heavy attacks'),
         card('Wind-up', h.windUp == null ? '—' : fmt(h.windUp, 2) + ' s', 'an estimate'),
@@ -2067,7 +2068,7 @@ function renderHephaestus() {
     if (r.slide || r.meleeExtra) {
       const x = r.meleeExtra || {};
       if (x.finisher) maths.push(el('p', { class: 'dim' }, 'Finishers (WARFRAME Wiki, Finisher): the hit, with elemental and physical mods counted for half, times the multiple for this kind of weapon; a stealth, back or front finisher is multiplied again by one plus the stealth bonus (+7 on a fully ranked weapon). All of it is Finisher damage, which ignores armour.' + (x.finisher.bonus > 1 ? ' Finishing Touch and Covert Lethality are taken as one more multiplier (×' + fmt(x.finisher.bonus, 2) + '): the wiki says they raise the damage, not how.' : '') + ' Not checked in the game.'));
-      out.push(el('h2', {}, 'Slide, combo and reach'), el('div', { class: 'cards' },
+      out.push(el('h2', {}, 'Slide, combo and reach'), el('div', { class: 'figures' },
         ...(r.slide ? [card('Slide attack', fmt(r.slide.avgHit, 0), fmt(r.slide.hit, 0) + ' before critical hits · x' + fmt(r.slide.multiplier, 2) + ' a normal hit · critical ' + pct(r.slide.critChance))] : []),
         card('Combo', fmt(x.hitsPerTier, 1) + ' hits a tier', 'each hit counts ' + fmt(x.comboPerHit, 2) + (x.comboOnBleed ? ' · every bleed tick adds one more' : '')),
         ...(x.finisher ? [
@@ -2080,7 +2081,7 @@ function renderHephaestus() {
       if (x.armorPerHit) maths.push(el('p', { class: 'dim' }, 'Armour taken off a hit is taken off for good, before percentage armour strips, and is used in the fight with status effects.'));
     }
     if (r.slam) {
-      out.push(el('h2', {}, 'Slam attacks'), el('div', { class: 'cards' },
+      out.push(el('h2', {}, 'Slam attacks'), el('div', { class: 'figures' },
         card('Slam', fmt(r.slam.avgHit, 0), 'at the centre · ' + pct(r.slam.edge) + ' at the edge of ' + (r.slam.radius || '?') + ' m'),
         card('Heavy slam', r.slam.heavyAvgHit == null ? '—' : fmt(r.slam.heavyAvgHit, 0), 'at the centre, combo x' + r.combo + ' · ' + pct(r.slam.heavyEdge) + ' at the edge')));
       maths.push(el('p', { class: 'dim' }, 'Slams: x' + fmt(r.slam.multiplier, 1) + ' weapon damage at the centre of a ' + (r.slam.radius || '?') + ' m area' + (r.slam.slamDamage ? ', slam damage +' + pct(r.slam.slamDamage) : '') + '. The heavy slam is before weaknesses and armour.'));
@@ -2106,7 +2107,9 @@ function renderHephaestus() {
       const at = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Attack'), el('th', {}, 'Per shot'), el('th', {}, 'Critical'), el('th', {}, 'Status'), el('th', {}, 'Kind')));
       for (const p of r.attacks) at.append(el('tr', {}, el('td', {}, p.name), el('td', {}, fmt(p.result.perShot, 1)), el('td', {}, pct(p.result.critChance) + ' × ' + fmt(p.result.critMultiplier, 2)),
         el('td', {}, pct(p.result.statusChance)), el('td', {}, p.shotType === 'AoE' ? 'area' + (p.falloff ? ', down to ' + pct(1 - (Number(p.falloff.Reduction) || 0)) + ' at ' + (p.falloff.EndRange || '?') + ' m' : '') : (p.shotType || ''))));
-      out.push(el('h2', {}, 'Attacks'), el('p', { class: 'dim' }, 'The cards above add these attacks up.'), el('div', { class: 'table-wrap' }, at));
+      // (Redesign, s57) With one attack the table only repeats the figures above: it stays under a box then.
+      if (r.attacks.length > 1) out.push(el('h2', {}, 'Attacks'), el('p', { class: 'dim' }, 'The figures above add these attacks up.'), el('div', { class: 'table-wrap' }, at));
+      else out.push(forgeDetails('attacks', 'Its attack as a table', el('div', { class: 'table-wrap' }, at)));
       maths.push(el('p', { class: 'dim' }, 'Each attack is modded from its own base damage; the cards above add them up. Area attacks are counted at full damage (centre).'));
     }
     maths.push(el('p', { class: 'dim' }, '"Chance a status is this type" is each damage type\'s status weight: a status effect picks its type in proportion to it.'));
@@ -2116,7 +2119,9 @@ function renderHephaestus() {
     const typeBars = PantheonCharts.bars(Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: k, value: Math.round(v * 100) / 100,
       colour: PantheonCharts.damageColour(k) || undefined, icon: typeof damageIcon === 'function' ? damageIcon(k) : null })), { label: 'Damage by type, per shot' });
     // (s54) Why these differ a little from the bench: said on the page.
-    out.push(el('h2', {}, 'Damage by type'), el('p', { class: 'dim', 'data-rounded-note': '1' }, 'As a hit deals it: the game rounds each damage type to steps of 1/32 of the base damage. The bench above lists each type as the Arsenal shows it, before that rounding, so the two can differ a little.'), typeBars, forgeDetails('types', 'Per attack, and the chance a status is each type', el('div', { class: 'table-wrap' }, t)));
+    // (Redesign, s57) One bar split by type, in each type's own colour: what a hit is made of at a glance.
+    const typeStack = PantheonCharts.stackedBar(Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: k, value: Math.round(v * 10) / 10, colour: PantheonCharts.damageColour(k) || undefined })), { label: 'Each shot, by damage type' });
+    out.push(el('h2', {}, 'Damage by type'), typeStack, el('p', { class: 'dim', 'data-rounded-note': '1' }, 'As a hit deals it: the game rounds each damage type to steps of 1/32 of the base damage. The bench above lists each type as the Arsenal shows it, before that rounding, so the two can differ a little.'), forgeDetails('types', 'Each type as a bar, per attack, and the chance a status is each type', typeBars, el('div', { class: 'table-wrap' }, t)));
 
     const enemy = wiki && wiki.enemies && wiki.enemies[forge.target.name];
     let versus = null, fight = null, shownLevel = forge.target.level; // for the headline (the level the game shows)
@@ -2124,15 +2129,22 @@ function renderHephaestus() {
       const target = PantheonWeapon.scaleEnemy(enemy, forge.target.level, forge.target.steelPath);
       const v = r.attacks ? PantheonAttacks.versusMode(PantheonWeapon.versusTarget, r, target, wiki.damage, forge.target.strip) : PantheonWeapon.versusTarget(r, target, wiki.damage, forge.target.strip);
       versus = v; shownLevel = target.level;
+      // (Redesign, s57) The enemy as pictures: its pool (shields, then health) as one bar, and how much of a hit its
+      // armour lets through as a meter; then the figures.
+      const through = Math.max(0, Math.min(1, Number(v.armorFactor) || 0));
       out.push(el('h2', {}, 'Against ' + forge.target.name + ' (' + target.faction + ', level ' + target.level + ')'),
-        el('div', { class: 'cards' },
+        el('div', { class: 'target-pic' },
+          PantheonCharts.stackedBar([{ label: 'Shields', value: Math.round(target.shield), colour: 'var(--info)' }, { label: 'Health', value: Math.round(target.health), colour: 'var(--fail)' }].filter(x => x.value > 0), { label: 'What it takes to kill' }),
+          el('div', { class: 'armor-meter', role: 'img', 'aria-label': 'Armour ' + fmt(target.armor, 0) + ': ' + Math.round(through * 100) + '% of a hit reaches its health' },
+            el('span', { class: 'figure-name' }, 'Armour ' + fmt(target.armor, 0) + ' lets ' + Math.round(through * 100) + '% of a hit through to health'),
+            el('div', { class: 'meter' }, el('i', { style: 'width:' + (through * 100).toFixed(1) + '%' })))),
+        el('div', { class: 'figures' },
           card('Time to kill', fmt(v.ttk, 2) + ' s', 'hits only, no reloads or status effects'),
-          card('Target', fmt(target.health, 0) + ' health', fmt(target.shield, 0) + ' shield · ' + fmt(target.armor, 0) + ' armour'),
           card('Damage a second to health', fmt(v.healthDps, 0), v.bane > 1 ? 'with your faction mod (×' + fmt(v.bane, 2) + ')' : 'after weaknesses and armour'),
           card('Damage a second to shields', target.shield ? fmt(v.shieldDps, 0) : '—', target.shield ? 'armour does not protect shields' : 'no shields')));
       maths.push(el('p', { class: 'dim' }, 'Against ' + forge.target.name + ': direct hits, body shots, no reloads. Armour lets ×' + fmt(v.armorFactor, 3) + ' of the damage through to health; weaknesses and resistances come from the wiki\'s damage-type table'
         + (v.bane > 1 ? '; the faction mod multiplies by ×' + fmt(v.bane, 2) : '') + '. Shields take no armour reduction.'));
-      if (v.heavyHits != null) out.push(el('div', { class: 'cards' },
+      if (v.heavyHits != null) out.push(el('div', { class: 'figures' },
         card('Heavy hit to health', fmt(v.heavyToHealth, 0), 'after weaknesses and armour'),
         card('Heavies to kill', String(v.heavyHits), 'at combo x' + r.heavy.combo)));
       if (v.heavyHits != null) maths.push(el('p', { class: 'dim' }, 'Heavy attacks against the target: the average critical hit, direct hits only, no forced status effects.'));
@@ -2147,10 +2159,21 @@ function renderHephaestus() {
         for (const [k, n] of Object.entries(sim.dealt).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])) split.append(el('tr', {}, el('td', {}, k === 'direct' ? 'Hits' : k === 'Blast' ? 'Blast (detonations)' : k + ' (damage over time)'), el('td', {}, pct(sim.total ? n / sim.total : 0))));
         const procs = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Status'), el('th', {}, 'Times a second'), el('th', {}, 'Most stacks')));
         for (const [k, n] of Object.entries(sim.procsPerSecond).sort((a, b) => b[1] - a[1])) procs.append(el('tr', {}, el('td', {}, k), el('td', {}, fmt(n, 2)), el('td', {}, k === 'Heat' ? (lastStacks.Heat ? 'burning' : '—') : lastStacks[k] != null ? fmt(lastStacks[k], 1) : '—')));
-        out.push(el('h2', {}, 'With status effects'), el('div', { class: 'cards' },
-          card('Time to kill', sim.ttk == null ? 'over ' + sim.seconds.toFixed(0) + ' s' : fmt(sim.ttk, 2) + ' s', 'with reloads and status effects · hits only: ' + fmt(v.ttk, 2) + ' s'),
-          card('From status', pct(sim.statusShare), 'of the damage came from status effects over time')),
-          el('div', { class: 'table-wrap' }, split), el('div', { class: 'table-wrap' }, procs));
+        // (Redesign, s57) Pictures first: the two times to kill side by side, where the damage came from as one bar, and
+        // each status as a bar of how often it lands, with its stacks against its limit. The tables stay under a box.
+        const W0 = PantheonCharts, dealtParts = Object.entries(sim.dealt).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
+          .map(([k, n]) => ({ label: k === 'direct' ? 'Hits' : k === 'Blast' ? 'Blast detonations' : k + ' ticks', value: Math.round(n), colour: k === 'direct' ? 'var(--text-dim)' : W0.damageColour(k) || undefined }));
+        const ttkBars = W0.bars([{ label: 'Hits only', value: v.ttk, text: fmt(v.ttk, 2) + ' s', colour: 'var(--text-dim)' },
+          { label: 'With status and reloads', value: sim.ttk == null ? sim.seconds : sim.ttk, text: sim.ttk == null ? 'over ' + sim.seconds.toFixed(0) + ' s' : fmt(sim.ttk, 2) + ' s', colour: 'var(--accent)' }], { label: 'Time to kill (shorter is better)' });
+        const capOf = k => (PantheonStatus.RULES[k] && isFinite(PantheonStatus.RULES[k].cap) ? PantheonStatus.RULES[k].cap : null);
+        const statusBars = W0.bars(Object.entries(sim.procsPerSecond).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: k, value: Math.round(n * 100) / 100, colour: W0.damageColour(k) || undefined,
+          icon: typeof damageIcon === 'function' ? damageIcon(k) : null,
+          text: fmt(n, 2) + ' a second · ' + (k === 'Heat' ? (lastStacks.Heat ? 'burning' : 'not lit') : lastStacks[k] != null ? fmt(lastStacks[k], 1) + (capOf(k) ? ' of ' + capOf(k) : '') + ' stacks' : 'none held') })), { label: 'Statuses landed a second' });
+        out.push(el('h2', {}, 'With status effects'),
+          el('div', { class: 'figure-name' }, 'Time to kill, shorter is better'), ttkBars,
+          el('div', { class: 'figure-name' }, 'Where the damage came from · ' + pct(sim.statusShare) + ' from status effects'), W0.stackedBar(dealtParts, { label: 'Damage dealt in the fight' }),
+          el('div', { class: 'figure-name' }, 'Statuses landed a second, and the most stacks held'), statusBars,
+          forgeDetails('statusTables', 'As tables', el('div', { class: 'table-wrap' }, split), el('div', { class: 'table-wrap' }, procs)));
         maths.push(el('p', { class: 'dim' }, 'With status effects: an expected-value fight in 0.05 s steps against this one target: each projectile procs its status chance, split by each damage type\'s share; Viral, Magnetic, Corrosive, Heat, Cold and Puncture stacks change the following hits; Slash, Heat, Toxin, Electricity and Gas tick, and Blast stacks go off after 1.5 s or all at once at 10 (wiki formulas, faction counted twice). Not counted: ' + sim.notModelled.join('; ') + '.'),
           el('p', { class: 'dim' }, 'Estimates in the fight: status duration mods lengthen every status; Slash bleed hits shields like other damage; Blast detonations go through shields and armour like a hit; 10 Cold stacks count as frozen while procs keep them up (the game freezes for 3 s, then leaves 3 stacks).'));
       }
