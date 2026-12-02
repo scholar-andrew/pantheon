@@ -111,7 +111,9 @@ function ebisuCard(r, rep) {
   const head = el('div', { class: 'syn-head' },
     B && B.syndicateEmblemId(r.name) ? itemPicture(B.syndicateEmblemId(r.name), 'm', '') : null,
     el('div', { class: 'syn-title' }, el('strong', {}, r.name),
-      el('span', { class: 'dim' }, r.maxRank > 0 ? 'Rank ' + r.rank + ' of ' + r.maxRank + (r.hostile ? ' · hostile to you' : '') : r.noStanding ? '' : 'No ranks')));
+      el('span', { class: 'dim' }, r.maxRank > 0 ? 'Rank ' + r.rank + ' of ' + r.maxRank + (r.hostile ? ' · hostile to you' : '') : r.noStanding ? '' : 'No ranks'),
+      // (Redesign, s57) The ranks as pips: lit up to yours (none lit when hostile).
+      r.maxRank > 0 ? el('span', { class: 'rank-pips', role: 'img', 'aria-label': 'Rank ' + r.rank + ' of ' + r.maxRank }, ...Array.from({ length: r.maxRank }, (_, k) => el('i', { class: !r.hostile && k < r.rank ? 'on' : '' }))) : null));
   const kids = [head];
   if (!r.noStanding) {
     if (r.rankLimit != null && r.rankLimit !== 0) kids.push(el('div', { class: 'syn-line' }, ebisuBar(Math.abs(r.rankStanding), Math.abs(r.rankLimit), 'Standing in this rank'),
@@ -147,14 +149,17 @@ function ebisuCard(r, rep) {
 function ebisuStandingTab(rep) {
   const S = PantheonStanding, parts = [];
   // The day's limit and the reset.
-  const cards = el('div', { class: 'cards' },
-    el('div', { class: 'card' }, el('h2', {}, 'Daily standing limit'), el('div', { class: 'value' }, ebisuNumber(rep.dailyCap)),
-      el('div', { class: 'note' }, '16,000 + 500 for each Mastery Rank (yours: ' + rep.masteryRank + '). It resets in ' + ebisuIn(rep.nextResetAt - Date.now()) + ' (00:00 UTC).')),
-    el('div', { class: 'card' }, el('h2', {}, 'Relay syndicates, left today'), el('div', { class: 'value' }, ebisuNumber(rep.relayLeftToday)),
-      el('div', { class: 'note' }, 'One limit shared by the six relay syndicates. Medallions do not use it up.')),
-    el('div', { class: 'card' }, el('h2', {}, 'Trade-ins you hold'), el('div', { class: 'value' }, ebisuNumber(rep.factions.reduce((s, r) => s + r.stashValue, 0) + rep.flexible.reduce((s, x) => s + x.value, 0))),
-      el('div', { class: 'note' }, 'Standing they are worth in all, across every syndicate.')));
-  parts.push(cards);
+  // (Redesign, s57) The day at a glance: what is left of the daily limit as a ring, and what the trade-ins are worth.
+  const worth = rep.factions.reduce((s, r) => s + r.stashValue, 0) + rep.flexible.reduce((s, x) => s + x.value, 0);
+  const used = rep.dailyCap > 0 ? Math.max(0, Math.min(1, 1 - (rep.relayLeftToday || 0) / rep.dailyCap)) : 0;
+  parts.push(el('div', { class: 'hero' },
+    el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Relay syndicates, left today'),
+      el('div', { class: 'ebisu-left' }, typeof PantheonCharts !== 'undefined' ? PantheonCharts.scoreRing(Math.round(used * 100), 100, { size: 84, text: Math.round(used * 100) + '%', label: 'used', colour: 'var(--accent)' }) : null,
+        el('div', {}, el('div', { class: 'hero-num' }, el('b', {}, ebisuNumber(rep.relayLeftToday)), el('span', {}, 'of ' + ebisuNumber(rep.dailyCap))),
+          el('div', { class: 'hero-sub' }, 'One limit for the six relay syndicates (16,000 + 500 for each Mastery Rank; yours ' + rep.masteryRank + '). Resets in ' + ebisuIn(rep.nextResetAt - Date.now()) + '.')))),
+    el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Trade-ins you hold'),
+      el('div', { class: 'hero-num' }, el('b', {}, ebisuNumber(worth)), el('span', {}, 'standing')),
+      el('div', { class: 'hero-sub' }, rep.dailyCap > 0 ? 'About ' + Math.round(worth / rep.dailyCap * 10) / 10 + ' days of the daily limit, across every syndicate. Medallions skip the limit.' : 'Across every syndicate.'))));
   if (rep.capIsEstimated) parts.push(el('p', { class: 'dim', role: 'status' }, 'Your inventory was last read before today\'s reset, so "left today" assumes the full limit until the next read.'));
 
   // The tips, in the order the rules give them.
@@ -162,7 +167,7 @@ function ebisuStandingTab(rep) {
     const MARK = { covered: '✓', low: '!', maxed: '■', hostile: '✗', rank: '▲', backlog: '…', flex: '↔' };
     const shownTips = ebisuState.allTips ? rep.tips : rep.tips.slice(0, 10);
     parts.push(el('section', { class: 'section' }, el('h2', {}, 'Worth knowing'),
-      el('ul', { class: 'plain syn-tips' }, ...shownTips.map(t => el('li', { class: 'syn-tip syn-tip-' + t.kind }, el('span', { class: 'syn-tip-mark', 'aria-hidden': 'true' }, MARK[t.kind] || '•'), el('span', {}, t.text)))),
+      el('ul', { class: 'plain syn-tips ebisu-tips' }, ...shownTips.map(t => el('li', { class: 'figure syn-tip syn-tip-' + t.kind }, el('span', { class: 'syn-tip-mark', 'aria-hidden': 'true' }, MARK[t.kind] || '•'), el('span', {}, t.text)))),
       rep.tips.length > 10 ? el('button', { class: 'btn btn-quiet', type: 'button', 'aria-expanded': String(ebisuState.allTips), onclick: () => { ebisuState.allTips = !ebisuState.allTips; ebisuRedraw(); } },
         ebisuState.allTips ? 'Show the first ten' : 'Show all ' + rep.tips.length) : null));
   }
@@ -179,8 +184,9 @@ function ebisuStandingTab(rep) {
   // Trade-ins more than one syndicate takes.
   const flex = rep.flexible.filter(x => x.count > 0);
   if (flex.length) parts.push(el('section', { class: 'section' }, el('h2', {}, 'Trade-ins several syndicates take'),
-    el('ul', { class: 'plain' }, ...flex.map(x => el('li', { class: 'reward-item' }, itemPicture(x.type, 's', ''),
-      ebisuNumber(x.count) + ' × ' + x.name + ' = ' + ebisuNumber(x.value) + ' standing. ' + (x.bestTarget && x.bestRoom > 0 ? 'Best spent on ' + x.bestTarget + ' (' + ebisuNumber(x.bestRoom) + ' still to max there).' : 'Every syndicate that takes them is covered: keep them for after you spend standing.'))))));
+    el('div', { class: 'miss-cards no-names' }, ...flex.map(x => el('div', { class: 'figure miss-card' }, el('span', { class: 'miss-pic' }, itemPicture(x.type, 'm', '')),
+      el('div', { class: 'figure-name' }, ebisuNumber(x.count) + ' \u00d7 ' + x.name), el('div', { class: 'figure-value' }, ebisuNumber(x.value)),
+      el('div', { class: 'figure-note' }, x.bestTarget && x.bestRoom > 0 ? 'best spent on ' + x.bestTarget + ' (' + ebisuNumber(x.bestRoom) + ' still to max there)' : 'every syndicate that takes them is covered: keep them for after you spend'))))));
 
   parts.push(plainDetails('ebisu.standing.how', 'How we worked it out',
     el('p', { class: 'dim' }, 'Your inventory counts standing from rank 0 up; the game shows it within the current rank. Each rank holds 5,000, 22,000, 44,000, 70,000, 99,000 and 132,000 standing, so max is 372,000 at rank 5. Below zero the ranks hold 5,000, 22,000 and 44,000.'),
@@ -417,7 +423,9 @@ function ebisuShopList(rep, ctx) {
       emblem ? itemPicture(emblem, 'm', '') : null,
       el('span', { class: 'shop-tile-text' }, el('strong', {}, name), el('span', { class: 'dim' }, list.length + (list.length === 1 ? ' ware' : ' wares') + ' \u00b7 ' + lack + ' you do not have'),
         can ? el('span', { class: 'ok' }, can + ' you can pay for now') : null, fresh ? el('span', { class: 'shop-now' }, fresh + ' in this rotation you do not have') : null,
-        when ? el('span', { class: 'dim' }, when) : null, row && row.maxRank > 0 ? el('span', { class: 'dim' }, 'Your rank: ' + row.rank + ' of ' + row.maxRank) : null));
+        when ? el('span', { class: 'dim' }, when) : null, row && row.maxRank > 0 ? el('span', { class: 'dim' }, 'Your rank: ' + row.rank + ' of ' + row.maxRank) : null,
+        // (Redesign, s57) How much of what it sells you already have, as a bar.
+        linked.length ? el('span', { class: 'meter shop-own', role: 'img', 'aria-label': (linked.length - lack) + ' of ' + linked.length + ' owned' }, el('i', { style: 'width:' + ((linked.length - lack) / linked.length * 100).toFixed(1) + '%' })) : null));
   };
   for (const g of PantheonStanding.groups(rep)) {
     const tiles = g.rows.map(r => shopTile(r.tag, r.name, r)).filter(Boolean);

@@ -169,3 +169,14 @@
 .miss-pic { position: absolute; top: 8px; right: 8px; }
 .miss-pic img { width: 44px; height: 44px; object-fit: contain; }
 .miss-where { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Shops (Ebisu) in the new style (redesign, s57). */
+.ebisu-left { display: flex; gap: 16px; align-items: center; }
+.ebisu-left .ch-ring { margin: 0; display: grid; justify-items: center; gap: 2px; }
+.ebisu-left figcaption { font-size: calc(12px * var(--scale)); color: var(--text-dim); }
+.rank-pips { display: inline-flex; gap: 3px; margin-left: 8px; vertical-align: middle; }
+.rank-pips i { width: 14px; height: 5px; border-radius: 3px; background: var(--track); }
+.rank-pips i.on { background: var(--accent); }
+.ebisu-tips { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+.ebisu-tips .figure { display: flex; gap: 8px; align-items: flex-start; }
+.shop-own { display: block; margin-top: 6px; width: 100%; }
