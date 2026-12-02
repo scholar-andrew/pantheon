@@ -93,9 +93,21 @@ function renderSeshat() {
       el('th', {}, tot.seconds ? PantheonGoals.duration(tot.seconds) : '—'), el('th', {}, tot.rushPlat ? ganeshaNumber(tot.rushPlat) + ' platinum' : '—'),
       el('th', {}, tot.missingKinds ? tot.missingKinds + (tot.missingKinds === 1 ? ' thing' : ' things') : 'nothing')));
     const wait = S.daysToCover(tot.creditsShort, pace('credits'));
-    tabsOf.costs.push(el('section', { class: 'section' }, el('h2', {}, 'What your goals cost'), el('div', { class: 'table-wrap' }, t),
-      el('p', {}, 'Credits: ' + ganeshaNumber(tot.credits) + ' needed · you have ' + ganeshaNumber(tot.creditsHeld) + (tot.creditsShort ? ' · ' + ganeshaNumber(tot.creditsShort) + ' short' : ' · enough')),
-      wait != null ? el('p', {}, 'At last week\'s pace (' + seshatSigned(pace('credits')) + ' credits a day): ' + seshatDays(wait) + ' to earn the rest.') : null,
+    // (Redesign, s57) The totals as a hero (a ring of the credits you hold against what the goals need), the rest as
+    // figures, each goal's credits as a bar; the table under a box.
+    const C = typeof PantheonCharts !== 'undefined' ? PantheonCharts : null;
+    const fig = (name, value, note) => el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, name), el('div', { class: 'figure-value' }, value), note ? el('div', { class: 'figure-note' }, note) : null);
+    tabsOf.costs.push(el('section', { class: 'section' }, el('h2', {}, 'What your goals cost'),
+      el('div', { class: 'hero' }, el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Credits'),
+        el('div', { class: 'ebisu-left' }, C ? C.scoreRing(Math.min(tot.creditsHeld, tot.credits), Math.max(1, tot.credits), { size: 84, text: tot.credits ? Math.min(100, Math.round(tot.creditsHeld / tot.credits * 100)) + '%' : '✓', label: 'of the credits held', colour: tot.creditsShort ? 'var(--wait)' : 'var(--ok)' }) : null,
+          el('div', {}, el('div', { class: 'hero-num' }, el('b', {}, ganeshaNumber(tot.credits)), el('span', {}, 'credits needed')),
+            el('div', { class: 'hero-sub' }, 'you have ' + ganeshaNumber(tot.creditsHeld) + (tot.creditsShort ? ', ' + ganeshaNumber(tot.creditsShort) + ' short' : ', enough')),
+            wait != null ? el('div', { class: 'hero-sub dim' }, 'At last week\'s pace (' + seshatSigned(pace('credits')) + ' a day): ' + seshatDays(wait) + ' to earn the rest.') : null)))),
+      el('div', { class: 'figures section' },
+        fig('Builds', String(tot.crafts)), fig('Build time', tot.seconds ? PantheonGoals.duration(tot.seconds) : '—', 'the longest goal'),
+        fig('Platinum to rush', tot.rushPlat ? ganeshaNumber(tot.rushPlat) : '—'), fig('Still to get', tot.missingKinds ? String(tot.missingKinds) : '✓', tot.missingKinds ? (tot.missingKinds === 1 ? 'thing' : 'things') : 'nothing')),
+      C && costs.rows.length > 1 ? el('div', {}, el('h3', {}, 'Credits for each goal'), C.bars(costs.rows.map((r, i) => ({ label: (i + 1) + '. ' + seshatGoalName(r.goal), value: r.credits, text: ganeshaNumber(r.credits) + (r.creditsShort ? ' (' + ganeshaNumber(r.creditsShort) + ' short)' : '') + (r.seconds ? ' · ' + PantheonGoals.duration(r.seconds) : '') })), { label: 'Credits for each goal' })) : null,
+      plainDetails('seshat.costTable', 'As a table, goal by goal', el('div', { class: 'table-wrap' }, t)),
       el('p', { class: 'dim' }, 'What\'s still to get, and where from, is in Ganesha.')));
   }
 
@@ -105,8 +117,13 @@ function renderSeshat() {
   const markParts = [el('h2', {}, 'Set aside for your goals')];
   if (!active.length) markParts.push(el('p', { class: 'dim' }, 'Nothing is set aside: you have no goals.'));
   else {
-    markParts.push(el('p', {}, 'Credits: ' + ganeshaNumber(marks.credits.reserved) + ' set aside · ' + ganeshaNumber(marks.credits.free) + ' free'
+    // (Redesign, s57) Credits as one bar of set aside, free and still needed; what you own as bars of set aside and free.
+    const C2 = typeof PantheonCharts !== 'undefined' ? PantheonCharts : null;
+    if (C2) markParts.push(el('h3', {}, 'Credits'), C2.stackedBar([{ label: 'Set aside', value: marks.credits.reserved }, { label: 'Free', value: marks.credits.free }].concat(marks.credits.short ? [{ label: 'Still needed', value: marks.credits.short }] : []), { label: 'Credits' }));
+    if (!C2) markParts.push(el('p', {}, 'Credits: ' + ganeshaNumber(marks.credits.reserved) + ' set aside · ' + ganeshaNumber(marks.credits.free) + ' free'
       + (marks.credits.short ? ' · your goals need ' + ganeshaNumber(marks.credits.short) + ' more' : '')));
+    if (C2 && marks.rows.length) markParts.push(el('h3', {}, 'What you own'), C2.stackedBars(marks.rows.slice(0, 15).map(r => ({ label: ganeshaName(r.id), parts: [{ label: 'Set aside', value: r.reserved }, { label: 'Free', value: r.free }] })), { label: 'What you own, set aside and free' }),
+      marks.rows.length > 15 ? el('p', { class: 'dim' }, 'The ' + marks.rows.length + ' things your goals use are all in the table below.') : null);
     markParts.push(el('p', { class: 'dim' }, 'Free means safe to spend or sell: no goal needs it.'));
     if (!marks.rows.length) markParts.push(el('p', { class: 'dim' }, 'Your goals don\'t need anything you own yet.'));
     else {
@@ -114,8 +131,8 @@ function renderSeshat() {
       const shown = seshatShowAll ? marks.rows : marks.rows.slice(0, 40);
       for (const r of shown) t.append(el('tr', {}, el('td', {}, pic(r.id), ' ' + ganeshaName(r.id)), el('td', {}, ganeshaNumber(r.held)), el('td', {}, ganeshaNumber(r.reserved)),
         el('td', {}, r.free ? ganeshaNumber(r.free) : 'none'), el('td', { class: 'dim' }, goalsOf(r.by))));
-      markParts.push(el('div', { class: 'table-wrap' }, t));
-      if (marks.rows.length > 40) markParts.push(el('p', {}, el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { seshatShowAll = !seshatShowAll; seshatRedraw(); } }, seshatShowAll ? 'Show the first 40' : 'Show all ' + marks.rows.length)));
+      markParts.push(plainDetails('seshat.asideTable', 'As a table, with the goals each is for', el('div', { class: 'table-wrap' }, t),
+        marks.rows.length > 40 ? el('p', {}, el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { seshatShowAll = !seshatShowAll; seshatRedraw(); } }, seshatShowAll ? 'Show the first 40' : 'Show all ' + marks.rows.length)) : null));
     }
   }
   tabsOf.aside.push(el('section', { class: 'section' }, ...markParts));
@@ -132,10 +149,19 @@ function renderSeshat() {
       span.lines.forEach((l, i) => t.append(el('tr', {}, el('td', {}, i === 0 ? span.name : ''), el('td', {}, l.name), el('td', {}, l.gained ? ganeshaNumber(l.gained) : '—'), el('td', {}, l.spent ? ganeshaNumber(l.spent) : '—'),
         el('td', {}, l.net ? seshatSigned(l.net) : '0'), el('td', { class: 'dim' }, l.perDay == null ? 'too short to say' : seshatSigned(l.perDay)))));
     }
-    flowParts.push(el('div', { class: 'table-wrap' }, t));
+    // (Redesign, s57) The last 7 days as a card per currency (net a day large, earned against spent as a bar); every
+    // span in the table under a box; what moved most as bars.
+    const C3 = typeof PantheonCharts !== 'undefined' ? PantheonCharts : null;
+    if (week && week.records && C3) flowParts.push(el('h3', {}, 'The last 7 days'), el('div', { class: 'cov-cards' }, ...week.lines.map(l => el('section', { class: 'figure cov-card' + (l.net < 0 ? ' cov-gap' : '') },
+      el('div', { class: 'figure-name' }, l.name),
+      el('div', { class: 'hero-num' }, el('b', {}, l.perDay == null ? seshatSigned(l.net) : seshatSigned(l.perDay)), el('span', {}, l.perDay == null ? 'in all' : 'a day')),
+      C3.stackedBar([{ label: 'Earned', value: l.gained || 0 }, { label: 'Spent', value: l.spent || 0 }], { label: l.name + ', earned and spent' })))));
+    flowParts.push(plainDetails('seshat.flowTable', 'Every span as a table', el('div', { class: 'table-wrap' }, t)));
     flowParts.push(el('p', { class: 'dim' }, 'Estimate: you earned and spent at least this much. Recorded since ' + formatLocal(flows.since) + '.'));
     const moved = S.movers(history, now, 7 * 86400000, 12);
-    const list = rows => el('ul', { class: 'plain' }, ...rows.map(m => el('li', {}, pic(m.id), ' ', ganeshaName(m.id) + (m.kind === 'Recipes' && !/blueprint/i.test(ganeshaName(m.id)) ? ' (blueprint)' : '') + ': ' + ganeshaNumber(m.amount))));
+    const nameOf = m => ganeshaName(m.id) + (m.kind === 'Recipes' && !/blueprint/i.test(ganeshaName(m.id)) ? ' (blueprint)' : '');
+    const list = rows => C3 ? C3.bars(rows.map(m => ({ label: nameOf(m), value: m.amount, text: ganeshaNumber(m.amount) })), { label: 'What moved' })
+      : el('ul', { class: 'plain' }, ...rows.map(m => el('li', {}, pic(m.id), ' ', nameOf(m) + ': ' + ganeshaNumber(m.amount))));
     if (moved.gained.length || moved.spent.length) {
       flowParts.push(el('h3', {}, 'What moved most in the last 7 days'));
       flowParts.push(el('div', { class: 'cards' },
@@ -168,8 +194,18 @@ function renderSeshat() {
     for (const r of shown) { const p = seshatPrices[r.name]; t.append(el('tr', {}, el('td', {}, pic(r.id), ' ' + r.name), el('td', {}, ganeshaNumber(r.free) + (r.count > r.free ? ' of ' + ganeshaNumber(r.count) : '')),
       el('td', {}, r.each != null ? (Math.round(r.each * 10) / 10).toLocaleString('en-US') + ' platinum' : r.asked ? 'no trades found' : '—'), el('td', {}, r.each != null ? ganeshaNumber(r.worth) + ' platinum' : '—'),
       el('td', { class: 'dim' }, p ? ganeshaNumber(p.volume) + ' sold, ' + ganeshaNumber(p.low) + ' to ' + ganeshaNumber(p.high) + ' platinum' : ''))); }
-    sellParts.push(el('div', { class: 'table-wrap' }, t));
-    if (worth.rows.length > 40) sellParts.push(el('p', {}, el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { seshatSellAll = !seshatSellAll; seshatRedraw(); } }, seshatSellAll ? 'Show the first 40' : 'Show all ' + worth.rows.length)));
+    // (Redesign, s57) What the spare parts are worth: the total large, the most valuable as bars; the table under a box.
+    const priced = worth.rows.filter(r => r.each != null).sort((a, b) => b.worth - a.worth);
+    if (priced.length && typeof PantheonCharts !== 'undefined') sellParts.push(
+      el('div', { class: 'figures' },
+        el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'Worth together'), el('div', { class: 'figure-value' }, ganeshaNumber(worth.total)), el('div', { class: 'figure-note' }, 'platinum, ' + worth.priced + ' priced')),
+        el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'Spare kinds'), el('div', { class: 'figure-value' }, String(spare.length)), el('div', { class: 'figure-note' }, worth.unasked ? worth.unasked + ' not priced yet' : 'every one priced'))),
+      el('h3', {}, 'Worth the most'), PantheonCharts.bars(priced.slice(0, 15).map(r => ({ label: r.name + (r.free > 1 ? ' ×' + r.free : ''), value: r.worth, text: ganeshaNumber(r.worth) + ' platinum (' + (Math.round(r.each * 10) / 10).toLocaleString('en-US') + ' each)' })), { label: 'Spare Prime parts by worth' }));
+    // (Before any price is in, the list itself is the content: it stays open.)
+    const sellTable = [el('div', { class: 'table-wrap' }, t),
+      worth.rows.length > 40 ? el('p', {}, el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { seshatSellAll = !seshatSellAll; seshatRedraw(); } }, seshatSellAll ? 'Show the first 40' : 'Show all ' + worth.rows.length)) : null];
+    if (priced.length && typeof PantheonCharts !== 'undefined') sellParts.push(plainDetails('seshat.sellTable', 'Every spare part as a table', ...sellTable));
+    else sellParts.push(...sellTable);
     sellParts.push(el('p', { class: 'dim' }, 'Prices are what players paid each other on warframe.market over the last week, the middle price of each day weighted by how many sold. Pressing "Get prices" asks that site about each part by name, one at a time; nothing about you is sent. A price is kept for six hours.'));
   }
   tabsOf.sell = [el('section', { class: 'section' }, ...sellParts)];
