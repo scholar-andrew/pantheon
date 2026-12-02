@@ -113,9 +113,18 @@ function omoikaneLadderSection() {
     result.lines.forEach((l, i) => t.append(el('tr', {}, el('td', {}, String(i + 1)), el('td', {}, l.mod.name + ' ' + l.from + ' \u2192 ' + l.to + ' ', el('span', { class: 'dim' }, '(' + where(l) + ')')),
       el('td', {}, '+' + share(l.gain)), el('td', {}, ganeshaNumber(l.endo)), el('td', {}, ganeshaNumber(l.credits)),
       el('td', {}, ganeshaNumber(l.totalEndo) + (l.affordable === false ? ' (more than you hold)' : '')), el('td', {}, '+' + share(l.totalGain)))));
-    kids.push(el('div', { class: 'table-wrap' }, t));
     const last = result.lines[result.lines.length - 1];
     const can = result.lines.filter(l => l.affordable).length;
+    // (Redesign, s57) The steps as bars of what each gains, in the order to spend; the ones your Endo does not reach
+    // yet are dimmed. The totals as figures; the table under a box.
+    if (typeof PantheonCharts !== 'undefined') {
+      kids.push(el('div', { class: 'figures' },
+        el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'All of it'), el('div', { class: 'figure-value' }, '+' + share(last.totalGain)), el('div', { class: 'figure-note' }, result.lines.length + (result.lines.length === 1 ? ' step' : ' steps'))),
+        el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'Endo'), el('div', { class: 'figure-value' }, ganeshaNumber(last.totalEndo)), el('div', { class: 'figure-note' }, ganeshaNumber(last.totalCredits) + ' credits')),
+        endoHeld == null ? null : el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'You hold'), el('div', { class: 'figure-value' }, ganeshaNumber(endoHeld)), el('div', { class: 'figure-note' }, can === result.lines.length ? 'pays for every step' : can ? 'pays for the first ' + can : 'pays for none yet'))),
+        PantheonCharts.bars(result.lines.map((l, i) => ({ label: (i + 1) + '. ' + l.mod.name + ' ' + l.from + '→' + l.to, value: l.gain, text: '+' + share(l.gain) + ' · ' + ganeshaNumber(l.endo) + ' Endo' + (l.affordable === false ? ' (not yet)' : ''), colour: l.affordable === false ? 'var(--track)' : undefined })), { label: 'What each rank-up gains, in the order to spend' }),
+        plainDetails('omoikane.ladderTable', 'As a table, with credits and the running totals', el('div', { class: 'table-wrap' }, t)));
+    } else kids.push(el('div', { class: 'table-wrap' }, t));
     kids.push(el('p', {}, 'All of it: +' + share(last.totalGain) + ' for ' + ganeshaNumber(last.totalEndo) + ' Endo and ' + ganeshaNumber(last.totalCredits) + ' credits.'
       + (endoHeld == null ? '' : ' You hold ' + ganeshaNumber(endoHeld) + ' Endo, which pays for ' + (can === result.lines.length ? 'every step.' : can ? 'the first ' + can + (can === 1 ? ' step.' : ' steps.') : 'none of the steps yet.'))));
   }
@@ -158,15 +167,21 @@ function omoikaneInterplaySection() {
   const lifts = r.pairs.filter(p => p.kind === 'lift'), overlaps = r.pairs.filter(p => p.kind === 'overlap');
   const bad = r.findings.filter(f => f.level === 'bad').length, warn = r.findings.filter(f => f.level === 'warn').length + overlaps.length;
   const good = r.findings.filter(f => f.level === 'good').length + lifts.length;
-  kids.push(el('p', {}, el('b', {}, (bad ? bad + ' conflict' + (bad === 1 ? '' : 's') + ' to fix' : warn ? warn + ' thing' + (warn === 1 ? '' : 's') + ' working against each other' : 'No conflicts found')
-    + (good ? ', ' + good + ' synerg' + (good === 1 ? 'y' : 'ies') : '') + '.'), ' ', el('span', { class: 'dim' }, entry.label + ', ' + against + '.')));
-  if (r.findings.length) kids.push(el('ul', {}, ...r.findings.map(f => el('li', {}, el('b', {}, mark[f.level] + ' ' + f.title + '. '), f.why))));
-  const pairRows = (list, head) => {
-    const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Pair'), el('th', {}, head), el('th', {}, 'What the first adds'), el('th', {}, 'Why')));
-    for (const p of list.slice(0, 6)) t.append(el('tr', {}, el('td', {}, p.a + ' + ' + p.b), el('td', {}, '×' + (Math.round(p.factor * 100) / 100).toFixed(2)),
-      el('td', {}, '+' + share(p.withOther) + ' beside the second, +' + share(p.withoutOther) + ' without it'), el('td', {}, p.why || el('span', { class: 'dim' }, 'found by testing the pair'))));
-    return el('div', { class: 'table-wrap' }, t);
-  };
+  // (Redesign, s57) The verdict as a pill and the counts as tiles; the findings as rows edged by their level.
+  kids.push(el('p', { class: 'th-verdict' }, el('span', { class: 'th-pill ' + (bad ? 'th-bad' : warn ? 'th-warn' : 'th-fine') }, bad ? bad + ' conflict' + (bad === 1 ? '' : 's') + ' to fix' : warn ? warn + ' thing' + (warn === 1 ? '' : 's') + ' working against each other' : 'No conflicts found'),
+    el('span', { class: 'dim' }, entry.label + ', ' + against + '.')));
+  kids.push(el('div', { class: 'figures th-tiles' },
+    el('div', { class: 'figure th-tile th-bad' }, el('div', { class: 'figure-name' }, 'Conflicts'), el('div', { class: 'figure-value' }, String(bad))),
+    el('div', { class: 'figure th-tile th-warn' }, el('div', { class: 'figure-name' }, 'Working against each other'), el('div', { class: 'figure-value' }, String(warn))),
+    el('div', { class: 'figure th-tile th-fine' }, el('div', { class: 'figure-name' }, 'Synergies'), el('div', { class: 'figure-value' }, String(good)))));
+  const LEVEL_CLASS = { bad: 'th-bad', warn: 'th-warn', good: 'th-fine', info: '' };
+  if (r.findings.length) kids.push(el('ul', { class: 'om-findings' }, ...r.findings.map(f => el('li', { class: 'th-card ' + (LEVEL_CLASS[f.level] || '') }, el('b', {}, mark[f.level] + ' ' + f.title + '. '), f.why))));
+  // (Redesign, s57) Each pair as a card: the two mods, how much more (or less) they do together large, why.
+  const pairRows = (list, head) => el('div', { class: 'cov-cards' }, ...list.slice(0, 6).map(p => el('section', { class: 'figure cov-card' + (p.factor < 1 ? ' cov-gap' : ' lugh-full') },
+    el('div', { class: 'figure-name' }, p.a + ' + ' + p.b),
+    el('div', { class: 'hero-num' }, el('b', {}, '×' + (Math.round(p.factor * 100) / 100).toFixed(2)), el('span', {}, head.toLowerCase())),
+    el('div', { class: 'figure-note' }, p.a + ' adds +' + share(p.withOther) + ' beside ' + p.b + ', +' + share(p.withoutOther) + ' without it'),
+    el('div', { class: 'figure-note' }, p.why || 'found by testing the pair'))));
   if (lifts.length) kids.push(el('h3', {}, 'Pairs that lift each other'), pairRows(lifts, 'Together'));
   if (overlaps.length) kids.push(el('h3', {}, 'Pairs that work against each other'), pairRows(overlaps, 'Together'));
   if (!r.findings.length && !r.pairs.length) kids.push(el('p', { class: 'dim' }, 'Nothing in this build lifts or holds back anything else by more than 10%.'));
@@ -248,7 +263,8 @@ if (typeof clearPlace === 'function') clearPlace({
 
 // ---- Compare Warframe builds (s52): two to four saved Warframe builds in columns ----
 // The numbers are the Warframe planner's own measures of each build (PantheonFramePlanner.measure): the Warframe's
-// stats, its four ability stats, how much damage it can take, and how much of the time its energy keeps its abilities up.
+// stats, its four ability stats, how much damage it can take, and how much of what its abilities use the energy it
+// makes on its own covers (uptime.js's ratio: not a share of time).
 const omoikaneFrameCompare = { picks: [], key: '', cols: null };
 // A saved Warframe build as the planner's engine takes it (as frameForgeEngineBuild does for the bench).
 function omoikaneFrameEngineBuild(idx, b) {
@@ -296,7 +312,7 @@ function omoikaneFrameCompareSection() {
   const metrics = [
     { key: 'health', label: 'Health', better: 'high', show: n0 }, { key: 'shield', label: 'Shields', better: 'high', show: n0 }, { key: 'armor', label: 'Armour', better: 'high', show: n0 }, { key: 'energy', label: 'Energy', better: 'high', show: n0 },
     { key: 'strength', label: 'Ability Strength', better: 'high', show: p0 }, { key: 'duration', label: 'Ability Duration', better: 'high', show: p0 }, { key: 'range', label: 'Ability Range', better: 'high', show: p0 }, { key: 'efficiency', label: 'Ability Efficiency', better: 'high', show: p0 },
-    { key: 'survival', label: 'Damage it can take in a minute under fire', better: 'high', show: n0 }, { key: 'uptime', label: 'Share of the time its energy keeps its abilities up', better: 'high', show: x => p0(Math.min(1, x)) }];
+    { key: 'survival', label: 'Damage it can take in a minute under fire', better: 'high', show: n0 }, { key: 'uptime', label: 'Energy it makes on its own, against what its abilities use', better: 'high', show: x => p0(Math.min(1, x)) }];
   const rows = PantheonOmoikane.compare(C.cols, metrics);
   const table = el('table', { class: 'data cov-table' }, el('tr', {}, el('th', {}, ''), ...C.cols.map((c, i) => el('th', {},
     typeof itemPicture === 'function' ? itemPicture(c.frame.id, 's', '') : null, ' ' + c.label, ' ',
@@ -369,8 +385,12 @@ function renderOmoikane() {
   // ---------- Do next ----------
   const open = page => el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => show(page) }, 'Open ' + OMOIKANE_PAGE_NAME[page]);
   const shown = c.advice.slice(0, 14);
+  // (Redesign, s57) Each step as a numbered card: what to do large, why under it, the page that does it.
   parts.push(el('section', { class: 'section' }, el('h2', {}, 'Do next'),
-    c.advice.length ? el('ol', {}, ...shown.map(a => el('li', {}, el('b', {}, a.title), el('br', {}), el('span', { class: 'dim' }, a.why + ' '), open(OMOIKANE_PAGE[a.kind] || 'ganesha'))))
+    c.advice.length ? el('ol', { class: 'om-steps' }, ...shown.map((a, i) => el('li', { class: 'om-step' + (i === 0 ? ' om-first' : '') },
+      el('span', { class: 'om-num' }, String(i + 1)),
+      el('div', { class: 'om-body' }, el('div', { class: 'om-title' }, a.title), el('div', { class: 'dim' }, a.why)),
+      open(OMOIKANE_PAGE[a.kind] || 'ganesha'))))
       : el('p', { class: 'dim' }, 'Nothing stands out. Every goal is waiting on things to gather; Ganesha says where each comes from.'),
     c.advice.length > shown.length ? el('p', { class: 'dim' }, 'And ' + (c.advice.length - shown.length) + ' more of the same kinds.') : null));
   how.push(el('p', { class: 'dim' }, 'Do next is in this order: what you already have, what can be built now, what the list\'s order holds back, parts that can be started, things you can buy with what you hold, what\'s live in the game right now, then what only needs credits, the closest of the rest, and what a Mastery Rank blocks.'));
@@ -383,7 +403,17 @@ function renderOmoikane() {
       el('td', {}, r.missingKinds ? r.missingKinds + (r.missingKinds === 1 ? ' thing' : ' things') : 'nothing'),
       el('td', {}, ganeshaNumber(r.credits) + (r.creditsShort ? ' (' + ganeshaNumber(r.creditsShort) + ' short)' : '')), el('td', {}, r.seconds ? PantheonGoals.duration(r.seconds) : '—'), el('td', { class: 'dim' }, String(place.get(r.goal.id)))));
   }
-  parts.push(el('section', { class: 'section' }, el('h2', {}, 'Your goals compared'), el('div', { class: 'table-wrap' }, t),
+  // (Redesign, s57) A card per goal in chase order: its place, picture and name, where it stands as a pill, and what
+  // is still to get, the credits and the build time as figures. The table stays under a box.
+  const goalCards = el('div', { class: 'cov-cards' }, ...c.rows.slice().sort((a, b) => a.rank - b.rank).map(r => el('section', { class: 'figure cov-card' + (r.missingKinds ? '' : ' lugh-full') },
+    el('div', { class: 'cov-build' }, el('span', { class: 'om-num om-num-s' }, String(r.rank)), typeof itemPicture === 'function' ? itemPicture(r.goal.item, 's', '') : null,
+      el('span', {}, ganeshaName(r.goal.item) + (r.goal.count > 1 ? ' ×' + r.goal.count : ''))),
+    el('div', { class: 'world-chips' }, el('span', { class: 'world-task' + (r.missingKinds ? '' : ' lugh-started') }, r.stageText), el('span', { class: 'world-task dim' }, 'your #' + place.get(r.goal.id))),
+    el('div', { class: 'om-figs' },
+      el('div', {}, el('b', {}, r.missingKinds ? String(r.missingKinds) : '✓'), el('span', { class: 'dim' }, r.missingKinds ? (r.missingKinds === 1 ? ' thing to get' : ' things to get') : ' nothing to get')),
+      el('div', {}, el('b', { class: r.creditsShort ? 'bad' : '' }, ganeshaNumber(r.credits)), el('span', { class: 'dim' }, ' credits' + (r.creditsShort ? ', ' + ganeshaNumber(r.creditsShort) + ' short' : ''))),
+      r.seconds ? el('div', {}, el('b', {}, PantheonGoals.duration(r.seconds)), el('span', { class: 'dim' }, ' to build')) : null))));
+  parts.push(el('section', { class: 'section' }, el('h2', {}, 'Your goals compared'), goalCards, plainDetails('omoikane.goalTable', 'As a table', el('div', { class: 'table-wrap' }, t)),
     el('p', { class: 'dim' }, '"Chase" puts the goal nearest to done first. Your own order in Ganesha still decides.')));
   how.push(el('p', { class: 'dim' }, '"Chase" ranks by where a goal stands, then the fewest different things still to get, then the shortest build. It does not know what you want most.'));
 
@@ -393,7 +423,11 @@ function renderOmoikane() {
     catch (e) { omoikaneMessage = plainProblem('Couldn\'t change the order.', e); }
     omoikaneRedraw();
   };
+  // (Redesign, s57) The two orders as two figures: goals buildable now in yours, and in the suggested one.
   parts.push(el('section', { class: 'section' }, el('h2', {}, 'The order of your goals'),
+    el('div', { class: 'figures' },
+      el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'Buildable now, your order'), el('div', { class: 'figure-value' }, String(c.order.readyNow))),
+      c.order.changed ? el('div', { class: 'figure om-better' }, el('div', { class: 'figure-name' }, 'Buildable now, suggested order'), el('div', { class: 'figure-value' }, String(c.order.readyThen))) : null),
     c.order.changed
       ? el('p', {}, 'In the order above, ' + c.order.readyThen + (c.order.readyThen === 1 ? ' goal' : ' goals') + ' could be built now, against ' + c.order.readyNow + ' in your order: goals higher in your list are holding things that nearer goals need. ',
           el('button', { class: 'btn', type: 'button', onclick: useOrder }, 'Use this order'))

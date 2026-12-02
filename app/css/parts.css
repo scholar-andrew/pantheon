@@ -269,3 +269,17 @@ td.cov-heat.cov-best { box-shadow: inset 0 0 0 2px var(--accent-hot); font-weigh
 .th-split-small { height: 7px; margin: 4px 0; }
 .th-split .th-direct { background: var(--ch-1); }
 .th-split .th-status { background: var(--ch-2); }
+
+/* Next steps (Omoikane) in the new style (redesign, s57). */
+.om-steps { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 8px; }
+.om-step { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--card-2, rgba(255,255,255,0.03)); border: 1px solid var(--line, rgba(255,255,255,0.08)); }
+.om-step.om-first { border-color: var(--accent); }
+.om-num { flex: none; width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; font-weight: 800; background: var(--accent); color: var(--bg, #111); }
+.om-num-s { width: 22px; height: 22px; font-size: calc(12px * var(--scale)); }
+.om-body { flex: 1; min-width: 0; }
+.om-title { font-weight: 700; }
+.om-figs { display: grid; gap: 2px; }
+.om-figs b { font-size: var(--fs-1); }
+.om-better { border-color: var(--ok); }
+.om-findings { list-style: none; padding: 0; display: grid; gap: 6px; }
+.om-findings li { padding: 6px 10px; border-radius: 8px; background: var(--card-2, rgba(255,255,255,0.03)); }
