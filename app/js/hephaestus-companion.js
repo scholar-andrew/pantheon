@@ -145,7 +145,8 @@ function gearBench(def) {
     if (hits.length) parts.push(el('h3', {}, 'Its own attacks'), el('div', { class: 'comp-cards' }, ...hits.map(a => el('div', { class: 'card' }, el('h2', {}, a.name), el('div', { class: 'value' }, num(a.total) + ' a hit'),
       el('div', { class: 'note' }, a.types.map(t => num(t.value) + ' ' + t.type).join(', ') + ' \u00b7 critical ' + Math.round(a.critChance * 100) + '% at ' + a.critMultiplier + '\u00d7 \u00b7 status ' + Math.round(a.statusChance * 100) + '% \u00b7 about ' + num(a.average) + ' a hit with critical hits counted')))),
       el('p', { class: 'dim' }, 'Before any mod: Claws mods go on the beast\'s own weapon, which has no mod screen here yet. How often it attacks is not in the data, so there is no damage a second.'));
-    if (r.needsFrame) parts.push(el('p', { class: 'lo-message', role: 'status' }, 'A Link mod is fitted, and it gives a share of your Warframe\'s numbers. Type them below, or open the companion from a loadout, and its share is counted.'));
+    if (r.needsFrame) parts.push(el('p', { class: 'lo-message', role: 'status' }, 'A Link mod is fitted, and it gives a share of your Warframe\'s numbers. Type them below, or open the companion from a loadout, and its share is counted.'
+      + (def.link && typeof frameForgeFrame === 'function' && frameForgeFrame() ? ' (The bars under the mods already take them from ' + frameForgeFrame().name + ' on the Warframe tab.)' : '')));
 
     // ---- The Warframe's numbers, for the Link mods ----
     if (def.link) {
@@ -187,6 +188,37 @@ function gearBench(def) {
     const pols = polRow ? (def.id === 'vehicle' ? polRow.mods : polRow.polarities) : null;
     const fit = C().fitCapacity(c, slots, Array.isArray(pols) ? pols : null);
     const polWords = Array.isArray(pols) ? (pols.length ? pols.map(p => PantheonCapacity.polarityName(p) || p).join(', ') : 'none') : '';
+    // What each mod adds (redesign, s57): C the companion's own toughness (health and shields, armour counted as for a
+    // Warframe), and for a companion with a Warframe on the Warframe tab, E and H: the energy and health a second it
+    // gives that Warframe's loadout (PantheonEconomy: Synth Deconstruct's orbs, Medi-Ray, Equilibrium on the Warframe).
+    const tough = (list, link) => { const x = C().evaluate(c, list, link), g = k => (x.stats[k] ? Number(x.stats[k].value) || 0 : 0); return g('health') * (g('armor') + 300) / 300 + g('shields') * 2; };
+    const filled = state.mods.map((s, i) => ({ s, i })).filter(x => x.s && idx.modById.get(x.s.id));
+    const fr = def.link && typeof frameForgeFrame === 'function' ? frameForgeFrame() : null;
+    setTimeout(() => {
+      if (!grid.isConnected || !filled.length) return;
+      let econ = null;
+      try {
+        if (fr && typeof PantheonEconomy !== 'undefined' && typeof framePlannerCtx === 'function') {
+          const names = state.mods.map(s => { const m = s && idx.modById.get(s.id); return m ? m.name : null; });
+          econ = PantheonEconomy.slotShares(Object.assign({}, framePlannerCtx(fr), { companionMods: names }), frameForgeEngineBuild(idx), filled.map(x => ({ key: 'comp' + x.i, page: String(x.i), name: idx.modById.get(x.s.id).name })));
+        }
+      } catch (e) { econ = null; }
+      // The Link mods take the Warframe's numbers: the ones typed here, else the Warframe tab's (worked out above).
+      const fsx = econ && econ.base.measured.detail.frameStats ? econ.base.measured.detail.frameStats.stats : null;
+      const link = known ? f : fsx ? { health: Number(fsx.health) || 0, shields: Number(fsx.shield) || 0, armor: Number(fsx.armor) || 0 } : null;
+      const toughAll = c.noNumbers ? 0 : tough(slots, link);
+      const list = filled.map(x => {
+        const e = econ ? econ.list.find(y => y.page === String(x.i)) : null;
+        const lost = toughAll ? toughAll - tough(slots.map((y, j) => (j === x.i ? null : y)), link) : 0;
+        return { name: idx.modById.get(x.s.id).name, page: String(x.i), toughShare: toughAll ? lost / toughAll : null,
+          energy: e ? e.energy : null, energyShare: e ? e.energyShare : null, health: e ? e.health : null, healthShare: e ? e.healthShare : null };
+      });
+      const figs = [{ key: 'toughShare', letter: 'C', name: 'Its own toughness' }].concat(econ ? [
+        { key: 'energyShare', abs: 'energy', letter: 'E', name: 'Energy for ' + fr.name, unit: 'energy a second', short: '/s' },
+        { key: 'healthShare', abs: 'health', letter: 'H', name: 'Health for ' + fr.name, unit: 'health a second', short: '/s' }] : []);
+      slotBars(grid, list, figs, x => grid.querySelector('[data-comp-slot="' + x.page + '"]'),
+        econ ? 'E and H: for the whole loadout with ' + fr.name + ' from the Warframe tab' + (known ? '.' : '; the Link mods take its numbers from there too.') : def.link ? 'Put a Warframe on the Warframe tab to see the energy and health each mod gives it.' : '');
+    }, 30);
     parts.push(el('h3', {}, 'Mods'), grid, tray,
       fit.known ? el('p', { class: fit.fits ? 'dim' : 'lo-message', role: 'status', 'data-gear-capacity': fit.fits ? 'fits' : 'over' }, 'Capacity: ' + fit.used + ' of ' + fit.total + ' used, ' + (fit.fits ? fit.remaining + ' to spare.' : (fit.used - fit.total) + ' too many: lower a rank, take a mod out or add a Forma.')
           + ' Its own slot polarities: ' + polWords + '. Each mod is counted on its best slot' + (fit.matched ? ' (' + fit.matched + ' on a matching one' + (fit.mismatched ? ', ' + fit.mismatched + ' on a clashing one' : '') + ')' : '') + '. ' + room + ' Forma you added are not known.')

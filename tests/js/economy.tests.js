@@ -1,0 +1,58 @@
+// Tests for a loadout's survival and resource economy and what each slot adds (app/js/engine/economy.js, s57). A
+// stand-in Warframe (the planner tests' Testframe with Roar) and three made-up sustain entries in DE's wording as the
+// sweep reads it. Event rates are the uptime engine's BASELINE: 2 Energy Orbs and 3 Health Orbs a minute, the companion
+// acting 10 times a minute; an Energy Orb gives 25, a Health Orb 50.
+'use strict';
+
+(function (T) {
+  const E = window.PantheonEconomy;
+  const near = (a, b, eps) => Math.abs(a - b) <= (eps == null ? 1e-6 : eps);
+  const row = (field, label, values, unit, scalesWith) => ({ field, label, values, unit, scalesWith });
+  const table = { frames: { Testframe: { type: 'Warframe', abilities: ['Roar'] } }, abilities: { Roar: { frame: 'Rhino', key: 3, cost: 75, description: 'Roar.', stats: [
+    row('energy', null, [75], '', 'efficiency'), row('strength', null, [10, 15, 25, 50], '%', 'strength'), row('range', null, [15, 20, 22, 25], 'm', 'range'), row('duration', null, [30], 's', 'duration')] } } };
+  const frameRow = { name: 'Testframe', rank30: { health: 300, shield: 300, armor: 300, energy: 150, sprint: 1 } };
+  const entries = [
+    { id: 'eq', name: 'Equilibrium', kind: 'mod', scope: 'self', settled: true, trigger: { key: 'energy-pickup', general: true },
+      gives: [{ resource: 'energy', amount: 110, unit: 'percent', from: 'Health pickup' }, { resource: 'health', amount: 110, unit: 'percent', from: 'Energy pickup' }] },
+    { id: 'sd', name: 'Synth Deconstruct', kind: 'mod', scope: 'self', settled: true, trigger: { key: 'companion', general: false },
+      gives: [{ resource: 'orb', orb: 'health', amount: 25, unit: 'orb-chance' }] },
+    { id: 'md', name: 'Medi-Ray', kind: 'mod', scope: 'self', settled: true, trigger: { key: 'companion', general: false },
+      gives: [{ resource: 'health', amount: 12, unit: 'percent-max' }] }
+  ];
+  const ctx = extra => Object.assign({ table, frame: 'Testframe', frameRow, entries }, extra || {});
+  const mod = name => ({ mod: { name, uniqueName: '/Mods/' + name, levelStats: [{ stats: [] }] }, rank: 0 });
+
+  T('economy: a bare loadout gets 3 Health Orbs a minute (2.5 health a second) and 2 Energy Orbs (0.833 energy a second), and the planner\'s survival', () => {
+    const r = E.measure(ctx(), {});
+    return near(r.health, 2.5) && near(r.energy, 50 / 60) && near(r.survival, 1200) && r.healthSources.length === 1;
+  });
+
+  T('economy: Equilibrium turns the 3 Health Orbs into 110% of 50 energy each (2.75 a second) and the 2 Energy Orbs into 110% of 25 health each (0.917 a second)', () => {
+    const r = E.measure(ctx(), { mods: [mod('Equilibrium')] });
+    return near(r.energy, 50 / 60 + 2.75) && near(r.health, 2.5 + 1.1 * 25 * 2 / 60);
+  });
+
+  T('economy: the chain: Synth Deconstruct on the companion adds 2.5 Health Orbs a minute (25% of 10), which are health on their own and energy through Equilibrium; taking it out shows both on its bar, and Equilibrium\'s bar holds all the energy it makes', () => {
+    const c = ctx({ companionMods: ['Synth Deconstruct'] }), b = { mods: [mod('Equilibrium')] };
+    const r = E.measure(c, b);
+    const s = E.slotShares(c, b, [{ key: 'mod0', name: 'Equilibrium' }, { key: 'comp0', name: 'Synth Deconstruct', page: 'slot0' }]);
+    const eq = s.list[0], sd = s.list[1];
+    const orbs = 5.5, energy = 50 / 60 + 1.1 * 50 * orbs / 60, health = orbs * 50 / 60 + 1.1 * 25 * 2 / 60;
+    return near(r.energy, energy) && near(r.health, health)
+      && near(sd.energy, 1.1 * 50 * 2.5 / 60) && near(sd.health, 2.5 * 50 / 60) && sd.page === 'slot0'
+      && near(eq.energy, 1.1 * 50 * orbs / 60) && near(eq.health, 1.1 * 25 * 2 / 60) && near(eq.energyShare, eq.energy / energy);
+  });
+
+  T('economy: a companion mod only counts with a companion: Medi-Ray heals 12% of 300 health each of 10 times a minute (6 a second) when it is on the companion, nothing when it is not', () => {
+    const on = E.measure(ctx({ companionMods: ['Medi-Ray'] }), {}), off = E.measure(ctx(), {});
+    return near(on.health - off.health, 0.12 * 300 * 10 / 60) && near(off.health, 2.5);
+  });
+
+  T('economy: a slot that adds nothing shows 0; `without` takes out the slot asked for and leaves the build it was given alone', () => {
+    const b = { mods: [mod('Equilibrium'), mod('Nothing At All')], shards: [{ colour: 'Violet', stat: 'Energy from Health pickups' }] };
+    const s = E.slotShares(ctx(), b, [{ key: 'mod1', name: 'Nothing At All' }]);
+    const w = E.without(ctx(), b, 'shard0'), m = E.without(ctx(), b, 'mod0');
+    return near(s.list[0].energy, 0) && near(s.list[0].health, 0) && s.list[0].energyShare === 0
+      && w.build.shards.length === 0 && b.shards.length === 1 && m.build.mods[0] === null && b.mods[0] !== null;
+  });
+})(window.PantheonTest);

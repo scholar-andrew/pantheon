@@ -65,3 +65,24 @@ function rampLengthPicker(seconds, onPick) {
 // The ramp length picked, kept in this browser (the default when nothing is kept or the browser keeps nothing).
 function rampSecondsKept() { try { return PantheonLadder.rampLength(localStorage.getItem('pantheon.rampSeconds')); } catch (e) { return PantheonLadder.RAMP_SECONDS; } }
 function keepRampSeconds(s) { try { localStorage.setItem('pantheon.rampSeconds', String(PantheonLadder.rampLength(s))); } catch (e) { /* kept for this page only */ } }
+
+// Bars under each slot's card for what it adds (redesign, s57): the shared form of the weapon's A / T / R bars, for the
+// Warframe's S / E / H and the companion's C / E / H. findSlot(item) gives the slot's node; figs: [{ key (the item's
+// share field), abs (its amount field, optional), letter, name, unit (words after an amount: 'a second'), digits }].
+// legend: words under the grid. A full bar is 100% of the figure; more stays full, its number says how much.
+function slotBars(root, list, figs, findSlot, legend) {
+  if (!root) return;
+  for (const old of root.querySelectorAll('.slot-shares, .shares-key')) old.remove();
+  const amount = (f, v) => (v > 0 ? '+' : v < 0 ? '−' : '') + (Math.abs(v) >= 100 ? Math.round(Math.abs(v)).toLocaleString('en-US') : Math.abs(v).toFixed(f.digits == null ? 1 : f.digits));
+  for (const s of list) {
+    const node = findSlot(s);
+    if (!node) continue;
+    const rows = figs.filter(f => s[f.key] != null).map(f => {
+      const share = s[f.key], words = f.abs != null ? amount(f, s[f.abs]) + (f.short ? f.short : '') : PantheonLadder.shareText(share);
+      return el('div', { class: 'slot-share' + (share < -0.0005 ? ' slot-share-neg' : ''), 'data-figure': f.letter, title: f.name + ': ' + (f.abs != null ? amount(f, s[f.abs]) + ' ' + f.unit + ' (' + PantheonLadder.shareText(share) + ')' : PantheonLadder.shareText(share)) + ' with ' + s.name + ' than without it' },
+        el('span', {}, f.letter), el('div', { class: 'meter' }, el('i', { style: 'width:' + (Math.min(1, Math.abs(share)) * 100).toFixed(1) + '%' })), el('b', {}, words));
+    });
+    node.append(el('div', { class: 'slot-shares', role: 'img', 'aria-label': 'What ' + s.name + ' adds: ' + figs.filter(f => s[f.key] != null).map(f => f.name + ' ' + (f.abs != null ? amount(f, s[f.abs]) + ' ' + f.unit : PantheonLadder.shareText(s[f.key]))).join(', ') }, ...rows));
+  }
+  if (list.length || legend) root.append(el('div', { class: 'shares-key' }, ...figs.map(f => el('span', {}, el('b', {}, f.letter), f.name)), legend ? el('span', {}, legend) : null));
+}

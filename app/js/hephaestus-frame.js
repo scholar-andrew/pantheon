@@ -486,6 +486,38 @@ function frameForgeDraw() {
       if (n) frameForge.polarities.mods[Number(n[1])] = p; else frameForge.polarities[key] = p;
       frameForge.polaritiesFrom = 'changed'; redraw();
     } });
+  // What each slot adds to the loadout (redesign, s57; PantheonEconomy): S survival, E energy a second, H health a
+  // second, with the companion on the Companion tab counted as the loadout's (its mods feed the Warframe: Synth
+  // Deconstruct's orbs, Equilibrium's conversions). Worked out just after the page is drawn. Not for a pair of brothers
+  // while the other one is on the bench (the planner's context is the first one's).
+  if (typeof PantheonEconomy !== 'undefined' && typeof framePlannerCtx === 'function' && !swapped) {
+    const comp = typeof companionBench !== 'undefined' ? companionBench.now() : null;
+    const compMods = comp ? (companionForge.mods || []).map(s => { const m = s && idx.modById.get(s.id); return m ? m.name : null; }) : [];
+    const shardPos = []; frameForge.shards.forEach((s, i) => { if (s) shardPos.push(i); });
+    const nameOfId = id => (idx.modById.get(id) || idx.auraById.get(id) || idx.arcaneById.get(id) || { name: id }).name;
+    const econSlots = frameKeys.filter(k => frameRule.get(k)).map(k => ({ key: k === 'aurab' ? 'aura2' : k, page: k, name: nameOfId(frameRule.get(k).id) }))
+      .concat(shardPos.map((i, n) => ({ key: 'shard' + n, page: 'shard' + i, name: frameForge.shards[i].colour + ' Archon shard' })));
+    const econCtx = Object.assign({}, framePlannerCtx(f), { companionMods: compMods });
+    const econBuild = frameForgeEngineBuild(idx);
+    setTimeout(() => {
+      if (!grid.isConnected) return;
+      let r = null;
+      try { r = PantheonEconomy.slotShares(econCtx, econBuild, econSlots); } catch (e) { r = null; }
+      if (!r) return;
+      const b = r.base, one = v => (Math.round(v * 10) / 10).toLocaleString('en-US');
+      // (Archon shards sit in a tight V: what each adds is said in words under the grid instead of bars under it.)
+      const signed = v => (v >= 0 ? '+' : '−') + one(Math.abs(v));
+      const shardWords = r.list.filter(x => /^shard/.test(x.page)).map(x => x.name + ': survival ' + PantheonLadder.shareText(x.survivalShare) + ', energy ' + signed(x.energy) + '/s, health ' + signed(x.health) + '/s');
+      slotBars(grid, r.list.filter(x => !/^shard/.test(x.page)), [
+        { key: 'survivalShare', letter: 'S', name: 'Survival' },
+        { key: 'energyShare', abs: 'energy', letter: 'E', name: 'Energy', unit: 'energy a second', short: '/s' },
+        { key: 'healthShare', abs: 'health', letter: 'H', name: 'Health', unit: 'health a second', short: '/s' }],
+        x => grid.querySelector('[data-slot="' + x.page + '"]'),
+        'The loadout: survival ' + Math.round(b.survival).toLocaleString('en-US') + ', ' + one(b.energy) + ' energy a second' + (b.runsOn === 'energy' && b.energyNeeded ? ' (its abilities want ' + one(b.energyNeeded) + ')' : '') + ', ' + one(b.health) + ' health a second'
+          + (comp ? ', with ' + companionBench.nameOf(comp) + '’s mods from the Companion tab' : '; put a companion on the Companion tab to count its mods') + '.'
+          + (shardWords.length ? ' ' + shardWords.join('; ') + '.' : ''));
+    }, 30);
+  }
   // What the overlay of the open slot holds, set by whichever grid has a slot open (the Warframe's or a carried thing's).
   let overlay = null;
 

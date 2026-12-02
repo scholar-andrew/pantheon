@@ -246,7 +246,9 @@
     kept += needs.filter(x => x.runsOn !== res).length;
     const ratio = runsOn === 'cooldown' ? 1 : needed > 0 ? own / needed : 1;
     const score = Math.round(Math.min(10, 10 * Math.min(1, ratio)) * 10) / 10;
-    return { runsOn, needs, needed, made: own, outside, multiplier: mult, sources, kept, wanted: needs.length, ratio, score, orbs: ctx.orbs, rates: R, maxEnergy,
+    // (s57) counted and context: the entries this build counts and the event rates they were read at, for what else
+    // they give (PantheonEconomy reads the health from them).
+    return { runsOn, needs, needed, made: own, outside, multiplier: mult, sources, kept, wanted: needs.length, ratio, score, orbs: ctx.orbs, rates: R, maxEnergy, counted, context: ctx,
       unknown: needs.filter(x => x.perSecond == null).map(x => x.name) };
   }
 
@@ -270,7 +272,7 @@
     return { headline, lines, how };
   }
 
-  const api = { ORB, BASELINE, CHANNEL_DRAIN, abilityNeed, eventsPerMinute, evaluate, card };
+  const api = { ORB, BASELINE, CHANNEL_DRAIN, abilityNeed, eventsPerMinute, limit, evaluate, card };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonUptime = api;
 })(typeof window !== 'undefined' ? window : globalThis);

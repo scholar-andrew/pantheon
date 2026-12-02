@@ -132,8 +132,11 @@
     const fs = FS().build(c.frameRow, { mods: slots.map(s => ({ mod: entryOf(s), rank: s.rank })), arcanes: arcs, shards: b.shards, invigorations: inv.filter(k => FS().INVIGORATIONS[k]) });
     // The sweep's build: names, as PantheonSustain.forBuild matches them (the regeneration invigorations and the Azure
     // shard's regeneration are counted once, by frame-stats).
-    const sustainBuild = { mods: slots.map(nameOf), arcanes: b.arcanes.map(nameOf).filter(Boolean), shards: b.shards.filter(s => s.colour !== 'Azure'), focus: c.focus || [], helminth: b.helminth };
-    const up = U().evaluate({ table: c.table, frame: c.frame, abilityStats: ab.stats, frameStats: fs, entries: c.entries, build: sustainBuild, want: c.want, weapons: c.weapons, companion: c.companion, rates: R });
+    // (s57) c.companionMods: the names of the loadout's companion's mods, so what they give the Warframe counts (Synth
+    // Deconstruct's Health Orbs, Medi-Ray), and what they set off (Equilibrium turning those orbs into energy).
+    const compMods = Array.isArray(c.companionMods) ? c.companionMods.filter(Boolean) : [];
+    const sustainBuild = { mods: slots.map(nameOf).concat(compMods), arcanes: b.arcanes.map(nameOf).filter(Boolean), shards: b.shards.filter(s => s.colour !== 'Azure'), focus: c.focus || [], helminth: b.helminth };
+    const up = U().evaluate({ table: c.table, frame: c.frame, abilityStats: ab.stats, frameStats: fs, entries: c.entries, build: sustainBuild, want: c.want, weapons: c.weapons, companion: c.companion || (compMods.length ? true : undefined), rates: R });
     const share = up.runsOn === 'cooldown' ? 1 : Math.max(0, Math.min(1, up.ratio));
     const cpm = U().BASELINE.castsPerMinute, castsOf = n => {
       const x = up.needs.find(y => y.name === n);
