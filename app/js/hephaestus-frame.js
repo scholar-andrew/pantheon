@@ -497,7 +497,18 @@ function frameForgeDraw() {
     const nameOfId = id => (idx.modById.get(id) || idx.auraById.get(id) || idx.arcaneById.get(id) || { name: id }).name;
     const econSlots = frameKeys.filter(k => frameRule.get(k)).map(k => ({ key: k === 'aurab' ? 'aura2' : k, page: k, name: nameOfId(frameRule.get(k).id) }))
       .concat(shardPos.map((i, n) => ({ key: 'shard' + n, page: 'shard' + i, name: frameForge.shards[i].colour + ' Archon shard' })));
-    const econCtx = Object.assign({}, framePlannerCtx(f), { companionMods: compMods });
+    // (s57, the owner: "Connect secondary fortifier to Hephaestus") The Loadout tab's secondary: its arcane and the damage
+    // a second its config does (sustained, reloads counted), for Secondary Fortifier; and whether the loadout carries an
+    // Archgun, for the Archgun Deployer's Overguard (with no loadout set, one is taken as carried).
+    let secondary = null, archgun;
+    try {
+      if (typeof forgeLoadoutGearItem === 'function') {
+        const g = forgeLoadoutGearItem(idx, 'secondary');
+        if (g && (g.fitted || []).some(m => m && m.name === 'Secondary Fortifier')) secondary = { arcane: 'Secondary Fortifier', name: g.name, dps: g.result ? Number(g.result.sustainedDps != null ? g.result.sustainedDps : g.result.burstDps) || 0 : 0 };
+      }
+      if (typeof forgeLoadoutThing === 'function' && forgeLoadout && forgeLoadout.lo) archgun = !!forgeLoadoutThing('archgun');
+    } catch (e) { secondary = null; }
+    const econCtx = Object.assign({}, framePlannerCtx(f), { companionMods: compMods, secondary, archgun });
     const econBuild = frameForgeEngineBuild(idx);
     setTimeout(() => {
       if (!grid.isConnected) return;

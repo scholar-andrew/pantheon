@@ -49,6 +49,17 @@
   const COLD_STACKS = 10;             // Cold's most stacks on an enemy (status.js): what Naraemagi takes from each
   const RHYTHM_START = 100, RHYTHM_TOP = 1600;        // Rhythm Guard
 
+  // An Eximus's Overguard at a level (wiki, Enemy Level Scaling, read 2026-12-02): base 12, q = level - 1, the lower curve
+  // 1 + 0.0015 q^4 and the upper 1 + 260 q^0.9, blended by a smoothstep between q 45 and 50.
+  function eximusOverguard(level) {
+    const q = Math.max(0, num(level) - 1), f1 = 1 + 0.0015 * Math.pow(q, 4), f2 = 1 + 260 * Math.pow(q, 0.9);
+    const t = Math.max(0, Math.min(1, (q - 45) / 5)), s = t * t * (3 - 2 * t);
+    return 12 * (f1 + (f2 - f1) * s);
+  }
+  const CIRCUMVENT_SHARE = 0.5, CIRCUMVENT_CAP = 10000;   // Arcane Circumvent at rank 5 (wiki)
+  const FORTIFIER_PER = 1 / 100, FORTIFIER_X = 8, FORTIFIER_CAP = 15000;   // Secondary Fortifier (wiki)
+  const DEPLOYER_OG = 2000, DEPLOYER_COOLDOWN = 60;   // the Archgun Deployer (wiki)
+
   // A row of an ability at rank 3 by its label, scaled by Strength when the row scales with it.
   function rowValue(ability, label, strength, tab) {
     const rows = ((ability && ability.stats) || []).filter(r => label.test(r.label || '') && (tab == null || r.tab === tab));
@@ -61,7 +72,11 @@
   // o: { frame, table (the wiki ability table), strength (1.3 = 130%), armor (the build's total), maxShield, mods (the
   //      names fitted: augments are read from here), helminth ({ ability }), rates ({ killsPerMinute, enemiesHitPerCast,
   //      enemiesNear, castsPerMinute }), castsOf (name -> casts a minute; the uptime engine's), casts (all casts a
-  //      minute), shieldLoss (shields lost a second under fire), outOfFire (the share of the time out of fire) }.
+  //      minute), shieldLoss (shields or health lost a second under fire), outOfFire (the share of the time out of fire),
+  //      duration (Ability Duration, 1.3 = 130%), maxHealth, arcanes (the Warframe's arcane names), archgun (true when
+  //      an Archgun is carried), secondary ({ arcane, dps }: the secondary's arcane and its damage a second), level (the
+  //      enemies' level) }. rates may carry overguardedRollsPerMinute and overguardedShare (the share of the time the
+  //      secondary fires at Overguarded enemies).
   // Returns { sources: [{ name, kind, pool, perCast, perSecond, cap, refill, multipliers: [text], how }], held (what
   // the pools hold at once), perSecond (what adds and regenerates a second), cap (the highest cap, or null) }.
   function plan(o) {
@@ -129,15 +144,87 @@
       sources.push({ name: 'Rhythm Guard', kind: 'adds', pool: 0, perCast: RHYTHM_TOP, perSecond: RHYTHM_TOP * casts / 60, cap: null, refill: 'each cast on the Backbeat adds, doubling from ' + RHYTHM_START + ' to ' + RHYTHM_TOP,
         multipliers: [Math.round(casts * 10) / 10 + ' casts a minute, every one on the Backbeat'], how: RHYTHM_START + ' doubling each beat to ' + RHYTHM_TOP + ' a cast; a missed beat starts again at ' + RHYTHM_START });
     }
+    // (s57, the owner: "Yes add them") Six more, from the wiki table and the augments' own text.
+    const calm = Math.max(0, Math.min(1, num(c.outOfFire))), loss = Math.max(0, num(c.shieldLoss));
+    // Health first: under fire what is lost is healed first and only the rest is Overguard; out of fire all of it.
+    const pastFull = gain => (1 - calm) * Math.max(0, gain - loss) + calm * gain;
+    if (kit.has('Psychic Bolts')) {
+      // Nyx (wiki, Psychic Bolts, read 2026-12-02): 6 bolts, each striking an enemy; "Each Enemy can only have defenses
+      // stolen once", so each Overguarded enemy struck gives the steal once. Only Overguarded enemies (Eximus) give any:
+      // how many a cast strikes is rates.overguardedPerCast (1 unless set: a judgement, it depends on the mission).
+      const a = A['Psychic Bolts'], steal = rowValue(a, /^Overguard steal$/i, S), cap = rowValue(a, /^Overguard steal cap$/i, S);
+      const bolts = rowValue(a, /^number of bolts$/i, 1) || 6, og = Math.min(bolts, R.overguardedPerCast != null ? Math.max(0, num(R.overguardedPerCast)) : 1);
+      if (steal) sources.push({ name: 'Psychic Bolts', kind: 'adds', pool: 0, perCast: steal * og, perSecond: steal * og * castsOf('Psychic Bolts') / 60, cap, refill: 'each cast takes Overguard once from each Overguarded enemy its bolts strike, up to the cap',
+        multipliers: ['Ability Strength ' + pct(S), og + ' Overguarded ' + (og === 1 ? 'enemy (an Eximus)' : 'enemies') + ' struck of ' + bolts + ' bolts'], how: r0(steal) + ' from each Overguarded enemy struck, once each; nothing from enemies without Overguard; cap ' + (cap ? r0(cap) : 'none') });
+    }
+    if (kit.has('Recompense')) {
+      // Kullervo: each dagger that strikes heals; at full health it gives Overguard instead. 10 daggers, at most 3 an enemy.
+      const a = A.Recompense, per = rowValue(a, /^or Overguard per dagger hit$/i, S), cap = rowValue(a, /^max Overguard$/i, S);
+      const daggers = Math.min(rowValue(a, /^daggers$/i, 1) || 10, (rowValue(a, /^daggers max per enemy$/i, 1) || 3) * hits);
+      if (per) {
+        const gain = per * daggers * castsOf('Recompense') / 60;
+        sources.push({ name: 'Recompense', kind: 'adds', pool: 0, perCast: per * daggers, perSecond: pastFull(gain), cap, refill: 'heals first; at full health each dagger strike gives Overguard, up to the cap',
+          multipliers: ['Ability Strength ' + pct(S), daggers + ' daggers striking (' + hits + ' enemies, at most 3 each)'],
+          how: r0(per) + ' a dagger, ' + r0(per * daggers) + ' a cast; under fire the health lost (' + (Math.round(loss * 10) / 10) + ' a second) is healed first, out of fire (' + pct(calm) + ' of the time) all of it is Overguard; cap ' + (cap ? r0(cap) : 'none') });
+      }
+    }
+    if (kit.has('Final Stand') && mods.has('Intrepid Stand')) {
+      // Styanax: "Each javelin that damages an enemy grants 60 Overguard to Styanax" (30 to allies), x Strength (the
+      // owner, 2026-12-02). 30 javelins x Duration; each taken to damage an enemy (they explode over 6 m: a judgement).
+      const jav = (rowValue(A['Final Stand'], /^number of javelins$/i, 1) || 30) * (num(c.duration) || 1), per = 60 * S;
+      sources.push({ name: 'Intrepid Stand', kind: 'adds', pool: 0, perCast: per * jav, perSecond: per * jav * castsOf('Final Stand') / 60, cap: null, refill: 'each javelin that damages an enemy adds',
+        multipliers: ['Ability Strength ' + pct(S), Math.round(jav) + ' javelins (30 x ' + pct(num(c.duration) || 1) + ' Duration), each damaging an enemy'], how: '60 x ' + pct(S) + ' x ' + Math.round(jav) + ' javelins = ' + r0(per * jav) + ' a cast; no cap named' });
+    }
+    if (kit.has('Fire Blast') && mods.has('Healing Flame')) {
+      // Ember: "Each enemy hit heals by 25 to 50 depending on current Immolation level. With Ember, over healing grants you
+      // Overguard." Immolation taken at its top (50), x Strength (the owner, 2026-12-02).
+      const heal = 50 * S, gain = heal * hits * castsOf('Fire Blast') / 60;
+      sources.push({ name: 'Healing Flame', kind: 'adds', pool: 0, perCast: heal * hits, perSecond: pastFull(gain), cap: null, refill: 'heals first; healing past full health is Overguard',
+        multipliers: ['Ability Strength ' + pct(S), hits + ' enemies hit, 50 each at full Immolation'], how: '50 x ' + pct(S) + ' x ' + hits + ' = ' + r0(heal * hits) + ' a cast; the health lost under fire is healed first; no cap named' });
+    }
+    if (kit.has('Rumblers') && mods.has('Rumbled')) {
+      // Atlas (wiki, Rumbled, read 2026-12-02): Overguard "that scales off Atlas' modded health", 300% of max health, its
+      // "Health multiplier ... is affected by Ability Strength"; it lasts 45 s or until destroyed.
+      const pool = 3 * num(c.maxHealth) * S;
+      if (pool > 0) sources.push({ name: 'Rumbled', kind: 'pool', pool, perCast: pool, perSecond: 0, cap: null, refill: 'lasts 45 s or until it breaks; recast Rumblers',
+        multipliers: ['Ability Strength ' + pct(S), 'max health ' + r0(num(c.maxHealth)) + ' x 300%'], how: '300% x ' + pct(S) + ' of ' + r0(num(c.maxHealth)) + ' max health = ' + r0(pool) + ' (Rock Armor)' });
+    }
+    // (s57, the owner: "Add all of these sources") Arcane Circumvent, the Archgun Deployer, Secondary Fortifier.
+    const arcanes = new Set(c.arcanes || []), level = c.level != null ? num(c.level) : 100;
+    if (arcanes.has('Arcane Circumvent')) {
+      // "Rolling ... stealing a percentage of enemy Armor, Shields, and Overguard from each one" (50% at rank 5), "Against
+      // Overguard, the cap is 10,000" (wiki, read 2026-12-02). Only Overguarded enemies (Eximus) give any: one roll into
+      // one every 30 s unless set (a judgement).
+      const og = eximusOverguard(level), per = Math.min(CIRCUMVENT_CAP, CIRCUMVENT_SHARE * og);
+      const rolls = R.overguardedRollsPerMinute != null ? Math.max(0, num(R.overguardedRollsPerMinute)) : 2;
+      sources.push({ name: 'Arcane Circumvent', kind: 'adds', pool: 0, perCast: per, perSecond: per * rolls / 60, cap: CIRCUMVENT_CAP, refill: 'each roll into an Overguarded enemy takes 50% of its Overguard, up to the cap',
+        multipliers: ['an Eximus at level ' + level + ' holds ' + r0(og) + ' Overguard', rolls + ' rolls into one a minute'],
+        how: '50% of ' + r0(og) + ' = ' + r0(CIRCUMVENT_SHARE * og) + ', held to the cap of ' + r0(CIRCUMVENT_CAP) + ' a roll' });
+    }
+    if (c.archgun) {
+      // "The player will also receive 2000 Overguard, which has a cooldown of 60 seconds; recasting will also not grant
+      // more than 2000 Overguard" (wiki, Archgun Deployer, read 2026-12-02).
+      sources.push({ name: 'Archgun Deployer', kind: 'pool', pool: DEPLOYER_OG, perCast: DEPLOYER_OG, perSecond: 0, cap: DEPLOYER_OG, refill: 'on deploying the Archgun, at most once every ' + DEPLOYER_COOLDOWN + ' s',
+        multipliers: ['an Archgun carried'], how: r0(DEPLOYER_OG) + ' on deployment' });
+    }
+    const sec = c.secondary || null;
+    if (sec && sec.arcane === 'Secondary Fortifier') {
+      // "steals 1 point of Overguard per 100 damage and deals increased damage to Overguard" (x8 at rank 5), cap 15,000 (wiki,
+      // read 2026-12-02). Damage counts only against Overguarded enemies: their share of the secondary's fire is a judgement.
+      const dps = Math.max(0, num(sec.dps)), share = R.overguardedShare != null ? Math.max(0, Math.min(1, num(R.overguardedShare))) : 0.25;
+      sources.push({ name: 'Secondary Fortifier', kind: 'adds', pool: 0, perCast: 0, perSecond: dps ? dps * FORTIFIER_X * share * FORTIFIER_PER : 0, cap: FORTIFIER_CAP, refill: 'the secondary\'s damage to Overguard, 1 for every 100, up to the cap',
+        multipliers: [dps ? r0(dps) + ' damage a second' + (sec.name ? ' from ' + sec.name : '') + ' (the Loadout tab\'s secondary, reloads counted)' : 'the secondary\'s damage is not known here: put it on the Loadout tab', 'x' + FORTIFIER_X + ' against Overguard', pct(share) + ' of its fire at Overguarded enemies'],
+        how: dps ? r0(dps) + ' x ' + FORTIFIER_X + ' x ' + pct(share) + ' / 100 = ' + (Math.round(dps * FORTIFIER_X * share * FORTIFIER_PER * 10) / 10) + ' a second' : 'needs the secondary\'s damage a second' });
+    }
     const held = sources.reduce((s, x) => s + num(x.pool), 0);
     const perSecond = sources.reduce((s, x) => s + num(x.perSecond), 0);
     const caps = sources.map(x => x.cap).filter(x => x != null);
     return { sources, held, perSecond, cap: caps.length ? Math.max(...caps) : null };
   }
   // The names of the sources plan() works out itself, so a sweep entry of the same name is not counted twice.
-  const HANDLED = ['Iron Skin', 'Light Verse', 'Final Verse', 'Naraemagi', 'Icy Avalanche', 'Rhythm Guard', 'Reinforcing Stomp', 'Ironclad Charge'];
+  const HANDLED = ['Iron Skin', 'Light Verse', 'Final Verse', 'Naraemagi', 'Icy Avalanche', 'Rhythm Guard', 'Reinforcing Stomp', 'Ironclad Charge', 'Psychic Bolts', 'Recompense', 'Intrepid Stand', 'Healing Flame', 'Rumbled', 'Arcane Circumvent', 'Secondary Fortifier'];
 
-  const api = { plan, rowValue, HANDLED, IRON_MULT };
+  const api = { plan, rowValue, eximusOverguard, HANDLED, IRON_MULT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonOverguard = api;
 })(typeof window !== 'undefined' ? window : globalThis);

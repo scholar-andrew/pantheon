@@ -98,7 +98,11 @@
     const fitted = [].concat(build && build.mods || [], [build && build.aura, build && build.aura2, build && build.exilus]).map(slotName).filter(Boolean);
     const hitsPerMinute = num(c.R && c.R.hitsPerMinute), hitDamage = num(d.hitDamage);
     const og = OG ? OG.plan({ frame: ctx.frame, table: ctx.table, strength: d.abilityStats && d.abilityStats.stats && d.abilityStats.stats.strength, armor: d.frameStats && d.frameStats.stats && d.frameStats.stats.armor,
-      maxShield, mods: fitted, helminth: build && build.helminth, rates: c.R, castsOf: c.castsOf, casts: c.casts, shieldLoss: hitsPerMinute * hitDamage / 60, outOfFire: c.R && c.R.shieldRechargeShare }) : { sources: [], held: 0, perSecond: 0, cap: null };
+      maxShield, mods: fitted, helminth: build && build.helminth, rates: c.R, castsOf: c.castsOf, casts: c.casts, shieldLoss: hitsPerMinute * hitDamage / 60, outOfFire: c.R && c.R.shieldRechargeShare,
+      duration: d.abilityStats && d.abilityStats.stats && d.abilityStats.stats.duration, maxHealth,
+      // (s57) The Warframe's arcanes (Arcane Circumvent), an Archgun carried (ctx.archgun, unless false: most loadouts
+      // carry one), the secondary's arcane and damage when the caller knows them (ctx.secondary), the enemies' level.
+      arcanes: (build && build.arcanes || []).map(slotName).filter(Boolean), archgun: ctx.archgun !== false, secondary: ctx.secondary || null, level: ctx.level }) : { sources: [], held: 0, perSecond: 0, cap: null };
     const overguardSources = og.sources.filter(x => x.perSecond > 1e-9).map(x => ({ name: x.name, perSecond: x.perSecond }));
     const handled = new Set(OG ? OG.HANDLED : []);
     for (const e of up.counted || []) {
