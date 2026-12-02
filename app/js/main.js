@@ -1759,21 +1759,33 @@ function renderLachesis() {
     lastUsed.append(el('tr', {}, el('td', {}, SLOT_LABEL[e.slot] || e.slot), el('td', {}, itemNameById(e.itemId, e.slot)), el('td', {}, (e.xp || 0).toLocaleString()),
       el('td', {}, /^SPECIAL_/.test(e.slot) ? 'same as the Warframe' : own == null ? '—' : Math.max(0, own).toLocaleString())));
   }
+  // (Redesign, s57) The last mission's facts as small cards, and what each thing you took earned as bars.
+  const usedBars = typeof PantheonCharts !== 'undefined' && (last.used || []).length ? PantheonCharts.bars((last.used || []).map(e => ({ label: itemNameById(e.itemId, e.slot) + ' (' + (SLOT_LABEL[e.slot] || e.slot) + ')', value: e.xp || 0, text: (e.xp || 0).toLocaleString() + ' XP' })), { label: 'XP each thing gained' }) : null;
   parts.push(el('section', { class: 'card section' }, el('h2', {}, 'Last mission'),
-    el('table', { class: 'data' }, ...lastRows.map(([k, val]) => el('tr', {}, el('th', {}, k), el('td', {}, val)))),
+    el('div', { class: 'figures' }, ...lastRows.map(([k, val]) => el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, k), el('div', { class: 'figure-value lach-fact' }, val)))),
     el('p', { class: 'dim' }, rewardNote(last)),
-    el('h3', {}, 'What you used'), el('div', { class: 'table-wrap' }, lastUsed),
+    el('h3', {}, 'What you used'), usedBars || el('div', { class: 'table-wrap' }, lastUsed), usedBars ? plainDetails('lachesis.usedTable', 'As a table, with the XP from its own use', el('div', { class: 'table-wrap' }, lastUsed)) : null,
     plainDetails('lachesis.used', 'How we worked it out', el('p', { class: 'dim' }, 'Every equipped weapon gets an even share of squad and ability XP, so only XP from its own kills shows it was used. For the Warframe it is the XP from its abilities.'))));
 
   if (!ms.length) { parts.push(el('p', { class: 'dim' }, 'No missions match these filters.')); return parts; }
 
   // Totals and solo/squad
   const t = P.totals(ms), ss = P.soloSquad(ms);
+  // (Redesign, s57) The summary as pictures: missions and time, a ring of how many succeeded, solo against squad as
+  // one bar, the Steel Path share; the words stay under them.
+  const C0 = typeof PantheonCharts !== 'undefined' ? PantheonCharts : null;
   parts.push(el('section', { class: 'card section' }, el('h2', {}, 'Summary'),
-    el('p', {}, t.count + (t.count === 1 ? ' mission · ' : ' missions · ') + spanLabel(t.timeMs) + ' · ' + t.succeeded + ' succeeded · ' + t.steelPath + ' Steel Path · ' + t.credits.toLocaleString() + ' credits from rewards' + (t.alerts ? ' · ' + t.alerts + (t.alerts === 1 ? ' alert' : ' alerts') : '')),
+    el('div', { class: 'hero' },
+      el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Missions'),
+        el('div', { class: 'ebisu-left' }, C0 ? C0.scoreRing(t.succeeded, t.count || 1, { size: 84, text: Math.round(t.succeeded / Math.max(1, t.count) * 100) + '%', label: 'succeeded', colour: 'var(--ok)' }) : null,
+          el('div', {}, el('div', { class: 'hero-num' }, el('b', {}, String(t.count)), el('span', {}, spanLabel(t.timeMs) + ' in all')),
+            el('div', { class: 'hero-sub' }, t.steelPath + ' Steel Path (' + Math.round(t.steelPath / Math.max(1, t.count) * 100) + '%) \u00b7 ' + t.credits.toLocaleString() + ' credits from rewards')))),
+      el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Solo and in a squad'),
+        C0 ? C0.stackedBar([{ label: 'Solo', value: ss.solo.count }, { label: 'Squad', value: ss.squad.count }], { label: 'Solo and squad missions' }) : null,
+        el('div', { class: 'hero-sub' }, 'Average time: solo ' + spanLabel(ss.solo.avgMs) + ', in a squad ' + spanLabel(ss.squad.avgMs) + '. Preferred type: ' + (missionTypeLabel(P.preferredType(ms)) || '\u2014') + '.'))),
+    el('p', { class: 'dim' }, t.count + (t.count === 1 ? ' mission · ' : ' missions · ') + spanLabel(t.timeMs) + ' · ' + t.succeeded + ' succeeded · ' + t.steelPath + ' Steel Path · ' + t.credits.toLocaleString() + ' credits from rewards' + (t.alerts ? ' · ' + t.alerts + (t.alerts === 1 ? ' alert' : ' alerts') : '')),
     ...(Object.keys(t.fixedItems).length ? [el('p', {}, 'From alert and fixed rewards: ' + Object.entries(t.fixedItems).map(([k, n]) => n.toLocaleString() + ' ' + itemTypeName(k)).join(', '))] : []),
-    el('p', {}, 'Preferred mission type: ' + (missionTypeLabel(P.preferredType(ms)) || '—')),
-    el('p', {}, 'Solo ' + ss.solo.count + ' (avg ' + spanLabel(ss.solo.avgMs) + ') · in a squad ' + ss.squad.count + ' (avg ' + spanLabel(ss.squad.avgMs) + ')')));
+  ));
 
   // Rewards (P2): only missions with their own snapshots are added up; shared windows are listed apart.
   const rw = P.rewards(ms);
@@ -1823,6 +1835,7 @@ function renderLachesis() {
     const la = PantheonAudit.auditLedger(auditIndex, asRead, auditNameOf, auditNodeOf);
     const pct = x => Math.round(x * 100) + '%';
     const akids = [el('h2', {}, 'How sure are these rewards?'),
+      la.windows && typeof PantheonCharts !== 'undefined' ? PantheonCharts.scoreRing(Math.round(la.share * 100), 100, { size: 72, text: pct(la.share), label: 'match the drop tables', colour: 'var(--ok)' }) : null,
       el('p', {}, la.windows ? pct(la.share) + ' of your rewards match the drop tables.' + (la.low ? ' ' + la.low + (la.low === 1 ? ' mission is' : ' missions are') + ' mostly unexplained, so left out of rates.' : '') : 'Nothing to check yet: no mission here has an inventory check.')];
     const details = [];
     if (la.windows) details.push(el('p', { class: 'dim' }, pct(la.share) + ' of ' + la.considered + ' gains explained over ' + la.windows + (la.windows === 1 ? ' mission or group of missions counted together' : ' missions and groups of missions counted together')
@@ -1850,13 +1863,19 @@ function renderLachesis() {
   const bt = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Type'), el('th', {}, 'Played'), el('th', {}, 'Normal / Steel Path'), el('th', {}, 'Solo / squad'), el('th', {}, 'Succeeded'), el('th', {}, 'Average time')));
   for (const r of P.byType(ms)) bt.append(el('tr', {}, el('td', {}, missionTypeLabel(r.type) || r.type), el('td', {}, String(r.count)), el('td', {}, r.normal + ' / ' + r.steelPath),
     el('td', {}, r.solo + ' / ' + r.squad), el('td', {}, String(r.succeeded)), el('td', {}, spanLabel(r.avgMs))));
-  parts.push(el('section', { class: 'card section' }, el('h2', {}, 'By mission type'), el('div', { class: 'table-wrap' }, bt)));
+  // (Redesign, s57) Each type as a bar of normal and Steel Path missions; the table (solo / squad, succeeded, time) under a box.
+  const typeRows = P.byType(ms);
+  const typeChart = typeof PantheonCharts !== 'undefined' && typeRows.length ? PantheonCharts.stackedBars(typeRows.slice(0, 15).map(r => ({ label: missionTypeLabel(r.type) || r.type, parts: [{ label: 'Normal', value: r.normal }, { label: 'Steel Path', value: r.steelPath }] })), { label: 'Missions by type' }) : null;
+  parts.push(el('section', { class: 'card section' }, el('h2', {}, 'By mission type'), typeChart, typeChart ? plainDetails('lachesis.typeTable', 'As a table, with solo, squad, succeeded and average time', el('div', { class: 'table-wrap' }, bt)) : el('div', { class: 'table-wrap' }, bt)));
 
   // Usage
   const ut = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Item'), el('th', {}, 'Slot'), el('th', {}, 'Missions'), el('th', {}, 'XP from own use'), el('th', {}, 'XP in all')));
   for (const r of P.usage(ms).slice(0, 30)) ut.append(el('tr', {}, el('td', {}, itemNameById(r.itemId, r.slot)), el('td', {}, SLOT_LABEL[r.slot] || r.slot), el('td', {}, String(r.missions)),
     el('td', {}, r.ownXp.toLocaleString()), el('td', {}, r.totalXp.toLocaleString())));
-  parts.push(el('section', { class: 'card section' }, el('h2', {}, 'What you used most'), el('div', { class: 'table-wrap' }, ut)));
+  // (Redesign, s57) The things you took most often as bars of missions, with their XP beside them.
+  const useRows = P.usage(ms).slice(0, 15);
+  const useChart = typeof PantheonCharts !== 'undefined' && useRows.length ? PantheonCharts.bars(useRows.map(r => ({ label: itemNameById(r.itemId, r.slot) + ' (' + (SLOT_LABEL[r.slot] || r.slot) + ')', value: r.missions, text: r.missions + (r.missions === 1 ? ' mission' : ' missions') + ' \u00b7 ' + r.ownXp.toLocaleString() + ' XP from its own use' })), { label: 'What you used most' }) : null;
+  parts.push(el('section', { class: 'card section' }, el('h2', {}, 'What you used most'), useChart, useChart ? plainDetails('lachesis.useTable', 'As a table', el('div', { class: 'table-wrap' }, ut)) : el('div', { class: 'table-wrap' }, ut)));
 
   // Loadouts per mission type
   const lt = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Type'), el('th', {}, 'Loadout'), el('th', {}, 'Missions'), el('th', {}, 'Steel Path')));
