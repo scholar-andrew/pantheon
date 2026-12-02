@@ -283,3 +283,11 @@ td.cov-heat.cov-best { box-shadow: inset 0 0 0 2px var(--accent-hot); font-weigh
 .om-better { border-color: var(--ok); }
 .om-findings { list-style: none; padding: 0; display: grid; gap: 6px; }
 .om-findings li { padding: 6px 10px; border-radius: 8px; background: var(--card-2, rgba(255,255,255,0.03)); }
+
+/* News (Huginn) in the new style (redesign, s57). */
+button.hg-rel { text-align: left; cursor: pointer; font: inherit; color: inherit; }
+button.hg-rel:hover { border-color: var(--accent); }
+.hg-rel.hg-newest { border-color: var(--accent); }
+.hg-rel-name { font-weight: 700; }
+.hg-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hg-head img { width: 28px; height: 28px; object-fit: contain; }

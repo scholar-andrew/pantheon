@@ -129,6 +129,8 @@ function renderHuginnChanges(r) {
     el('p', { class: 'dim' }, 'Buff or nerf is a guess from the stat\'s words: lower is better for reload, cost, cooldown, recoil and the like; higher is better for anything else.')];
   if (r.check && r.check.state === 'done') {
     const s = r.check.result.summary;
+    // (Redesign, s57) The check as one bar: confirmed, different, not in the game files.
+    if (typeof PantheonCharts !== 'undefined') parts.push(PantheonCharts.stackedBar([{ label: 'Confirmed', value: s.confirmed, colour: 'var(--ok)' }, { label: 'Different', value: s.differs, colour: 'var(--fail)' }, { label: 'Not in the game files', value: s.notesOnly, colour: 'var(--track)' }], { label: 'The notes\' numbers checked in the game files' }));
     parts.push(el('p', {}, 'Checked in the game files: ' + s.confirmed + ' confirmed · ' + s.differs + ' different · ' + s.notesOnly + ' not in the game files' + (s.unannounced ? ' · ' + s.unannounced + ' changed without a mention here' : '') + '.'));
     how.push(el('p', { class: 'dim' }, 'The check compares the game files of game version ' + r.check.previous + ' with ' + r.check.current + ' (the two Mímir keeps). It only fits an update that came out between those two; for an older update most changes read "not in the game files". Abilities are never in the game files, so their changes are never confirmed.'));
   }
@@ -141,7 +143,10 @@ function renderHuginnChanges(r) {
     const list = groups.get(k);
     const head = k ? list[0].name + ' · ' + list[0].category : 'Not tied to an item';
     const buffs = list.filter(c => c.effect === 'buff').length, nerfs = list.filter(c => c.effect === 'nerf').length;
-    parts.push(el('div', { class: 'card' }, el('h3', {}, head, el('span', { class: 'dim' }, ' · ' + (buffs ? buffs + ' buff' + (buffs > 1 ? 's' : '') : '') + (buffs && nerfs ? ', ' : '') + (nerfs ? nerfs + ' nerf' + (nerfs > 1 ? 's' : '') : '') + (!buffs && !nerfs ? list.length + (list.length === 1 ? ' change' : ' changes') : ''))),
+    // (Redesign, s57) The item's picture, and its buffs and nerfs as coloured pills.
+    parts.push(el('div', { class: 'card' }, el('h3', { class: 'hg-head' }, k && typeof itemPicture === 'function' ? itemPicture(k, 's', '') : null, head,
+      buffs ? el('span', { class: 'th-pill th-fine' }, '▲ ' + buffs + ' buff' + (buffs > 1 ? 's' : '')) : null, nerfs ? el('span', { class: 'th-pill th-bad' }, '▼ ' + nerfs + ' nerf' + (nerfs > 1 ? 's' : '')) : null,
+      !buffs && !nerfs ? el('span', { class: 'dim' }, ' · ' + list.length + (list.length === 1 ? ' change' : ' changes')) : null),
       el('ul', {}, ...list.slice(0, 60).map(c => huginnChangeLine(c, false)))));
   }
   if (keys.length > 150) parts.push(el('p', { class: 'dim' }, '…and ' + (keys.length - 150) + ' more items.'));
@@ -267,6 +272,15 @@ function renderHuginnRelease(r) {
   if (!r.linked) parts.push(el('p', { class: 'dim' }, 'Game data isn\'t loaded yet, so items can\'t be picked out. The notes by section are below.'));
   const modeBtn = (m, text) => el('button', { class: 'btn ' + (r.mode === m ? 'btn-secondary' : 'btn-quiet'), onclick: () => { r.mode = m; huginnRedraw(); } }, text);
   const forYou = huginnForYou(r);
+  // (Redesign, s57) The update at a glance: what it names, the numbers it changes as buffs against nerfs, and how many
+  // of its items touch you.
+  const ch = r.check && r.check.state === 'done' ? r.check.result.changes : r.read.changes;
+  const buffs = ch.filter(c => c.effect === 'buff').length, nerfs = ch.filter(c => c.effect === 'nerf').length;
+  const fig = (name, value, note) => el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, name), el('div', { class: 'figure-value' }, value), note ? el('div', { class: 'figure-note' }, note) : null);
+  parts.push(el('div', { class: 'figures' },
+    fig('Items named', String(r.read.items.length)), fig('Numbers changed', String(ch.length), buffs || nerfs ? buffs + ' buffs · ' + nerfs + ' nerfs' : ''),
+    forYou ? fig('Touch you', String(forYou.length), 'your gear and goals') : null, fig('Sections', String(r.read.sections.length))));
+  if ((buffs || nerfs) && typeof PantheonCharts !== 'undefined') parts.push(PantheonCharts.stackedBar([{ label: 'Buffs', value: buffs, colour: 'var(--ok)' }, { label: 'Nerfs', value: nerfs, colour: 'var(--fail)' }].concat(ch.length - buffs - nerfs > 0 ? [{ label: 'Not judged', value: ch.length - buffs - nerfs, colour: 'var(--track)' }] : []), { label: 'The number changes, buffs against nerfs (an estimate)' }));
   if (r.mode === 'mine' && !forYou) r.mode = 'items';
   parts.push(el('p', {}, forYou ? modeBtn('mine', 'For you (' + forYou.length + ')') : '', forYou ? ' ' : '', modeBtn('items', 'By item (' + r.read.items.length + ')'), ' ', modeBtn('sections', 'By section (' + r.read.sections.length + ')'), ' ',
     modeBtn('numbers', 'Numbers changed (' + r.read.changes.length + ')')));
@@ -372,6 +386,14 @@ function renderHuginnStatus(d) {
   const b = s.backfill;
   const job = d.job;
   const failing = (s.feeds || []).filter(f => f.problem);
+  // (Redesign, s57) The checks at a glance: on or off, the next check, a ring of the sources answering, posts kept.
+  const feeds = s.feeds || [];
+  sec.append(el('div', { class: 'ebisu-left mm-data' },
+    typeof PantheonCharts !== 'undefined' && feeds.length ? PantheonCharts.scoreRing(feeds.length - failing.length, feeds.length, { size: 72, text: (feeds.length - failing.length) + '/' + feeds.length, label: 'sources answering', colour: failing.length ? 'var(--wait)' : 'var(--ok)' }) : null,
+    el('div', { class: 'figures' },
+      el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'News reading'), el('div', { class: 'figure-value' + (o.enabled ? '' : ' bad') }, o.enabled ? 'On' : 'Off')),
+      o.enabled && s.nextAt ? el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'Next check'), el('div', { class: 'figure-value mm-small' }, N.relative(s.nextAt, now))) : null,
+      el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'Posts kept'), el('div', { class: 'figure-value' }, String((d.posts || []).length))))));
   if (!o.enabled) sec.append(el('p', {}, 'News reading is off. Switch it on under Settings.'));
   else sec.append(el('p', {}, 'News reading is on.' + (s.nextAt ? ' Next check ' + N.relative(s.nextAt, now) + '.' : '') + ((s.active || []).length ? ' Checking often now: an update is due.' : '')));
   if (failing.length) sec.append(el('p', { role: 'status' }, failing.length === 1 ? 'One news source isn\'t answering. Pantheon will try again by itself.' : failing.length + ' news sources aren\'t answering. Pantheon will try again by itself.'));
@@ -458,13 +480,13 @@ function renderHuginn() {
       el('p', { class: 'dim' }, 'Each update with its hotfixes. Open one to see what changed for you, item by item, or section by section.'));
     if (!rels.length) sec.append(el('p', { class: 'dim' }, 'No patch notes yet.'));
     else {
-      const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Update'), el('th', {}, 'Name'), el('th', {}, 'Posts'), el('th', {}, 'From'), el('th', {}, 'Last')));
-      for (const r of rels) {
-        t.append(el('tr', {}, el('td', {}, el('a', { href: '#', onclick: e => { e.preventDefault(); huginnOpenRelease(r); } }, r.key)), el('td', {}, r.name),
-          el('td', {}, (r.update ? 'update' : 'no update post') + (r.hotfixes.length ? ' + ' + r.hotfixes.length + ' hotfix' + (r.hotfixes.length === 1 ? '' : 'es') : '')),
-          el('td', { class: 'dim' }, new Date(r.from).toLocaleDateString()), el('td', { class: 'dim' }, new Date(r.to).toLocaleDateString())));
-      }
-      sec.append(el('div', { class: 'table-wrap' }, t));
+      // (Redesign, s57) A card per update: its number large, its name, the update post and its hotfixes as chips, when.
+      sec.append(el('div', { class: 'cov-cards' }, ...rels.map((r, i) => el('button', { class: 'figure cov-card hg-rel' + (i === 0 ? ' hg-newest' : ''), type: 'button', 'aria-label': 'Open update ' + r.key + ': ' + r.name, onclick: () => huginnOpenRelease(r) },
+        el('div', { class: 'hero-num' }, el('b', {}, r.key), el('span', {}, i === 0 ? 'newest' : '')),
+        el('div', { class: 'hg-rel-name' }, r.name),
+        el('div', { class: 'world-chips' }, el('span', { class: 'world-task' + (r.update ? ' lugh-started' : '') }, r.update ? 'update' : 'no update post'),
+          r.hotfixes.length ? el('span', { class: 'world-task' }, r.hotfixes.length + ' hotfix' + (r.hotfixes.length === 1 ? '' : 'es')) : null),
+        el('div', { class: 'figure-note' }, new Date(r.from).toLocaleDateString() + (new Date(r.to).toDateString() !== new Date(r.from).toDateString() ? ' – ' + new Date(r.to).toLocaleDateString() : ''))))));
     }
     parts.push(sec);
     parts.push(renderHuginnStatus(d));
