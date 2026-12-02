@@ -50,9 +50,10 @@ $script:TrayScript = {
 
         $tray = New-Object System.Windows.Forms.NotifyIcon
         $tray.Icon = $icon
-        $tray.Text = 'Pantheon'
+        $appName = $(if ($Box.Name) { [string]$Box.Name } else { 'Pantheon' })   # (s57) "Pantheon (dev build)" in a development folder
+        $tray.Text = $appName
         $menu = New-Object System.Windows.Forms.ContextMenuStrip
-        $open = $menu.Items.Add('Open Pantheon')
+        $open = $menu.Items.Add('Open ' + $appName)
         $open.Font = New-Object System.Drawing.Font($open.Font, [System.Drawing.FontStyle]::Bold)
         $open.add_Click({ if ($Box.WindowMode) { $Box.OpenWindow = $true } else { Start-Process $Box.Url } })   # plan 25: the own window comes to the front
         $alerts = New-Object System.Windows.Forms.ToolStripMenuItem 'Phone alerts'
@@ -62,8 +63,8 @@ $script:TrayScript = {
         $window.add_Click({ [void][Pantheon.HelperWindow]::Set(-not [Pantheon.HelperWindow]::Visible()) })
         [void]$menu.Items.Add($window)
         [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-        $quit = $menu.Items.Add('Quit Pantheon')
-        $quit.add_Click({ $Box.Quit = $true; $tray.Text = 'Pantheon: stopping' })
+        $quit = $menu.Items.Add('Quit ' + $appName)
+        $quit.add_Click({ $Box.Quit = $true; $tray.Text = $appName + ': stopping' })
         $menu.add_Opening({
             $alerts.Checked = [bool]$Box.AlertsOn
             $alerts.Enabled = [bool]$Box.AlertsReady
@@ -109,10 +110,10 @@ $script:TrayScript = {
 
 function Start-PantheonTray {
     # Starts the tray icon; returns @{ Box; Shell; Runspace; Handle; Hidden } or throws when it did not come up.
-    param([string]$Url, [string]$IconPath = '', [switch]$HideConsole)
+    param([string]$Url, [string]$IconPath = '', [switch]$HideConsole, [string]$Name = 'Pantheon')
     Initialize-PantheonHelperWindow
-    $box = [hashtable]::Synchronized(@{ Url = $Url; Ready = $false; Ended = $false; Error = ''; Stop = $false; Quit = $false; ToggleAlerts = $false
-        AlertsOn = $false; AlertsReady = $false; Tip = 'Pantheon'; Balloon = ''; BalloonTitle = ''; IconPath = $IconPath; WindowMode = $false; OpenWindow = $false })
+    $box = [hashtable]::Synchronized(@{ Url = $Url; Name = $Name; Ready = $false; Ended = $false; Error = ''; Stop = $false; Quit = $false; ToggleAlerts = $false
+        AlertsOn = $false; AlertsReady = $false; Tip = $Name; Balloon = ''; BalloonTitle = ''; IconPath = $IconPath; WindowMode = $false; OpenWindow = $false })
     $runspace = [runspacefactory]::CreateRunspace()
     $runspace.ApartmentState = [System.Threading.ApartmentState]::STA
     $runspace.ThreadOptions = [System.Management.Automation.Runspaces.PSThreadOptions]::ReuseThread

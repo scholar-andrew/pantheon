@@ -113,10 +113,12 @@ $script:WindowScript = {
         [void][System.Reflection.Assembly]::LoadFrom([string]$Box.CoreDll)
         [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::SetLoaderDllFolderPath([string]$Box.FilesFolder)
         [System.Windows.Forms.Application]::EnableVisualStyles()
-        try { [void][Pantheon.HelperWindow]::SetAppId('Pantheon.App') } catch { }
+        # (s57) A dev build is its own taskbar group and says so in its title, beside an installed Pantheon.
+        $appName = $(if ($Box.Name) { [string]$Box.Name } else { 'Pantheon' })
+        try { [void][Pantheon.HelperWindow]::SetAppId($(if ($appName -ne 'Pantheon') { 'Pantheon.App.Dev' } else { 'Pantheon.App' })) } catch { }
 
         $form = New-Object System.Windows.Forms.Form
-        $form.Text = 'Pantheon'
+        $form.Text = $appName
         $form.BackColor = [System.Drawing.Color]::FromArgb(255, 17, 15, 32)
         $form.MinimumSize = New-Object System.Drawing.Size 480, 360
         if ($Box.IconPath -and (Test-Path -LiteralPath ([string]$Box.IconPath) -PathType Leaf)) { try { $form.Icon = New-Object System.Drawing.Icon ([string]$Box.IconPath) } catch { } }
@@ -247,10 +249,10 @@ $script:WindowScript = {
 function Start-PantheonWindow {
     # Opens the window; returns @{ Box; Shell; Runspace; Handle } or throws when it did not come up (the caller then
     # opens the browser and says why).
-    param([string]$Url, [string]$Origin, [string]$DataFolder, [string]$IconPath = '', $Place = $null, [int]$Zoom = 100, [bool]$KeepRunning = $false)
+    param([string]$Url, [string]$Origin, [string]$DataFolder, [string]$IconPath = '', $Place = $null, [int]$Zoom = 100, [bool]$KeepRunning = $false, [string]$Name = 'Pantheon')
     $files = Get-PantheonWindowFiles
     if (-not (Test-Path -LiteralPath $DataFolder)) { New-Item -ItemType Directory -Path $DataFolder -Force | Out-Null }
-    $box = [hashtable]::Synchronized(@{ Url = $Url; Origin = $Origin; DataFolder = $DataFolder; IconPath = $IconPath; CoreDll = $files.Core; FilesFolder = $files.Folder
+    $box = [hashtable]::Synchronized(@{ Url = $Url; Origin = $Origin; Name = $Name; DataFolder = $DataFolder; IconPath = $IconPath; CoreDll = $files.Core; FilesFolder = $files.Folder
         Place = $Place; PlaceChanged = $false; Zoom = $Zoom; ZoomNow = $Zoom; ZoomUser = 0; KeepRunning = $KeepRunning
         Ready = $false; Ended = $false; Error = ''; Stop = $false; Show = $false; Hidden = $false; Closed = $false; Script = ''; ScriptResult = $null; Outside = ''; OutsideDry = ($env:PANTHEON_WINDOW_DRY_LINKS -eq '1') })
     $runspace = [runspacefactory]::CreateRunspace()

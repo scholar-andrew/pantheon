@@ -41,6 +41,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.Shortcuts.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Window.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Updater.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
 $script:PantheonVersion = '0.0.6'
 $script:MaxBodyBytes = 1048576
@@ -446,7 +447,10 @@ function Get-PantheonUserSettings {
         # own time for an expected update ("2026-12-09 11:00", local time; '' for none).
         gameUpdaterWake = 'off'; gameUpdaterWakeAt = ''
         # The hour of the day the wait for an expected update lasts until ("17:00", local time).
-        gameUpdaterWakeUntil = '17:00' }
+        gameUpdaterWakeUntil = '17:00'
+        # (s57, the owner) Pantheon's own updates from GitHub: looking for them is on (one plain request every 6 hours),
+        # installing them by itself is opt-in.
+        appUpdateCheck = 'on'; appAutoUpdate = 'off' }
     $path = Join-Path $Settings.ConfigRoot 'settings.json'
     if (Test-Path -LiteralPath $path) {
         try {
@@ -464,7 +468,7 @@ function Get-PantheonUserSettings {
             if ($saved.PSObject.Properties.Name -contains 'invigorationLookup' -and @('on', 'off') -contains $saved.invigorationLookup) { $result.invigorationLookup = [string]$saved.invigorationLookup }
             if ($saved.PSObject.Properties.Name -contains 'liveExtras' -and @('on', 'off') -contains $saved.liveExtras) { $result.liveExtras = [string]$saved.liveExtras }
             if ($saved.PSObject.Properties.Name -contains 'keep') { $result.keep = @(@($saved.keep) | Where-Object { $_ -is [string] -and $_.Length -ge 1 -and $_.Length -le 80 -and $_ -notmatch '[<>]' } | Select-Object -First 300) }
-            foreach ($k in @('ownWindow', 'keepRunning', 'wikiData', 'cephalon', 'marketPrices', 'gameUpdater', 'gameUpdaterWake')) { if ($saved.PSObject.Properties.Name -contains $k -and @('on', 'off') -contains $saved.$k) { $result[$k] = [string]$saved.$k } }
+            foreach ($k in @('ownWindow', 'keepRunning', 'wikiData', 'cephalon', 'marketPrices', 'gameUpdater', 'gameUpdaterWake', 'appUpdateCheck', 'appAutoUpdate')) { if ($saved.PSObject.Properties.Name -contains $k -and @('on', 'off') -contains $saved.$k) { $result[$k] = [string]$saved.$k } }
             if ($saved.PSObject.Properties.Name -contains 'gameUpdaterWakeAt' -and [string]$saved.gameUpdaterWakeAt -match '^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2})?$') { $result.gameUpdaterWakeAt = [string]$saved.gameUpdaterWakeAt }
             if ($saved.PSObject.Properties.Name -contains 'gameUpdaterWakeUntil' -and [string]$saved.gameUpdaterWakeUntil -match '^([01]\d|2[0-3]):[0-5]\d$') { $result.gameUpdaterWakeUntil = [string]$saved.gameUpdaterWakeUntil }
             if ($saved.PSObject.Properties.Name -contains 'cephalonModel' -and $saved.cephalonModel -is [string] -and ($saved.cephalonModel -eq '' -or (Test-PantheonCephalonModelName $saved.cephalonModel))) { $result.cephalonModel = [string]$saved.cephalonModel }
@@ -616,6 +620,40 @@ function Start-PantheonNewsJob {
     [void]$shell.AddScript($job.ToString()).AddArgument((Join-Path $PSScriptRoot 'Pantheon.News.psm1')).AddArgument($State.Settings).AddArgument($user).AddArgument($box).AddArgument([bool]$Force)
     $State.NewsJob = [pscustomobject]@{ Shell = $shell; Handle = $shell.BeginInvoke(); Box = $box }
     return $true
+}
+
+function Restart-PantheonInstalled {
+    # Starts the installed Pantheon's launcher (the version current.txt names) and ends this one.
+    param($State)
+    $launcher = Join-Path (Get-PantheonInstallRoot) 'Start-Pantheon.cmd'
+    if (-not (Test-Path -LiteralPath $launcher)) { return $false }
+    Start-Process -FilePath $launcher -WorkingDirectory (Get-PantheonInstallRoot) | Out-Null
+    $State.Running = $false
+    return $true
+}
+
+function Update-PantheonAppUpdateWatch {
+    # (s57) Pantheon's own updates: once a minute, when the check is on and 6 hours have passed, ask GitHub for the latest
+    # release. With auto update on, in an installed copy (never a development folder), a newer release is installed and
+    # Pantheon starts again on it. PANTHEON_APPUPDATE=off turns all of it off (tests, the stand-in).
+    param($State)
+    if ($env:PANTHEON_APPUPDATE -eq 'off') { return }
+    $now = Get-PantheonNowMs
+    $w = $State.AppUpdateWatch
+    if (($now - $w.checkedAt) -lt 60000) { return }
+    $w.checkedAt = $now
+    $user = Get-PantheonUserSettings -Settings $State.Settings
+    if ($user.appUpdateCheck -ne 'on') { return }
+    $saved = Read-PantheonAppUpdateState -Settings $State.Settings
+    if (($now - [long]$saved.checkedAt) -ge $script:AppUpdateEveryMs) { [void](Invoke-PantheonAppUpdateCheck -Settings $State.Settings -NowMs $now) }
+    if ($user.appAutoUpdate -ne 'on') { return }
+    $st = Get-PantheonAppUpdateStatus -Settings $State.Settings -User $user -Current $script:PantheonVersion -RepoRoot $State.Settings.RepoRoot
+    if ($st.developer -or -not $st.installedCopy) { return }
+    if ($st.restartNeeded) { [void](Restart-PantheonInstalled -State $State); return }
+    if ($st.canInstall -and -not $st.installing -and [string]$st.installed -ne [string]$st.latest -and -not $st.installProblem) {
+        $r = Install-PantheonAppUpdate -Settings $State.Settings -RepoRoot $State.Settings.RepoRoot -NowMs $now
+        if ($r.ok) { Write-Host "Pantheon $($r.version) installed; starting it."; [void](Restart-PantheonInstalled -State $State) }
+    }
 }
 
 function Update-PantheonNewsWatch {
@@ -862,7 +900,7 @@ function Update-PantheonTrayState {
     $box.AlertsReady = [bool]$phone.topic
     $box.AlertsOn = [bool]($phone.on -and $phone.topic)
     $w = $State.Watch
-    $tip = 'Pantheon: phone alerts ' + $(if ($box.AlertsOn) { 'on' } else { 'off' })
+    $tip = $(if ($State.PSObject.Properties['AppName'] -and $State.AppName) { [string]$State.AppName } else { 'Pantheon' }) + ': phone alerts ' + $(if ($box.AlertsOn) { 'on' } else { 'off' })
     if ($box.AlertsOn -and $w.lastRound) { $tip += ', checked ' + [int][Math]::Floor(($now - $w.lastRound) / 60000) + ' min ago' }
     $box.Tip = $tip
 }
@@ -1066,7 +1104,7 @@ function Invoke-PantheonApi {
                         if ($list.Count -gt 300 -or @($list | Where-Object { $_ -isnot [string] -or $_.Length -lt 1 -or $_.Length -gt 80 -or $_ -match '[<>]' }).Count) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Keep-rules are up to 300 plain names' }; return }
                         $changes.keep = @($list | Select-Object -Unique)
                     }
-                    { $_ -eq 'ownWindow' -or $_ -eq 'keepRunning' -or $_ -eq 'wikiData' -or $_ -eq 'cephalon' -or $_ -eq 'marketPrices' -or $_ -eq 'gameUpdater' -or $_ -eq 'gameUpdaterWake' } { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes[$p.Name] = [string]$p.Value }
+                    { $_ -eq 'ownWindow' -or $_ -eq 'keepRunning' -or $_ -eq 'wikiData' -or $_ -eq 'cephalon' -or $_ -eq 'marketPrices' -or $_ -eq 'gameUpdater' -or $_ -eq 'gameUpdaterWake' -or $_ -eq 'appUpdateCheck' -or $_ -eq 'appAutoUpdate' } { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes[$p.Name] = [string]$p.Value }
                     'gameUpdaterWakeAt' { if ([string]$p.Value -notmatch '^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2})?$') { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use a date and time like 2026-12-09 11:00, or nothing' }; return }; $changes.gameUpdaterWakeAt = [string]$p.Value }
                     'gameUpdaterWakeUntil' { if ([string]$p.Value -notmatch '^([01]\d|2[0-3]):[0-5]\d$') { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use a time of day like 17:00' }; return }; $changes.gameUpdaterWakeUntil = [string]$p.Value }
                     'textSize' {
@@ -1742,6 +1780,32 @@ function Invoke-PantheonApi {
             if (-not $path) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'No such game data file' }; return }
             Send-PantheonResponse -Response $response -Status 200 -ContentType 'application/json; charset=utf-8' -Body ([System.IO.File]::ReadAllBytes($path))
         }
+        '/api/appupdate' {
+            # (s57) Pantheon's own updates: what is known, and the switches.
+            $user = Get-PantheonUserSettings -Settings $State.Settings
+            Send-PantheonJson -Response $response -Status 200 -Data (Get-PantheonAppUpdateStatus -Settings $State.Settings -User $user -Current $script:PantheonVersion -RepoRoot $State.Settings.RepoRoot)
+        }
+        '/api/appupdate/check' {
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            if ($env:PANTHEON_APPUPDATE -eq 'off') { Send-PantheonJson -Response $response -Status 409 -Data @{ error = 'Looking for Pantheon updates is switched off in this copy.' }; return }
+            [void](Invoke-PantheonAppUpdateCheck -Settings $State.Settings -NowMs (Get-PantheonNowMs))
+            $user = Get-PantheonUserSettings -Settings $State.Settings
+            Send-PantheonJson -Response $response -Status 200 -Data (Get-PantheonAppUpdateStatus -Settings $State.Settings -User $user -Current $script:PantheonVersion -RepoRoot $State.Settings.RepoRoot)
+        }
+        '/api/appupdate/install' {
+            # "Click here to update": install the latest release into the separate install; a development folder is never written to.
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            $r = Install-PantheonAppUpdate -Settings $State.Settings -RepoRoot $State.Settings.RepoRoot -NowMs (Get-PantheonNowMs)
+            Send-PantheonJson -Response $response -Status ($(if ($r.ok) { 200 } else { 409 })) -Data $r
+        }
+        '/api/appupdate/restart' {
+            # Start the installed Pantheon (the version just installed) and end this one.
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
+            $launcher = Join-Path (Get-PantheonInstallRoot) 'Start-Pantheon.cmd'
+            if (-not (Test-Path -LiteralPath $launcher)) { Send-PantheonJson -Response $response -Status 409 -Data @{ error = 'No installed Pantheon to start yet.' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data @{ restarting = $true }
+            [void](Restart-PantheonInstalled -State $State)
+        }
         '/api/stop' {
             if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
             $State.Running = $false
@@ -1854,6 +1918,7 @@ function Start-PantheonHelper {
         AlecaWatch = [pscustomobject]@{ checkedAt = 0; stamp = $null; changedAt = 0; importedStamp = $null; handled = $true; found = $false; lastResult = $null }
         NewsJob    = $null
         NewsWatch  = [pscustomobject]@{ checkedAt = 0; handled = $true; lastRun = $null }
+        AppUpdateWatch = [pscustomobject]@{ checkedAt = 0 }
         DeDropsCheckedAt = [long](Get-PantheonNowMs)   # first daily check 10 minutes after start (Huginn N-D)
         # R143: the background watch (world state, new game builds, phone alerts) and the tray icon.
         UpdaterClock = [pscustomobject]@{ at = 0L }   # plan 32: when the game updater last took a step
@@ -1870,6 +1935,7 @@ function Start-PantheonHelper {
         WindowPlan  = [ordered]@{ mode = 'none'; why = '' }
         WindowShows = 0
         ShowEvent   = $null
+        AppName     = (Get-PantheonAppName -Settings $settings)   # (s57) "Pantheon (dev build)" in a development folder
     }
     $showEventName = "Local\Pantheon.Open.$($settings.Port)"
     $listener = New-Object System.Net.HttpListener
@@ -1914,7 +1980,7 @@ function Start-PantheonHelper {
         $startUser = Get-PantheonUserSettings -Settings $settings
         $trayIcon = Get-PantheonIconPath -Settings $settings -Style $startUser.icon
         if ($env:PANTHEON_NO_TRAY -ne '1') {
-            try { $state.Tray = Start-PantheonTray -Url $url -IconPath $trayIcon -HideConsole:($env:PANTHEON_TRAY_HIDE -ne '0') } catch { Write-Host "No tray icon: $($_.Exception.Message)" }
+            try { $state.Tray = Start-PantheonTray -Url $url -IconPath $trayIcon -HideConsole:($env:PANTHEON_TRAY_HIDE -ne '0') -Name $state.AppName } catch { Write-Host "No tray icon: $($_.Exception.Message)" }
         }
         # Plan 25: Pantheon's own window; the browser where that cannot be had (and it says why in Settings).
         $state.WindowPlan = Get-PantheonWindowPlan -Settings $settings -User $startUser
@@ -1922,7 +1988,7 @@ function Start-PantheonHelper {
             try {
                 $state.Window = Start-PantheonWindow -Url $url -Origin $state.Origin -DataFolder (Join-Path $settings.DataRoot 'window') -IconPath $trayIcon `
                     -Place (Get-PantheonWindowPlace -Settings $settings) -Zoom ([int]$startUser.textSize) `
-                    -KeepRunning ((Get-PantheonCloseAction -User $startUser -HasTray ([bool]$state.Tray)) -eq 'hide')
+                    -KeepRunning ((Get-PantheonCloseAction -User $startUser -HasTray ([bool]$state.Tray)) -eq 'hide') -Name $state.AppName
                 if ($state.Tray) { $state.Tray.Box.WindowMode = $true }
                 Write-Host 'Pantheon is open in its own window.'
             } catch {
@@ -1944,6 +2010,7 @@ function Start-PantheonHelper {
                 try { Update-PantheonDeDropsWatch -State $state } catch { Write-Host "Drop tables watch: $($_.Exception.Message)" }
                 try { Update-PantheonBackgroundWatch -State $state } catch { Write-Host "Background watch: $($_.Exception.Message)" }
                 try { Update-PantheonUpdaterWatch -State $state } catch { Write-Host "Game updater: $($_.Exception.Message)" }
+                try { Update-PantheonAppUpdateWatch -State $state } catch { Write-Host "Pantheon updates: $($_.Exception.Message)" }
                 if ($state.Tray) { try { Update-PantheonTrayState -State $state } catch { Write-Host "Tray: $($_.Exception.Message)" } }
                 try { Update-PantheonWindowState -State $state } catch { Write-Host "Window: $($_.Exception.Message)" }
             }

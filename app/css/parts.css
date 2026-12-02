@@ -321,3 +321,15 @@ button.st-tile:hover { border-color: var(--accent); }
 .pl-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pl-head h3 { flex: 1; margin: 0; min-width: 160px; }
 .pl-head img { width: 48px; height: 48px; object-fit: contain; }
+
+/* Pantheon's own updates (s57): the Cephalon's message, the red pips, the Update tab. */
+.upd-pip { display: inline-block; width: 9px; height: 9px; border-radius: 999px; background: var(--fail); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fail) 30%, transparent); flex: none; }
+body.has-app-update #menuButton, body.has-app-update .side-item[data-page="settings"] { position: relative; }
+body.has-app-update #menuButton::after, body.has-app-update .side-item[data-page="settings"]::after { content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 999px; background: var(--fail); }
+.upd-notice { position: fixed; right: 18px; bottom: 18px; z-index: 60; width: min(340px, calc(100vw - 36px)); padding: 10px 12px; border-radius: 14px; background: var(--card, #1a1726); border: 1px solid var(--accent); box-shadow: 0 10px 30px rgba(0,0,0,0.35); }
+.upd-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.upd-mark { color: var(--accent); font-size: 18px; }
+.upd-close { margin-left: auto; }
+.upd-body { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+.upd-line { display: flex; align-items: center; gap: 8px; }
+.upd-notes { white-space: pre-wrap; max-height: 260px; overflow: auto; font-size: calc(12px * var(--scale)); }

@@ -144,6 +144,8 @@ function renderSettings() {
     { id: 'data', label: 'Data and sites', draw: () => [renderKeepRules(), renderWikiData(), renderOutsideSites()] },
     { id: 'updates', label: 'Warframe updates', draw: () => [renderGameUpdater()] },
     { id: 'ai', label: 'Local AI', draw: () => [renderCephalon()] },
+    // (s57, the owner: "Settings gets a new 'Update' tab") Pantheon's own updates (app/js/appupdate.js).
+    { id: 'update', label: 'Update', draw: () => [typeof renderAppUpdate === 'function' ? renderAppUpdate() : el('p', { class: 'dim' }, 'Updates are not loaded.')] },
     { id: 'about', label: 'About', draw: () => [renderAbout()] }];
   // Every switch at a glance: a tile each, on or off, that opens its tab and goes to its section.
   const theme = THEMES.find(t => t.id === userSettings.theme), motion = MOTION.find(m => m.id === userSettings.motion);
@@ -152,7 +154,8 @@ function renderSettings() {
     ['Own window', null, userSettings.ownWindow === 'on', 'window', 'Window'], ['Keep running when closed', null, userSettings.keepRunning === 'on', 'window', 'Window'],
     ['Things to keep', String(typeof PantheonGuard !== 'undefined' && PantheonGuard.keepList ? PantheonGuard.keepList(userSettings.keep).length : 0), null, 'data', 'Things to keep'],
     ['WARFRAME Wiki reading', null, userSettings.wikiData !== 'off', 'data', 'WARFRAME Wiki'], ['Trade prices', null, userSettings.marketPrices !== 'off', 'data', 'Trade prices'],
-    ['Warframe updates', null, userSettings.gameUpdater === 'on', 'updates', 'Warframe updates'], ['Local AI', null, userSettings.cephalon === 'on', 'ai', 'Local AI (Cephalon)']];
+    ['Warframe updates', null, userSettings.gameUpdater === 'on', 'updates', 'Warframe updates'], ['Local AI', null, userSettings.cephalon === 'on', 'ai', 'Local AI (Cephalon)'],
+    ['Pantheon updates', typeof appUpdateAvailable === 'function' && appUpdateAvailable() ? appUpdate.latest + ' is out' : null, typeof appUpdateAvailable === 'function' && appUpdateAvailable() ? null : userSettings.appAutoUpdate === 'on', 'update', 'Update']];
   const open = (tab, title) => {
     PantheonBlocks.rememberTab('settings', tab); show('settings');
     const h = [...document.querySelectorAll('#main h2')].find(x => x.textContent === title); if (h) h.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -2784,7 +2787,9 @@ function show(id) {
   renderNav();
   // The browser tab names the open module (session 15.5): "Kairos · Timing — Pantheon"; home is just "Pantheon".
   const titled = DAILY.concat(MORE).find(m => m.id === id);
-  document.title = !titled || id === 'home' ? 'Pantheon' : titled.name + (titled.job ? ' · ' + titled.job : '') + ' — Pantheon';
+  // (s57) "Pantheon (dev build)" when it runs from a development folder (appupdate.js learns that from the helper).
+  const appName = typeof appUpdate !== 'undefined' && appUpdate && appUpdate.developer ? 'Pantheon (dev build)' : 'Pantheon';
+  document.title = !titled || id === 'home' ? appName : titled.name + (titled.job ? ' · ' + titled.job : '') + ' — ' + appName;
   const main = document.getElementById('main');
   if (id === 'home') { swapMain(main, renderHome(), id); return; }
   if (id === 'settings') { swapMain(main, renderSettings(), id); return; }

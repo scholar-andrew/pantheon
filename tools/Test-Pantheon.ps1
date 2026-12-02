@@ -71,6 +71,7 @@ $env:PANTHEON_EELOG = Join-Path $repoRoot 'tests\fixtures\eelog\EE.log'   # a ma
 $env:PANTHEON_EELOG_EVERY_MS = '0'
 $env:PANTHEON_WARFRAME_LOGS = Join-Path $scratch 'warframe-logs'   # plan 32: the game updater reads made-up launcher logs here; never the owner's
 $env:PANTHEON_UPDATER = 'off'   # plan 32: and it never starts, presses or closes anything in a test run
+$env:PANTHEON_APPUPDATE = 'off'   # s57: Pantheon's own update check never asks GitHub in a test run
 # Huginn reads its feeds and the Wayback Machine from made-up files (never the live sites); runs start only on "Check now".
 $env:PANTHEON_NEWS_SOURCE = Join-Path $repoRoot 'tests\fixtures\news'
 $env:PANTHEON_NEWS_GAP_MS = '0'
@@ -3212,8 +3213,9 @@ info={
     Add-Type -AssemblyName System.Drawing
     $launcher = Join-Path $repoRoot 'Start-Pantheon.cmd'
     $wsh = New-Object -ComObject WScript.Shell
-    $lnkDesk = Join-Path $env:PANTHEON_SHORTCUT_DESKTOP 'Pantheon.lnk'
-    $lnkStart = Join-Path $env:PANTHEON_SHORTCUT_STARTMENU 'Pantheon.lnk'
+    # (s57) The suite runs from a development folder, so its shortcuts are "Pantheon (dev build)".
+    $lnkDesk = Join-Path $env:PANTHEON_SHORTCUT_DESKTOP 'Pantheon (dev build).lnk'
+    $lnkStart = Join-Path $env:PANTHEON_SHORTCUT_STARTMENU 'Pantheon (dev build).lnk'
     Test-Check 'Session 6: each icon style is an .ico of 8 frames (16 to 256; 256 a PNG) whose 16 and 32 frames .NET loads for the tray' {
         $all = $true
         foreach ($style in 'tile', 'disc', 'temple') {
@@ -3260,11 +3262,24 @@ info={
         $pin = $wsh.CreateShortcut((Join-Path $env:PANTHEON_SHORTCUT_TASKBAR 'Pantheon (2).lnk'))
         $pin.TargetPath = (Join-Path $env:SystemRoot 'System32\cmd.exe'); $pin.Arguments = '/c "' + $launcher + '"'; $pin.Save()
         $other = $wsh.CreateShortcut((Join-Path $env:PANTHEON_SHORTCUT_DESKTOP 'Other.lnk')); $other.TargetPath = (Join-Path $env:SystemRoot 'notepad.exe'); $other.Save()
+        $oldName = Join-Path $env:PANTHEON_SHORTCUT_STARTMENU 'Pantheon.lnk'   # (s57) this copy's shortcut from before the dev-build name
+        $old = $wsh.CreateShortcut($oldName); $old.TargetPath = (Join-Path $env:SystemRoot 'System32\cmd.exe'); $old.Arguments = '/c "' + $launcher + '"'; $old.Save()
         $before = ((Invoke-TestRequest -Path '/api/shortcuts' -Headers $auth).Body | ConvertFrom-Json)
         $made = ((Invoke-TestRequest -Path '/api/shortcuts' -Method 'POST' -Headers $auth).Body | ConvertFrom-Json)
         (Invoke-TestRequest -Path '/api/shortcuts').Status -eq 401 -and (Invoke-TestRequest -Path '/api/shortcuts' -Method 'POST').Status -eq 401 -and
         -not $before.status.desktop -and $before.status.startMenu -and $before.status.taskbar -and
-        (@($made.made) -join ',') -eq 'desktop,startMenu' -and @($made.problems).Count -eq 0 -and $made.status.desktop -and (Test-Path $lnkDesk)
+        (@($made.made) -join ',') -eq 'desktop,startMenu' -and @($made.problems).Count -eq 0 -and $made.status.desktop -and (Test-Path $lnkDesk) -and
+        -not (Test-Path $oldName) -and $wsh.CreateShortcut($lnkDesk).Description -match '^Pantheon \(dev build\):'
+    }
+    Test-Check 'Pantheon updates: a dev build is named "(dev build)"; an installed copy is "Pantheon" and its shortcuts start the install''s own launcher' {
+        Import-Module (Join-Path $repoRoot 'helper\Pantheon.Shortcuts.psm1') -Force
+        $inst = Join-Path $scratch 'install-name'; $ver = Join-Path $inst 'versions\0.0.9\Pantheon'
+        New-Item -ItemType Directory -Path $ver -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $inst 'current.txt') -Value '0.0.9'; Set-Content -LiteralPath (Join-Path $inst 'Start-Pantheon.cmd') -Value '@echo off'
+        $instSettings = [pscustomobject]@{ RepoRoot = $ver }
+        (Get-PantheonAppName -Settings ([pscustomobject]@{ RepoRoot = $repoRoot })) -eq 'Pantheon (dev build)' -and
+        (Get-PantheonAppName -Settings $instSettings) -eq 'Pantheon' -and (Get-PantheonLauncher -Settings $instSettings) -eq (Join-Path $inst 'Start-Pantheon.cmd') -and
+        (Get-PantheonLauncher -Settings ([pscustomobject]@{ RepoRoot = $repoRoot })) -eq $launcher
     }
     Test-Check 'Session 6: choosing an icon re-points every Pantheon shortcut (a taskbar pin too) and no other; an unknown icon is refused' {
         $set = Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $auth -Body '{"icon":"disc"}'
@@ -3880,6 +3895,18 @@ info={
     }
     Test-Check 'build endpoints need the token' { (Invoke-TestRequest -Path '/api/builds').Status -eq 401 -and (Invoke-TestRequest -Path '/api/builds/save' -Method 'POST' -Body '{}').Status -eq 401 }
 
+    # (s57) Pantheon's own updates: the routes answer with the token only, the check is off in a test run, and the
+    # module's version reading and its developer-folder rule hold.
+    Test-Check 'Pantheon updates: /api/appupdate needs the token' { (Invoke-TestRequest -Path '/api/appupdate').Status -eq 401 }
+    $upd = Invoke-TestRequest -Path '/api/appupdate' -Headers $auth
+    Test-Check 'Pantheon updates: /api/appupdate answers this version and the switches (look on, install off)' {
+        $j = $upd.Body | ConvertFrom-Json
+        $upd.Status -eq 200 -and $j.current -eq (Get-Content (Join-Path $repoRoot 'version.json') -Raw | ConvertFrom-Json).version -and $j.check -eq 'on' -and $j.auto -eq 'off' -and $j.developer -eq $true }
+    Test-Check 'Pantheon updates: looking is refused while PANTHEON_APPUPDATE is off (no request to GitHub in a test run)' { (Invoke-TestRequest -Path '/api/appupdate/check' -Method 'POST' -Headers $auth).Status -eq 409 }
+    Test-Check 'Pantheon updates: versions read and compare ("v0.0.7" > "0.0.6"; "next" is not one)' {
+        Import-Module (Join-Path $repoRoot 'helper\Pantheon.AppUpdate.psm1') -Force
+        (ConvertTo-PantheonVersion 'v0.0.7') -gt (ConvertTo-PantheonVersion '0.0.6') -and $null -eq (ConvertTo-PantheonVersion 'next') -and (Test-PantheonDeveloperCopy -RepoRoot $repoRoot) }
+
     $stop = Invoke-TestRequest -Path '/api/stop' -Method 'POST' -Headers @{ 'X-Pantheon-Token' = $token }
     Test-Check 'stop with token answers 200' { $stop.Status -eq 200 }
     $finished = $handle.AsyncWaitHandle.WaitOne(5000)
@@ -3890,7 +3917,7 @@ info={
 } finally {
     if (-not $handle.IsCompleted) { $runner.Stop() }
     $runner.Dispose()
-    foreach ($name in 'PANTHEON_HOME', 'PANTHEON_CONFIG', 'PANTHEON_WORLDSTATE', 'PANTHEON_NTFY', 'PANTHEON_PORT', 'PANTHEON_NO_BROWSER', 'PANTHEON_DRYRUN', 'PANTHEON_NO_AUTODATA', 'PANTHEON_PICTURE_BASE', 'PANTHEON_WIKIICON_BASE', 'PANTHEON_EXPORT_INDEX', 'PANTHEON_EXPORT_BASE', 'PANTHEON_EXPORT_WANT', 'PANTHEON_DROPS_BASE', 'PANTHEON_ALECA_FILE', 'PANTHEON_PROFILE_SOURCE', 'PANTHEON_PROFILE_GAP_MS', 'PANTHEON_CONNECT_COOKIES', 'PANTHEON_EELOG', 'PANTHEON_EELOG_EVERY_MS', 'PANTHEON_WARFRAME_LOGS', 'PANTHEON_UPDATER', 'PANTHEON_DE_DROPS', 'PANTHEON_NEWS_SOURCE', 'PANTHEON_NEWS_GAP_MS', 'PANTHEON_NEWS_AUTO', 'PANTHEON_NO_TRAY', 'PANTHEON_WATCH', 'PANTHEON_SHORTCUT_DESKTOP', 'PANTHEON_SHORTCUT_STARTMENU', 'PANTHEON_SHORTCUT_TASKBAR', 'PANTHEON_WIKI') {
+    foreach ($name in 'PANTHEON_HOME', 'PANTHEON_CONFIG', 'PANTHEON_WORLDSTATE', 'PANTHEON_NTFY', 'PANTHEON_PORT', 'PANTHEON_NO_BROWSER', 'PANTHEON_DRYRUN', 'PANTHEON_NO_AUTODATA', 'PANTHEON_PICTURE_BASE', 'PANTHEON_WIKIICON_BASE', 'PANTHEON_EXPORT_INDEX', 'PANTHEON_EXPORT_BASE', 'PANTHEON_EXPORT_WANT', 'PANTHEON_DROPS_BASE', 'PANTHEON_ALECA_FILE', 'PANTHEON_PROFILE_SOURCE', 'PANTHEON_PROFILE_GAP_MS', 'PANTHEON_CONNECT_COOKIES', 'PANTHEON_EELOG', 'PANTHEON_EELOG_EVERY_MS', 'PANTHEON_WARFRAME_LOGS', 'PANTHEON_UPDATER', 'PANTHEON_APPUPDATE', 'PANTHEON_DE_DROPS', 'PANTHEON_NEWS_SOURCE', 'PANTHEON_NEWS_GAP_MS', 'PANTHEON_NEWS_AUTO', 'PANTHEON_NO_TRAY', 'PANTHEON_WATCH', 'PANTHEON_SHORTCUT_DESKTOP', 'PANTHEON_SHORTCUT_STARTMENU', 'PANTHEON_SHORTCUT_TASKBAR', 'PANTHEON_WIKI') {
         Remove-Item -Path ("Env:" + $name) -ErrorAction SilentlyContinue
     }
 }

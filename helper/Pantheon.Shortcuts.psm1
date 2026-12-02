@@ -2,7 +2,7 @@
 #
 # The icon: three styles drawn by tools\New-PantheonIcons.ps1 into app\icons (tile, disc, temple), chosen in
 # Settings; the tray, the browser tab and the shortcuts all use the chosen one.
-# The shortcuts: "Pantheon" on the Desktop and in the Start menu, made once on the first real start and again from
+# The shortcuts: "Pantheon" ("Pantheon (dev build)" from a development folder; s57) on the Desktop and in the Start menu, made once on the first real start and again from
 # the Settings button. Windows lets no program pin to the taskbar, so the player pins the Start menu entry
 # (right-click > More > Pin to taskbar); a pinned copy is found and its icon follows the setting like the others.
 # Shortcuts run Windows' own cmd.exe with Start-Pantheon.cmd (a shortcut straight to a .cmd cannot be pinned).
@@ -33,8 +33,30 @@ function Get-PantheonShortcutPlaces {
     return [ordered]@{ desktop = $desktop; startMenu = $startMenu; taskbar = $taskbar }
 }
 
-function Get-PantheonLauncher {
+function Test-PantheonDevBuild {
+    # (s57) True when this copy runs from a development folder (a git checkout), not from a download or the install.
     param($Settings)
+    return [bool]($Settings.RepoRoot -and (Test-Path -LiteralPath (Join-Path $Settings.RepoRoot '.git')))
+}
+
+function Get-PantheonAppName {
+    # (s57) The name on the shortcuts, the window and the tray: "Pantheon", and "Pantheon (dev build)" for a development
+    # folder, so the two copies on one PC are told apart.
+    param($Settings)
+    if (Test-PantheonDevBuild -Settings $Settings) { return 'Pantheon (dev build)' }
+    return 'Pantheon'
+}
+
+function Get-PantheonLauncher {
+    # A copy installed by the updater (<install root>\versions\<version>\Pantheon) starts from the install's own
+    # launcher, which follows current.txt, so its shortcuts keep working after an update.
+    param($Settings)
+    $versionDir = Split-Path -Parent $Settings.RepoRoot
+    $versions = if ($versionDir) { Split-Path -Parent $versionDir } else { '' }
+    $root = if ($versions) { Split-Path -Parent $versions } else { '' }
+    if ($versions -and (Split-Path -Leaf $versions) -eq 'versions' -and (Test-Path -LiteralPath (Join-Path $root 'current.txt') -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $root 'Start-Pantheon.cmd') -PathType Leaf)) {
+        return (Join-Path $root 'Start-Pantheon.cmd')
+    }
     return (Join-Path $Settings.RepoRoot 'Start-Pantheon.cmd')
 }
 
@@ -87,21 +109,26 @@ function New-PantheonShortcuts {
     $cmd = Join-Path $env:SystemRoot 'System32\cmd.exe'
     $made = New-Object System.Collections.ArrayList
     $problems = New-Object System.Collections.ArrayList
+    $name = Get-PantheonAppName -Settings $Settings
+    $file = $name + '.lnk'
+    # (s57) This copy's shortcuts under another name (a dev build's old "Pantheon.lnk") are replaced, not left beside.
+    $old = @(Find-PantheonShortcuts -Settings $Settings | Where-Object { $_.place -ne 'taskbar' -and (Split-Path -Leaf $_.path) -ne $file })
     foreach ($place in @('desktop', 'startMenu')) {
         $dir = $places[$place]
         try {
             if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw "the folder $dir is not there" }
-            $link = $shell.CreateShortcut((Join-Path $dir $script:ShortcutName))
+            $link = $shell.CreateShortcut((Join-Path $dir $file))
             $link.TargetPath = $cmd
             $link.Arguments = '/c "' + $launcher + '"'
-            $link.WorkingDirectory = $Settings.RepoRoot
+            $link.WorkingDirectory = Split-Path -Parent $launcher
             $link.IconLocation = "$icon,0"
-            $link.Description = 'Pantheon: Warframe build and loadout planner'
+            $link.Description = $name + ': Warframe build and loadout planner'
             $link.WindowStyle = 7   # minimised: the helper window puts itself away once the tray icon is up
             $link.Save()
             [void]$made.Add($place)
         } catch { [void]$problems.Add("$place`: $($_.Exception.Message)") }
     }
+    foreach ($o in $old) { if ($made -contains $o.place) { try { Remove-Item -LiteralPath $o.path -Force } catch { } } }
     return [ordered]@{ made = @($made); problems = @($problems) }
 }
 
@@ -121,4 +148,4 @@ function Set-PantheonShortcutIcons {
     return $changed
 }
 
-Export-ModuleMember -Function Get-PantheonIconStyles, Get-PantheonIconPath, Get-PantheonShortcutPlaces, Find-PantheonShortcuts, Get-PantheonShortcutStatus, New-PantheonShortcuts, Set-PantheonShortcutIcons
+Export-ModuleMember -Function Test-PantheonDevBuild, Get-PantheonAppName, Get-PantheonLauncher, Get-PantheonIconStyles, Get-PantheonIconPath, Get-PantheonShortcutPlaces, Find-PantheonShortcuts, Get-PantheonShortcutStatus, New-PantheonShortcuts, Set-PantheonShortcutIcons
