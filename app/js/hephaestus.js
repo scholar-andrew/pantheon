@@ -55,13 +55,22 @@ let kataFrameConfig = 0; // which of that Warframe's configs was on (its number)
 let kataRerunResult = null; // lines of the last 'work out every saved check again'
 let forgeSlotOpen = null; // the slot of the build grid whose configuration overlay is open (a build grid slot key), or null
 let forgeIndex = null; // { weapons: [...], byId: Map, mods: [...], modById: Map, build }
+let forgeTrayQuery = ''; // what is typed in the mod tray's search box (kept across redraws)
+let forgeShares = null;  // what each slot adds to the three main figures: { sig, list, withTarget } (PantheonLadder.slotShares)
+let forgeSharesTimer = null;
+let forgeRampSeconds = typeof rampSecondsKept === 'function' ? rampSecondsKept() : 30; // how long the ramp fight runs (kept in this browser)
+let forgeRecompute = null; // the page's own recompute, once it is drawn
+// A ramp length picked on either view: kept, and the figures and the slot bars worked out again.
+function forgePickRamp(s) { forgeRampSeconds = PantheonLadder.rampLength(s); keepRampSeconds(forgeRampSeconds); if (forgeRecompute) forgeRecompute(); }
+// The build as far as the three main figures go: when it changes, the slot bars are worked out again.
+function forgeSig() { return JSON.stringify([forge.weaponId, forge.mods, forge.exilus, forge.arcane, forge.frameArcanes, forge.aura, forge.aura2, forge.riven, forge.shards, forge.perks, forge.use, forge.valence, forge.conditions, forge.target, forge.framePassive, forge.framePassiveActive, forge.stance, forgeMode, forgeRampSeconds]); }
 // A collapsed box whose open state is kept across redraws under key (the shared plainDetails in main.js, s38).
 function forgeDetails(key, summary, ...kids) { return plainDetails('forge.' + key, summary, ...kids); }
 
 // The headline for a build (plain pages, s37): what it does, in game words. Words only: every number comes from the
 // results already worked out (r: the weapon, v: against the target, sim: the fight with status effects).
 function forgeHeadline(r, v, sim, targetName, targetLevel, steelPath) {
-  const bits = ['About ' + fmt(r.burstDps, 0) + ' damage a second'];
+  const bits = ['About ' + fmt(r.burstDps, 0) + ' damage a second while firing, hits only'];
   if (v) {
     const who = 'a level ' + targetLevel + ' ' + targetName + (steelPath ? ' (Steel Path)' : '');
     const ttk = sim && sim.ttk != null ? sim.ttk : sim ? null : v.ttk;
@@ -1110,7 +1119,7 @@ function renderHephaestus() {
   const benchStats = el('div', { class: 'bench-stats' });
   const benchCap = el('div', { class: 'bench-cap' });
   // The build's headline again on the Build tab (the full results are on the Damage tab), so a change shows at once.
-  const benchHead = el('p', { class: 'forge-headline', role: 'status' });
+  const benchHead = el('div', { class: 'forge-headline' });
   let forgeTabs = null;
   function drawBench(w, build, split, formBuild, alt) {
     const C = PantheonCapacity;
@@ -1394,6 +1403,9 @@ function renderHephaestus() {
       more: { label: 'From your Warframe', head: sectionHead('frame', 'From your Warframe', jade), slots: more }, under: evoRow,
       shards: shardFits.length && forgeUses('shards') ? forge.shards : [], shardsHead: shardFits.length ? sectionHead('shards', 'Archon shards from your Warframe') : null,
       onSlot: key => { forgeSlotOpen = key; drawSlots(); },
+      // Drag and drop (redesign, s57): mods move between the eight slots and the Exilus slot, and come from the tray.
+      canDrag: key => /^(mod\d+|exilus)$/.test(key), canDrop: key => /^(mod\d+|exilus)$/.test(key),
+      onDrop: (to, what) => { if (forgeDropMod(to, what, exilusFits, fits, topRank)) { drawSlots(); recompute(); } },
       // The polarity and name under a slot change that slot's polarity.
       onPolarity: (key, p) => {
         const n = /^mod(\d+)$/.exec(key);
@@ -1449,7 +1461,76 @@ function renderHephaestus() {
       : ownMods.length ? 'Slot polarities: the weapon\'s own, placed by guess.' : 'Slot polarities: this weapon has none of its own.';
     const polRow = el('div', { class: 'row-actions' }, el('span', {}, fromText + ' If they differ from the game, click the name under a slot to set its polarity, then remember them; the build planner uses them too. '),
       ...(saved && same ? [] : [remember]), ...(saved ? [forget] : []), polMsg);
-    slotsWrap.replaceChildren(...[bench, needsList(warnings, slotName), el('p', { class: 'dim' }, plain), polRow, how, drawSets(w), drawRiven(w, rivenType), forgeIncarnonCostBox(w, drawSlots)].filter(Boolean));
+    forgeShowShares(grid);
+    // The mod tray (redesign, s57): every mod that fits and is not fitted yet, to drag onto a slot or click into the
+    // first empty one. Dropping a slot's card on the tray takes the mod off. Typing filters it without a redraw.
+    const tray = forgeTray(fits, exilusFits, topRank);
+    slotsWrap.replaceChildren(...[bench, tray, needsList(warnings, slotName), el('p', { class: 'dim' }, plain), polRow, how, drawSets(w), drawRiven(w, rivenType), forgeIncarnonCostBox(w, drawSlots)].filter(Boolean));
+  }
+
+  // Drag and drop (redesign, s57): what dropping `what` ({ slot: key } or { item: mod id }) on slot `to` does. Two
+  // slots swap their mods (a slot's polarity stays with the slot); a mod from the tray goes in, taken off any other
+  // slot it was in. The Exilus slot takes only Exilus mods. Returns whether anything changed.
+  function forgeDropMod(to, what, exilusFits, fits, topRank) {
+    const get = k => (k === 'exilus' ? forge.exilus : forge.mods[Number(k.slice(3))]);
+    const set = (k, v) => { if (k === 'exilus') forge.exilus = v; else forge.mods[Number(k.slice(3))] = v; };
+    const exilusOk = s => !s || (!s.riven && exilusFits.some(m => m.uniqueName === s.id));
+    const keys = ['exilus'].concat(forge.mods.map((_, i) => 'mod' + i));
+    let changed = false;
+    if (what.slot && /^(mod\d+|exilus)$/.test(what.slot)) {
+      const a = get(what.slot), b = get(to);
+      if ((to === 'exilus' && !exilusOk(a)) || (what.slot === 'exilus' && !exilusOk(b))) return false;
+      set(to, a); set(what.slot, b); changed = true;
+    } else if (what.item) {
+      const m = idx.modById.get(what.item);
+      if (!m || !fits.some(x => x.uniqueName === m.uniqueName) || (to === 'exilus' && !exilusOk({ id: m.uniqueName }))) return false;
+      for (const k of keys) { const s = get(k); if (s && !s.riven && s.id === m.uniqueName) set(k, null); }
+      set(to, { id: m.uniqueName, rank: topRank(m) });
+      changed = true;
+    }
+    if (changed) { forgeSlotOpen = null; if (!forge.mods.some(s => s && s.riven)) forge.riven = null; }
+    return changed;
+  }
+  function forgeTray(fits, exilusFits, topRank) {
+    const box = el('input', { class: 'field field-small', type: 'search', placeholder: 'Find a mod', 'aria-label': 'Find a mod to put on a slot', value: forgeTrayQuery });
+    const list = el('div', { class: 'tray-list' });
+    const nameOf = m => (/Beginner/.test(m.uniqueName) && !/^Flawed /.test(m.name) ? 'Flawed ' + m.name : m.name);
+    const fill = () => {
+      const taken = new Set(forge.mods.concat([forge.exilus]).filter(x => x && !x.riven).map(x => x.id));
+      const words = PantheonPages.plain(box.value).split(/\s+/).filter(Boolean);
+      const shown = fits.filter(m => !taken.has(m.uniqueName) && words.every(q => PantheonPages.plain(nameOf(m)).includes(q)));
+      const put = id => { const free = forge.mods.findIndex(s => !s); if (free < 0) return; if (forgeDropMod('mod' + free, { item: id }, exilusFits, fits, topRank)) { drawSlots(); recompute(); } };
+      list.replaceChildren(...shown.slice(0, 80).map(m => trayMod({ id: m.uniqueName, name: nameOf(m) }, put)),
+        ...(shown.length > 80 ? [el('span', { class: 'dim' }, (shown.length - 80) + ' more: type to narrow them down')] : shown.length ? [] : [el('span', { class: 'dim' }, 'No mod that fits matches.')]));
+    };
+    box.addEventListener('input', () => { forgeTrayQuery = box.value; fill(); });
+    fill();
+    const tray = el('div', { class: 'tray', role: 'group', 'aria-label': 'Mods to put on a slot' },
+      el('div', { class: 'tray-head' }, el('b', {}, 'Mods'), box, el('span', { class: 'dim' }, 'Drag a mod onto a slot, or click it for the first empty slot. Drag between slots to move or swap. Drag a slot’s mod here to take it off.')), list);
+    dropTarget(tray, { cls: 'tray-drop', accept: what => !!what.slot && /^(mod\d+|exilus)$/.test(what.slot), drop: what => {
+      if (what.slot === 'exilus') forge.exilus = null; else forge.mods[Number(what.slot.slice(3))] = null;
+      forgeSlotOpen = null;
+      if (!forge.mods.some(s => s && s.riven)) forge.riven = null;
+      drawSlots(); recompute();
+    } });
+    return tray;
+  }
+  // What each slot adds to the three main figures, as three thin bars under its card (worked out after the page is
+  // drawn: forgeShares). Only for the build the numbers were worked out for.
+  function forgeShowShares(grid) {
+    if (!grid || !forgeShares || forgeShares.sig !== forgeSig()) return;
+    // A full bar is 100% (the figure halves without the slot); more than that stays a full bar, its number says how much.
+    const list = forgeShares.list, most = 1;
+    const L = PantheonLadder, FIG = [['arsenal', 'A', 'Arsenal damage'], ['target', 'T', 'Damage on ' + forge.target.name], ['ramp', 'R', 'Ramped damage on ' + forge.target.name]];
+    for (const s of list) {
+      const node = grid.querySelector('[data-slot="' + s.key + '"]');
+      if (!node || node.querySelector('.slot-shares')) continue;
+      const rows = FIG.filter(([k]) => s[k] != null).map(([k, letter, name]) => el('div', { class: 'slot-share' + (s[k] < -0.0005 ? ' slot-share-neg' : ''), 'data-figure': k, title: name + ' without ' + s.name + ': ' + L.shareText(-s[k]) },
+        el('span', {}, letter), el('div', { class: 'meter' }, el('i', { style: 'width:' + (Math.min(1, Math.abs(s[k]) / most) * 100).toFixed(1) + '%' })), el('b', {}, L.shareText(s[k]))));
+      node.append(el('div', { class: 'slot-shares', role: 'img', 'aria-label': 'What ' + s.name + ' adds: ' + FIG.filter(([k]) => s[k] != null).map(([k, , name]) => name + ' ' + L.shareText(s[k])).join(', ') }, ...rows));
+    }
+    if (list.length && !grid.querySelector('.shares-key')) grid.append(el('div', { class: 'shares-key' },
+      ...FIG.slice(0, forgeShares.withTarget ? 3 : 1).map(([, letter, name]) => el('span', {}, el('b', {}, letter), name)), el('span', {}, 'Bars: what each slot adds (the figure without it is that much lower)')));
   }
 
   // Mod sets: the sets with pieces on this weapon, plus the weapon-relevant ones whose pieces sit on other gear
@@ -1956,10 +2037,31 @@ function renderHephaestus() {
     // Plain pages (s37): a headline first, cards with one fact each, and every formula, source and caveat in
     // "How we worked it out" (maths) at the end of the results.
     const maths = [];
-    const headline = el('p', { class: 'forge-headline' });
-    const out = [headline, el('div', { class: 'cards' },
+    // (Redesign, s57; the owner, 2026-12-02: "present 3 primary numbers: arsenal damage, damage on X target, ramp
+    // damage on X target", the others kept where they fit.) The three figures lead both views; every other figure is
+    // below them on the Damage view, under its own name.
+    const heroEnemy = wiki && wiki.enemies && wiki.enemies[forge.target.name];
+    const heroTarget = heroEnemy ? PantheonWeapon.scaleEnemy(heroEnemy, forge.target.level, forge.target.steelPath) : null;
+    const ladderInput = { W: PantheonWeapon, A: PantheonAttacks, S: typeof PantheonStatus !== 'undefined' ? PantheonStatus : null, build, mode, target: heroTarget, damage: wiki && wiki.damage, strip: forge.target.strip, rampSeconds: forgeRampSeconds };
+    let ladder = null;
+    try { ladder = PantheonLadder.primary(ladderInput); } catch (e) { ladder = null; }
+    const heroWho = heroTarget ? { name: forge.target.name, level: heroTarget.level, steelPath: forge.target.steelPath } : null;
+    const headline = heroFigures(ladder, heroWho, { onRampLength: forgePickRamp });
+    // What each slot adds to the three: worked out just after the page is drawn, then put under each slot's card.
+    const shareSig = forgeSig();
+    if (ladder && (!forgeShares || forgeShares.sig !== shareSig)) {
+      clearTimeout(forgeSharesTimer);
+      forgeSharesTimer = setTimeout(() => {
+        if (forgeSig() !== shareSig) return;
+        let list = [];
+        try { list = PantheonLadder.slotShares(Object.assign({ base: ladder }, ladderInput)); } catch (e) { list = []; }
+        forgeShares = { sig: shareSig, list, withTarget: !!heroTarget };
+        forgeShowShares(slotsWrap.querySelector('.build-grid'));
+      }, 30);
+    }
+    const out = [headline, el('h2', {}, 'More figures'), el('div', { class: 'cards' },
       // (s54) A melee weapon has hits, no shots, projectiles or reloads: PantheonInfo.hitWords.
-      ...(words => [card(words.hit[0], fmt(r.perShot), words.hit[1]), card('Damage per second', fmt(r.burstDps, 0), words.second)].concat(words.reloads
+      ...(words => [card(words.hit[0], fmt(r.perShot), words.hit[1]), card('While firing, hits only', fmt(r.burstDps, 0), words.second)].concat(words.reloads
         ? [card('With reloads', r.sustainedDps == null ? '—' : fmt(r.sustainedDps, 0), r.magazine ? 'damage a second · magazine ' + r.magazine + (r.ammoEfficiency ? ' (lasts ' + fmt(r.magazineShots, 0) + ' shots)' : '') + ', reload ' + fmt(r.reload, 2) + ' s' : 'no magazine')] : []))(PantheonInfo.hitWords(PantheonWeapon.isMelee(w), r.multishot)),
       card('Critical hits', pct(r.critChance) + ' × ' + fmt(r.critMultiplier, 2), 'a hit does ×' + fmt(r.avgCrit, 3) + ' on average'),
       ...(r.weak && !r.attacks && (r.weak.share > 0 || r.weak.bodyFactor !== 1) ? [card('Weak point hit', fmt(r.weak.avgHit, 0), '×' + fmt(r.weak.multiplier, 2) + (r.weak.head ? ' head' : '') + ' · critical ' + pct(r.weak.critChance) + ' · ' + fmt(r.weak.share * 100, 0) + '% of hits' + (r.weak.bodyFactor !== 1 ? ' · other hits ×' + fmt(r.weak.bodyFactor, 2) : '') + (r.multishotLocked ? ' · multishot fixed by Acuity' : ''))] : []),
@@ -2091,9 +2193,9 @@ function renderHephaestus() {
     }
     if (r.unknown.length) maths.push(el('p', { class: 'dim' }, 'Mod lines Pantheon can\'t calculate yet (left out):'), el('ul', {}, ...r.unknown.map(u => el('li', {}, u.replace(/<[^>]+>/g, '')))));
     maths.push(el('p', { class: 'dim' }, 'Not counted: ' + r.notModelled.join('; ') + '. Formulas: docs/planning/02-codex.md.'));
+    // The Mods view: the three figures under the build, so a change shows at once (the words are kept for a screen reader).
     const headText = forgeHeadline(r, versus, fight, forge.target.name, shownLevel, forge.target.steelPath).join(' · ');
-    headline.append(el('b', {}, headText));
-    benchHead.replaceChildren(el('b', {}, headText), ' ', el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { if (forgeTabs) forgeTabs.showTab('damage'); } }, 'See the damage'));
+    benchHead.replaceChildren(heroFigures(ladder, heroWho, { compact: true, onRampLength: forgePickRamp }), el('span', { class: 'visually-hidden', role: 'status' }, headText), el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { if (forgeTabs) forgeTabs.showTab('damage'); } }, 'What each figure counts, and every other figure'));
     out.push(forgeDetails('maths', 'How we worked it out', ...maths));
     results.replaceChildren(...out);
     drawThoth(w, build, mode);
@@ -2104,7 +2206,7 @@ function renderHephaestus() {
   // tab only puts them on the page. The saved builds, weapon and Warframe, are on a tab of their own.
   const buildTab = [];
   buildTab.push(el('section', { class: 'section' }, el('h2', {}, 'Weapon'), list, el('div', { class: 'row-actions' }, weaponBox), accountNote, valenceWrap, equippedWrap));
-  buildTab.push(el('section', { class: 'section' }, el('h2', {}, 'Upgrades'), slotsWrap, benchHead));
+  buildTab.push(el('section', { class: 'section' }, el('h2', {}, 'Upgrades'), benchHead, slotsWrap));
   // Target and conditions (plain pages, s37): what most players set is shown; the rest is under "Advanced settings",
   // kept open across redraws. Every box keeps its default and its tooltip.
   buildTab.push(el('section', { class: 'section' }, el('h2', {}, 'Target and conditions'),
@@ -2191,6 +2293,7 @@ function renderHephaestus() {
   };
   if (hasLoadout) forgeLoadout.tabs = forgeTabs;
   parts.push(forgeTabs);
+  forgeRecompute = recompute;
   drawValence(); drawSlots(); recompute();
   return parts;
 }

@@ -508,17 +508,19 @@ function plainStatus(message) {
 function renderNav() {
   const myth = name => (typeof mythText === 'function' ? mythText(name) : '');
   const tabs = document.getElementById('tabs');
+  // (Redesign, s57: the owner's pick of 2026-12-01) A button says what the page is for ("Build", "World"); the page
+  // keeps its god's name as its title once it is open, and the name is in the button's tooltip.
   tabs.replaceChildren(...PantheonPages.row().map(m => el('button', {
-    class: 'tab', type: 'button', 'aria-current': m.id === current ? 'page' : null, title: myth(m.name),
+    class: 'tab tab-plain', type: 'button', 'aria-current': m.id === current ? 'page' : null, title: m.name + (myth(m.name) ? ': ' + myth(m.name) : ''),
     onclick: () => show(m.id)
-  }, m.name, el('span', { class: 'job' }, m.job))));
+  }, m.menu || m.name)));
   const side = document.getElementById('sideNav');
   side.replaceChildren(...PantheonPages.GROUPS.map(g => el('div', { class: 'page-group', 'data-group': g.id },
     el('h2', { class: 'page-group-name' }, g.name),
     ...g.pages.map(m => el('button', {
       class: 'side-item', type: 'button', 'data-page': m.id, 'aria-current': m.id === current ? 'page' : null, title: myth(m.name),
       onclick: () => { show(m.id); toggleMenu(false); }
-    }, m.name, el('span', { class: 'job' }, m.does))))));
+    }, m.menu || m.name, el('span', { class: 'job' }, m.name + ' · ' + m.does))))));
   filterPages();
 }
 

@@ -613,6 +613,72 @@ function capacityBar(cap) {
 // polarity and name under a mod, aura, stance or Exilus slot a button with a menu of polarities), width (px of one card, 150) }.
 // A slot is null (empty, no polarity) or { mod, rank, polarity (the slot's own), name, text, drain, lacking }; a slot with a
 // polarity and no mod is { polarity }. Slot keys: 'aura', 'stance', 'exilus', 'mod0'..., 'arcane0'..., 'shard0'...
+// Drag and drop inside Pantheon (redesign, s57): a slot's card or a mod from a tray, moved with the mouse, a pen or a
+// finger (pointer events, so it works the same in every browser and on a touch screen; nothing is dragged out of the
+// page and nothing from outside is taken). A drag starts once the pointer has moved 6 px with the button held; a
+// picture of what is dragged follows it; a place that takes it is marked; letting go there drops it. Escape cancels.
+// A press that does not move stays a click.
+//   dragSource(node, () => what): what is { slot: key } or { item: id, name }.
+//   dropTarget(node, { accept: what => bool, drop: what => ..., cls: the class that marks it (default 'drop-ok') }).
+const pointerDrag = (() => {
+  const targets = new WeakMap();
+  let live = null; // { what, from, ghost, over, startX, startY, started, id }
+  const targetAt = (x, y) => { let n = document.elementFromPoint(x, y); while (n && !targets.has(n)) n = n.parentElement; return n; };
+  const mark = n => { if (live.over === n) return; if (live.over) live.over.classList.remove(targets.get(live.over).cls); live.over = n; if (n) n.classList.add(targets.get(n).cls); };
+  const end = (drop) => {
+    const d = live; live = null;
+    if (!d) return;
+    document.removeEventListener('pointermove', move, true); document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', cancel, true); document.removeEventListener('keydown', key, true);
+    if (!d.started) return;
+    if (d.ghost) d.ghost.remove();
+    d.from.classList.remove('bg-dragging');
+    if (d.over) d.over.classList.remove(targets.get(d.over).cls);
+    // The click that follows letting go is not a click on what was dragged.
+    const eat = e => { e.stopPropagation(); e.preventDefault(); };
+    document.addEventListener('click', eat, true); setTimeout(() => document.removeEventListener('click', eat, true), 0);
+    if (drop && d.over && d.over !== d.from) { const t = targets.get(d.over); if (t.accept(d.what)) t.drop(d.what); }
+  };
+  function move(e) {
+    if (!live || e.pointerId !== live.id) return;
+    if (!live.started) {
+      if (Math.hypot(e.clientX - live.startX, e.clientY - live.startY) < 6) return;
+      live.started = true;
+      live.from.classList.add('bg-dragging');
+      if (typeof infoCard !== 'undefined' && infoCard.hide) infoCard.hide();
+      const pic = live.from.querySelector('.mc-artimg, .arcane-sym');
+      live.ghost = el('div', { class: 'drag-ghost', 'aria-hidden': 'true' }, pic ? pic.cloneNode(false) : null, el('span', {}, live.what.name || ''));
+      document.body.append(live.ghost);
+    }
+    e.preventDefault();
+    live.ghost.style.left = e.clientX + 'px'; live.ghost.style.top = e.clientY + 'px';
+    const n = targetAt(e.clientX, e.clientY);
+    mark(n && targets.get(n).accept(live.what) ? n : null);
+  }
+  function up(e) { if (live && e.pointerId === live.id) end(true); }
+  function cancel() { end(false); }
+  function key(e) { if (e.key === 'Escape' && live) { e.preventDefault(); end(false); } }
+  return {
+    source(node, getWhat) {
+      node.classList.add('drag-source');
+      node.addEventListener('pointerdown', e => {
+        if (live || e.button !== 0) return;
+        live = { what: getWhat(), from: node, startX: e.clientX, startY: e.clientY, started: false, id: e.pointerId, over: null };
+        document.addEventListener('pointermove', move, true); document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', cancel, true); document.addEventListener('keydown', key, true);
+      });
+      // The browser's own drag of a picture or text would take over the pointer: not here.
+      node.addEventListener('dragstart', e => e.preventDefault());
+    },
+    target(node, t) { targets.set(node, { accept: t.accept || (() => true), drop: t.drop, cls: t.cls || 'drop-ok' }); },
+    get dragging() { return !!(live && live.started); }
+  };
+})();
+function dragSource(node, getWhat) { pointerDrag.source(node, getWhat); return node; }
+function dropTarget(node, t) { pointerDrag.target(node, t); return node; }
+// A mod in a tray that can be dragged onto a slot (or clicked: onPick). item: { id, name }.
+function trayMod(item, onPick) {
+  return dragSource(el('button', { class: 'tray-mod', type: 'button', title: 'Drag onto a slot, or click to put it in the first empty slot', onclick: () => onPick(item.id) }, item.name), () => ({ item: item.id, name: item.name }));
+}
+
 function buildGrid(b) {
   const B = PantheonBlocks, mods = b.mods || [], arcanes = b.arcanes || [], shards = b.shards || [];
   const C = typeof PantheonCapacity !== 'undefined' ? PantheonCapacity : null;
@@ -633,6 +699,7 @@ function buildGrid(b) {
     const card = b.onSlot ? el('button', { class: 'bg-face', type: 'button', 'aria-label': what, title: 'Change what is in this slot', onclick: () => b.onSlot(key) }, face) : el('div', { class: 'bg-face' }, face);
     const below = Array.isArray(under) ? under : [under];
     const node = el('div', { class: cls + (warn ? ' bg-warned' : ''), 'data-slot': key }, card);
+    if (b.onDrop) dragSlot(node, key, filled);
     if (warn) node.append(el('span', { class: 'bg-warn', role: 'img', 'aria-label': 'Warning', title: warn }, '!'));
     if (b.onPolarity && hasPolarity(key) && C) {
       const btn = el('button', { class: 'bg-under bg-polbtn', type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-label': 'Polarity of ' + B.slotLabel(key), title: 'Change this slot\'s polarity' }, ...below);
@@ -651,6 +718,14 @@ function buildGrid(b) {
     } else node.append(el('div', { class: 'bg-under' }, ...below));
     return node;
   };
+  // Drag and drop (redesign, s57): with b.onDrop, a filled slot whose key b.canDrag(key) allows can be picked up, and
+  // every slot b.canDrop(key) allows takes a drop. b.onDrop(toKey, what) gets what was dropped: { slot: key } for
+  // another slot's card, { item: id } for a mod from the page's own tray (pointerDrag). The page decides what it means.
+  function dragSlot(node, key, filled) {
+    if (filled && (!b.canDrag || b.canDrag(key))) dragSource(node, () => ({ slot: key, name: filled }));
+    if (b.canDrop && !b.canDrop(key)) return;
+    dropTarget(node, { cls: 'bg-drop-ok', accept: what => what.slot !== key, drop: what => b.onDrop(key, what) });
+  }
   // The card in a slot shows itself large when pointed at, so it needs no tooltip of its own as well.
   const quiet = card => { card.removeAttribute('title'); return card; };
   const cell = key => {

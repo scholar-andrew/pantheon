@@ -17,6 +17,12 @@
     return row.map(p => p.id).join(',') === 'hephaestus,athena,ganesha,kairos,lachesis,ebisu' && row.every(p => p.row && p.job && p.job.length <= 16);
   });
 
+  T('pages: every page has a menu label saying what it is for, all different, and Build and World are the two named by the owner', () => {
+    const pages = P.all().filter(p => p.id !== 'home'), labels = pages.map(p => p.menu);
+    return pages.every(p => p.menu && p.menu.length <= 12 && p.menu !== p.name || p.id === 'settings') && new Set(labels).size === labels.length
+      && P.all().find(p => p.id === 'hephaestus').menu === 'Build' && P.all().find(p => p.id === 'kairos').menu === 'World';
+  });
+
   T('pages: Go to finds a page by its name, by what it does, by its old title and without accents; a name that starts with the text comes first; every word typed must be found; nothing typed lists every page but home', () => {
     return P.find('').length === 16 && !P.find('').includes('home')
       && P.find('mimir')[0] === 'mimir' && P.find('Mím')[0] === 'mimir'
