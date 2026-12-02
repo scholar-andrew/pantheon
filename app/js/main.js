@@ -589,64 +589,8 @@ function wireMenu() {
   window.addEventListener('resize', () => { if (!menu.hidden) placeMenu(); });
 }
 
-function renderHome() {
-  const s = lastStatus;
-  const card = (title, value, note) => el('section', { class: 'card' },
-    el('h2', {}, title), el('div', { class: 'value' }, value), el('div', { class: 'note' }, note || ''));
-  // Plan 22 (s48): the player's own things first, as tiles that lead to their pages (account, today, the top goal,
-  // the last mission); how Pantheon itself is doing comes after, smaller.
-  const again = () => { if (current === 'home') show('home'); };
-  const tile = (page, title, picture, value, note) => el('button', { class: 'card home-tile', type: 'button', onclick: () => show(page), 'aria-label': title + ': ' + value + '. Open ' + page },
-    picture || null, el('span', { class: 'home-tile-text' }, el('span', { class: 'home-tile-title' }, title), el('span', { class: 'value' }, value), el('span', { class: 'note' }, note || '')));
-  const pic = (id, label) => (typeof itemPicture === 'function' && id ? itemPicture(id, 'm', label || '') : null);
-  const tiles = [];
-  // Your account: its most levelled Warframe stands for it.
-  if (account) {
-    const frames = account.arsenal.filter(a => a.source === 'Suits').sort((a, b) => (b.xp || 0) - (a.xp || 0));
-    tiles.push(tile('muninn', 'Your account', frames[0] ? pic(frames[0].picture || frames[0].type, frames[0].name) : null, (currentAccountMeta() || {}).name || 'Imported',
-      (account.summary.mr != null ? 'Mastery Rank ' + account.summary.mr + ' \u00b7 ' : '') + account.arsenal.length + ' items'));
-  } else tiles.push(tile('muninn', 'Your account', null, 'Not loaded yet', 'Open Muninn to read it from AlecaFrame or load a file'));
-  if (typeof kairosHomeCard === 'function') { const k = kairosHomeCard(); tiles.push(tile('kairos', 'Today', null, k.value, k.note)); }
-  // Standing and trade (Ebisu, plan 24): what is left to earn today and what your trade-ins are worth.
-  if (account && typeof ebisuHomeCard === 'function') {
-    if (ebisuConfig === null && typeof ebisuLoad === 'function') ebisuLoad().then(again);
-    const e = ebisuHomeCard();
-    if (e) tiles.push(tile('ebisu', 'Trade', null, e.value, e.note));
-  }
-  // The top goal (Ganesha's order).
-  if (typeof ganeshaGoals !== 'undefined') {
-    if (ganeshaGoals === null) { if (typeof loadGaneshaGoals === 'function' && dataStatus && dataStatus.current) loadGaneshaGoals().then(again); }
-    else {
-      const open = ganeshaGoals.filter(g => !g.done);
-      if (open.length) tiles.push(tile('ganesha', open.length === 1 ? 'Your goal' : 'Your ' + open.length + ' goals', pic(open[0].item, ''), typeof ganeshaName === 'function' && catalogueById ? ganeshaName(open[0].item) : 'Top goal', open.length > 1 ? 'first of ' + open.length + ' \u00b7 see what it still takes' : 'see what it still takes'));
-      else tiles.push(tile('ganesha', 'Goals', null, 'None yet', 'Set one to see what it takes'));
-    }
-  }
-  // The last mission the log shows.
-  const last = accountMissions && accountMissions[0];
-  if (last) {
-    let place = '', kind = '';
-    try { place = missionPlace(last) || ''; kind = missionTypeLabel(last.missionType) || ''; } catch (e) { /* the game data is not loaded yet: the tile says less */ }
-    tiles.push(tile('lachesis', 'Last mission', null, place || kind || 'A mission', [place ? kind : '', last.outcome || 'not finished', last.endedAt ? formatLocal(last.endedAt) : ''].filter(Boolean).join(' \u00b7 ')));
-  }
-  return [
-    el('h1', {}, 'Pantheon'),
-    el('p', { class: 'lead' }, 'Your Warframe planner: what you own, what to do today, and builds that fit how you play.'),
-    // (s53, audit N8)
-    account ? null : el('p', { role: 'status', 'data-no-account': '1' }, 'No account loaded, so the pages cannot show what you own. Load your account in Muninn.'),
-    el('div', { class: 'cards home-tiles' }, ...tiles),
-    el('h2', { class: 'home-state' }, 'How Pantheon is doing'),
-    el('div', { class: 'cards' },
-      card('Helper', s ? 'Connected' : 'Not connected', s ? 'Started ' + formatLocal(s.startedAt) : 'Start Pantheon with Start-Pantheon.cmd'),
-      card('Game build', s && s.gameBuild ? s.gameBuild : 'unknown',
-        s ? (s.worldOk ? 'World state from ' + formatLocal(s.worldAt) : 'World state not reached: ' + (s.problem || 'no answer')) : ''),
-      card('Pantheon version', s ? s.version : '-', 'In development'),
-      card('Game data', dataSummary().value, dataSummary().note),
-      card('Account read', account ? 'Yes' : 'Not yet',
-        account ? 'imported ' + formatLocal((currentAccountMeta() || {}).importedAt) : 'Open Muninn to connect AlecaFrame or import a file')
-    )
-  ];
-}
+// The home page (redesign, s57): Today, in app/js/today.js.
+function renderHome() { return renderToday(); }
 
 function dataSummary() {
   const d = dataStatus;

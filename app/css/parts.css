@@ -98,3 +98,36 @@
 /* On the Damage view the charts use the whole width, like the cards above them. */
 .weapon-area .ch-stack, .weapon-area .ch-bars { max-width: none; }
 .target-pic .ch-stack { max-width: none; }
+
+/* Today, the home page (redesign, s57). */
+.today-hero { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.today-click { cursor: pointer; }
+.today-click:hover { border-color: var(--accent); }
+.today-ring-row { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+.today-ring-row .ch-ring { margin: 0; display: grid; justify-items: center; gap: 6px; max-width: 120px; text-align: center; }
+.today-ring-row figcaption { font-size: var(--fs-0); color: var(--text-dim); }
+.today-line { display: block; width: 100%; height: 70px; margin-top: 4px; }
+.today-line-rail { stroke: var(--track); stroke-width: 3; }
+.today-line-now { fill: var(--info); }
+.today-line-dot { fill: var(--text-dim); }
+.today-line-next { fill: var(--accent-hot); }
+.today-line-label, .today-line-end { fill: var(--text-dim); font-size: 12px; font-family: var(--font); }
+.today-tiles { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.today-tile, .today-goal { text-align: left; font: inherit; color: inherit; cursor: pointer; position: relative; }
+.today-tile:hover, .today-goal:hover, .today-tile:focus-visible, .today-goal:focus-visible { border-color: var(--accent); outline: none; }
+.today-tile .today-tile-pic { position: absolute; top: 8px; right: 8px; }
+.today-tile-pic img { width: 44px; height: 44px; object-fit: contain; }
+.today-goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; margin: 0 0 14px; }
+.today-goal { display: flex; gap: 10px; align-items: flex-start; }
+.today-goal .today-tile-pic { float: none; margin: 0; order: -1; }
+.today-goal-text { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.today-parts { display: flex; gap: 3px; margin-top: 4px; }
+.today-parts i { flex: 1; height: 6px; border-radius: 3px; background: var(--track); }
+.today-parts i.have { background: var(--ok); }
+.today-parts i.building { background: var(--wait); }
+.today-states { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 18px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: var(--fs-0); color: var(--text-dim); }
+.today-state::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--wait); vertical-align: 1px; }
+.today-state[data-ok="1"]::before { background: var(--ok); }
+.today-version::before { display: none; }
+.today-version { margin-left: auto; }
+@media (max-width: 760px) { .today-hero { grid-template-columns: 1fr; } }

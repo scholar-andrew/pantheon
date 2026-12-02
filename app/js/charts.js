@@ -122,10 +122,11 @@
   }
 
   // A score as a ring: the number in the middle, the ring filled to value / max, its name underneath.
-  // opts: { label, size (px, 72), colour, digits }. A missing score (null) is an empty ring with a dash.
+  // opts: { label, size (px, 72), colour, digits, text (words in the middle instead of the number) }. A missing score
+  // (null) is an empty ring with a dash.
   function scoreRing(value, max, opts) {
     const o = opts || {}, size = Number(o.size) || 72, top = max > 0 ? max : 10, w = Math.max(4, Math.round(size / 12)), r = (size - w) / 2 - 1, a = ringArc(value, top, r);
-    const text = value == null || !isFinite(value) ? '—' : (o.digits != null ? value.toFixed(o.digits) : Number.isInteger(value) ? String(value) : value.toFixed(1));
+    const text = o.text != null ? String(o.text) : value == null || !isFinite(value) ? '—' : (o.digits != null ? value.toFixed(o.digits) : Number.isInteger(value) ? String(value) : value.toFixed(1));
     const ring = svg('svg', { width: String(size), height: String(size), viewBox: '0 0 ' + size + ' ' + size, 'aria-hidden': 'true' },
       svg('circle', { cx: size / 2, cy: size / 2, r, fill: 'none', 'stroke-width': w, class: 'ch-ring-rail' }),
       a.share > 0 ? svg('circle', { cx: size / 2, cy: size / 2, r, fill: 'none', 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-dasharray': a.dash, transform: 'rotate(-90 ' + size / 2 + ' ' + size / 2 + ')', style: 'stroke:' + (o.colour || seriesColour(0)) }) : null,
