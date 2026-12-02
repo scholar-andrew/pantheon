@@ -175,4 +175,18 @@
         e.gives.every(g => g.resource && g.unit && (g.amount != null || g.unit === 'free-cast') && !/undefined/.test(S.giveText(g))))) &&
       /yes, by hand \(wiki: Titania\/Abilities\/Passive\)/.test(md) && /## Checked on the wiki: not a source/.test(md) && /\| Mag: Pull \(ability\) \|/.test(md);
   });
+
+  // (s57, the owner: "Fix the mod set gap") Set bonuses, in the game's own words for each number of pieces.
+  T('Sustain: a mod set\'s bonus is one entry for each number of pieces (Augur: 40% of energy spent to shields with one, 120% with three), and a build counts only the one for its pieces', () => {
+    const set = '/Lotus/Upgrades/Mods/Sets/Augur/AugurSetMod';
+    const files = { ExportUpgrades: { ExportUpgrades: [], ExportModSet: [
+      { uniqueName: set, numUpgradesInSet: 6, stats: ['40% Energy spent on abilities is converted to Shields.', '80% Energy spent on abilities is converted to Shields.', '120% Energy spent on abilities is converted to Shields.'] },
+      { uniqueName: '/Lotus/Upgrades/Mods/Sets/Umbra/UmbraSetMod', numUpgradesInSet: 3, buffSet: true, stats: ['Enhance mods in this set.'] }] } };
+    const all = S.sweep(files, { abilities: {}, frames: {} }, { kit: [] }).entries.filter(e => e.kind === 'set');
+    const three = all.find(e => e.pieces === 3), g = three && three.gives.find(x => x.resource === 'shield');
+    const met = { keys: new Set(['energy-spent']), why: {}, statuses: new Set(), abilityStatuses: new Set() };   // (a kit that spends energy)
+    const picked = S.forBuild(all, met, { sets: { [set]: 3 } }).counted.map(x => x.entry);
+    return all.length === 3 && !all.some(e => /Umbra/.test(e.name)) && g && g.amount === 120 && g.unit === 'convert' && /Energy spent/i.test(g.from)
+      && picked.length === 1 && picked[0].pieces === 3 && /Augur set bonus \(3 pieces\)/.test(picked[0].name);
+  });
 })(window.PantheonTest);

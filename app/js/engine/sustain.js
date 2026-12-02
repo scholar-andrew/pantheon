@@ -320,6 +320,20 @@
         entries.push(x);
       }
     }
+    // (s57, the owner: "Fix the mod set gap") Mod set bonuses: one entry for each number of pieces fitted, read from the
+    // set's own text for that count (ExportModSet stats: Augur's "40% Energy spent on abilities is converted to Shields" with
+    // one piece up to 240% with six). A build counts the entry for the number of its pieces (forBuild, build.sets).
+    const sets = (f.ExportUpgrades && f.ExportUpgrades.ExportModSet) || [];
+    for (const set of sets) {
+      const word = String(set.uniqueName || '').split('/').pop().replace(/SetMod$/, '');
+      (set.stats || []).forEach((text, i) => {
+        if (!text || /^Enhance mods in this set/i.test(text)) return;   // (Umbra, Sacrifice: their mods' own numbers grow)
+        for (const x of read([text], { id: set.uniqueName + '#' + (i + 1), name: word + ' set bonus (' + (i + 1) + (i ? ' pieces' : ' piece') + ')', kind: 'set' })) {
+          x.set = set.uniqueName; x.pieces = i + 1;
+          entries.push(x);
+        }
+      });
+    }
     const A = (table && table.abilities) || {}, F = (table && table.frames) || {};
     for (const [name, a] of Object.entries(A)) {
       if (a.frame === 'Railjack' || a.school || /^(Operator|Drifter|Kaithe)$/.test(a.frame || '')) continue;
@@ -448,6 +462,7 @@
       else if (e.kind === 'invigoration') inBuild = [...inv].some(x => e.text === x || e.name.endsWith(x));
       else if (e.kind === 'passive') inBuild = e.frame === b.frame;
       else if (e.kind === 'ability' || e.kind === 'helminth') inBuild = (kitNames.has(e.name) && e.frame === b.frame) || e.name === helminthAbility;
+      else if (e.kind === 'set') inBuild = !!(b.sets && Number(b.sets[e.set]) === e.pieces);
       if (!inBuild) continue;
       const r = meets(e, met, { frame: b.frame, helminthAbility, helminthFrame });
       (r.ok ? counted : notMet).push({ entry: e, why: r.why });

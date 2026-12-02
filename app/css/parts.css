@@ -291,3 +291,33 @@ button.hg-rel:hover { border-color: var(--accent); }
 .hg-rel-name { font-weight: 700; }
 .hg-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hg-head img { width: 28px; height: 28px; object-fit: contain; }
+
+/* Changes (Norns) in the new style (redesign, s57). */
+.nr-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.nr-col { padding: 6px 10px; border-radius: 10px; background: var(--card-2, rgba(255,255,255,0.03)); border-left: 3px solid transparent; }
+.nr-col.nr-in { border-left-color: var(--ok); }
+.nr-col.nr-lost { border-left-color: var(--text-dim); }
+.th-pill.nr-out { background: var(--text-dim); }
+
+/* Sources (Hermes) in the new style (redesign, s57). */
+.hm-cards { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.hm-src { gap: 6px; border-left: 3px solid transparent; }
+.hm-src.hm-good { border-left-color: var(--ok); }
+.hm-src.hm-bad { border-left-color: var(--fail); }
+.hm-age.hm-new { border-color: var(--ok); }
+.hm-age.hm-mid { border-color: var(--wait); }
+.hm-age.hm-old { border-color: var(--fail); color: var(--fail); }
+
+/* Settings in the new style (redesign, s57). */
+.st-glance { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin: 6px 0 14px; }
+button.st-tile { text-align: left; cursor: pointer; font: inherit; color: inherit; border-left: 3px solid var(--line, transparent); }
+button.st-tile:hover { border-color: var(--accent); }
+.st-tile.st-on { border-left-color: var(--ok); }
+.st-tile.st-off { border-left-color: var(--text-dim); }
+.st-tile .th-pill, .hm-src .th-pill { align-self: flex-start; justify-self: start; width: fit-content; }
+.cov-card.st-suggested { border-color: var(--accent); }
+
+/* Weapon and Warframe planner suggestions (redesign, s57). */
+.pl-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pl-head h3 { flex: 1; margin: 0; min-width: 160px; }
+.pl-head img { width: 48px; height: 48px; object-fit: contain; }

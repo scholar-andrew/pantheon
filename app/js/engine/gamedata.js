@@ -33,6 +33,7 @@
   }
 
   // Builds the catalogue: one row per entry that has a unique name.
+  function tidyName(n) { return String(n == null ? '' : n).replace(/<[^>]+>\s*/g, '').trim(); }
   function buildCatalogue(files) {
     const rows = [];
     for (const [fileKey, json] of Object.entries(files)) {
@@ -51,14 +52,16 @@
         for (const entry of list) {
           const id = entry.uniqueName || entry.abilityUniqueName;
           if (!id) continue;
-          const name = entry.name || entry.abilityName || id.split('/').pop();
+          // (s57) DE marks some names with a tag in front ("<ARCHWING> Odonata Prime"): a name as the game shows it leaves
+          // the tag out, so it is left out here once for every page (the entry keeps DE's own text).
+          const name = tidyName(entry.name || entry.abilityName || id.split('/').pop());
           rows.push({ id, name, category: categoryOf(fileKey, listName, entry), file: fileKey, list: listName, entry });
         }
       }
     }
     // Blueprints carry no name of their own: name them after what they make.
     const nameById = new Map();
-    for (const row of rows) if (row.entry.name) nameById.set(row.id, row.entry.name);
+    for (const row of rows) if (row.entry.name) nameById.set(row.id, tidyName(row.entry.name));
     for (const row of rows) {
       if (row.category === 'Blueprint' && !row.entry.name && row.entry.resultType) {
         const made = nameById.get(row.entry.resultType) || nameById.get(String(row.entry.resultType).replace('/Lotus/StoreItems/', '/Lotus/'));

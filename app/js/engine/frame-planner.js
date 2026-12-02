@@ -135,7 +135,10 @@
     // (s57) c.companionMods: the names of the loadout's companion's mods, so what they give the Warframe counts (Synth
     // Deconstruct's Health Orbs, Medi-Ray), and what they set off (Equilibrium turning those orbs into energy).
     const compMods = Array.isArray(c.companionMods) ? c.companionMods.filter(Boolean) : [];
-    const sustainBuild = { mods: slots.map(nameOf).concat(compMods), arcanes: b.arcanes.map(nameOf).filter(Boolean), shards: b.shards.filter(s => s.colour !== 'Azure'), focus: c.focus || [], helminth: b.helminth };
+    // (s57) How many pieces of each mod set are fitted, so the set's bonus for that count is counted (Augur's shields).
+    const sets = {};
+    for (const s of slots) { const m = entryOf(s); if (m && m.modSet) sets[m.modSet] = (sets[m.modSet] || 0) + 1; }
+    const sustainBuild = { mods: slots.map(nameOf).concat(compMods), arcanes: b.arcanes.map(nameOf).filter(Boolean), shards: b.shards.filter(s => s.colour !== 'Azure'), focus: c.focus || [], helminth: b.helminth, sets };
     const up = U().evaluate({ table: c.table, frame: c.frame, abilityStats: ab.stats, frameStats: fs, entries: c.entries, build: sustainBuild, want: c.want, weapons: c.weapons, companion: c.companion || (compMods.length ? true : undefined), rates: R });
     const share = up.runsOn === 'cooldown' ? 1 : Math.max(0, Math.min(1, up.ratio));
     const cpm = U().BASELINE.castsPerMinute, castsOf = n => {

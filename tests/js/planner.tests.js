@@ -486,4 +486,12 @@
       && text === 'Installing it takes 20 Pathos Clamp, 60 Rune Marrow and 60 Tasoma Extract (or 120 platinum once from Cavalero, with those resources included). Its 2 challenges, one for each step of evolutions: 1. Complete a solo mission with this weapon equipped; 2. Kill 100 enemies.'
       && I.costsOf(table, 'Soma Prime') === null && I.costsOf({}, 'Braton') === null && I.costsText(null) === '';
   });
+
+  // (s57) Ignis and Ignis Wraith: the wiki's data says punch-through 0, their pages "Innate Infinite Body Punch Through".
+  T('Planner: Ignis hits every body along its 20 m beam (Ignis Wraith 27 m), and punch-through mods add nothing', () => {
+    const P = window.PantheonPlanner;
+    const run = (w, pt) => P.reach([{ name: 'Normal Attack', shotType: 'Hit-Scan', falloff: null, share: 1, rule: P.reachRule(w, '', 0) }], { crowd: { size: 12, spacing: 3 }, punchThrough: pt });
+    const ig = run('Ignis', 0), igMod = run('Ignis', 2.1), wr = run('Ignis Wraith', 0), braton = run('Braton', 0);
+    return Math.abs(ig.targets - (1 + 20 / 3)) < 1e-9 && Math.abs(igMod.targets - ig.targets) < 1e-9 && Math.abs(wr.targets - 10) < 1e-9 && Math.abs(braton.targets - 1) < 1e-9;
+  });
 })(window.PantheonTest);

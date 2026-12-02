@@ -217,7 +217,12 @@
     { weapons: ['Atomos'], attack: /^(?!Incarnon)/, chain: { count: 3, range: 7, keep: 0.75 }, source: 'Atomos', note: 'chains to 3 enemies within 7 m at 75% a jump' },
     { weapons: ['Kuva Nukor'], attack: /^(?!Incarnon)/, chain: { count: 2, range: 9, keep: 0.5 }, source: 'Kuva Nukor', note: 'chains to 2 enemies within 9 m at 50% (Update 30.5)' },
     { weapons: ['Tenet Cycron'], attack: /^(?!Incarnon)/, chain: { count: 2, range: 7, keep: 0.6 }, source: 'Tenet Cycron', note: 'chains to 2 enemies within 7 m at 60% a jump' },
-    { weapons: ['Tenet Glaxion'], attack: /^(?!Incarnon)/, chain: { count: 3, range: 8, keep: 0.5 }, source: 'Tenet Glaxion', note: 'chains to 3 enemies within 8 m at 50% a jump' }
+    { weapons: ['Tenet Glaxion'], attack: /^(?!Incarnon)/, chain: { count: 3, range: 8, keep: 0.5 }, source: 'Tenet Glaxion', note: 'chains to 3 enemies within 8 m at 50% a jump' },
+    // (s57) Flamethrowers whose punch-through the wiki's data module writes as 0 while their pages say "Innate Infinite
+    // Body Punch Through; doesn't penetrate surface" and that punch-through mods do nothing (Ignis, Ignis Wraith, read
+    // 2026-12-02): every body along the beam, up to its range. The 3 m blast at the beam's end is not counted on its own.
+    { weapons: ['Ignis'], attack: /^(?!Incarnon)/, punchThrough: 20, noPunch: true, source: 'Ignis', note: 'innate punch-through of every body along its 20 m beam; punch-through mods do nothing' },
+    { weapons: ['Ignis Wraith'], attack: /^(?!Incarnon)/, punchThrough: 27, noPunch: true, source: 'Ignis Wraith', note: 'innate punch-through of every body along its 27 m beam; punch-through mods do nothing' }
   ];
   // The rule for one attack of a weapon, with its scale worked out for the headshot share (0-1), or null.
   function reachRule(weaponName, attackName, headshotShare) {
@@ -648,7 +653,10 @@
     const powerSrc = mergeSources([{ kind: 'export', what: 'weapon stats, mods and arcanes' }, { kind: 'wiki', what: 'enemy health, armour, shields and scaling', page: 'Enemy pages (enemies.json)' },
       { kind: 'wiki', what: 'damage type multipliers', page: 'Damage' }], (ev && ev.sources) || []);
     m.weaponPower = on('weaponDamage') ? { value: Math.max(0, Number(ev && ev.dps) || 0), how: 'damage per second against the target, as Hephaestus works it out' + reachText + stText + judgementText(powerSrc), sources: powerSrc,
-      reach: rc ? { targets: Number(rc.targets) || 1, singleDps: Number(rc.singleDps) || 0, crowdDps: Number(rc.crowdDps) || 0, share: Number(rc.share) || 0, size: rc.size } : null } : null;
+      reach: rc ? { targets: Number(rc.targets) || 1, singleDps: Number(rc.singleDps) || 0, crowdDps: Number(rc.crowdDps) || 0, share: Number(rc.share) || 0, size: rc.size } : null,
+      // (s57) The share of the damage from status effects over time, when the status fight was run (else null): the
+      // fourth of the owner's weapon grades.
+      statusShare: ev && ev.status && ev.status.statusShare != null ? Number(ev.status.statusShare) : null } : null;
     const statusSrc = [{ kind: 'export', what: 'status chance, fire rate and multishot' }, { kind: 'wiki', what: 'how long each status lasts', page: 'Status Effect' }];
     const ccSrc = mergeSources(statusSrc, [{ kind: 'judgement', what: 'how much each status counts as crowd control (' + Object.entries(sc.ccWeights).map(([t, k]) => t + ' ' + k).join(', ') + ')' }],
       caps.crowdControl > 0 ? [{ kind: 'judgement', what: 'crowd control counted up to ' + caps.crowdControl + ' statuses a second' }] : [],

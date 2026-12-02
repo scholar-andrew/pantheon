@@ -27,7 +27,14 @@ const HERMES_TABLES = {
   'vendors': ['Shops and vendors', 'What syndicates and vendors sell, for what, at which rank (Ganesha).'],
   'market': ['Market prices', 'Credits for a blueprint and platinum for the built thing in the Market (Ganesha).'],
   'research': ['Clan dojo research', 'Which dojo lab researches a thing, and what comes before it (Ganesha).'],
-  'abilities': ['Warframe abilities', 'Every ability\'s numbers per rank, and each frame\'s abilities and passive (Mímir).']
+  'abilities': ['Warframe abilities', 'Every ability\'s numbers per rank, and each frame\'s abilities and passive (Mímir).'],
+  // (s57) The tables added after this list was written, named so the page shows no file names.
+  'gear': ['Companions and other gear', 'Companions\' polarities and attacks, and other gear the export says little about (Hephaestus).'],
+  'mod-incompatible': ['Mods that cannot go together', 'Which mods the game refuses to fit beside each other, such as two augments for one ability (Hephaestus).'],
+  'stances': ['Stances', 'Each stance\'s combos, their damage and hits (Hephaestus, Omoikane\'s weapon planner).'],
+  'weapon-extras': ['Weapon spread and class', 'Each gun\'s spread and its class, for pellets in a crowd (Omoikane\'s weapon planner).'],
+  'weapon-melee': ['Melee weapons', 'Each melee weapon\'s reach, heavy attack, slam and follow-through (Hephaestus, Omoikane).'],
+  'weapon-rates': ['Charge times', 'How long a charged weapon takes to charge, and which attack charges (Hephaestus).']
 };
 
 // Which wiki rows a newer kept patch note changed a number on (PantheonNews.staleWiki). Filled once Huginn's reads
@@ -69,8 +76,22 @@ function hermesStaleBox(byTable) {
 function renderHermes() {
   const parts = [el('h1', {}, 'Hermes'), el('p', { class: 'lead' }, 'Where Pantheon\'s data comes from, and how fresh it is.')];
   if (hermesWiki === null) { loadHermes().then(hermesRedraw); parts.push(el('p', { class: 'dim' }, 'Looking at the sources…')); return parts; }
-  const row = (t, name, gives, state, fresh) => t.append(el('tr', {}, el('td', {}, name), el('td', {}, gives), el('td', {}, state), el('td', { class: 'dim' }, fresh)));
-  const head = () => el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Source'), el('th', {}, 'What it gives'), el('th', {}, 'State'), el('th', {}, 'How fresh')));
+  // (Redesign, s57) Each source is a card: its name, a pill for its state (green read or on, red not read, grey off or
+  // elsewhere), what it gives, and how fresh it is, with an age chip for a date (green under 30 days, amber under 90,
+  // red older). Every state is also counted for the summary at the top.
+  const tally = { good: 0, bad: 0, quiet: 0 };
+  const stateKind = s => /^not read(?! yet)|^not loaded|^not downloaded|couldn|fail/i.test(s) ? 'bad' : /^(read|loaded|on\b|shipped|older posts|\d+ (files|entries))/i.test(s) ? 'good' : 'quiet';
+  const row = (t, name, gives, state, fresh, readAt) => {
+    const k = stateKind(String(state)); tally[k]++;
+    const days = readAt ? Math.floor((Date.now() - Number(readAt)) / 86400000) : null;
+    t.append(el('section', { class: 'figure cov-card hm-src hm-' + k },
+      el('div', { class: 'figure-name' }, name),
+      el('div', { class: 'world-chips' }, el('span', { class: 'th-pill ' + (k === 'good' ? 'th-fine' : k === 'bad' ? 'th-bad' : 'nr-out') }, String(state)),
+        days != null ? el('span', { class: 'world-task hm-age ' + (days < 30 ? 'hm-new' : days < 90 ? 'hm-mid' : 'hm-old') }, days < 1 ? 'today' : days + (days === 1 ? ' day old' : ' days old')) : null),
+      el('div', { class: 'figure-note' }, gives),
+      el('div', { class: 'figure-note dim' }, fresh)));
+  };
+  const head = () => el('div', { class: 'cov-cards hm-cards' });
 
   // ---------- The game's own data ----------
   const t1 = head();
@@ -78,7 +99,7 @@ function renderHermes() {
   const files = (d && d.files) || [];
   const okFiles = files.filter(f => f.ok && !/^(Drops|DeDrops)$/.test(f.key));
   row(t1, 'The game\'s public export (Digital Extremes)', 'Every item, mod, arcane, recipe, quest and star chart node, with its game id. The base of everything else.',
-    d && d.current ? okFiles.length + ' files read, game version ' + d.current.build : 'not downloaded yet', d && d.current && d.current.downloadedAt ? hermesAge(d.current.downloadedAt) : 'see Mímir');
+    d && d.current ? okFiles.length + ' files read' : 'not downloaded yet', (d && d.current ? 'Game version ' + String(d.current.buildLabel || d.current.build).split('/')[0] + '. ' : '') + (d && d.current && d.current.downloadedAt ? hermesAge(d.current.downloadedAt) : 'See Mímir.'), d && d.current ? d.current.downloadedAt : null);
   const has = k => files.some(f => f.key === k && f.ok);
   row(t1, 'Drop tables (community list)', 'Where things drop and how often: missions, relics, bounties, enemies (Mímir, Ganesha).', has('Drops') ? 'read' : 'not read', 'with the game data');
   row(t1, 'Drop tables (Digital Extremes\' own page)', 'The same, from the game\'s maker; used to check the community list (Lachesis reward audit).', has('DeDrops') ? 'read' : 'not read', 'with the game data');
@@ -113,7 +134,7 @@ function renderHermes() {
   row(t1, 'In-game news (live game info)', 'The news list the game shows, with links and dates (Huginn). Read from the live game info above; no request of its own.', 'see Huginn', 'with the live game info');
   row(t1, 'Wayback Machine (Internet Archive)', 'Saved copies of older forum posts, read once (Huginn). A third party; each such post is marked as a saved copy.',
     news && news.backfill ? 'older posts: ' + news.backfill.kept + ' saved' + (news.backfill.phase === 'done' ? '' : ' so far') : 'see Huginn', news && news.backfill && news.backfill.finishedAt ? hermesAge(news.backfill.finishedAt) : 'once');
-  parts.push(el('section', { class: 'section' }, el('h2', {}, 'The game\'s own data'), el('div', { class: 'table-wrap' }, t1),
+  parts.push(el('section', { class: 'section' }, el('h2', {}, 'The game\'s own data'), t1,
     el('p', { class: 'dim' }, 'Downloaded by the helper from Digital Extremes\' public servers. Mímir shows each file and updates them.')));
 
   // ---------- Wiki tables shipped with Pantheon ----------
@@ -127,9 +148,9 @@ function renderHermes() {
   }
   for (const [key, g] of byTable) {
     const about = HERMES_TABLES[key] || [key, ''];
-    row(t2, about[0], about[1], g.entries.toLocaleString('en-US') + ' entries' + (g.parts > 1 ? ' from ' + g.parts + ' wiki pages' : ''), hermesAge(g.readAt));
+    row(t2, about[0], about[1], g.entries.toLocaleString('en-US') + ' entries' + (g.parts > 1 ? ' from ' + g.parts + ' wiki pages' : ''), hermesAge(g.readAt), g.readAt);
   }
-  parts.push(el('section', { class: 'section' }, el('h2', {}, 'Tables from the WARFRAME Wiki'), byTable.size ? el('div', { class: 'table-wrap' }, t2) : el('p', { class: 'dim' }, 'The list of wiki tables could not be read.'),
+  parts.push(el('section', { class: 'section' }, el('h2', {}, 'Tables from the WARFRAME Wiki'), byTable.size ? t2 : el('p', { class: 'dim' }, 'The list of wiki tables could not be read.'),
     el('p', { class: 'dim' }, 'Facts the game\'s export does not carry. Pantheon ships with a copy of each and never contacts the wiki while it runs, so each is as old as its date. A developer refreshes them. Content: WARFRAME Wiki, CC BY-NC-SA 3.0.')));
 
   // ---------- Wiki rows the patch notes may have changed (Huginn N-D) ----------
@@ -142,9 +163,17 @@ function renderHermes() {
     acct ? 'loaded: Mastery Rank ' + (acct.summary && acct.summary.mr != null ? acct.summary.mr : '?') + ', ' + (acct.arsenal || []).length + ' pieces of gear' : 'not loaded', 'see Muninn');
   row(t3, 'The game\'s log file (EE.log)', 'Missions you played, what they gave, what you used (Lachesis). Optional; turned on in Muninn.', 'see Muninn', 'as you play');
   row(t3, 'Labelled pictures (the trainer)', 'Numbers read from your screenshots of the Arsenal, the upgrade screen and the Simulacrum (Kata and the hit check in Hephaestus).', 'see the trainer', 'when you take them');
-  parts.push(el('section', { class: 'section' }, el('h2', {}, 'Your own data'), el('div', { class: 'table-wrap' }, t3),
+  parts.push(el('section', { class: 'section' }, el('h2', {}, 'Your own data'), t3,
     el('p', { class: 'dim' }, 'Your account can come from several places (AlecaFrame\'s saved file, Digital Extremes\' public profile, the game\'s log, a file you import); Muninn shows which one each value came from. Nothing of yours leaves this PC.')));
 
+  // (Redesign, s57) The sources at a glance, at the top: how many are read, off or elsewhere, and not read.
+  const all = tally.good + tally.bad + tally.quiet;
+  parts.splice(2, 0, el('div', { class: 'ebisu-left mm-data' },
+    typeof PantheonCharts !== 'undefined' && all ? PantheonCharts.scoreRing(tally.good, all, { size: 72, text: tally.good + '/' + all, label: 'sources read', colour: tally.bad ? 'var(--wait)' : 'var(--ok)' }) : null,
+    el('div', { class: 'figures' },
+      el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'Read'), el('div', { class: 'figure-value' }, String(tally.good))),
+      el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, 'Off, or shown elsewhere'), el('div', { class: 'figure-value' }, String(tally.quiet))),
+      el('div', { class: 'figure' + (tally.bad ? ' cov-gap' : '') }, el('div', { class: 'figure-name' }, 'Not read'), el('div', { class: 'figure-value' + (tally.bad ? ' bad' : '') }, String(tally.bad))))));
   parts.push(el('p', { class: 'dim', title: 'The full index, with which part of Pantheon reads each source and how they are joined, is docs/reference/data-sources.md.' }, 'Pantheon never reads the game\'s memory or touches the game.'));
   // Plan 22 (s48): the three kinds of source under sub-tabs (the open one is remembered); the rest stays as it was.
   if (typeof subTabs === 'function') {

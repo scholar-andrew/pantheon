@@ -1427,15 +1427,31 @@ function plannerSection() {
       card.append(el('div', { style: 'display:flex;gap:16px;flex-wrap:wrap' },
         plannerRadar(prof.sliders, r.game, r.account, 200),
         el('div', { style: 'flex:1;min-width:260px' },
-          el('h3', {}, r.asIs ? 'Your build as it is: ' + r.weapon.name + (planner.start ? ' (' + planner.start.label + ')' : '') : '#' + (i + (planner.results[0] && planner.results[0].asIs ? 0 : 1)) + ' ' + r.weapon.name + (mine.has(r.weapon.uniqueName) ? ' (yours)' : '') + (r.edited ? ' (changed by you)' : '')),
-          el('p', {}, el('b', {}, P.plainVerdict(r).join(' · '))),
+          // (Redesign, s57) The head of a suggestion: its place, picture and name, how well it fits what you asked for as a
+          // ring, the verdict as pills, the spokes as bars, and the four weapon grades Thoth shows (one enemy, a group,
+          // reach, hits against status), against the planner's own enemy and crowd.
+          el('div', { class: 'pl-head' },
+            el('span', { class: 'om-num' }, r.asIs ? '●' : String(i + (planner.results[0] && planner.results[0].asIs ? 0 : 1))),
+            typeof itemPicture === 'function' ? itemPicture(r.weapon.uniqueName, 'm', '') : null,
+            el('h3', {}, r.asIs ? 'Your build as it is: ' + r.weapon.name + (planner.start ? ' (' + planner.start.label + ')' : '') : r.weapon.name + (mine.has(r.weapon.uniqueName) ? ' (yours)' : '') + (r.edited ? ' (changed by you)' : '')),
+            typeof PantheonCharts !== 'undefined' ? PantheonCharts.scoreRing((planner.rankBy === 'account' ? fa.fit : fg.fit) || 0, 10, { size: 64, digits: 1, label: 'fits what you asked for', colour: (planner.rankBy === 'account' ? fa : fg).ok ? 'var(--ok)' : 'var(--wait)' }) : null),
+          el('div', { class: 'world-chips' }, ...P.plainVerdict(r).map(v => el('span', { class: 'world-task' }, v))),
+          typeof PantheonCharts !== 'undefined' ? PantheonCharts.bars(P.SPOKES.filter(s => r.game[s] != null).map(s => ({ label: PLANNER_PLAIN_SPOKE[s], value: r.game[s], text: plannerScoreText(r.game[s]) + (prof.sliders && prof.sliders[s] != null ? ' · you want ' + prof.sliders[s] : '') })), { label: 'Scores out of 10 against the best in the game', max: 10 }) : null,
+          (() => {
+            const wp = r.measures && r.measures.weaponPower, rc = wp && wp.reach;
+            const rec = rc && wiki && wiki.enemies ? wiki.enemies[planner.target] : null;
+            if (!rec || typeof PantheonThoth === 'undefined' || !PantheonThoth.weaponGrades || typeof thothGradeTiles !== 'function') return '';
+            const t = PantheonWeapon.scaleEnemy(rec, planner.level, planner.steelPath), hp = (Number(t.health) || 0) + (Number(t.shield) || 0);
+            const g = PantheonThoth.weaponGrades({ hp, singleDps: rc.singleDps, crowdDps: rc.crowdDps, size: rc.size, targets: rc.targets, statusShare: wp.statusShare || 0 });
+            return thothGradeTiles(Object.assign(g, { lines: [], splitUnknown: wp.statusShare == null }));
+          })(),
           r.weapon.exalted && !r.weapon.exalted.plain ? el('p', { class: 'dim' }, plannerExaltedEnergy(r)) : '',
           plannerIncarnonNeed(r.weapon) ? el('p', { class: 'dim' }, el('b', {}, 'Incarnon: '), plannerIncarnonNeed(r.weapon)) : '',
           // A weapon that is not yours: how it is got (plan 20 item 15).
           !r.weapon.exalted && !mine.has(r.weapon.uniqueName) && plannerWhereFrom(r.weapon) ? el('p', { class: 'dim' }, el('b', {}, 'Getting it: '), plannerWhereFrom(r.weapon)) : '',
-          el('p', {}, 'Fits what you asked for: ' + plannerScoreText(planner.rankBy === 'account' ? fa.fit : fg.fit) + (hasAccountBests && planner.rankBy !== 'account' ? ' (' + plannerScoreText(fa.fit) + ' against your own best gear)' : '') + '.',
-            fg.below.length ? el('span', {}, ' Below your minimum: ' + fg.below.map(b => PLANNER_PLAIN_SPOKE[b.spoke] + ' ' + plannerScoreText(b.score) + ', you asked for ' + b.floor).join('; ') + '.') : ''),
-          el('p', { class: 'dim' }, scoreLine(r.game)),
+          // (The fit itself is the ring above; what is left here is the comparison with your own gear and any minimum missed.)
+          hasAccountBests && planner.rankBy !== 'account' || fg.below.length ? el('p', {}, hasAccountBests && planner.rankBy !== 'account' ? 'Against your own best gear: ' + plannerScoreText(fa.fit) + '.' : '',
+            fg.below.length ? el('span', {}, ' Below your minimum: ' + fg.below.map(b => PLANNER_PLAIN_SPOKE[b.spoke] + ' ' + plannerScoreText(b.score) + ', you asked for ' + b.floor).join('; ') + '.') : '') : '',
           plannerSensLine(r, sensView),
           r.changes && r.changes.length ? el('p', {}, el('b', {}, 'Changes to your build: '), r.changes.map(c => c.where + ': ' + (c.fromText || (c.from ? c.from.mod.name : 'empty')) + ' → ' + (c.toText || (c.to ? c.to.mod.name : 'empty'))).join('; ') + '.') : '',
           r.edited && (r.room < 0 || (r.conflicts || []).length) ? el('p', { role: 'status' }, el('b', {}, 'The game won\'t allow this: '), [r.room < 0 ? (-r.room) + ' capacity over' + (planner.forma ? ' even with Forma in every slot' : '') : '', ...(r.conflicts || [])].filter(Boolean).join('; ') + '. Worked out anyway.') : '',

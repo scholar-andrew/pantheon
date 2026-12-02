@@ -507,13 +507,26 @@ function frameForgeDraw() {
       const b = r.base, one = v => (Math.round(v * 10) / 10).toLocaleString('en-US');
       // (Archon shards sit in a tight V: what each adds is said in words under the grid instead of bars under it.)
       const signed = v => (v >= 0 ? '+' : '−') + one(Math.abs(v));
-      const shardWords = r.list.filter(x => /^shard/.test(x.page)).map(x => x.name + ': survival ' + PantheonLadder.shareText(x.survivalShare) + ', energy ' + signed(x.energy) + '/s, health ' + signed(x.health) + '/s');
-      slotBars(grid, r.list.filter(x => !/^shard/.test(x.page)), [
+      // (s57, the owner: "Shields and overguard") Shields a second on every slot (Sh); Overguard a second (O) only when the
+      // loadout gains any, so a build without it shows no empty row.
+      // (s57) Overguard as two figures, each shown only when the loadout has it: the pool held at once (Og: Iron Skin, and
+      // what multiplies it, such as armour mods and Ironclad Charge), and what adds or regenerates a second (O/s).
+      const hasOg = b.overguard > 1e-9, hasHeld = b.overguardHeld > 1e-9;
+      const shardWords = r.list.filter(x => /^shard/.test(x.page)).map(x => x.name + ': survival ' + PantheonLadder.shareText(x.survivalShare) + ', energy ' + signed(x.energy) + '/s, health ' + signed(x.health) + '/s, shields ' + signed(x.shield) + '/s'
+        + (hasHeld ? ', Overguard held ' + signed(x.overguardHeld) : '') + (hasOg ? ', Overguard ' + signed(x.overguard) + '/s' : ''));
+      slotBars(grid, r.list.filter(x => !/^shard/.test(x.page)).map(x => Object.assign({}, x, { overguardShare: hasOg ? x.overguardShare : null, overguardHeldShare: hasHeld ? x.overguardHeldShare : null })), [
         { key: 'survivalShare', letter: 'S', name: 'Survival' },
         { key: 'energyShare', abs: 'energy', letter: 'E', name: 'Energy', unit: 'energy a second', short: '/s' },
-        { key: 'healthShare', abs: 'health', letter: 'H', name: 'Health', unit: 'health a second', short: '/s' }],
+        { key: 'healthShare', abs: 'health', letter: 'H', name: 'Health', unit: 'health a second', short: '/s' },
+        { key: 'shieldShare', abs: 'shield', letter: 'Sh', name: 'Shields', unit: 'shields a second', short: '/s' }]
+        .concat(hasHeld ? [{ key: 'overguardHeldShare', abs: 'overguardHeld', letter: 'Og', name: 'Overguard held', unit: 'Overguard held at once', short: '', digits: 0 }] : [])
+        .concat(hasOg ? [{ key: 'overguardShare', abs: 'overguard', letter: 'O/s', name: 'Overguard a second', unit: 'Overguard a second', short: '/s' }] : []),
         x => grid.querySelector('[data-slot="' + x.page + '"]'),
         'The loadout: survival ' + Math.round(b.survival).toLocaleString('en-US') + ', ' + one(b.energy) + ' energy a second' + (b.runsOn === 'energy' && b.energyNeeded ? ' (its abilities want ' + one(b.energyNeeded) + ')' : '') + ', ' + one(b.health) + ' health a second'
+          + ', ' + one(b.shield) + ' shields a second' + (b.maxShield ? ' (of ' + Math.round(b.maxShield).toLocaleString('en-US') + ')' : '')
+          + (hasOg ? ', ' + one(b.overguard) + ' Overguard a second' : '') + (hasHeld ? ', ' + Math.round(b.overguardHeld).toLocaleString('en-US') + ' Overguard held' : '')
+          // Each Overguard source: how it is worked out and how it refills.
+          + (b.overguardPlan || []).map(s => '. ' + s.name + ': ' + s.how + ' (' + s.refill + (s.multipliers && s.multipliers.length ? '; ' + s.multipliers.join('; ') : '') + ')').join('')
           + (comp ? ', with ' + companionBench.nameOf(comp) + '’s mods from the Companion tab' : '; put a companion on the Companion tab to count its mods') + '.'
           + (shardWords.length ? ' ' + shardWords.join('; ') + '.' : ''));
     }, 30);

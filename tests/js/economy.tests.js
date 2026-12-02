@@ -17,7 +17,20 @@
     { id: 'sd', name: 'Synth Deconstruct', kind: 'mod', scope: 'self', settled: true, trigger: { key: 'companion', general: false },
       gives: [{ resource: 'orb', orb: 'health', amount: 25, unit: 'orb-chance' }] },
     { id: 'md', name: 'Medi-Ray', kind: 'mod', scope: 'self', settled: true, trigger: { key: 'companion', general: false },
-      gives: [{ resource: 'health', amount: 12, unit: 'percent-max' }] }
+      gives: [{ resource: 'health', amount: 12, unit: 'percent-max' }] },
+    // (s57) Made-up shield and Overguard entries: a companion that restores 50 shields, one that grants 100 Overguard, and
+    // an Augur-like mod that turns 40% of the energy spent into shields.
+    { id: 'sb', name: 'Shield Boost Test', kind: 'mod', scope: 'self', settled: true, trigger: { key: 'companion', general: false },
+      gives: [{ resource: 'shield', amount: 50, unit: 'flat' }] },
+    { id: 'og', name: 'Guard Test', kind: 'mod', scope: 'self', settled: true, trigger: { key: 'companion', general: false },
+      gives: [{ resource: 'overguard', amount: 100, unit: 'flat' }] },
+    { id: 'au', name: 'Augur Test', kind: 'mod', scope: 'self', settled: true, trigger: { key: 'always', general: true },
+      gives: [{ resource: 'shield', amount: 40, unit: 'convert', from: 'Energy spent' }] },
+    // So much for each energy point spent (Molt Reconstruct's wording), and an ability's Overguard pool (Iron Skin's).
+    { id: 'mr', name: 'Per Point Test', kind: 'arcane', scope: 'self', settled: true, trigger: { key: 'energy-spent', general: false },
+      gives: [{ resource: 'health', amount: 6, unit: 'convert', from: 'Energy spent (per point)' }] },
+    { id: 'rs', name: 'Roar', kind: 'ability', frame: 'Testframe', scope: 'self', settled: true, trigger: { key: 'ability-active', general: false },
+      gives: [{ resource: 'overguard', amount: 1200, unit: 'flat' }] }
   ];
   const ctx = extra => Object.assign({ table, frame: 'Testframe', frameRow, entries }, extra || {});
   const mod = name => ({ mod: { name, uniqueName: '/Mods/' + name, levelStats: [{ stats: [] }] }, rank: 0 });
@@ -54,5 +67,33 @@
     const w = E.without(ctx(), b, 'shard0'), m = E.without(ctx(), b, 'mod0');
     return near(s.list[0].energy, 0) && near(s.list[0].health, 0) && s.list[0].energyShare === 0
       && w.build.shards.length === 0 && b.shards.length === 1 && m.build.mods[0] === null && b.mods[0] !== null;
+  });
+
+  // Shields and Overguard (s57, the owner: "Shields and overguard").
+  T('economy: shields recharge on their own (15 + 5% of 300 = 30 a second) for the quarter of the time out of fire: 7.5 a second; no Overguard', () => {
+    const r = E.measure(ctx(), {});
+    return near(r.shield, 7.5) && r.shieldSources.length === 1 && /recharge/i.test(r.shieldSources[0].name) && near(r.overguard, 0) && near(r.maxShield, 300);
+  });
+  T('economy: a companion that restores 50 shields 10 times a minute adds 8.33 shields a second, and its bar shows it', () => {
+    const c = ctx({ companionMods: ['Shield Boost Test'] });
+    const r = E.measure(c, {}), s = E.slotShares(c, {}, [{ key: 'comp0', name: 'Shield Boost Test' }]);
+    return near(r.shield, 7.5 + 50 * 10 / 60) && near(s.list[0].shield, 50 * 10 / 60) && near(s.list[0].shieldShare, (50 * 10 / 60) / r.shield) && near(s.list[0].health, 0);
+  });
+  T('economy: Overguard gained a second is counted on its own: 100 ten times a minute is 16.7 a second, and only that slot holds it', () => {
+    const c = ctx({ companionMods: ['Guard Test', 'Medi-Ray'] });
+    const r = E.measure(c, {}), s = E.slotShares(c, {}, [{ key: 'comp0', name: 'Guard Test' }, { key: 'comp1', name: 'Medi-Ray' }]);
+    return near(r.overguard, 100 * 10 / 60) && near(s.list[0].overguard, 100 * 10 / 60) && near(s.list[0].overguardShare, 1) && near(s.list[1].overguard, 0) && near(r.shield, 7.5);
+  });
+  T('economy: 40% of the energy spent becomes shields: Roar kept up spends 75 every 30 s (150 a minute), so 1 shield a second more', () => {
+    const r = E.measure(ctx(), { mods: [mod('Augur Test')] }), bare = E.measure(ctx(), {});
+    return near(r.shield - bare.shield, 0.4 * 150 / 60) && near(r.energyNeeded, 2.5);
+  });
+  T('economy: "for each Energy point spent" is so much a point (6 health x 150 a minute = 15 a second), not a share', () => {
+    const r = E.measure(ctx(), { arcanes: [{ mod: { name: 'Per Point Test', uniqueName: '/Arcanes/PerPoint', levelStats: [{ stats: [] }] }, rank: 0 }] }), bare = E.measure(ctx(), {});
+    return near(r.health - bare.health, 6 * 150 / 60);
+  });
+  T('economy: an ability\'s Overguard is a pool recast when it breaks, not a stream: no Overguard a second from it', () => {
+    const r = E.measure(ctx(), {});
+    return near(r.overguard, 0) && !r.overguardSources.some(s => s.name === 'Roar');
   });
 })(window.PantheonTest);

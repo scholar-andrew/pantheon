@@ -63,7 +63,9 @@ function thothGradeTiles(g) {
   return el('div', { class: 'th-grades' },
     tile('One enemy', g.single.grade, s1(g.single.ttk) + ' to kill', n0(g.single.dps) + ' a second, ramped'),
     tile('A group of ' + Math.round(g.group.size), g.group.grade, s1(g.group.seconds) + ' to clear', s1(g.group.perEnemy) + ' an enemy, ' + n0(g.group.dps) + ' a second'),
-    tile('Reach', g.reach.grade, (Math.round(g.reach.targets * 10) / 10).toLocaleString('en') + ' enemies an attack', '×' + (Math.round(g.reach.gain * 10) / 10).toLocaleString('en') + ' damage in the group', g.lines.join('\n')),
+    tile('Reach', g.reach.grade, (Math.round(g.reach.targets * 10) / 10).toLocaleString('en') + ' enemies an attack', '×' + (Math.round(g.reach.gain * 10) / 10).toLocaleString('en') + ' damage in the group', (g.lines || []).join('\n')),
+    // (The weapon planner run without status effects has no split: it says so rather than show 0%.)
+    g.splitUnknown ? el('div', { class: 'th-grade' }, el('span', { class: 'th-letter th-l-none' }, '—'), el('div', {}, el('div', { class: 'figure-name' }, 'Damage: hits and status'), el('div', { class: 'figure-note' }, 'Status effects are off in the planner\'s fight settings, so the split is not worked out.'))) :
     el('div', { class: 'th-grade' }, el('span', { class: 'th-letter th-l-split', title: 'share of the damage from status effects' }, Math.round(g.split.status * 100) + '%'),
       el('div', { class: 'th-g-split' }, el('div', { class: 'figure-name' }, 'Damage: ' + g.split.word.toLowerCase()),
         el('div', { class: 'th-split th-split-small', role: 'img', 'aria-label': Math.round(g.split.direct * 100) + '% direct hits, ' + Math.round(g.split.status * 100) + '% status damage' },

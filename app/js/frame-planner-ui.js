@@ -599,10 +599,18 @@ function framePlannerCard(r, i, prof) {
   return el('div', { class: 'card', style: 'margin:8px 0;padding:8px' }, el('div', { style: 'display:flex;gap:16px;flex-wrap:wrap' },
     plannerRadar(prof.sliders, r.game, r.account, 200),
     el('div', { style: 'flex:1;min-width:260px' },
-      el('h3', {}, '#' + (i + 1) + ' ' + r.frame.name + (own ? ' (yours)' : '')),
-      el('p', {}, el('b', {}, head.text || 'An all-rounder')),
-      el('p', {}, 'Fits what you asked for: ' + plannerScoreText(fit.fit) + '.', fit.below.length ? el('span', {}, ' Below your minimum: ' + fit.below.map(b => (b.spoke === 'uptime' ? 'Energy and uptime' : PLANNER_PLAIN_SPOKE[b.spoke]) + ' ' + plannerScoreText(b.score) + ', you asked for ' + b.floor).join('; ') + '.') : ''),
-      el('p', { class: 'dim' }, scoreLine(r.game) + ' · Energy and uptime ' + plannerScoreText(r.uptime || 0)),
+      // (Redesign, s57) The head of a suggestion: its place, picture and name, how well it fits what you asked for as a
+      // ring, what it is as a pill, and its scores (with energy) as bars out of 10.
+      el('div', { class: 'pl-head' },
+        el('span', { class: 'om-num' }, String(i + 1)),
+        typeof itemPicture === 'function' ? itemPicture(r.frame.id, 'm', '') : null,
+        el('h3', {}, r.frame.name + (own ? ' (yours)' : '')),
+        typeof PantheonCharts !== 'undefined' ? PantheonCharts.scoreRing(fit.fit || 0, 10, { size: 64, digits: 1, label: 'fits what you asked for', colour: fit.ok ? 'var(--ok)' : 'var(--wait)' }) : null),
+      el('div', { class: 'world-chips' }, el('span', { class: 'world-task lugh-started' }, head.text || 'An all-rounder')),
+      fit.below.length ? el('p', {}, 'Below your minimum: ' + fit.below.map(b => (b.spoke === 'uptime' ? 'Energy and uptime' : PLANNER_PLAIN_SPOKE[b.spoke]) + ' ' + plannerScoreText(b.score) + ', you asked for ' + b.floor).join('; ') + '.') : '',
+      typeof PantheonCharts !== 'undefined' ? PantheonCharts.bars(F.SPOKES.filter(s => r.game[s] != null).map(s => ({ label: s === 'weaponPower' ? 'Weapon buffs' : PLANNER_PLAIN_SPOKE[s], value: r.game[s], text: plannerScoreText(r.game[s]) + (prof.sliders && prof.sliders[s] != null ? ' · you want ' + prof.sliders[s] : '') }))
+        .concat([{ label: 'Energy and uptime', value: r.uptime || 0, text: plannerScoreText(r.uptime || 0) }]), { label: 'Scores out of 10 against the best in the game', max: 10 })
+        : el('p', { class: 'dim' }, scoreLine(r.game) + ' · Energy and uptime ' + plannerScoreText(r.uptime || 0)),
       sens,
       framePlannerBuildGrid(r),
       el('ul', { class: 'dim' }, ...cards.build.map(t => el('li', {}, t))),

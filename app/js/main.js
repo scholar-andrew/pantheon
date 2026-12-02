@@ -132,20 +132,39 @@ function renderSettings() {
   for (const m of MOTION) {
     motionRow.append(el('button', { class: 'btn ' + (m.id === userSettings.motion ? 'btn-main' : 'btn-secondary'), type: 'button', role: 'radio', 'aria-checked': String(m.id === userSettings.motion), onclick: () => saveSettings({ motion: m.id }) }, m.name));
   }
+  // (Redesign, s57; the owner: "The settings page needs sub-tabs for the different settings") The sections in six
+  // sub-tabs, the open one remembered; each tab's sections are made only when it opens.
+  const TABS = [
+    { id: 'look', label: 'Look', draw: () => [
+      el('section', { class: 'section' }, el('h2', {}, 'Theme'), el('p', { class: 'dim' }, 'One look for every page.'), themeGrid),
+      el('section', { class: 'section' }, el('h2', {}, 'Background motion'),
+        el('p', { class: 'dim' }, 'Drifting dust, halos and light. "Follow Windows" turns it off when Windows\' reduce-motion setting is on.'), motionRow),
+      renderIconAndShortcuts()] },
+    { id: 'window', label: 'Window', draw: () => [renderOwnWindow()] },
+    { id: 'data', label: 'Data and sites', draw: () => [renderKeepRules(), renderWikiData(), renderOutsideSites()] },
+    { id: 'updates', label: 'Warframe updates', draw: () => [renderGameUpdater()] },
+    { id: 'ai', label: 'Local AI', draw: () => [renderCephalon()] },
+    { id: 'about', label: 'About', draw: () => [renderAbout()] }];
+  // Every switch at a glance: a tile each, on or off, that opens its tab and goes to its section.
+  const theme = THEMES.find(t => t.id === userSettings.theme), motion = MOTION.find(m => m.id === userSettings.motion);
+  const tiles = [
+    ['Theme', theme ? theme.name : '—', null, 'look', 'Theme'], ['Background motion', motion ? motion.name : '—', null, 'look', 'Background motion'],
+    ['Own window', null, userSettings.ownWindow === 'on', 'window', 'Window'], ['Keep running when closed', null, userSettings.keepRunning === 'on', 'window', 'Window'],
+    ['Things to keep', String(typeof PantheonGuard !== 'undefined' && PantheonGuard.keepList ? PantheonGuard.keepList(userSettings.keep).length : 0), null, 'data', 'Things to keep'],
+    ['WARFRAME Wiki reading', null, userSettings.wikiData !== 'off', 'data', 'WARFRAME Wiki'], ['Trade prices', null, userSettings.marketPrices !== 'off', 'data', 'Trade prices'],
+    ['Warframe updates', null, userSettings.gameUpdater === 'on', 'updates', 'Warframe updates'], ['Local AI', null, userSettings.cephalon === 'on', 'ai', 'Local AI (Cephalon)']];
+  const open = (tab, title) => {
+    PantheonBlocks.rememberTab('settings', tab); show('settings');
+    const h = [...document.querySelectorAll('#main h2')].find(x => x.textContent === title); if (h) h.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  const glance = el('div', { class: 'figures st-glance' }, ...tiles.map(([name, value, on, tab, section]) => el('button', { class: 'figure st-tile' + (on === true ? ' st-on' : on === false ? ' st-off' : ''), type: 'button', 'aria-label': name + ': ' + (on == null ? value : on ? 'on' : 'off') + '. Open its settings', onclick: () => open(tab, section) },
+    el('div', { class: 'figure-name' }, name),
+    on == null ? el('div', { class: 'figure-value mm-small' }, value) : el('span', { class: 'th-pill ' + (on ? 'th-fine' : 'nr-out') }, on ? 'On' : 'Off'))));
   return [
     el('h1', {}, 'Settings'),
     el('p', { class: 'lead' }, 'Saved on this PC for this Windows user.'),
-    el('section', { class: 'section' }, el('h2', {}, 'Theme'), el('p', { class: 'dim' }, 'One look for every page.'), themeGrid),
-    el('section', { class: 'section' }, el('h2', {}, 'Background motion'),
-      el('p', { class: 'dim' }, 'Drifting dust, halos and light. "Follow Windows" turns it off when Windows\' reduce-motion setting is on.'), motionRow),
-    renderOwnWindow(),
-    renderKeepRules(),
-    renderWikiData(),
-    renderOutsideSites(),
-    renderGameUpdater(),
-    renderCephalon(),
-    renderIconAndShortcuts(),
-    renderAbout()
+    glance,
+    typeof subTabs === 'function' ? subTabs('settings', TABS) : el('div', {}, ...[].concat(...TABS.map(t => t.draw())))
   ];
 }
 
@@ -221,18 +240,20 @@ function renderCephalon() {
     catch (e) { cephalonUi.note = 'Type this into a terminal and press Enter: ' + o.command; }
     cephalonRedraw();
   } }, 'Copy');
-  const table = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Model'), el('th', {}, 'Download'), el('th', {}, 'On this PC'), el('th', {}, 'What Pantheon knows of it'), el('th', {}, 'To get it')),
-    ...a.options.map(o => el('tr', {},
-      el('td', {}, el('b', {}, o.model), ' (' + o.words + ')', o.model === a.recommended ? el('div', {}, el('em', {}, 'Suggested for this PC')) : null),
-      el('td', {}, 'about ' + o.sizeGb + ' GB'),
-      el('td', {}, el('b', {}, FIT[o.fit] || ''), el('div', { class: 'dim' }, o.why)),
-      el('td', { class: 'dim' }, o.note),
-      el('td', {}, o.have ? 'You have it' : el('span', {}, el('code', {}, o.command), ' ', copyLine(o), ' ',
-        el('button', { class: 'btn btn-quiet', type: 'button', 'data-pull-pick': o.model, onclick: () => { cephalonUi.pullFor = o.model; cephalonUi.pullTyped = ''; cephalonUi.pullNote = ''; cephalonRedraw(); } }, 'Download it here'))))));
+  // (Redesign, s57) A card per model: its name and size, how it fits this PC as a coloured pill, what Pantheon knows of
+  // it, and how to get it; the suggested one outlined.
+  const FIT_CLASS = { good: 'th-fine', slow: 'th-warn', no: 'th-bad', unknown: 'nr-out' };
+  const table = el('div', { class: 'cov-cards' }, ...a.options.map(o => el('section', { class: 'figure cov-card' + (o.model === a.recommended ? ' st-suggested' : '') },
+    el('div', { class: 'figure-name' }, el('b', {}, o.model), ' (' + o.words + ')'),
+    el('div', { class: 'world-chips' }, el('span', { class: 'th-pill ' + (FIT_CLASS[o.fit] || 'nr-out') }, FIT[o.fit] || 'Not known'), el('span', { class: 'world-task' }, 'about ' + o.sizeGb + ' GB'),
+      o.model === a.recommended ? el('span', { class: 'world-task lugh-started' }, 'Suggested for this PC') : null, o.have ? el('span', { class: 'world-task lugh-started' }, 'You have it') : null),
+    el('div', { class: 'figure-note' }, o.why), o.note ? el('div', { class: 'figure-note dim' }, o.note) : null,
+    o.have ? null : el('div', { class: 'row-actions' }, el('code', {}, o.command), copyLine(o),
+      el('button', { class: 'btn btn-quiet', type: 'button', 'data-pull-pick': o.model, onclick: () => { cephalonUi.pullFor = o.model; cephalonUi.pullTyped = ''; cephalonUi.pullNote = ''; cephalonRedraw(); } }, 'Download it here')))));
   const pullBox = cephalonPullBox();
   kids.push(el('h3', {}, 'Models to choose from'),
     el('p', { class: 'dim' }, 'This PC: ' + facts.join(', ') + '. A model answers quickly when it fits in the graphics card\'s memory; while Warframe runs, the game uses part of that memory too. "Fits well" and "would be slow" are Pantheon\'s estimates from those sizes.'),
-    el('div', { class: 'table-wrap' }, table), pullBox,
+    table, pullBox,
     el('p', { class: 'dim' }, 'Getting a model: press "Download it here" and type the words it asks for, or open a terminal (Start menu, type "Terminal" or "PowerShell"), paste the model\'s line and press Enter. Ollama downloads it; Pantheon downloads nothing. Any other chat model you have in Ollama can be chosen below as well. To remove one later: ', el('code', {}, 'ollama rm'), ' and its name.'),
     cephalonUi.note ? el('p', { role: 'status' }, cephalonUi.note) : null);
   // Choosing and testing.
@@ -1315,7 +1336,7 @@ function playLogParts() {
 const nornsView = { show: 'all', words: '' };
 function renderNorns() {
   // Plain pages (s38): each inventory read as a card. Gains and losses first, in game words ("+300 Kuva"); the XP each
-  // item gained folded into one line; Nightwave acts named once. The before â†’ after numbers are on a hover.
+  // item gained folded into one line; Nightwave acts named once. The before → after numbers are on a hover.
   // (s54, the owner's pick of 2026-11-30) The glance list stays at the side and jumps to a read; "Find" leaves only
   // the reads an item is in, and the Show buttons leave one kind of change. "Where you played" is a tab of its own.
   const parts = [el('h1', {}, 'Norns'), el('p', { class: 'lead' }, 'What changed in your account over time, and where you played.')];
@@ -1324,8 +1345,8 @@ function renderNorns() {
   else if (!accountHistory.length) changed.push(el('p', { class: 'dim' }, 'No history yet. It starts with your next inventory read.'));
   else {
     const itemName = id => { const row = account.arsenal.find(a => a.id === id); return row ? (row.customName || row.name) : null; };
-    const signed = (n, u) => (n > 0 ? '+' : n < 0 ? 'âˆ’' : '') + Math.abs(n).toLocaleString() + (u || '');
-    const lineEl = l => el('li', { class: 'reward-item', title: l.before.toLocaleString() + (l.unit || '') + ' â†’ ' + l.after.toLocaleString() + (l.unit || '') }, changePicture(l), (l.kind === 'invig' || l.kind === 'nwact') ? l.label : signed(l.change, l.unit) + ' ' + l.label.replace(/ \(%\)$/, ''));
+    const signed = (n, u) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toLocaleString() + (u || '');
+    const lineEl = l => el('li', { class: 'reward-item', title: l.before.toLocaleString() + (l.unit || '') + ' → ' + l.after.toLocaleString() + (l.unit || '') }, changePicture(l), (l.kind === 'invig' || l.kind === 'nwact') ? l.label : signed(l.change, l.unit) + ' ' + l.label.replace(/ \(%\)$/, ''));
     // Each read's lines, worked out once; the controls only choose among them.
     const reads = accountHistory.slice(0, 20).map(record => ({ at: record.at, first: !!record.first,
       lines: record.first ? [] : PantheonAccount.describeChanges(record, catalogue, 0, { itemName }).filter(l => l.change !== 0) }));
@@ -1341,14 +1362,15 @@ function renderNorns() {
         el('span', { class: 'tl-when' }, formatLocal(p.read.at)),
         el('span', { class: 'tl-bar', role: 'img', 'aria-label': p.gained.length + ' kinds of thing gained, ' + p.lost.length + ' spent or used up' },
           el('i', { class: 'tl-gain', style: 'width:' + (100 * p.gained.length / busiest).toFixed(1) + '%' }), el('i', { class: 'tl-loss', style: 'width:' + (100 * p.lost.length / busiest).toFixed(1) + '%' })),
-        el('span', { class: 'tl-count' }, '+' + p.gained.length + (p.lost.length ? ' / âˆ’' + p.lost.length : ''))))));
+        el('span', { class: 'tl-count' }, '+' + p.gained.length + (p.lost.length ? ' / −' + p.lost.length : ''))))));
       const out = [];
       for (const p of shown) {
         const r = p.read;
         if (r.first) { if (!filtering) out.push(el('section', { class: 'card section' }, el('h2', {}, formatLocal(r.at)), el('p', { class: 'dim' }, 'First inventory read: later changes are counted from here.'))); continue; }
-        const kids = [el('h2', {}, formatLocal(r.at))];
-        if (p.gained.length) kids.push(el('p', {}, el('strong', {}, 'Gained')), el('ul', {}, ...p.gained.slice(0, cap).map(lineEl)), p.gained.length > cap ? el('p', { class: 'dim' }, 'â€¦and ' + (p.gained.length - cap) + ' more.') : null);
-        if (p.lost.length) kids.push(el('p', {}, el('strong', {}, 'Spent or used up')), el('ul', {}, ...p.lost.slice(0, cap).map(lineEl)), p.lost.length > cap ? el('p', { class: 'dim' }, 'â€¦and ' + (p.lost.length - cap) + ' more.') : null);
+        // (Redesign, s57) The read's time with its counts as pills; what came in and what went out side by side.
+        const kids = [el('h2', { class: 'hg-head' }, formatLocal(r.at), p.gained.length ? el('span', { class: 'th-pill th-fine' }, '+' + p.gained.length + ' in') : null, p.lost.length ? el('span', { class: 'th-pill nr-out' }, '−' + p.lost.length + ' out') : null, p.xp.length ? el('span', { class: 'world-task' }, p.xp.length + ' ranked up') : null)];
+        const col = (title, list, cls) => el('div', { class: 'nr-col ' + cls }, el('p', {}, el('strong', {}, title)), el('ul', {}, ...list.slice(0, cap).map(lineEl)), list.length > cap ? el('p', { class: 'dim' }, '…and ' + (list.length - cap) + ' more.') : null);
+        if (p.gained.length || p.lost.length) kids.push(el('div', { class: 'nr-cols' }, p.gained.length ? col('Gained', p.gained, 'nr-in') : null, p.lost.length ? col('Spent or used up', p.lost, 'nr-lost') : null));
         if (p.xp.length) {
           const box = plainDetails('norns.xp.' + r.at, 'XP on ' + p.xp.length + (p.xp.length === 1 ? ' item' : ' items'), el('ul', {}, ...p.xp.slice(0, 40).map(lineEl)));
           if (nornsView.show === 'xp' || (filtering && !p.gained.length && !p.lost.length)) box.open = true;
@@ -1366,6 +1388,14 @@ function renderNorns() {
     const drawShow = () => showRow.replaceChildren(...[['all', 'Everything'], ['in', 'Came in'], ['out', 'Went out'], ['xp', 'Ranked up']].map(([k, label]) => el('button', {
       class: 'btn ' + (nornsView.show === k ? 'btn-main' : 'btn-secondary'), type: 'button', 'aria-pressed': String(nornsView.show === k), onclick: () => { nornsView.show = k; drawShow(); draw(); } }, label)));
     drawShow(); draw();
+    // (Redesign, s57) The reads at a glance first: how many, and how many kinds of thing came in, went out and ranked up
+    // over them; came in against went out as one bar.
+    const later = reads.filter(r => !r.first), tally = later.map(r => PantheonAccount.pickChanges(r.lines, 'all', ''));
+    const sumOf = k => tally.reduce((n, p) => n + p[k].length, 0), inN = sumOf('gained'), outN = sumOf('lost'), xpN = sumOf('xp');
+    const fig = (name, value, note) => el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, name), el('div', { class: 'figure-value' }, value), note ? el('div', { class: 'figure-note' }, note) : null);
+    changed.push(el('div', { class: 'figures' }, fig('Inventory reads', String(later.length), reads.length ? 'since ' + formatLocal(reads[reads.length - 1].at) : ''),
+      fig('Came in', String(inN), 'kinds of thing, read by read'), fig('Went out', String(outN), 'spent, used up or sold'), fig('Ranked up', String(xpN), 'items that gained XP')));
+    if (typeof PantheonCharts !== 'undefined' && (inN || outN)) changed.push(PantheonCharts.stackedBar([{ label: 'Came in', value: inN, colour: 'var(--ok)' }, { label: 'Went out', value: outN, colour: 'var(--text-dim)' }], { label: 'What came in and went out over these reads' }));
     changed.push(el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Find'), find, el('span', { class: 'dim' }, 'Show'), showRow));
     changed.push(el('div', { class: 'norns-cols' },
       el('aside', { class: 'norns-side', 'aria-label': 'At a glance: the last reads, newest first' }, el('h2', {}, 'At a glance'),

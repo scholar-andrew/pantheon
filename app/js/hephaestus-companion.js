@@ -211,13 +211,17 @@ function gearBench(def) {
         const e = econ ? econ.list.find(y => y.page === String(x.i)) : null;
         const lost = toughAll ? toughAll - tough(slots.map((y, j) => (j === x.i ? null : y)), link) : 0;
         return { name: idx.modById.get(x.s.id).name, page: String(x.i), toughShare: toughAll ? lost / toughAll : null,
-          energy: e ? e.energy : null, energyShare: e ? e.energyShare : null, health: e ? e.health : null, healthShare: e ? e.healthShare : null };
+          energy: e ? e.energy : null, energyShare: e ? e.energyShare : null, health: e ? e.health : null, healthShare: e ? e.healthShare : null,
+          // (s57) Shields and Overguard for the Warframe, from the companion's mods (Overguard only when the loadout gains any).
+          shield: e ? e.shield : null, shieldShare: e ? e.shieldShare : null, overguard: e ? e.overguard : null, overguardShare: e && econ.base.overguard > 1e-9 ? e.overguardShare : null };
       });
       const figs = [{ key: 'toughShare', letter: 'C', name: 'Its own toughness' }].concat(econ ? [
         { key: 'energyShare', abs: 'energy', letter: 'E', name: 'Energy for ' + fr.name, unit: 'energy a second', short: '/s' },
-        { key: 'healthShare', abs: 'health', letter: 'H', name: 'Health for ' + fr.name, unit: 'health a second', short: '/s' }] : []);
+        { key: 'healthShare', abs: 'health', letter: 'H', name: 'Health for ' + fr.name, unit: 'health a second', short: '/s' },
+        { key: 'shieldShare', abs: 'shield', letter: 'Sh', name: 'Shields for ' + fr.name, unit: 'shields a second', short: '/s' }]
+        .concat(econ.base.overguard > 1e-9 ? [{ key: 'overguardShare', abs: 'overguard', letter: 'O', name: 'Overguard for ' + fr.name, unit: 'Overguard a second', short: '/s' }] : []) : []);
       slotBars(grid, list, figs, x => grid.querySelector('[data-comp-slot="' + x.page + '"]'),
-        econ ? 'E and H: for the whole loadout with ' + fr.name + ' from the Warframe tab' + (known ? '.' : '; the Link mods take its numbers from there too.') : def.link ? 'Put a Warframe on the Warframe tab to see the energy and health each mod gives it.' : '');
+        econ ? 'E, H, Sh' + (econ.base.overguard > 1e-9 ? ', O' : '') + ': for the whole loadout with ' + fr.name + ' from the Warframe tab' + (known ? '.' : '; the Link mods take its numbers from there too.') : def.link ? 'Put a Warframe on the Warframe tab to see the energy, health and shields each mod gives it.' : '');
     }, 30);
     parts.push(el('h3', {}, 'Mods'), grid, tray,
       fit.known ? el('p', { class: fit.fits ? 'dim' : 'lo-message', role: 'status', 'data-gear-capacity': fit.fits ? 'fits' : 'over' }, 'Capacity: ' + fit.used + ' of ' + fit.total + ' used, ' + (fit.fits ? fit.remaining + ' to spare.' : (fit.used - fit.total) + ' too many: lower a rank, take a mod out or add a Forma.')

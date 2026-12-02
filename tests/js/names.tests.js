@@ -108,4 +108,11 @@
     return N.onlyCount('') && N.onlyCount('  ') && N.onlyCount('33 \u00d7 ') && N.onlyCount('+1,200 ') && N.onlyCount('3x ') && N.onlyCount('\u2212 5 ') && N.onlyCount('1.5 ') && N.onlyCount(null)
       && !N.onlyCount('Build a ') && !N.onlyCount('33 spare ') && !N.onlyCount('from 3 ') && !N.onlyCount('x ');
   });
+  // (s57) DE's tags in front of names are left out of the catalogue's names, its blueprints' names too.
+  T('Names: the catalogue leaves out DE\'s tags ("<ARCHWING> Odonata Prime" is "Odonata Prime", its blueprint "Odonata Prime Blueprint") and keeps DE\'s own text on the entry', () => {
+    const rows = window.PantheonGameData.buildCatalogue({ ExportWarframes: { ExportWarframes: [{ uniqueName: '/T/Odonata', name: '<ARCHWING> Odonata Prime', productCategory: 'SpaceSuits' }] },
+      ExportRecipes: { ExportRecipes: [{ uniqueName: '/T/OdonataBlueprint', resultType: '/T/Odonata' }] } });
+    const wing = rows.find(r => r.id === '/T/Odonata'), bp = rows.find(r => r.id === '/T/OdonataBlueprint');
+    return wing.name === 'Odonata Prime' && wing.entry.name === '<ARCHWING> Odonata Prime' && (!bp || bp.category !== 'Blueprint' || bp.name === 'Odonata Prime Blueprint');
+  });
 })(window.PantheonTest);
