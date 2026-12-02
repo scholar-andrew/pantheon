@@ -131,3 +131,27 @@
 .today-version::before { display: none; }
 .today-version { margin-left: auto; }
 @media (max-width: 760px) { .today-hero { grid-template-columns: 1fr; } }
+
+/* World (Kairos) in the new style (redesign, s57). */
+.world-then { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.world-dials { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px 8px; }
+.world-dial { display: grid; justify-items: center; gap: 2px; text-align: center; }
+.world-dial .ch-ring { margin: 0; }
+.world-dial-where { font-size: calc(12px * var(--scale)); color: var(--text-dim); }
+.world-dial-state { font-size: var(--fs-0); font-weight: 600; }
+.world-next .world-next-what { font-size: var(--fs-1); }
+.world-goal { border-color: var(--accent); }
+.world-done { margin: -2px 0 8px; max-width: 420px; }
+.world-events .meter { margin-top: 6px; }
+.world-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 8px; }
+.world-chips .figure-name { margin-right: 4px; }
+.world-when { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.world-when li { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: calc(var(--radius) + 4px); }
+.world-when-date { display: grid; gap: 1px; }
+.world-when-date b { font-size: var(--fs-1); }
+.world-when-date span { font-size: calc(12px * var(--scale)); color: var(--text-dim); }
+.world-when-text { display: grid; gap: 2px; }
+.world-week { display: grid; gap: 10px; margin: 0 0 10px; }
+.world-tasks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.world-task { padding: 3px 10px; border-radius: 999px; background: var(--panel-2); font-size: var(--fs-0); }
+.world-task-goal { background: transparent; border: 1px solid var(--accent); color: var(--accent-hot); }

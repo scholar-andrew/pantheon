@@ -220,22 +220,43 @@ function renderKairos() {
   const wanted = kairosWanted();
   const found = kairosFound(world, now);
 
+  // ---------- At the top (redesign, s57): what ends next as a countdown, and the open-world clocks as dials ----------
+  {
+    const soon = world ? K.timeline(world, now).filter(e => e.to > now).sort((a, b) => a.to - b.to) : [];
+    const first = soon[0];
+    const dials = el('div', { class: 'world-dials no-names' }, ...K.cycles(world, now).slice(0, 6).map(c => {
+      const share = c.length > 0 ? Math.max(0, Math.min(1, 1 - (c.to - now) / c.length)) : null;
+      return el('div', { class: 'world-dial', title: c.name + ': ' + c.state + ', changes ' + kairosIn(c.to, now) + ' (then ' + c.next + ')' },
+        share == null ? el('span', { class: 'clock-dial-none', 'aria-hidden': 'true' }) : PantheonCharts.scoreRing(Math.round(share * 100), 100, { size: 58, text: K.span(c.to - now).replace(/ min$/, 'm').replace(/ h /, 'h ').replace(/ h$/, 'h').replace(/ d /, 'd ').replace(/ d$/, 'd'), colour: 'var(--accent)' }),
+        el('span', { class: 'world-dial-where' }, c.name), el('span', { class: 'world-dial-state' }, c.state));
+    }));
+    parts.push(el('div', { class: 'hero today-hero' },
+      el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Next to end'),
+        first ? el('div', { class: 'hero-num' }, el('b', {}, K.span(first.to - now)), el('span', {}, first.name)) : el('div', { class: 'hero-num hero-none' }, el('b', {}, '\u2014')),
+        el('div', { class: 'hero-sub' }, first ? first.detail || '' : world ? 'Nothing ends in the world state.' : 'Needs live game info.'),
+        soon.length > 1 ? el('div', { class: 'world-then' }, ...soon.slice(1, 4).map(e => el('span', { class: 'world-task' }, e.name + ' ' + kairosIn(e.to, now)))) : null),
+      el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Open worlds and cycles'), dials)));
+  }
+
   // ---------- Next ----------
   const next = K.agenda(found, list, now).slice(0, 8);
   if (next.length) parts.push(el('section', { class: 'section' }, el('h2', {}, 'Next'),
-    el('ol', {}, ...next.map(a => el('li', {}, a.text + (a.to ? ' · ' + (a.kind === 'goal' ? 'ends ' : 'resets ') + kairosIn(a.to, now) : ''), a.kind === 'goal' ? el('span', { class: 'dim' }, ' (for a goal)') : ''))),
+    el('div', { class: 'figures world-next' }, ...next.map(a => el('div', { class: 'figure' + (a.kind === 'goal' ? ' world-goal' : '') },
+      el('div', { class: 'figure-name' }, a.kind === 'goal' ? 'For a goal' : 'Not ticked yet'),
+      el('div', { class: 'figure-value world-next-what' }, a.text),
+      el('div', { class: 'figure-note' }, a.to ? (a.kind === 'goal' ? 'ends ' : 'resets ') + kairosIn(a.to, now) : '')))),
     el('p', { class: 'dim' }, 'Things for your goals and tasks not ticked yet, soonest first.')));
 
   // ---------- Your week, day by day (roadmap E3; PantheonKairos.weekPlan, s50) ----------
   {
     const plan = K.weekPlan(found, list, now);
     const dayName = d => new Date(d).toLocaleDateString(undefined, { weekday: 'long', timeZone: 'UTC' });
-    const line = a => el('li', {}, a.text + (a.kind === 'goal' && a.to ? ' \u00b7 ends ' + kairosIn(a.to, now) : ''), a.kind === 'goal' ? el('span', { class: 'dim' }, ' (for a goal)') : '');
-    const rows = plan.days.filter(d => d.today || d.items.length).map(d => el('div', {},
-      el('h3', {}, d.today ? 'Today, ' + dayName(d.day) : dayName(d.day)),
-      d.items.length ? el('ul', {}, ...d.items.map(line)) : el('p', { class: 'dim' }, 'Nothing has to be done today.')));
-    parts.push(el('section', { class: 'section' }, el('h2', {}, 'Your week'), ...rows,
-      plan.anyDay.length ? el('div', {}, el('h3', {}, 'Any day before the weekly reset (' + kairosIn(plan.weekEnd, now) + ')'), el('ul', {}, ...plan.anyDay.map(line))) : null,
+    // (Redesign, s57) Each day a card, each thing on it a chip (gold for a goal's).
+    const line = a => el('span', { class: 'world-task' + (a.kind === 'goal' ? ' world-task-goal' : ''), title: a.kind === 'goal' ? 'For a goal' + (a.to ? ', ends ' + kairosIn(a.to, now) : '') : '' }, a.text + (a.kind === 'goal' && a.to ? ' \u00b7 ends ' + kairosIn(a.to, now) : ''));
+    const day = (title, items, empty) => el('div', { class: 'figure world-day' }, el('div', { class: 'figure-name' }, title), items.length ? el('div', { class: 'world-tasks' }, ...items.map(line)) : el('div', { class: 'figure-note' }, empty));
+    const rows = plan.days.filter(d => d.today || d.items.length).map(d => day(d.today ? 'Today, ' + dayName(d.day) : dayName(d.day), d.items, 'Nothing has to be done today.'));
+    parts.push(el('section', { class: 'section' }, el('h2', {}, 'Your week'), el('div', { class: 'world-week' }, ...rows,
+      plan.anyDay.length ? day('Any day before the weekly reset (' + kairosIn(plan.weekEnd, now) + ')', plan.anyDay, '') : null),
       el('p', { class: 'dim' }, 'Each thing sits on the last day it can still be done; days are the game\'s (they change at midnight UTC). Ticked tasks and tasks you hid are left out. Pantheon orders these; it does not guess how long they take.')));
   }
 
@@ -294,6 +315,7 @@ function renderKairos() {
         : el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Hide ' + t.name + ' from the checklist', onclick: () => hide(t, true) }, 'Hide'));
   };
   const block = (period, title) => el('div', {}, el('h3', {}, title + ': ' + (list[period].length - list.left[period]) + ' of ' + list[period].length + ' done · resets ' + kairosIn(list.ends[period], now) + ' (' + kairosWhen(list.ends[period]) + ')'),
+    list[period].length ? el('div', { class: 'meter world-done', role: 'img', 'aria-label': (list[period].length - list.left[period]) + ' of ' + list[period].length + ' done' }, el('i', { style: 'width:' + ((list[period].length - list.left[period]) / list[period].length * 100).toFixed(1) + '%' })) : null,
     list[period].length ? el('ul', { class: 'plain' }, ...list[period].map(t => row(t, period))) : el('p', { class: 'dim' }, 'Nothing on this list.'));
   const name = el('input', { class: 'field', type: 'text', maxlength: '80', placeholder: 'A task of your own', 'aria-label': 'Name of a task of your own', value: kairosNewName });
   name.addEventListener('input', () => { kairosNewName = name.value; });
@@ -347,19 +369,30 @@ function renderKairos() {
 
   // ---------- This week in the world ----------
   if (world) {
-    const lines = K.timeline(world, now).map(e => el('tr', {}, el('td', {}, e.name), el('td', {}, e.detail), el('td', {}, e.from ? kairosIn(e.from, now) : kairosIn(e.to, now)), el('td', {}, kairosWhen(e.from || e.to))));
+    // (Redesign, s57) Each thing as a card: its time left large, what it is, and a bar for how far it has run where its
+    // length is known (a day, a week). Missions, fissures and rewards as chips under the cards; the table under a box.
+    const DAY = 86400000, LEN = { daily: DAY, sortie: DAY, weekly: 7 * DAY, archon: 7 * DAY, circuit: 7 * DAY };
+    const events = K.timeline(world, now);
+    const lines = events.map(e => el('tr', {}, el('td', {}, e.name), el('td', {}, e.detail), el('td', {}, e.from ? kairosIn(e.from, now) : kairosIn(e.to, now)), el('td', {}, kairosWhen(e.from || e.to))));
     const table = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'What'), el('th', {}, ''), el('th', {}, 'When'), el('th', {}, 'Your time')), ...lines);
+    const cards = el('div', { class: 'figures world-events' }, ...events.map(e => {
+      const len = LEN[e.id], share = len && e.to ? Math.max(0, Math.min(1, 1 - (e.to - now) / len)) : null;
+      return el('div', { class: 'figure' }, el('div', { class: 'figure-name' }, e.name), el('div', { class: 'figure-value' }, e.from ? 'in ' + K.span(e.from - now) : K.span(e.to - now) + ' left'),
+        e.detail ? el('div', { class: 'figure-note' }, e.detail) : null,
+        share != null ? el('div', { class: 'meter', role: 'img', 'aria-label': Math.round(share * 100) + '% of it has passed' }, el('i', { style: 'width:' + (share * 100).toFixed(1) + '%' })) : null);
+    }));
+    const chips = (label, words) => el('div', { class: 'world-chips' }, el('span', { class: 'figure-name' }, label), ...words.map(w => el('span', { class: 'world-task' }, w)));
     const extra = [];
-    if (world.sortie && (world.sortie.missions || []).length) extra.push(el('p', {}, el('b', {}, 'Sortie: '), world.sortie.missions.map(m => K.plainCode(m.type, /^MT_/) + (kairosNode(m.node) ? ' at ' + kairosNode(m.node) : '') + (m.modifier ? ' (' + K.plainCode(m.modifier, /^SORTIE_MODIFIER_/) + ')' : '')).join('; ') + '.'));
-    if (world.archon && (world.archon.missions || []).length) extra.push(el('p', {}, el('b', {}, 'Archon Hunt: '), world.archon.missions.map(m => K.plainCode(m.type, /^MT_/) + (kairosNode(m.node) ? ' at ' + kairosNode(m.node) : '')).join('; ') + '.'));
-    if (world.deal) extra.push(el('p', {}, el('b', {}, 'Darvo\'s deal: '), kairosItemName(world.deal.item) + (world.deal.price ? ' for ' + world.deal.price + ' platinum' : '') + '.'));
+    if (world.sortie && (world.sortie.missions || []).length) extra.push(chips('Sortie', world.sortie.missions.map(m => K.plainCode(m.type, /^MT_/) + (kairosNode(m.node) ? ' at ' + kairosNode(m.node) : '') + (m.modifier ? ' (' + K.plainCode(m.modifier, /^SORTIE_MODIFIER_/) + ')' : ''))));
+    if (world.archon && (world.archon.missions || []).length) extra.push(chips('Archon Hunt', world.archon.missions.map(m => K.plainCode(m.type, /^MT_/) + (kairosNode(m.node) ? ' at ' + kairosNode(m.node) : ''))));
+    if (world.deal) extra.push(chips('Darvo\'s deal', [kairosItemName(world.deal.item) + (world.deal.price ? ' for ' + world.deal.price + ' platinum' : '')]));
     const rewards = new Map();
     for (const inv of world.invasions || []) for (const r of inv.rewards || []) { const n = kairosItemName(r.item); rewards.set(n, (rewards.get(n) || 0) + 1); }
-    if (rewards.size) extra.push(el('p', {}, el('b', {}, 'Invasion rewards: '), [...rewards.keys()].sort().join(', ') + '.'));
+    if (rewards.size) extra.push(chips('Invasion rewards', [...rewards.keys()].sort()));
     const tiers = { VoidT1: 'Lith', VoidT2: 'Meso', VoidT3: 'Neo', VoidT4: 'Axi', VoidT5: 'Requiem', VoidT6: 'Omnia' };
     const fis = Object.entries(world.fissures || {}).sort((a, b) => a[0].localeCompare(b[0])).map(([k, n]) => { const hard = /Hard$/.test(k), t = k.replace(/Hard$/, ''); return n + ' ' + (tiers[t] || t) + (hard ? ' (Steel Path)' : ''); });
-    if (fis.length) extra.push(el('p', {}, el('b', {}, 'Void fissures open: '), fis.join(', ') + '.'));
-    parts.push(el('section', { class: 'section' }, el('h2', {}, 'This week in the world'), el('div', { class: 'table-wrap' }, table), ...extra));
+    if (fis.length) extra.push(chips('Void fissures open', fis));
+    parts.push(el('section', { class: 'section' }, el('h2', {}, 'This week in the world'), cards, ...extra, plainDetails('kairos.weekTable', 'As a table', el('div', { class: 'table-wrap' }, table))));
     const prog = kairosProgressSection(world, now);
     if (prog) {
       parts.push(prog);
@@ -368,8 +401,11 @@ function renderKairos() {
 
     // ---------- Coming up ----------
     const ahead = K.upcoming(world, now, 6);
+    // (Redesign, s57) A dated line: a date pill, then what happens.
     if (ahead.length) parts.push(el('section', { class: 'section' }, el('h2', {}, 'Coming up'),
-      el('div', { class: 'table-wrap' }, el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'What'), el('th', {}, '')), ...ahead.map(e => el('tr', {}, el('td', {}, kairosWhen(e.at) + ' · ' + kairosIn(e.at, now)), el('td', {}, e.name), el('td', {}, e.detail))))),
+      el('ol', { class: 'world-when' }, ...ahead.map(e => el('li', {},
+        el('span', { class: 'world-when-date' }, el('b', {}, new Date(e.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })), el('span', {}, kairosIn(e.at, now))),
+        el('span', { class: 'world-when-text' }, el('b', {}, e.name), e.detail ? el('span', { class: 'dim' }, e.detail) : null)))),
       el('p', { class: 'dim' }, 'Predicted from the usual rotations, not announced by the game.')));
     if (ahead.length) how.push(el('p', { class: 'dim' }, 'Coming up: worked out from the rotations\' rules, six weeks ahead. The Archon Hunt goes Amar, Nira, Boreal. Baro Ki\'Teer comes every two weeks; his hour moves by one when the clocks change in North America.'));
   }
