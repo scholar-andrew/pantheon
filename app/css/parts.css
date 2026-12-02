@@ -79,3 +79,8 @@
 
 /* Words for a screen reader only. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* The companion's and vehicle's slots take part in drag and drop too. */
+.comp-slot.drag-source { cursor: grab; touch-action: none; }
+.comp-slot.bg-drop-ok { outline: 2px dashed var(--accent-hot); outline-offset: 2px; }
+.comp-slot.bg-dragging { opacity: .4; }

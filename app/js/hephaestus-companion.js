@@ -156,13 +156,30 @@ function gearBench(def) {
     }
 
     // ---- The slots ----
+    // Drag and drop (redesign, s57), by the shared rule (PantheonBlocks.dropIntoSlots): mods swap between slots, come
+    // from the tray under the slots, and go back to it to come off. Every slot takes every mod that fits this one.
+    const fitsHere = idx.mods.filter(m => C().modFits(m, c)).sort((a, b) => a.name.localeCompare(b.name));
+    const fitIds = new Set(fitsHere.map(m => m.uniqueName));
+    const rule = { keys: state.mods.map((_, i) => 'slot' + i),
+      get: k => state.mods[Number(k.slice(4))] || null,
+      set: (k, v) => { state.mods = state.mods.map((s, j) => (j === Number(k.slice(4)) ? v : s)); },
+      fits: (k, s) => { const m = idx.modById.get(s.id); return !!m && C().modFits(m, c); },
+      make: id => { const m = fitIds.has(id) && idx.modById.get(id); return m ? { id: m.uniqueName, rank: PantheonBlocks.maxRank(m) } : null; } };
+    const dropOn = (to, what) => { if (PantheonBlocks.dropIntoSlots(to, what, rule)) { state.open = null; redraw(); } };
     const grid = el('div', { class: 'lo-mods comp-mods' }, ...state.mods.map((s, i) => {
       const m = s && idx.modById.get(s.id);
       let inner;
       try { inner = m ? modCard(m, s.rank, { compact: true, width: 118 }) : el('span', { class: 'lo-mod-hole' }); } catch (e) { inner = el('span', { class: 'lo-mod-text' }, m ? m.name : ''); }
-      return el('button', { class: 'comp-slot' + (state.open === i ? ' sel' : ''), type: 'button', 'data-comp-slot': String(i), 'aria-label': 'Slot ' + (i + 1) + (m ? ': ' + m.name : ', empty'),
+      const slot = el('button', { class: 'comp-slot' + (state.open === i ? ' sel' : ''), type: 'button', 'data-comp-slot': String(i), 'aria-label': 'Slot ' + (i + 1) + (m ? ': ' + m.name : ', empty'),
         onclick: () => { state.open = state.open === i ? null : i; state.query = ''; redraw(); } }, inner);
+      if (m) dragSource(slot, () => ({ slot: 'slot' + i, name: m.name }));
+      dropTarget(slot, { cls: 'bg-drop-ok', accept: what => what.slot !== 'slot' + i, drop: what => dropOn('slot' + i, what) });
+      return slot;
     }));
+    const tray = modTray({ label: 'Mods', items: fitsHere.map(m => ({ id: m.uniqueName, name: m.name })), taken: new Set(state.mods.filter(Boolean).map(s => s.id)),
+      query: { get: () => state.trayQuery || '', set: v => { state.trayQuery = v; } },
+      onPick: id => { const free = state.mods.findIndex(s => !s); if (free >= 0) dropOn('slot' + free, { item: id }); },
+      onRemove: k => dropOn(null, { remove: k }) });
     const room = C().kindOf(c) === 'necramech' ? 'A Necramech at rank 40 with an Orokin Reactor has 80.' : 'At rank 30 with an Orokin Reactor it has 60.';
     // (s52) Capacity against its slot polarities: an Archwing's and a Necramech's from the wiki's Warframe table, a
     // companion's from the wiki's companion table. The wiki says which polarities, not which slots.
@@ -170,7 +187,7 @@ function gearBench(def) {
     const pols = polRow ? (def.id === 'vehicle' ? polRow.mods : polRow.polarities) : null;
     const fit = C().fitCapacity(c, slots, Array.isArray(pols) ? pols : null);
     const polWords = Array.isArray(pols) ? (pols.length ? pols.map(p => PantheonCapacity.polarityName(p) || p).join(', ') : 'none') : '';
-    parts.push(el('h3', {}, 'Mods'), grid,
+    parts.push(el('h3', {}, 'Mods'), grid, tray,
       fit.known ? el('p', { class: fit.fits ? 'dim' : 'lo-message', role: 'status', 'data-gear-capacity': fit.fits ? 'fits' : 'over' }, 'Capacity: ' + fit.used + ' of ' + fit.total + ' used, ' + (fit.fits ? fit.remaining + ' to spare.' : (fit.used - fit.total) + ' too many: lower a rank, take a mod out or add a Forma.')
           + ' Its own slot polarities: ' + polWords + '. Each mod is counted on its best slot' + (fit.matched ? ' (' + fit.matched + ' on a matching one' + (fit.mismatched ? ', ' + fit.mismatched + ' on a clashing one' : '') + ')' : '') + '. ' + room + ' Forma you added are not known.')
         : el('p', { class: 'dim' }, 'The mods take ' + r.drain + ' capacity before slot polarities. ' + room + ' Pantheon has no slot polarities for it' + (kind === 'moa' || kind === 'hound' ? ' (a MOA\'s and a Hound\'s come from its parts, and the wiki\'s table has none)' : '') + ', so it cannot say whether they fit.'));

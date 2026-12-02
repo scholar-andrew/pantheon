@@ -451,7 +451,29 @@ function frameForgeDraw() {
     })()),
     () => ({ title: 'SWAP BROTHERS', sub: bodies[0] + ' \u21c4 ' + bodies[1], pages: [[infoP('Showing ' + shownName + '. Click to put ' + bodies[swapped ? 0 : 1] + ' on the bench: his mods, aura, Exilus, arcanes and Helminth ability, and his numbers on the left. ' + shownName + ' goes below, with the exalted weapons.'),
       infoP('Each brother has his own mods, aura, Exilus, arcanes and Helminth ability, as in the game. They share the Archon shards. Each has his own aura slot, and both benefit from both auras.')]] }));
+  // Drag and drop (redesign, s57), by the shared rule (PantheonBlocks.dropIntoSlots): mods swap among the eight slots
+  // and the Exilus slot (which takes only Exilus mods), auras between the aura slots, arcanes between the two arcane
+  // slots; the tray under the grid holds every mod, aura and arcane that fits and is not fitted yet. A slot's polarity
+  // stays with the slot.
+  const rankIn = new Map(), exilusIds = new Set(cand.exilus.map(c => c.mod.uniqueName));
+  for (const c of cand.mods.concat(cand.exilus, cand.auras, cand.arcanes)) if (!rankIn.has(c.mod.uniqueName)) rankIn.set(c.mod.uniqueName, c.rank);
+  const frameKeys = ['aura'].concat(second ? ['aurab'] : [], ['exilus'], frameForge.mods.map((_, i) => 'mod' + i), frameForge.arcanes.map((_, i) => 'arcane' + i));
+  const slotNo = k => Number(/\d+$/.exec(k)[0]);
+  const isMod = id => idx.modById.has(id) && !idx.auraById.has(id);
+  const frameRule = { keys: frameKeys,
+    get: k => (k === 'aura' || k === 'aurab' || k === 'exilus' ? frameForge[k] : /^mod/.test(k) ? frameForge.mods[slotNo(k)] : frameForge.arcanes[slotNo(k)]) || null,
+    set: (k, v) => { if (k === 'aura' || k === 'aurab' || k === 'exilus') frameForge[k] = v; else if (/^mod/.test(k)) frameForge.mods[slotNo(k)] = v; else frameForge.arcanes[slotNo(k)] = v; },
+    fits: (k, s) => (/^aura/.test(k) ? idx.auraById.has(s.id) : /^arcane/.test(k) ? idx.arcaneById.has(s.id) : k === 'exilus' ? exilusIds.has(s.id) || !!((idx.modById.get(s.id) || {}).isUtility) : isMod(s.id)),
+    make: id => (rankIn.has(id) ? { id, rank: rankIn.get(id) } : null) };
+  const frameDrop = (to, what) => { if (PantheonBlocks.dropIntoSlots(to, what, frameRule)) { frameForge.open = null; redraw(); } };
+  const frameTray = modTray({ label: 'Mods, auras and arcanes',
+    items: [...rankIn.keys()].map(id => ({ id, name: (idx.modById.get(id) || idx.auraById.get(id) || idx.arcaneById.get(id) || { name: id }).name })).sort((a, b) => a.name.localeCompare(b.name)),
+    taken: used, query: { get: () => frameForge.trayQuery || '', set: v => { frameForge.trayQuery = v; } },
+    onPick: id => { const v = frameRule.make(id), k = v && frameKeys.find(x => !frameRule.get(x) && frameRule.fits(x, v)); if (k) frameDrop(k, { item: id }); },
+    onRemove: k => frameDrop(null, { remove: k }) });
   const grid = buildGrid({ kind: 'warframe', capacity: cap, selected: frameForge.open, auras: second ? 2 : undefined, warnings, beforeTop: swapIcon,
+    canDrag: k => frameKeys.includes(k), canDrop: k => frameKeys.includes(k), onDrop: frameDrop,
+    accepts: (k, what) => { const v = what.slot != null ? frameRule.get(what.slot) : what.item != null ? frameRule.make(what.item) : null; return !!v && frameRule.fits(k, v); },
     aurab: second ? gs(frameForge.aurab, idx.auraById, frameForge.polarities.aurab) : null,
     aura: gs(frameForge.aura, idx.auraById, frameForge.polarities.aura), exilus: gs(frameForge.exilus, idx.modById, frameForge.polarities.exilus),
     mods: frameForge.mods.map((s, i) => gs(s, idx.modById, frameForge.polarities.mods[i])),
@@ -654,7 +676,7 @@ function frameForgeDraw() {
   parts.push(el('section', { class: 'section' }, el('h2', {}, 'Upgrades'),
     el('div', { class: 'bench' }, el('div', { class: 'bench-title' }, el('span', { class: 'bench-name' }, 'UPGRADES / ' + (bodies ? shownName.toUpperCase() + ' (' + f.name.toUpperCase() + ')' : f.name.toUpperCase()), el('span', { class: 'bench-rank-tag', title: own ? 'Its rank, from your arsenal.' : 'Not yours: taken at rank 30.' }, '[' + (own ? own.rank : 30) + ']')), clearSelection('heph-frame'), own ? fittingsStrip(own, 'warframe') : null,
         own ? null : el('span', { class: 'dim' }, 'Not in your arsenal: taken at rank 30 with a Reactor.'), message ? el('span', { class: 'dim bench-save-msg', role: 'status' }, message) : null, saveBtn),
-      ...[saveForm, el('div', { class: 'bench-body' }, statsBox, el('div', { class: 'bench-center' }, ...[configTabs, grid, typeof needsList === 'function' ? needsList(warnings, k => B.slotLabel(k)) : null, (() => { try { return typeof forgeLoadoutGiftsBox === 'function' ? forgeLoadoutGiftsBox(idx, f.id) : null; } catch (e) { return null; } })(), (() => { try { return typeof framePlannerImpetusBox === 'function' ? framePlannerImpetusBox(idx, f) : null; } catch (e) { return null; } })()].filter(Boolean)))].filter(Boolean)),
+      ...[saveForm, el('div', { class: 'bench-body' }, statsBox, el('div', { class: 'bench-center' }, ...[configTabs, grid, frameTray, typeof needsList === 'function' ? needsList(warnings, k => B.slotLabel(k)) : null, (() => { try { return typeof forgeLoadoutGiftsBox === 'function' ? forgeLoadoutGiftsBox(idx, f.id) : null; } catch (e) { return null; } })(), (() => { try { return typeof framePlannerImpetusBox === 'function' ? framePlannerImpetusBox(idx, f) : null; } catch (e) { return null; } })()].filter(Boolean)))].filter(Boolean)),
     conflicts.length ? el('p', { role: 'status' }, '⚠ The game won\'t let you fit these together: ' + conflicts.join('; ') + '.') : null,
     second && frameForge.aurab ? el('p', { class: 'dim' }, f.name + ' has two aura slots: both auras are counted.') : null,
     bodies ? el('p', { class: 'dim' }, 'Each brother has his own aura slot, and both benefit from both auras: ' + bodies[0] + '\'s and ' + bodies[1] + '\'s numbers each count the two. They share the Archon shards; arcanes and the Helminth ability are each brother\'s own.') : null,

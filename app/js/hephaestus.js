@@ -1405,6 +1405,7 @@ function renderHephaestus() {
       onSlot: key => { forgeSlotOpen = key; drawSlots(); },
       // Drag and drop (redesign, s57): mods move between the eight slots and the Exilus slot, and come from the tray.
       canDrag: key => /^(mod\d+|exilus)$/.test(key), canDrop: key => /^(mod\d+|exilus)$/.test(key),
+      accepts: (key, what) => { const r = forgeSlotRule(exilusFits, fits, topRank), v = what.slot != null ? r.get(what.slot) : what.item != null ? r.make(what.item) : null; return !!v && r.fits(key, v); },
       onDrop: (to, what) => { if (forgeDropMod(to, what, exilusFits, fits, topRank)) { drawSlots(); recompute(); } },
       // The polarity and name under a slot change that slot's polarity.
       onPolarity: (key, p) => {
@@ -1468,52 +1469,32 @@ function renderHephaestus() {
     slotsWrap.replaceChildren(...[bench, tray, needsList(warnings, slotName), el('p', { class: 'dim' }, plain), polRow, how, drawSets(w), drawRiven(w, rivenType), forgeIncarnonCostBox(w, drawSlots)].filter(Boolean));
   }
 
-  // Drag and drop (redesign, s57): what dropping `what` ({ slot: key } or { item: mod id }) on slot `to` does. Two
-  // slots swap their mods (a slot's polarity stays with the slot); a mod from the tray goes in, taken off any other
-  // slot it was in. The Exilus slot takes only Exilus mods. Returns whether anything changed.
-  function forgeDropMod(to, what, exilusFits, fits, topRank) {
-    const get = k => (k === 'exilus' ? forge.exilus : forge.mods[Number(k.slice(3))]);
-    const set = (k, v) => { if (k === 'exilus') forge.exilus = v; else forge.mods[Number(k.slice(3))] = v; };
-    const exilusOk = s => !s || (!s.riven && exilusFits.some(m => m.uniqueName === s.id));
+  // Drag and drop (redesign, s57), by the shared rule (PantheonBlocks.dropIntoSlots): two slots swap their mods (a
+  // slot's polarity stays with the slot); a mod from the tray goes in, taken off any other slot it was in; the Exilus
+  // slot takes only Exilus mods (a Riven never). Returns whether anything changed.
+  function forgeSlotRule(exilusFits, fits, topRank) {
     const keys = ['exilus'].concat(forge.mods.map((_, i) => 'mod' + i));
-    let changed = false;
-    if (what.slot && /^(mod\d+|exilus)$/.test(what.slot)) {
-      const a = get(what.slot), b = get(to);
-      if ((to === 'exilus' && !exilusOk(a)) || (what.slot === 'exilus' && !exilusOk(b))) return false;
-      set(to, a); set(what.slot, b); changed = true;
-    } else if (what.item) {
-      const m = idx.modById.get(what.item);
-      if (!m || !fits.some(x => x.uniqueName === m.uniqueName) || (to === 'exilus' && !exilusOk({ id: m.uniqueName }))) return false;
-      for (const k of keys) { const s = get(k); if (s && !s.riven && s.id === m.uniqueName) set(k, null); }
-      set(to, { id: m.uniqueName, rank: topRank(m) });
-      changed = true;
-    }
+    const exilusIds = new Set(exilusFits.map(m => m.uniqueName)), fitIds = new Set(fits.map(m => m.uniqueName));
+    return { keys,
+      get: k => (k === 'exilus' ? forge.exilus : forge.mods[Number(k.slice(3))]),
+      set: (k, v) => { if (k === 'exilus') forge.exilus = v; else forge.mods[Number(k.slice(3))] = v; },
+      fits: (k, s) => k !== 'exilus' || (!s.riven && exilusIds.has(s.id)),
+      make: id => { const m = fitIds.has(id) && idx.modById.get(id); return m ? { id: m.uniqueName, rank: topRank(m) } : null; } };
+  }
+  function forgeDropMod(to, what, exilusFits, fits, topRank) {
+    const changed = PantheonBlocks.dropIntoSlots(to, what, forgeSlotRule(exilusFits, fits, topRank));
     if (changed) { forgeSlotOpen = null; if (!forge.mods.some(s => s && s.riven)) forge.riven = null; }
     return changed;
   }
   function forgeTray(fits, exilusFits, topRank) {
-    const box = el('input', { class: 'field field-small', type: 'search', placeholder: 'Find a mod', 'aria-label': 'Find a mod to put on a slot', value: forgeTrayQuery });
-    const list = el('div', { class: 'tray-list' });
     const nameOf = m => (/Beginner/.test(m.uniqueName) && !/^Flawed /.test(m.name) ? 'Flawed ' + m.name : m.name);
-    const fill = () => {
-      const taken = new Set(forge.mods.concat([forge.exilus]).filter(x => x && !x.riven).map(x => x.id));
-      const words = PantheonPages.plain(box.value).split(/\s+/).filter(Boolean);
-      const shown = fits.filter(m => !taken.has(m.uniqueName) && words.every(q => PantheonPages.plain(nameOf(m)).includes(q)));
-      const put = id => { const free = forge.mods.findIndex(s => !s); if (free < 0) return; if (forgeDropMod('mod' + free, { item: id }, exilusFits, fits, topRank)) { drawSlots(); recompute(); } };
-      list.replaceChildren(...shown.slice(0, 80).map(m => trayMod({ id: m.uniqueName, name: nameOf(m) }, put)),
-        ...(shown.length > 80 ? [el('span', { class: 'dim' }, (shown.length - 80) + ' more: type to narrow them down')] : shown.length ? [] : [el('span', { class: 'dim' }, 'No mod that fits matches.')]));
-    };
-    box.addEventListener('input', () => { forgeTrayQuery = box.value; fill(); });
-    fill();
-    const tray = el('div', { class: 'tray', role: 'group', 'aria-label': 'Mods to put on a slot' },
-      el('div', { class: 'tray-head' }, el('b', {}, 'Mods'), box, el('span', { class: 'dim' }, 'Drag a mod onto a slot, or click it for the first empty slot. Drag between slots to move or swap. Drag a slot’s mod here to take it off.')), list);
-    dropTarget(tray, { cls: 'tray-drop', accept: what => !!what.slot && /^(mod\d+|exilus)$/.test(what.slot), drop: what => {
-      if (what.slot === 'exilus') forge.exilus = null; else forge.mods[Number(what.slot.slice(3))] = null;
-      forgeSlotOpen = null;
-      if (!forge.mods.some(s => s && s.riven)) forge.riven = null;
-      drawSlots(); recompute();
-    } });
-    return tray;
+    const again = () => { drawSlots(); recompute(); };
+    return modTray({ label: 'Mods', items: fits.map(m => ({ id: m.uniqueName, name: nameOf(m) })),
+      taken: new Set(forge.mods.concat([forge.exilus]).filter(x => x && !x.riven).map(x => x.id)),
+      query: { get: () => forgeTrayQuery, set: v => { forgeTrayQuery = v; } },
+      onPick: id => { const free = forge.mods.findIndex(s => !s); if (free >= 0 && forgeDropMod('mod' + free, { item: id }, exilusFits, fits, topRank)) again(); },
+      removable: k => /^(mod\d+|exilus)$/.test(k),
+      onRemove: k => { if (forgeDropMod(null, { remove: k }, exilusFits, fits, topRank)) again(); } });
   }
   // What each slot adds to the three main figures, as three thin bars under its card (worked out after the page is
   // drawn: forgeShares). Only for the build the numbers were worked out for.

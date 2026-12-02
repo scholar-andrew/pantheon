@@ -254,8 +254,36 @@
     return key === 'ArrowRight' ? ids[(i + 1) % n] : key === 'ArrowLeft' ? ids[(i - 1 + n) % n] : key === 'Home' ? ids[0] : key === 'End' ? ids[n - 1] : null;
   }
 
+  // Drag and drop on a build (redesign, s57): what dropping `what` on slot `to` does, the same on every bench.
+  //   what: { slot: key } (another slot's card) or { item: id } (from a tray); { remove: key } takes a slot's thing off.
+  //   o: { keys (every slot key that takes part), get(key) -> { id, ... } or null, set(key, value), fits(key, slotValue)
+  //        -> whether that thing may sit in that slot (an Exilus slot only Exilus mods, an aura slot only auras...),
+  //        make(id) -> the slot value for a thing from the tray ({ id, rank }), or null when it is unknown }.
+  // Two slots swap what they hold, when each fits where it goes. A thing from the tray goes in, and comes off any other
+  // slot that held it (a build fits a thing once). Returns whether anything changed.
+  function dropIntoSlots(to, what, o) {
+    if (!what || !o) return false;
+    if (what.remove != null) { if (!o.keys.includes(what.remove) || !o.get(what.remove)) return false; o.set(what.remove, null); return true; }
+    if (!o.keys.includes(to)) return false;
+    if (what.slot != null) {
+      if (what.slot === to || !o.keys.includes(what.slot)) return false;
+      const a = o.get(what.slot), b = o.get(to);
+      if (!a || !o.fits(to, a) || (b && !o.fits(what.slot, b))) return false;
+      o.set(to, a); o.set(what.slot, b || null);
+      return true;
+    }
+    if (what.item != null) {
+      const v = o.make(what.item);
+      if (!v || !o.fits(to, v)) return false;
+      for (const k of o.keys) { const s = o.get(k); if (k !== to && s && s.id === v.id && !s.riven) o.set(k, null); }
+      o.set(to, v);
+      return true;
+    }
+    return false;
+  }
+
   const api = { RARITY_LOOK, OWN_BACKGROUND, HEADERS, SHARD_ID, SHARD_GIVES, shardGives, TAB_KEY, modLook, maxRank, statLines, modCardModel, setBonus, arcaneModel, shardId, shardHaloId, shardName, FACTION_EMBLEM, factionEmblem, factionEmblemId, syndicateEmblemId, SYNDICATE_NAMES,
-    gridPlan, slotLabel, gridFromBuild, capacityModel, pickTab, rememberedTab, rememberTab, tabByKey };
+    gridPlan, slotLabel, gridFromBuild, capacityModel, pickTab, rememberedTab, rememberTab, tabByKey, dropIntoSlots };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PantheonBlocks = api;
 })();
@@ -629,6 +657,7 @@ const pointerDrag = (() => {
     const d = live; live = null;
     if (!d) return;
     document.removeEventListener('pointermove', move, true); document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', cancel, true); document.removeEventListener('keydown', key, true);
+    if (d.scroller) clearInterval(d.scroller);
     if (!d.started) return;
     if (d.ghost) d.ghost.remove();
     d.from.classList.remove('bg-dragging');
@@ -651,9 +680,14 @@ const pointerDrag = (() => {
     }
     e.preventDefault();
     live.ghost.style.left = e.clientX + 'px'; live.ghost.style.top = e.clientY + 'px';
-    const n = targetAt(e.clientX, e.clientY);
-    mark(n && targets.get(n).accept(live.what) ? n : null);
+    live.x = e.clientX; live.y = e.clientY;
+    hover();
+    // Held near the top or bottom of the window, the page scrolls, so a slot and the tray far apart can both be reached.
+    const edge = 48, dir = e.clientY < edge ? -1 : e.clientY > window.innerHeight - edge ? 1 : 0;
+    if (dir && !live.scroller) live.scroller = setInterval(() => { if (!live) return; window.scrollBy(0, dir * 14); hover(); }, 16);
+    if (!dir && live.scroller) { clearInterval(live.scroller); live.scroller = null; }
   }
+  function hover() { const n = targetAt(live.x, live.y); mark(n && targets.get(n).accept(live.what) ? n : null); }
   function up(e) { if (live && e.pointerId === live.id) end(true); }
   function cancel() { end(false); }
   function key(e) { if (e.key === 'Escape' && live) { e.preventDefault(); end(false); } }
@@ -676,7 +710,28 @@ function dragSource(node, getWhat) { pointerDrag.source(node, getWhat); return n
 function dropTarget(node, t) { pointerDrag.target(node, t); return node; }
 // A mod in a tray that can be dragged onto a slot (or clicked: onPick). item: { id, name }.
 function trayMod(item, onPick) {
-  return dragSource(el('button', { class: 'tray-mod', type: 'button', title: 'Drag onto a slot, or click to put it in the first empty slot', onclick: () => onPick(item.id) }, item.name), () => ({ item: item.id, name: item.name }));
+  return dragSource(el('button', { class: 'tray-mod', type: 'button', title: 'Drag onto a slot, or click to put it in the first empty slot that takes it', onclick: () => onPick(item.id) }, item.name), () => ({ item: item.id, name: item.name }));
+}
+// The tray under a build (redesign, s57): every thing that fits the build and is not on it yet, with a search box that
+// filters it without drawing the page again. o: { label ('Mods'), items: [{ id, name }], taken (a Set of ids on the
+// build), query ({ get, set }: the typed text, kept by the page), onPick(id) (a click), onRemove(key) (a slot's card
+// dropped on the tray), removable(key) (whether that slot's thing may be taken off this way) }.
+function modTray(o) {
+  const box = el('input', { class: 'field field-small', type: 'search', placeholder: 'Find a mod', 'aria-label': 'Find a ' + (o.label || 'mod').toLowerCase().replace(/s$/, '') + ' to put on a slot', value: o.query ? o.query.get() : '' });
+  const list = el('div', { class: 'tray-list' });
+  const plain = s => (typeof PantheonPages !== 'undefined' ? PantheonPages.plain(s) : String(s).toLowerCase());
+  const fill = () => {
+    const words = plain(box.value).split(/\s+/).filter(Boolean);
+    const shown = o.items.filter(x => !(o.taken && o.taken.has(x.id)) && words.every(q => plain(x.name).includes(q)));
+    list.replaceChildren(...shown.slice(0, 80).map(x => trayMod(x, o.onPick)),
+      ...(shown.length > 80 ? [el('span', { class: 'dim' }, (shown.length - 80) + ' more: type to narrow them down')] : shown.length ? [] : [el('span', { class: 'dim' }, 'Nothing that fits matches.')]));
+  };
+  box.addEventListener('input', () => { if (o.query) o.query.set(box.value); fill(); });
+  fill();
+  const tray = el('div', { class: 'tray', role: 'group', 'aria-label': (o.label || 'Mods') + ' to put on a slot' },
+    el('div', { class: 'tray-head' }, el('b', {}, o.label || 'Mods'), box, el('span', { class: 'dim' }, 'Drag onto a slot, or click for the first empty slot that takes it. Drag between slots to move or swap. Drag a slot’s card here to take it off.')), list);
+  dropTarget(tray, { cls: 'tray-drop', accept: what => what.slot != null && (!o.removable || o.removable(what.slot)), drop: what => o.onRemove(what.slot) });
+  return tray;
 }
 
 function buildGrid(b) {
@@ -719,12 +774,13 @@ function buildGrid(b) {
     return node;
   };
   // Drag and drop (redesign, s57): with b.onDrop, a filled slot whose key b.canDrag(key) allows can be picked up, and
-  // every slot b.canDrop(key) allows takes a drop. b.onDrop(toKey, what) gets what was dropped: { slot: key } for
+  // every slot b.canDrop(key) allows takes a drop (and is marked only for what b.accepts(key, what) says it takes, when
+  // given). b.onDrop(toKey, what) gets what was dropped: { slot: key } for
   // another slot's card, { item: id } for a mod from the page's own tray (pointerDrag). The page decides what it means.
   function dragSlot(node, key, filled) {
     if (filled && (!b.canDrag || b.canDrag(key))) dragSource(node, () => ({ slot: key, name: filled }));
     if (b.canDrop && !b.canDrop(key)) return;
-    dropTarget(node, { cls: 'bg-drop-ok', accept: what => what.slot !== key, drop: what => b.onDrop(key, what) });
+    dropTarget(node, { cls: 'bg-drop-ok', accept: what => what.slot !== key && (!b.accepts || b.accepts(key, what)), drop: what => b.onDrop(key, what) });
   }
   // The card in a slot shows itself large when pointed at, so it needs no tooltip of its own as well.
   const quiet = card => { card.removeAttribute('title'); return card; };

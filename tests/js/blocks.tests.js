@@ -438,4 +438,35 @@
     box.replaceChildren(...kept);
     return kept.length === 3 && box.textContent === 'Pagetextline' && pageNodes(el('p', {}, 'one')).length === 1 && pageNodes([]).length === 0 && pageNodes(null).length === 0;
   });
+
+  // (s57) Drag and drop: the one rule every bench uses. A made-up build: two mod slots, an Exilus slot that takes only
+  // 'ex' mods, and a tray that knows 'a', 'b', 'ex' and 'c'.
+  const dropBuild = () => {
+    const b = { mod0: { id: 'a', rank: 5 }, mod1: null, exilus: null };
+    const o = { keys: ['mod0', 'mod1', 'exilus'], get: k => b[k], set: (k, v) => { b[k] = v; },
+      fits: (k, s) => k !== 'exilus' || s.id === 'ex', make: id => (['a', 'b', 'ex', 'c'].includes(id) ? { id, rank: 3 } : null) };
+    return { b, o };
+  };
+  T('drag and drop: two slots swap; a slot moves onto an empty one; the Exilus slot refuses a mod it does not take, and nothing changes', () => {
+    const D = window.PantheonBlocks.dropIntoSlots;
+    const one = dropBuild(); const moved = D('mod1', { slot: 'mod0' }, one.o);
+    const two = dropBuild(); two.b.mod1 = { id: 'b', rank: 1 }; const swapped = D('mod1', { slot: 'mod0' }, two.o);
+    const three = dropBuild(); const refused = D('exilus', { slot: 'mod0' }, three.o);
+    const four = dropBuild(); four.b.exilus = { id: 'ex', rank: 1 }; four.b.mod1 = { id: 'b', rank: 1 }; const back = D('exilus', { slot: 'mod1' }, four.o);
+    return moved && one.b.mod0 === null && one.b.mod1.id === 'a'
+      && swapped && two.b.mod0.id === 'b' && two.b.mod1.id === 'a'
+      && !refused && three.b.mod0.id === 'a' && three.b.exilus === null
+      && !back && four.b.exilus.id === 'ex' && four.b.mod1.id === 'b';
+  });
+  T('drag and drop: a mod from the tray goes in at its rank and comes off the slot that held it; an unknown one, a drop on its own slot and a slot outside the build do nothing; dropping on the tray takes it off', () => {
+    const D = window.PantheonBlocks.dropIntoSlots;
+    const one = dropBuild(); const put = D('mod1', { item: 'c' }, one.o);
+    const two = dropBuild(); const again = D('mod1', { item: 'a' }, two.o);
+    const three = dropBuild(); const unknown = D('mod1', { item: 'zzz' }, three.o), self = D('mod0', { slot: 'mod0' }, three.o), outside = D('arcane0', { item: 'a' }, three.o);
+    const four = dropBuild(); const off = D(null, { remove: 'mod0' }, four.o), offEmpty = D(null, { remove: 'mod1' }, four.o);
+    return put && one.b.mod1.id === 'c' && one.b.mod1.rank === 3 && one.b.mod0.id === 'a'
+      && again && two.b.mod0 === null && two.b.mod1.id === 'a'
+      && !unknown && !self && !outside && three.b.mod0.id === 'a' && three.b.mod1 === null
+      && off && four.b.mod0 === null && !offEmpty;
+  });
 })(window.PantheonTest);
