@@ -55,7 +55,8 @@
   // o: { W (PantheonWeapon), A (PantheonAttacks), S (PantheonStatus, optional), build, mode (a fire mode or null),
   //      target (scaled enemy or null), damage (the damage-type table), strip (armour strip %), rampSeconds (the ramp
   //      fight's length, one of RAMP_CHOICES; default 30) }
-  // Returns { arsenal, target, ramp, details } where each figure is { value, unit, includes: { key: word }, ... }.
+  // Returns { arsenal, target, ramp, details } where each figure is { value, unit, includes: { key: word }, triggered
+  // ([{ name, trigger, stacks, of }]: the triggered parts it counted, from the weapon engine), ... }.
   function primary(o) {
     const { W, A } = o;
     const compute = b => (o.mode ? A.computeMode(W.computeWeapon, b, o.mode) : W.computeWeapon(b));
@@ -64,7 +65,7 @@
     const r = compute(o.build);
     const weakSet = !!(r.weak && r.weak.share > 0) || (r.aimFactor != null && Math.abs(r.aimFactor - 1) > 1e-9);
     const out = {
-      arsenal: { value: ra.burstDps, unit: 'a second', perShot: ra.perShot * (ra.multishot || 1), avgCrit: ra.avgCrit,
+      arsenal: { value: ra.burstDps, unit: 'a second', perShot: ra.perShot * (ra.multishot || 1), avgCrit: ra.avgCrit, triggered: [],
         includes: { mods: 'yes', crit: 'yes', multishot: 'yes', rate: 'yes', conditionals: 'no', weak: 'no', enemy: 'no', reload: 'no', status: 'no', boosts: 'no' } },
       target: null, ramp: null,
       details: { oneHit: r.perShot * (r.multishot || 1) * (r.avgCrit || 1), firing: r.burstDps, withReloads: r.sustainedDps, result: r }
@@ -74,6 +75,7 @@
     out.details.versus = v;
     out.details.ttkHits = v.ttk;
     out.target = { value: (o.target.health + (o.target.shield || 0)) / Math.max(v.ttk, 1e-9), unit: 'a second', healthDps: v.healthDps, shieldDps: v.shieldDps, ttk: v.ttk,
+      triggered: (r.triggeredOn || []).filter(x => !x.fightOnly), waiting: r.waiting || [],   // (what acts only through statuses is the ramp's)
       includes: { mods: 'yes', crit: 'yes', multishot: 'yes', rate: 'yes', conditionals: 'as set', weak: weakSet ? 'as set' : 'no', enemy: 'yes', reload: 'no', status: 'no', boosts: 'no' } };
     if (!o.S) return out;
     const rf = compute(W.fullBuild(o.build));
@@ -85,8 +87,8 @@
     const value = rateBetween(sim.timeline, len - win, len);
     const curve = rampCurve(sim.timeline, len);
     const top = value || 0, reached = curve.find(c => c.rate >= 0.9 * top);
-    out.ramp = { value: value == null ? 0 : value, unit: 'a second', seconds: len, window: win, curve, rampTime: reached ? reached.t : null, statusShare: sim.statusShare, dealt: sim.dealt, notModelled: sim.notModelled,
-      includes: { mods: 'yes', crit: 'yes', multishot: 'yes', rate: 'yes', conditionals: 'all on', weak: weakSet ? 'as set' : 'no', enemy: 'yes', reload: 'yes', status: 'yes', boosts: 'yes' } };
+    out.ramp = { value: value == null ? 0 : value, unit: 'a second', seconds: len, window: win, curve, triggered: rf.triggeredOn || [], rampTime: reached ? reached.t : null, statusShare: sim.statusShare, dealt: sim.dealt, notModelled: sim.notModelled,
+      includes: { mods: 'yes', crit: 'yes', multishot: 'yes', rate: 'yes', conditionals: 'all on', weak: weakSet ? 'as set, on status ticks too' : 'no', enemy: 'yes', reload: 'yes', status: 'yes', boosts: 'yes' } };
     return out;
   }
 

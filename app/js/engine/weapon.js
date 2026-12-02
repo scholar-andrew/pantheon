@@ -187,6 +187,10 @@
     [new RegExp('^On Status Effect: Deals \\+' + N + ' Damage matching the Damage Type of the Status Effect'), m => ['Status effect', 1, [{ stat: 'damageOnProc', value: Number(m[1]) }]]],
     [new RegExp('^On Status Effect: \\+' + N + '% chance to trigger a second random Status Effect'), m => ['Status effect', 1, [{ stat: 'procRandom', value: m[1] / 100 }]]],
     [new RegExp('^On Puncture: Apply ' + N + ' Cold stacks on targets within'), m => ['Puncture status', 1, [{ stat: 'procOnProc', from: 'Puncture', type: 'Cold', value: 1, times: Number(m[1]) }]]],
+    // (s57, redesign) Primary Debilitate (WARFRAME Wiki, read 2026-12-02): with 10 stacks of a combined status on the
+    // target, each more of it has the chance (100% at rank 5) to land one of the two elements it is made of as well. On
+    // the target itself, so the status fight counts it (PantheonStatus: procCombined), half to each element.
+    [new RegExp('^If an enemy has ' + N + ' stacks of a combined Status Effect, inflicting the same Status Effect again has a ' + N + '% chance to inflict one of the base'), m => ['Combined status at ' + m[1] + ' stacks on the target', 1, [{ stat: 'procCombined', stacks: Number(m[1]), value: m[2] / 100 }]]],
     // Melee mods with a rule of their own (wiki Melee, Tennokai and each mod's page, read 2026-11-23). A fourth entry
     // is what the mod gives all the time.
     [new RegExp('^Enables Tennokai\\. Increases Tennokai damage by ' + N + '%'), m => ['', 0, [{ stat: 'tennokai', value: 1 }, { stat: 'tennokaiDamage', value: m[1] / 100 }]]],
@@ -209,6 +213,13 @@
     // about +100% as the beam fires, multiplying the rest: taken at its middle.
     [new RegExp('^Status Chance fluctuates between \\+' + N + '% and \\+' + N + '% over ' + N + 's while the beam is fired'), m => ['While the beam is fired', 1, [{ stat: 'statusChanceFinal', value: (m[2] - m[1]) / 200 }], [{ stat: 'statusChance', value: m[1] / 100 }]]],
     [new RegExp('^Pulling an enemy will give \\+' + N + '% Critical Chance for ' + N + 's'), m => ['After pulling an enemy', 1, [{ stat: 'critChance', value: m[1] / 100 }]]],
+    // (s57, redesign; the owner: "including mods/arcanes that affect weakpoint/headshot damage") Every mod and arcane
+    // whose text names headshots or weak points was read against this list on 2026-12-02. Combat Reload: a shotgun's
+    // reload speed when enough of a shot's pellets are headshots (counted with weak point hits).
+    [new RegExp('^If ' + N + ' pellets are headshots, increase reload speed by \\+' + N + '% for ' + N + 's'), m => ['Headshots with ' + m[1] + ' pellets of a shot', 1, [{ stat: 'reloadSpeed', value: m[2] / 100 }]]],
+    // Understood, not counted: Eximus Advantage works only on Eximus enemies (the target's kind is not one Pantheon
+    // knows); Deadly Maneuvers lasts two shots after a dodge; Tenacious Bond needs the companion's own critical chance.
+    [new RegExp('^Headshots on Eximus enemies increase |^On Dodge, gain ' + N + '% Headshot Critical Chance for your next|^Headshot kills reduce Companion Recovery timer'), () => ['', 0, [{ stat: 'notModelled', value: 0 }]]],
     // Critical Precision (wiki): added to the mods' critical chance; each headshot in burst fire is a stack.
     [new RegExp('^Burst Fire Only: Headshots increase Critical Chance by ' + N + '% up to ' + N + '%'), m => ['Headshots in burst fire', Math.round(m[2] / m[1]), [{ stat: 'critChance', value: m[1] / 100 }]]],
     [new RegExp('^Increased Damage and Status Chance by \\+' + N + '% for every ' + N + ' Warframe Health\\. Capped at ' + N + '%'), m => ['Warframe health (counted at its most)', 1, [{ stat: 'damage', value: m[3] / 100 }, { stat: 'statusChance', value: m[3] / 100 }]]],
@@ -360,7 +371,7 @@
     utility: 'handling', syndicateBurst: 'handling', lifeSteal: 'handling', energyRate: 'handling', energy: 'handling', bounce: 'handling', channelingDamage: 'handling',
     comboGainChance: 'not worked out', notModelled: 'not worked out'
   };
-  const SPECIAL_STATS = ['element', 'physical', 'faction', 'damagePerStatusType', 'procOnCrit', 'procOnProc', 'firstShotDamage', 'lastShotDamage', 'damageOnProc', 'procRandom', 'damageOnHit'];
+  const SPECIAL_STATS = ['element', 'physical', 'faction', 'damagePerStatusType', 'procOnCrit', 'procOnProc', 'firstShotDamage', 'lastShotDamage', 'damageOnProc', 'procRandom', 'damageOnHit', 'procCombined'];
   // One mod (or arcane: kind 'arcane') at its top rank, line by line. Each line: { how, stat, text, trigger } with how =
   //   'counted'       always part of the numbers
   //   'set'           part of the numbers when you set its condition (on-kill stacks for a mod, stacks for an arcane)
@@ -522,7 +533,7 @@
     const physicalSlot = {}; let tauFromMods = 0;
     const elementOrder = [];
     const factions = {};
-    const unknown = [], waiting = [];
+    const unknown = [], waiting = [], triggeredOn = [];
     const conds = build.conditions || {};
     let damagePerStatus = extra ? Number(extra.damagePerStatusType) || 0 : 0;
     // Elemental mod bonuses by element (fractions of base), for status damage over time ("1 + Heat Damage Bonuses").
@@ -578,6 +589,7 @@
         if (e.perArmor != null && fstats && Number.isFinite(Number(fstats.armor))) { amount = Math.min(e.value, e.perArmor * Math.max(0, Number(fstats.armor) - 1000)); fromFrame.push(slot.mod.name); }
         if (e.ofEnergy != null && fstats && Number.isFinite(Number(fstats.energy))) { amount = Math.min(e.value, e.ofEnergy * Number(fstats.energy) / 100); fromFrame.push(slot.mod.name); }
         const v = amount * (times || 1) * (isBow && e.bowFactor ? e.bowFactor : 1);
+        if (e.stat === 'procCombined') { ruleProcs.push(Object.assign({}, e, { value: Math.min(1, e.value) })); return; }
         if (e.stat === 'procOnCrit' || e.stat === 'procOnProc' || e.stat === 'damageOnProc' || e.stat === 'procRandom' || e.stat === 'damageOnHit') { ruleProcs.push(Object.assign({}, e, { value: e.value * (times || 1) })); return; }
         if (e.stat === 'firstShotDamage') { firstShot += v; return; }
         if (e.stat === 'lastShotDamage') { lastShots.push({ value: v, minMagazine: e.minMagazine || 0 }); return; }
@@ -611,6 +623,9 @@
             // status 38%, the same as its normal attack.
             || (conds.arsenal && w.incarnonForm && !isMelee(w) && slot.kind === 'mod' && /Kill/.test(c.trigger) && c.stacks > 1 ? 1 / ((Number(slot.mod && slot.mod.fusionLimit) || 10) + 1) : 0);
         if (stacks > 0) c.effects.forEach(e => apply(e, stacks));
+        // (s57, redesign) Every triggered part counted, with its trigger and stacks: the Build page names them under
+        // each figure (the owner: each figure must say what it counts).
+        if (stacks > 0 && c.effects.length) triggeredOn.push({ name: slot.mod.name, trigger: c.trigger, stacks: Math.round(stacks * 100) / 100, of: c.stacks, fightOnly: c.effects.every(e => /^(procCombined|procOnCrit|procOnProc|procRandom|damageOnProc)$/.test(e.stat)) });
         (c.unknown || []).forEach(line => unknown.push(slot.mod.name + ': ' + line));
         // (s54) A mod's triggered part that is understood but left out because its setting is not ticked: named with
         // the setting that counts it. (It used to be listed with the lines Pantheon cannot read, as having "no
@@ -874,7 +889,7 @@
       // (Statuses applied on every projectile whatever the status chance: Narin's Sangodae gives one Cold.)
       forcedProcs: sum.forcedCold ? { Cold: sum.forcedCold } : {}, nextHitElectricity: sum.nextHitElectricity,
       // (Statuses a mod applies by a rule: on a critical hit, or when another status lands. Used by the fight calculation.)
-      ruleProcs, elementBonus, unknown, waiting, combo, heavy, slam, sets, vigilante, leftOut: left, fromFrame: fromFrame.filter((n, i, a) => a.indexOf(n) === i),
+      ruleProcs, elementBonus, unknown, waiting, triggeredOn, combo, heavy, slam, sets, vigilante, leftOut: left, fromFrame: fromFrame.filter((n, i, a) => a.indexOf(n) === i),
       // (weak: a hit on a weak point; aimFactor: the average hit against a plain one, for your share of weak point hits.)
       weak, aimFactor, multishotLocked: !!sum.multishotLocked,
       // (strikeFactor: hits per attack, above 1 with Melee Duplicate. nextShotMultiplier: on one shot only, kept apart.)
@@ -887,7 +902,7 @@
       // (s54) unknownTypes: damage types of this weapon the game added after Pantheon was written. tauCombo: the Tau
       // combination the mods make ({ type, from, others, estimate }), or null.
       unknownTypes, tauCombo,
-      notModelled: ['status damage over time', 'weak points on damage over time and on area damage', 'conditional buffs other than the ones you set', 'Warframe abilities']
+      notModelled: ['status damage over time', 'weak points on area damage', 'conditional buffs other than the ones you set', 'Warframe abilities']
         .concat(melee ? ['stance combo damage on normal attacks', 'forced procs of heavy attacks and slams', 'slam damage types (Impact / Blast base), weaknesses and armour for slams'] : [])
         .concat(unknown.length ? ['mod lines Pantheon cannot read yet (listed)'] : [])
         .concat(unknownTypes.length ? ['a damage type the game added after this version of Pantheon (counted in the hit, with no weakness or status effect)'] : [])

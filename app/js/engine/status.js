@@ -148,7 +148,19 @@
           if (r.armorPerHit) flatStrip = Math.min(baseArmor, flatStrip + r.armorPerHit * projectiles);
           // Procs: status chance per projectile, by damage share.
           const procs = projectiles * (r.statusChance || 0);
-          const ctx = { baseTotal: r.baseTotal || 0, damageBonus: r.damageBonus || 0, faction: bane, elementBonus: r.elementBonus || {}, statusDamage: r.statusDamage || 0, bleedDamage: r.bleedDamage || 0, finalMultiplier: r.finalMultiplier || 1, dotExtra: r.dotExtra || 0, critMult: avgCrit };
+          // (s57) A status applied by a weak point hit ticks with that body part's multiplier and the hit's critical
+          // multiplier, the two multiplied (WARFRAME Wiki, Status Effect "DoT Damage Scaling", Damage/Slash_Damage and
+          // Damage/Heat_Damage, read 2026-12-02: "multipliers on Enemy Body Parts ... stack multiplicatively"). So the
+          // ticks take the same mix of weak point and other hits as the direct damage: your share of weak point hits at
+          // the weak point multiplier and its critical chance, the rest with the bodyshot factor. Whether a head's doubled
+          // critical damage reaches the ticks the pages do not say: not counted. Blast's burst goes round the target and
+          // keeps the plain figure.
+          const wk = r.weak;
+          const tickCrit = wk && (wk.share > 0 || wk.bodyFactor !== 1)
+            ? (1 - wk.share) * wk.bodyFactor * avgCrit + wk.share * wk.multiplier * (1 + cc((wk.critChance || 0) + punctureCrit(count('Puncture'))) * (critMult - 1))
+            : avgCrit;
+          const ctx = { baseTotal: r.baseTotal || 0, damageBonus: r.damageBonus || 0, faction: bane, elementBonus: r.elementBonus || {}, statusDamage: r.statusDamage || 0, bleedDamage: r.bleedDamage || 0, finalMultiplier: r.finalMultiplier || 1, dotExtra: r.dotExtra || 0, critMult: tickCrit };
+          const burstCtx = tickCrit === avgCrit ? ctx : Object.assign({}, ctx, { critMult: avgCrit });
           // (Forced statuses come on every projectile, on top of the ones the status chance gives.)
           const counts = {};
           for (const [type, w] of Object.entries(r.statusWeights || {})) counts[type] = procs * w;
@@ -159,6 +171,13 @@
             else if (rule.stat === 'procOnProc') counts[rule.type] = (counts[rule.type] || 0) + (counts[rule.from] || 0) * Math.min(1, rule.value * (rule.lowRate && (r.arsenalFireRate || r.fireRate || 0) < rule.lowRate ? rule.lowFactor : 1)) * (rule.times || 1);
           }
           for (const [type, each] of Object.entries(r.forcedProcs || {})) counts[type] = (counts[type] || 0) + projectiles * each;
+          // (s57) Primary Debilitate: a combined status landing on a target that already holds its 10 stacks also lands
+          // one of its two elements, at the arcane's chance, half to each (the elements' own statuses, so they tick).
+          for (const rule of r.ruleProcs || []) if (rule.stat === 'procCombined') for (const [c, base] of Object.entries(COMBINED_OF)) {
+            if (!counts[c] || count(c) < (rule.stacks || 10) - 1e-9) continue;
+            const extra = counts[c] * Math.min(1, rule.value);
+            for (const e of base) counts[e] = (counts[e] || 0) + extra / base.length;
+          }
           // (Secondary Encumber: each status has a chance of a second one, drawn evenly from the 13 types (wiki).)
           for (const rule of r.ruleProcs || []) if (rule.stat === 'procRandom') { const all = Object.values(counts).reduce((a, b) => a + b, 0) * Math.min(1, rule.value) / RANDOM_TYPES.length; for (const type of RANDOM_TYPES) counts[type] = (counts[type] || 0) + all; }
           // (Cascadia Empowered: every status adds a flat hit of its own damage type; mods and crits do not raise it, a
@@ -180,7 +199,7 @@
               continue;
             }
             const list = stacks[type] = stacks[type] || [];
-            list.push({ n, until: t + dur + (rule.delay || 0), start: t + (rule.delay || 0), tick: rule.dot ? dotTick(type, SHARED_ONE[type] ? Object.assign({}, ctx, { noOne: true }) : ctx) : 0, one: rule.dot && SHARED_ONE[type] ? dotTickOne(type, ctx) : 0, burst: rule.burst ? blastBurst(ctx) : 0 });
+            list.push({ n, until: t + dur + (rule.delay || 0), start: t + (rule.delay || 0), tick: rule.dot ? dotTick(type, SHARED_ONE[type] ? Object.assign({}, ctx, { noOne: true }) : ctx) : 0, one: rule.dot && SHARED_ONE[type] ? dotTickOne(type, ctx) : 0, burst: rule.burst ? blastBurst(burstCtx) : 0 });
             delete counted[type];
             if (rule.detonate) { if (count(type) >= rule.cap - 1e-9) { detonate(list, t, rule.full && rule.burst ? rule.full / rule.burst : 1); stacks[type] = []; delete counted[type]; } continue; }
             // Capped types: the oldest stacks give way to new ones (wiki: "replace the oldest").
@@ -212,9 +231,11 @@
     const total = Object.values(dealt).reduce((a, b) => a + b, 0);
     return { ttk: health <= 0 ? t : null, seconds: t, dealt, total, procsPerSecond, timeline,
       statusShare: total ? 1 - dealt.direct / total : 0,
-      notModelled: ['Blast\'s 10-stack blast on nearby enemies', 'Radiation\'s confusion (no damage to the target itself, except to Liches and the like from their allies)', 'Electricity and Gas spreading to other enemies', 'Magnetic\'s forced Electricity on shield break', 'enemy armour scaling with Steel Path modifiers beyond level'] };
+      notModelled: ['Blast\'s 10-stack blast on nearby enemies', 'Radiation\'s confusion (no damage to the target itself, except to Liches and the like from their allies)', 'Electricity and Gas spreading to other enemies', 'Magnetic\'s forced Electricity on shield break', 'enemy armour scaling with Steel Path modifiers beyond level', 'a head\'s doubled critical damage on status ticks (the wiki does not say whether ticks get it)'] };
   }
 
+  // The elements each combined status is made of (wiki Damage), for Primary Debilitate.
+  const COMBINED_OF = { Blast: ['Heat', 'Cold'], Corrosive: ['Electricity', 'Toxin'], Gas: ['Heat', 'Toxin'], Magnetic: ['Cold', 'Electricity'], Radiation: ['Heat', 'Electricity'], Viral: ['Cold', 'Toxin'] };
   const RANDOM_TYPES = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Corrosive', 'Gas', 'Magnetic', 'Radiation', 'Viral'];
   const api = { simulate, dotTick, blastBurst, RULES, viralMult, magneticMult, corrosiveStrip, coldCrit, punctureCrit, STEP };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

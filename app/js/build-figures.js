@@ -20,6 +20,16 @@ function countChips(includes) {
   }));
 }
 
+// The triggered effects a figure counted, by name (the owner: each figure must say what it counts, conditionals
+// included): "Counted: Galvanized Chamber (On Kill, 5 of 5)...", and the ones left out until a setting is ticked.
+function triggeredLine(figure, f) {
+  const list = f.triggered || [], left = f.waiting || [];
+  const one = x => x.name + ' (' + String(x.trigger || 'triggered').replace(/^On /, 'on ') + (x.of > 1 ? ', ' + (x.stacks >= x.of ? 'all ' + x.of + ' stacks' : x.stacks + ' of ' + x.of + ' stacks') : '') + ')';
+  const words = figure === 'arsenal' ? 'No triggered effects: the Arsenal counts none.'
+    : list.length ? 'Triggered effects counted: ' + list.map(one).join(', ') + '.' : 'No triggered effects counted.';
+  return el('p', { class: 'hero-sub hero-triggered' }, words + (left.length ? ' Left out until ticked under Target and conditions: ' + left.map(x => x.mod).join(', ') + '.' : ''));
+}
+
 // The ramp curve: damage a second, second by second, with a dashed mark where it reached 90% of its final rate.
 function rampCurveSvg(curve, rampTime) {
   if (!curve || curve.length < 2) return null;
@@ -44,7 +54,7 @@ function heroFigures(p, t, o) {
   const card = (figure, kicker, f, sub, extra) => el('section', { class: 'hero-card' + (f ? '' : ' hero-none'), 'data-figure': figure },
     el('div', { class: 'hero-kicker' }, kicker),
     el('div', { class: 'hero-num' }, el('b', {}, f ? figureText(f.value) : '—'), el('span', {}, f ? 'damage a second' : '')),
-    sub ? el('div', { class: 'hero-sub' }, sub) : null, ...(extra || []), f && !opt.compact ? countChips(f.includes) : null);
+    sub ? el('div', { class: 'hero-sub' }, sub) : null, ...(extra || []), f && !opt.compact ? countChips(f.includes) : null, f && !opt.compact ? triggeredLine(figure, f) : null);
   if (!p) return el('div', { class: 'hero' }, el('p', { class: 'dim' }, 'The figures could not be worked out for this build.'));
   const a = p.arsenal, g = p.target, r = p.ramp;
   return el('div', { class: 'hero', role: 'group', 'aria-label': 'The three main damage figures' },

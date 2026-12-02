@@ -154,7 +154,8 @@
     const debilitate = a('Primary Debilitate', 'If an enemy has 10 stacks of a combined Status Effect, inflicting the same Status Effect again has a 100% chance to inflict one of the base Status Effects it is composed of.');
     const irradiate = a('Secondary Irradiate', 'On hitting enemies afflicted by 10 stacks of <DT_RADIATION_COLOR>Radiation:\r\nDeal 180% of the hit damage to enemies within 7m.');
     const odd = a('Made Up', 'Sings a song when the moon is full.');
-    return how(influence) === 'not worked out' && how(debilitate) === 'not worked out' && how(irradiate) === 'not worked out' && influence.verdict === 'not counted' && /unknown/.test(how(odd));
+    // (s57) Primary Debilitate acts on the target itself and is now counted in the status fight (weakpoint.tests.js).
+    return how(influence) === 'not worked out' && how(debilitate) !== 'not worked out' && !/unknown/.test(how(debilitate)) && how(irradiate) === 'not worked out' && influence.verdict === 'not counted' && /unknown/.test(how(odd));
   });
   // Weapon augments from the owner's fitted list (his file, 2026-11-27): counted with their trigger, or said plainly not to be.
   T('weapon augments with a rule of their own: counted when their trigger is set, and in the numbers', () => {
