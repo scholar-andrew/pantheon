@@ -11,7 +11,7 @@
 // omoikaneEquippedSaved).
 'use strict';
 
-const thothState = { key: '', rows: null, running: null, target: 'Heavy Gunner', filter: '', show: 'all', asked: false, wikiAsked: false, open: {} };
+const thothState = { key: '', rows: null, running: null, target: 'Heavy Gunner', filter: '', show: 'all', sort: 'fix', asked: false, wikiAsked: false, open: {} };
 
 function thothRedraw() { if (typeof current !== 'undefined' && current === 'thoth') { const main = document.getElementById('main'); swapMain(main, renderThoth(), 'thoth'); } }
 
@@ -25,8 +25,50 @@ function thothAudit(idx, entry) {
     row.verdict = a.verdict; row.findings = a.findings; row.dps = a.dps;
     row.bad = a.findings.filter(f => f.level === 'bad').length; row.warn = a.findings.filter(f => f.level === 'warn').length;
     row.mods = (build.mods || []).filter(s => s && s.mod).length;
+    row.grades = thothGradeOf(build);
   } catch (e) { row.problem = String((e && e.message) || e); row.bad = 0; row.warn = 0; row.findings = []; }
   return row;
+}
+
+// (s57, the owner's four measures) A build's grades: its ramped damage against one enemy and a group, its reach, and
+// its split between direct hits and status damage. Worked out by the weapon planner's own measure (plannerEvaluator,
+// with the status fight on), against the enemy picked here at level 200 on the Steel Path, in the crowd set in
+// Omoikane's weapon planner. Returns PantheonThoth.weaponGrades plus { lines (how the reach was worked out), crowd },
+// or null when the planner is not loaded.
+function thothGradeOf(build) {
+  if (typeof plannerEvaluator !== 'function' || typeof planner === 'undefined' || typeof PantheonPlanner === 'undefined' || !PantheonThoth.weaponGrades) return null;
+  const rec = wiki && wiki.enemies && wiki.enemies[thothState.target];
+  if (!rec) return null;
+  const keep = { target: planner.target, level: planner.level, steelPath: planner.steelPath };
+  let ev = null;
+  try {
+    Object.assign(planner, { target: thothState.target, level: THOTH_LEVEL, steelPath: true });
+    ev = plannerEvaluator(build.weapon, true, true)(build);
+  } finally { Object.assign(planner, keep); }
+  if (!ev || !ev.reach) return null;
+  const t = PantheonWeapon.scaleEnemy(rec, THOTH_LEVEL, true), hp = (Number(t.health) || 0) + (Number(t.shield) || 0);
+  const g = PantheonThoth.weaponGrades({ hp, singleDps: ev.reach.singleDps, crowdDps: ev.reach.crowdDps, size: ev.reach.size, targets: ev.reach.targets,
+    statusShare: ev.status ? ev.status.statusShare : 0 });
+  return Object.assign(g, { hp, lines: ev.reach.lines || [], crowd: PantheonPlanner.crowdOf(planner.profile) });
+}
+const THOTH_LEVEL = 200;   // the enemy's level the builds are checked and graded at, on the Steel Path
+
+// The four grades on a card: a tile each, the split as a bar.
+function thothGradeTiles(g) {
+  if (!g) return null;
+  const s1 = x => (x == null ? '—' : x < 10 ? (Math.round(x * 100) / 100).toLocaleString('en') + ' s' : Math.round(x).toLocaleString('en') + ' s');
+  const n0 = x => Math.round(x).toLocaleString('en');
+  const tile = (label, grade, big, small, title) => el('div', { class: 'th-grade', title: title || '' },
+    el('span', { class: 'th-letter th-l-' + (grade === '—' ? 'none' : grade) }, grade), el('div', {}, el('div', { class: 'figure-name' }, label), el('div', { class: 'th-g-big' }, big), el('div', { class: 'figure-note' }, small)));
+  return el('div', { class: 'th-grades' },
+    tile('One enemy', g.single.grade, s1(g.single.ttk) + ' to kill', n0(g.single.dps) + ' a second, ramped'),
+    tile('A group of ' + Math.round(g.group.size), g.group.grade, s1(g.group.seconds) + ' to clear', s1(g.group.perEnemy) + ' an enemy, ' + n0(g.group.dps) + ' a second'),
+    tile('Reach', g.reach.grade, (Math.round(g.reach.targets * 10) / 10).toLocaleString('en') + ' enemies an attack', '×' + (Math.round(g.reach.gain * 10) / 10).toLocaleString('en') + ' damage in the group', g.lines.join('\n')),
+    el('div', { class: 'th-grade' }, el('span', { class: 'th-letter th-l-split', title: 'share of the damage from status effects' }, Math.round(g.split.status * 100) + '%'),
+      el('div', { class: 'th-g-split' }, el('div', { class: 'figure-name' }, 'Damage: ' + g.split.word.toLowerCase()),
+        el('div', { class: 'th-split th-split-small', role: 'img', 'aria-label': Math.round(g.split.direct * 100) + '% direct hits, ' + Math.round(g.split.status * 100) + '% status damage' },
+          g.split.direct > 0 ? el('i', { class: 'th-direct', style: 'width:' + (g.split.direct * 100).toFixed(1) + '%' }) : null, g.split.status > 0 ? el('i', { class: 'th-status', style: 'width:' + (g.split.status * 100).toFixed(1) + '%' }) : null),
+        el('div', { class: 'figure-note' }, Math.round(g.split.direct * 100) + '% hits · ' + Math.round(g.split.status * 100) + '% status'))));
 }
 
 // Works the list out in steps of about a tenth of a second.
@@ -66,7 +108,7 @@ const thothFrameState = { key: '', rows: null, filter: '', show: 'all', open: {}
 
 // (s52) A config's strength number: the Warframe planner's own measures of it (PantheonFramePlanner.measure, with the
 // planner's settings as they stand): how much damage it can take in a minute under fire, that against the same
-// Warframe with nothing fitted, how much of the time its energy keeps its abilities up, and its four ability stats.
+// Warframe with nothing fitted, how much of what its abilities use the energy it makes covers, and its four ability stats.
 // null when the planner's tables are not loaded or the config cannot be worked out.
 const thothBareSurvival = new Map();
 function thothFrameStrength(idx, f, own, cfg, saved) {
@@ -87,10 +129,33 @@ function thothFrameStrength(idx, f, own, cfg, saved) {
     return { survival, times: bare > 0 ? survival / bare : null, uptime: m.measures.uptime ? Math.min(1, Number(m.measures.uptime.ratio) || 0) : null, strength: ab.strength, duration: ab.duration, range: ab.range, efficiency: ab.efficiency };
   } catch (e) { return null; }
 }
+// (Redesign, s57) The page's summary as one bar of to fix / worth a look / nothing found, with three tiles that are
+// also the filter: clicking one shows only those builds.
+function thothSummary(toFix, toLook, fine, state, noun) {
+  const total = toFix + toLook + fine;
+  const tile = (id, n, label, cls) => el('button', { class: 'figure th-tile ' + cls, type: 'button', 'aria-pressed': String(state.show === id), onclick: () => { state.show = state.show === id ? 'all' : id; thothRedraw(); } },
+    el('div', { class: 'figure-name' }, label), el('div', { class: 'figure-value' }, String(n)), el('div', { class: 'figure-note' }, total ? Math.round(n / total * 100) + '% of ' + total + ' ' + noun : ''));
+  return el('div', { class: 'section' },
+    el('div', { class: 'th-split', role: 'img', 'aria-label': toFix + ' to fix, ' + toLook + ' worth a look, ' + fine + ' with nothing found' },
+      ...[[toFix, 'th-bad'], [toLook, 'th-warn'], [fine, 'th-fine']].map(([n, c]) => n ? el('i', { class: c, style: 'width:' + (n / Math.max(1, total) * 100).toFixed(1) + '%' }) : null)),
+    el('div', { class: 'figures th-tiles' }, tile('fix', toFix, 'To fix', 'th-bad'), tile('look', toLook, 'Worth a look', 'th-warn'), tile('fine', fine, 'Nothing found', 'th-fine')));
+}
+// Eight pips, one a mod slot, filled for each mod fitted.
+function thothPips(n) { return el('span', { class: 'th-pips', role: 'img', 'aria-label': n + ' of 8 mods fitted' }, ...Array.from({ length: 8 }, (_, i) => el('i', { class: i < n ? 'on' : '' }))); }
+function thothLevel(r) { return r.bad > 0 ? 'th-bad' : r.warn > 0 ? 'th-warn' : 'th-fine'; }
+// A Warframe config's measures as figures: what it can take (and against the bare Warframe), the energy uptime as a
+// bar, the four ability stats as chips.
+function thothStrengthFigures(s) {
+  const n = x => Math.round(x).toLocaleString('en-US'), p = x => Math.round(x * 100) + '%';
+  return el('div', { class: 'th-strength', 'data-frame-strength': '1', title: thothStrengthText(s) },
+    el('div', { class: 'hero-num' }, el('b', {}, n(s.survival)), el('span', {}, 'damage taken in a minute under fire' + (s.times != null ? ', ×' + (Math.round(s.times * 10) / 10).toLocaleString('en-US') + ' the bare Warframe' : ''))),
+    s.uptime != null ? el('div', { class: 'lugh-row th-up' }, el('span', {}, 'Energy made'), el('div', { class: 'cov-meter', role: 'img', 'aria-label': 'the energy it makes covers ' + p(s.uptime) + ' of what its abilities use' }, el('i', { style: 'width:' + (s.uptime * 100).toFixed(1) + '%' })), el('b', {}, p(s.uptime) + ' of use')) : null,
+    el('div', { class: 'world-chips' }, ...[['Strength', s.strength], ['Duration', s.duration], ['Range', s.range], ['Efficiency', s.efficiency]].map(([k, v]) => el('span', { class: 'world-task' }, k + ' ' + p(v)))));
+}
 function thothStrengthText(s) {
   const n = x => Math.round(x).toLocaleString('en-US'), p = x => Math.round(x * 100) + '%';
   return 'Takes ' + n(s.survival) + ' damage in a minute under fire' + (s.times != null ? ' (\u00d7' + (Math.round(s.times * 10) / 10).toLocaleString('en-US') + ' the bare Warframe)' : '')
-    + (s.uptime != null ? ' \u00b7 energy keeps its abilities up ' + p(s.uptime) + ' of the time' : '')
+    + (s.uptime != null ? ' \u00b7 the energy it makes on its own covers ' + p(s.uptime) + ' of what its abilities use' : '')
     + ' \u00b7 Strength ' + p(s.strength) + ', Duration ' + p(s.duration) + ', Range ' + p(s.range) + ', Efficiency ' + p(s.efficiency);
 }
 // One row a config that has anything fitted: { key, label, own, cfg, verdict, findings, bad, warn, fitted, strength }.
@@ -167,11 +232,7 @@ function thothFrames(idx) {
   const rows = (S.rows || []).slice().sort((a, b) => (b.bad - a.bad) || (b.warn - a.warn) || a.label.localeCompare(b.label));
   if (!rows.length) { parts.push(el('p', { role: 'status' }, 'None of your Warframes has a config with mods fitted yet, and no Warframe build is saved in Hephaestus.')); return parts; }
   const toFix = rows.filter(r => r.bad > 0).length, toLook = rows.filter(r => !r.bad && r.warn > 0).length, fine = rows.length - toFix - toLook;
-  if (typeof PantheonCharts !== 'undefined') parts.push(el('div', { class: 'ring-row' },
-    PantheonCharts.scoreRing(toFix, rows.length, { label: 'with something to fix', size: 80, digits: 0 }),
-    PantheonCharts.scoreRing(toLook, rows.length, { label: 'worth a look', size: 80, digits: 0 }),
-    PantheonCharts.scoreRing(fine, rows.length, { label: 'nothing found', size: 80, digits: 0 })));
-  parts.push(el('p', {}, rows.length + (rows.length === 1 ? ' Warframe build' : ' Warframe builds') + ' looked over: ' + toFix + ' with something to fix, ' + toLook + ' worth a look, ' + fine + ' with nothing found.'));
+  parts.push(thothSummary(toFix, toLook, fine, S, rows.length === 1 ? 'Warframe build' : 'Warframe builds'));
   const filter = el('input', { class: 'field', type: 'search', placeholder: 'Filter by Warframe or config name', 'aria-label': 'Filter the Warframe configs', value: S.filter });
   const pick = (id, label) => el('button', { class: 'btn ' + (S.show === id ? 'btn-main' : 'btn-quiet'), type: 'button', 'aria-pressed': String(S.show === id), onclick: () => { S.show = id; thothRedraw(); } }, label);
   const listBox = el('div', {}), MARK = { bad: '\u2717', warn: '!', info: 'i' };
@@ -180,12 +241,13 @@ function thothFrames(idx) {
     const shown = rows.filter(r => (S.show === 'all' || (S.show === 'fix' ? r.bad > 0 : S.show === 'look' ? !r.bad && r.warn > 0 : !r.bad && !r.warn)) && (!words || r.label.toLowerCase().includes(words)));
     listBox.replaceChildren(...(shown.length ? shown.slice(0, 150).map(r => {
       const open = !!S.open[r.key], findings = r.findings.filter(f => open || f.level !== 'info');
-      return el('section', { class: 'section goal-card' },
+      // (Redesign, s57) A card edged by its verdict, the verdict as a pill, the mods as pips, the measures as figures.
+      return el('section', { class: 'section goal-card th-card ' + thothLevel(r) },
         el('div', { class: 'goal-side' }, typeof itemPicture === 'function' ? itemPicture(r.own.type, 'm', '') : ''),
         el('div', { class: 'goal-body' },
           el('h3', {}, r.label),
-          el('p', { role: 'status' }, el('b', {}, r.verdict), ' \u00b7 ' + r.fitted + ' of 8 mods fitted'),
-          r.strength ? el('p', { class: 'dim', 'data-frame-strength': '1' }, thothStrengthText(r.strength)) : '',
+          el('p', { role: 'status', class: 'th-verdict' }, el('span', { class: 'th-pill ' + thothLevel(r) }, r.verdict), thothPips(r.fitted)),
+          r.strength ? thothStrengthFigures(r.strength) : '',
           findings.length ? el('ul', { class: 'plain' }, ...findings.map(f => el('li', {}, el('b', {}, (MARK[f.level] || '') + ' '), f.text))) : '',
           el('div', { class: 'row-actions' },
             el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => thothOpenFrame(idx, r) }, 'Open in Hephaestus'),
@@ -198,7 +260,7 @@ function thothFrames(idx) {
   parts.push(plainDetails('thoth.frames.how', 'How we worked it out',
     el('p', { class: 'dim' }, 'The configs: every config on your own Warframes that has anything fitted, as your account file has it, and every Warframe build saved in Hephaestus.'),
     el('p', { class: 'dim' }, '"To fix": the same mod fitted twice, or a mod the config names that is no longer in your inventory. "Worth a look": a mod or arcane that needs something this config does not have (the same warnings Hephaestus marks on the slots: an ability of a kind the Warframe lacks, shields on a Warframe with none, a weapon the loadout does not hold), empty mod slots, no aura, an empty arcane slot. "Show everything found" adds the Exilus slot, things below their top rank and anything that could not be read.'),
-    el('p', { class: 'dim' }, 'The line of numbers under each verdict is the Warframe planner\'s measure of the config, with the planner\'s settings as they stand: the damage it can take in a minute under fire (its health, shields, armour and what its abilities add, for the share of the time its energy can keep them up), that against the same Warframe with nothing fitted, and its four ability stats. Archon shards count for a saved build and for the Warframe they sit on. How hard its abilities hit is not in the line: Hephaestus\'s Warframe tab works that out for one config, and Omoikane\'s Warframe planner looks for better ones.')));
+    el('p', { class: 'dim' }, 'The line of numbers under each verdict is the Warframe planner\'s measure of the config, with the planner\'s settings as they stand: the damage it can take in a minute under fire (its health, shields, armour and what its abilities add, counted in proportion to the energy the build makes for them), that against the same Warframe with nothing fitted, how much of what its abilities use the build makes on its own (Energy Orbs from enemies, arcanes, Helminth and mods that give energy; Zenurik, Energy Pads and squadmates are outside help and not counted), and its four ability stats. Archon shards count for a saved build and for the Warframe they sit on. How hard its abilities hit is not in the line: Hephaestus\'s Warframe tab works that out for one config, and Omoikane\'s Warframe planner looks for better ones.')));
   return parts;
 }
 
@@ -226,24 +288,35 @@ function thothWeapons(idx) {
   // The enemy the builds are checked against: the weapon planner's list.
   const targets = (typeof PLANNER_TARGETS !== 'undefined' ? PLANNER_TARGETS : []).filter(t => wiki.enemies && wiki.enemies[t.name]);
   if (!targets.some(t => t.name === thothState.target)) thothState.target = 'Heavy Gunner';
-  const key = [catalogueBuild, thothState.target, account ? account.mods.length + '/' + account.arsenal.length : 'none', list.map(e => e.key).join(',')].join('|');
+  // (The grades use the crowd and fight settings of Omoikane's weapon planner: a change there grades again.)
+  const plannerKey = typeof planner !== 'undefined' && typeof PantheonPlanner !== 'undefined' ? JSON.stringify([PantheonPlanner.crowdOf(planner.profile), planner.scoring && planner.scoring.fight]) : '';
+  const key = [catalogueBuild, thothState.target, account ? account.mods.length + '/' + account.arsenal.length : 'none', list.map(e => e.key).join(','), plannerKey].join('|');
   if (thothState.key !== key) thothRun(idx, list, key);
   if (thothState.running) {
     parts.push(el('p', { id: 'thoth-progress', role: 'status' }, 'Checking your builds: ' + thothState.running.done + ' of ' + thothState.running.total + '…'));
     return parts;
   }
-  const rows = (thothState.rows || []).slice().sort((a, b) => (b.bad - a.bad) || (b.warn - a.warn) || a.label.localeCompare(b.label));
+  // Sorted by what to fix first, or by one of the grades (the best first; a build with no grade last).
+  const by = { single: r => r.grades && r.grades.single.ttk, group: r => r.grades && r.grades.group.perEnemy, reach: r => r.grades && -r.grades.reach.targets, status: r => r.grades && -r.grades.split.status };
+  const sortKey = by[thothState.sort];
+  const rows = (thothState.rows || []).slice().sort(sortKey ? (a, b) => { const x = sortKey(a), y = sortKey(b); return ((x == null) - (y == null)) || ((x == null || y == null) ? 0 : x - y) || a.label.localeCompare(b.label); }
+    : (a, b) => (b.bad - a.bad) || (b.warn - a.warn) || a.label.localeCompare(b.label));
   const toFix = rows.filter(r => r.bad > 0).length, toLook = rows.filter(r => !r.bad && r.warn > 0).length, fine = rows.length - toFix - toLook;
-  // The whole at a glance: three rings.
-  if (typeof PantheonCharts !== 'undefined') parts.push(el('div', { class: 'ring-row' },
-    PantheonCharts.scoreRing(toFix, rows.length, { label: 'with something to fix', size: 80, digits: 0 }),
-    PantheonCharts.scoreRing(toLook, rows.length, { label: 'worth a look', size: 80, digits: 0 }),
-    PantheonCharts.scoreRing(fine, rows.length, { label: 'nothing found', size: 80, digits: 0 })));
+  // The whole at a glance: one bar and three tiles.
+  parts.push(thothSummary(toFix, toLook, fine, thothState, rows.length === 1 ? 'build' : 'builds'));
   const tSel = el('select', { class: 'field', 'aria-label': 'Enemy to check against' }, ...targets.map(t => el('option', { value: t.name }, t.label)));
   tSel.value = thothState.target;
   tSel.addEventListener('change', () => { thothState.target = tSel.value; thothRedraw(); });
   if (targets.length > 1) parts.push(el('p', {}, 'Check against ', tSel));
-  parts.push(el('p', {}, rows.length + (rows.length === 1 ? ' build' : ' builds') + ' checked against a level 200 Steel Path ' + thothState.target + ': ' + toFix + ' with something to fix, ' + toLook + ' worth a look, ' + fine + ' with nothing found.'));
+  const crowdNow = typeof planner !== 'undefined' && typeof PantheonPlanner !== 'undefined' ? PantheonPlanner.crowdOf(planner.profile) : null;
+  parts.push(el('p', { class: 'dim' }, rows.length + (rows.length === 1 ? ' build' : ' builds') + ' checked and graded against a level ' + THOTH_LEVEL + ' Steel Path ' + thothState.target
+    + (crowdNow ? '; the group is ' + crowdNow.size + ' of them ' + crowdNow.spacing + ' m apart' : '')
+    + (typeof plannerStrip === 'function' ? '; ' + (plannerStrip() > 0 ? plannerStrip() + '% of its armour' : 'none of its armour') + ' already stripped' : '')
+    + (crowdNow || typeof plannerStrip === 'function' ? ' (both set in Omoikane\'s weapon planner)' : '') + '.'));
+  const sortPick = el('select', { class: 'field', 'aria-label': 'Sort the builds' }, ...[['fix', 'What to fix first'], ['single', 'Fastest on one enemy'], ['group', 'Fastest on a group'], ['reach', 'Most enemies an attack'], ['status', 'Most status damage']].map(([v, l]) => el('option', { value: v }, l)));
+  sortPick.value = thothState.sort || 'fix';
+  sortPick.addEventListener('change', () => { thothState.sort = sortPick.value; thothRedraw(); });
+  parts.push(el('p', {}, 'Sort by ', sortPick));
 
   const filter = el('input', { class: 'field', type: 'search', placeholder: 'Filter by weapon or build name', 'aria-label': 'Filter the builds', value: thothState.filter });
   const pick = (id, label) => el('button', { class: 'btn ' + (thothState.show === id ? 'btn-main' : 'btn-quiet'), type: 'button', 'aria-pressed': String(thothState.show === id), onclick: () => { thothState.show = id; thothRedraw(); } }, label);
@@ -255,12 +328,14 @@ function thothWeapons(idx) {
     listBox.replaceChildren(...(shown.length ? shown.slice(0, 150).map(r => {
       const open = !!thothState.open[r.entry.key];
       const findings = (r.findings || []).filter(f => open || f.level === 'bad' || f.level === 'warn');
-      return el('section', { class: 'section goal-card' },
+      // (Redesign, s57) A card edged by its verdict: the verdict as a pill, the mods as pips, the damage a second large.
+      return el('section', { class: 'section goal-card th-card ' + (r.problem ? '' : thothLevel(r)) },
         el('div', { class: 'goal-side' }, typeof itemPicture === 'function' ? itemPicture(r.weapon.uniqueName, 'm', '') : null),
         el('div', { class: 'goal-body' },
           el('h3', {}, r.label),
           r.problem ? el('p', { class: 'dim' }, 'Pantheon couldn\'t work this build out (' + r.problem + ').')
-            : el('p', { role: 'status' }, el('b', {}, r.verdict), r.dps > 0 ? ' · ' + Math.round(r.dps).toLocaleString('en') + ' damage a second' : '', r.mods != null ? ' · ' + r.mods + ' of 8 mods fitted' : ''),
+            : el('div', {}, el('p', { role: 'status', class: 'th-verdict' }, el('span', { class: 'th-pill ' + thothLevel(r) }, r.verdict), r.mods != null ? thothPips(r.mods) : null),
+              r.grades ? thothGradeTiles(r.grades) : r.dps > 0 ? el('div', { class: 'hero-num' }, el('b', {}, Math.round(r.dps).toLocaleString('en')), el('span', {}, 'damage a second against this enemy')) : null),
           findings.length ? el('ul', { class: 'plain' }, ...findings.map(f => el('li', {}, el('b', {}, (MARK[f.level] || '') + ' '), f.text))) : null,
           el('div', { class: 'row-actions' },
             el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => thothOpen(idx, r) }, 'Open in Hephaestus'),
@@ -273,14 +348,16 @@ function thothWeapons(idx) {
   parts.push(el('div', { class: 'row-actions' }, filter, clearSpot, el('span', { class: 'choice-row', role: 'group', 'aria-label': 'Which builds to show' }, pick('all', 'All'), pick('fix', 'To fix (' + toFix + ')'), pick('look', 'Worth a look (' + toLook + ')'), pick('fine', 'Nothing found (' + fine + ')'))), listBox);
   parts.push(plainDetails('thoth.how', 'How we worked it out',
     el('p', { class: 'dim' }, 'The builds: every build saved in Hephaestus and every config on your own primary, secondary and melee weapons that has mods fitted.'),
-    el('p', { class: 'dim' }, 'The check is the one Hephaestus shows under "Grade and cost": each mod, the Exilus and the arcane is taken out in turn to see what it adds to the damage against the enemy you picked, at level 100 on the Steel Path; the build\'s damage types are held against what that enemy\'s faction resists and is weak to; a mod fitted twice and empty slots are named. "To fix" is a slot that adds nothing or lowers the damage, or a mod fitted twice; "worth a look" is a slot that adds under 3%, an empty slot, or damage the enemy resists.'),
-    el('p', { class: 'dim' }, 'A mod that works on things this number leaves out (status over time, weak points, handling) shows no gain here; open the build in Hephaestus and "Show everything found" says so. Nothing found does not mean the build is the best: Omoikane\'s weapon planner looks for better ones. Other levels are not checked here; Hephaestus lets you set one.')));
+    el('p', { class: 'dim' }, 'The check is the one Hephaestus shows under "Grade and cost": each mod, the Exilus and the arcane is taken out in turn to see what it adds to the damage against the enemy you picked, at level ' + THOTH_LEVEL + ' on the Steel Path; the build\'s damage types are held against what that enemy\'s faction resists and is weak to; a mod fitted twice and empty slots are named. "To fix" is a slot that adds nothing or lowers the damage, or a mod fitted twice; "worth a look" is a slot that adds under 3%, an empty slot, or damage the enemy resists.'),
+    el('p', { class: 'dim' }, 'A mod that works on things this number leaves out (status over time, weak points, handling) shows no gain here; open the build in Hephaestus and "Show everything found" says so. Nothing found does not mean the build is the best: Omoikane\'s weapon planner looks for better ones. Other levels are not checked here; Hephaestus lets you set one.'),
+    el('p', { class: 'dim' }, 'The grades are worked out the way Omoikane\'s weapon planner measures a weapon, with status effects on: the fight built up over 30 seconds (statuses stacked, their damage over time, reloads), one kill per attack and enemy at most, the Incarnon form for its share of the time when your weapon has it. One enemy: its health and shields over that damage a second. A group: the enemies in the planner\'s crowd (its size and spacing are set there), cleared at the damage a second over all of them, so one enemy\'s time to kill against what the attacks reach. Reach: how many enemies one attack hits on average, from blasts and their falloff, punch-through, pellets, chains and ricochets, beams and melee swings with follow-through, and mods that spread statuses (hover the tile for how). Damage: the share of the damage from status effects over time against direct hits.'),
+    el('p', { class: 'dim' }, 'The letters are Pantheon\'s own scale, not the game\'s: one enemy and a group by the seconds an enemy takes (S ' + PantheonThoth.GRADE_STEPS.ttk[0] + ' s or less, A ' + PantheonThoth.GRADE_STEPS.ttk[1] + ', B ' + PantheonThoth.GRADE_STEPS.ttk[2] + ', C ' + PantheonThoth.GRADE_STEPS.ttk[3] + ', D ' + PantheonThoth.GRADE_STEPS.ttk[4] + ', slower F); reach by the enemies an attack hits (S ' + PantheonThoth.GRADE_STEPS.reach[0] + ' or more, A ' + PantheonThoth.GRADE_STEPS.reach[1] + ', B ' + PantheonThoth.GRADE_STEPS.reach[2] + ', C ' + PantheonThoth.GRADE_STEPS.reach[3] + ', D ' + PantheonThoth.GRADE_STEPS.reach[4] + ', fewer F).')));
   return parts;
 }
 
 // Plan 22 rule 2: Thoth's weapons tab back to its start: the Heavy Gunner, every build, no filter.
 function thothClear() {
-  Object.assign(thothState, { target: 'Heavy Gunner', filter: '', show: 'all', open: {} });
+  Object.assign(thothState, { target: 'Heavy Gunner', filter: '', show: 'all', sort: 'fix', open: {} });
   thothRedraw();
 }
 if (typeof clearPlace === 'function') clearPlace({

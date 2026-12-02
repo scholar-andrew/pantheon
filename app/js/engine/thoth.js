@@ -147,7 +147,47 @@
     return { verdict, findings, bad, warn, fitted: fitted.length };
   }
 
-  const api = { audit, frameAudit };
+  // ---- Weapon grades (s57, 2026-12-02; the owner: "Weapons should be graded for the following: ramped DPS/time to
+  // kill (TTK) for one target; ramped DPS against a group of enemies based on TTK for a single target;
+  // AoE/chaining/multi-target/punch-through effectiveness; ratio of DPS between raw damage or status damage") ----
+  // The letters are Pantheon's own judgement (no game source grades weapons), set against one level 200 Steel Path
+  // enemy: the time a build needs to kill one, alone and in a group, and how many enemies one attack reaches. They live
+  // in GRADE_STEPS so they can be read and changed in one place.
+  const LETTERS = ['S', 'A', 'B', 'C', 'D', 'F'];
+  const GRADE_STEPS = {
+    // Seconds to kill one enemy (at most): S, A, B, C, D; slower is F. Set for a level 200 Steel Path enemy, whose
+    // armour is at its cap (about 90% less damage) unless stripped: tried on made-up builds on 2026-12-02, a plain
+    // Braton Prime crit build took about 116 s on a Heavy Gunner, a Kuva Bramma 67 s, an Ignis Wraith status build 22 s.
+    ttk: [1, 3, 8, 20, 60],
+    // Enemies one attack reaches on average (at least): S, A, B, C, D; fewer is F.
+    reach: [4, 3, 2, 1.5, 1.15]
+  };
+  function letterAtMost(x, steps) { if (!(x >= 0) || !isFinite(x)) return 'F'; const i = steps.findIndex(s => x <= s); return LETTERS[i < 0 ? 5 : i]; }
+  function letterAtLeast(x, steps) { if (!(x > 0)) return 'F'; const i = steps.findIndex(s => x >= s); return LETTERS[i < 0 ? 5 : i]; }
+  // The words for a split of the damage between direct hits and status damage over time.
+  function statusWord(share) { const s = Number(share) || 0; return s >= 0.65 ? 'Status' : s >= 0.35 ? 'Mixed' : 'Direct hits'; }
+  // m: { hp (the enemy's health and shields), singleDps (ramped damage a second on one enemy), crowdDps (ramped damage a
+  //     second over a group), size (enemies in the group), targets (enemies one attack reaches on average), statusShare
+  //     (share of the damage from status effects over time, 0-1) }.
+  // Returns { single: { ttk, dps, grade }, group: { size, seconds, perEnemy, dps, grade }, reach: { targets, gain, grade },
+  //   split: { status, direct, word } }. The group is cleared at the crowd rate: size x hp / crowdDps (one enemy's TTK
+  //   against the group's damage); its grade is the time per enemy on the TTK scale. A figure that cannot be worked out
+  //   is null with grade '—'.
+  function weaponGrades(m) {
+    const hp = Number(m && m.hp) || 0, sd = Number(m && m.singleDps) || 0, cd = Number(m && m.crowdDps) || 0;
+    const size = Math.max(1, Number(m && m.size) || 1), targets = Math.max(1, Number(m && m.targets) || 1);
+    const ttk = hp > 0 && sd > 0 ? hp / sd : null;
+    const perEnemy = hp > 0 && cd > 0 ? hp / cd : null;
+    const st = Math.max(0, Math.min(1, Number(m && m.statusShare) || 0));
+    return {
+      single: { ttk, dps: sd, grade: ttk == null ? '—' : letterAtMost(ttk, GRADE_STEPS.ttk) },
+      group: { size, seconds: perEnemy == null ? null : perEnemy * size, perEnemy, dps: cd, grade: perEnemy == null ? '—' : letterAtMost(perEnemy, GRADE_STEPS.ttk) },
+      reach: { targets, gain: sd > 0 && cd > 0 ? cd / sd : 1, grade: letterAtLeast(targets, GRADE_STEPS.reach) },
+      split: { status: st, direct: 1 - st, word: statusWord(st) }
+    };
+  }
+
+  const api = { audit, frameAudit, LETTERS, GRADE_STEPS, weaponGrades, statusWord };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonThoth = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -101,4 +101,22 @@
     const a = A.audit(build(full), ev, Object.assign({}, info, { damageTypes: neutral }));
     return !a.findings.some(f => f.level === 'bad') && /look at|Nothing found/.test(a.verdict);
   });
+
+  // Weapon grades (s57): the owner's four measures.
+  T('Thoth grades: the time to kill one is health over the ramped damage, graded on the TTK scale', () => {
+    const g = A.weaponGrades({ hp: 100000, singleDps: 80000, crowdDps: 80000, size: 6, targets: 1, statusShare: 0 });
+    return near(g.single.ttk, 1.25) && g.single.grade === 'A' && A.weaponGrades({ hp: 100000, singleDps: 250000 }).single.grade === 'S' && A.weaponGrades({ hp: 100000, singleDps: 1000 }).single.grade === 'F';
+  });
+  T('Thoth grades: a group is cleared at the crowd rate, size x one enemy\'s health over the crowd damage', () => {
+    const g = A.weaponGrades({ hp: 100000, singleDps: 50000, crowdDps: 200000, size: 6, targets: 4 });
+    return near(g.group.seconds, 3) && near(g.group.perEnemy, 0.5) && g.group.grade === 'S' && near(g.reach.gain, 4) && g.reach.grade === 'S';
+  });
+  T('Thoth grades: one enemy hit per attack is an F for reach; boundaries fall to the better letter', () => {
+    return A.weaponGrades({ hp: 1, singleDps: 1, targets: 1 }).reach.grade === 'F' && A.weaponGrades({ hp: 1, singleDps: 1, targets: 1.15 }).reach.grade === 'D'
+      && A.weaponGrades({ hp: 100, singleDps: 100 }).single.grade === 'S' && A.weaponGrades({ hp: 300, singleDps: 100 }).single.grade === 'A' && A.weaponGrades({ hp: 100, singleDps: 1 }).single.grade === 'F';
+  });
+  T('Thoth grades: the split names direct hits, mixed and status, and no damage gives no TTK', () => {
+    const z = A.weaponGrades({ hp: 1000, singleDps: 0 });
+    return A.statusWord(0.1) === 'Direct hits' && A.statusWord(0.5) === 'Mixed' && A.statusWord(0.8) === 'Status' && z.single.ttk === null && z.single.grade === '—' && near(A.weaponGrades({ statusShare: 0.3 }).split.direct, 0.7);
+  });
 })(window.PantheonTest);
