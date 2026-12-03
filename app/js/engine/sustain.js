@@ -148,7 +148,7 @@
   // (levelStats lines); a trigger header ("On Kill:") applies to the lines after it.
   function read(text, meta) {
     const m = meta || {};
-    const lines = [].concat(text || []).map(x => String(x || '').replace(/<[^>]+>/g, '').replace(/\r/g, ''));
+    const lines = [].concat(text || []).map(x => String(x || '').replace(/<[^>]+>/g, '').replace(/\r/g, '').replace(/(\d),(?=\d{3}(?!\d))/g, '$1'));   // (s57) "1,200" is one number
     const joined = lines.join('\n');
     // Capacity alone ("+100% Health"), recharge rate alone and Arcane Revive lines are not sustain sources.
     const statements = [];

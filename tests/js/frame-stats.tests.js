@@ -37,6 +37,10 @@
     return list.length === 2 && list[0].name === 'Excalibur' && F.forRow({ entry: FRAMES.Inaros }).rank30.health === 2310 && F.forRow({ entry: { name: 'Braton', productCategory: 'LongGuns' } }) === null;
   });
 
+  T('frame stats: a number DE writes with a thousands comma is one number: Arcane Tanker rank 5 "+1,200 Armor" is +1200 (it read +200), conditional', () => {
+    const t = F.statLines(['On Archgun Equipped:\r\n+1,200 Armor for 60s\r\n+1 Arcane Revive', '+1 Arcane Revive'])[0];
+    return t && t.stat === 'armor' && t.kind === 'flat' && t.value === 1200 && t.conditional;
+  });
   T('frame stats: DE\'s mod text read: Vitality +100% health, Primed Vigor shields and health, Armored Agility sprint and armour, Catalyzing Shields x0.2; healing, pickups, spawn energy, recharge, enemy auras and companions\' numbers are not capacity', () => {
     const L = x => F.statLines([].concat(x));
     const vigor = L(['+75% Shield Capacity', '+75% Health']), agility = L('+15% Sprint Speed | +40% Armor'.split(' | '));

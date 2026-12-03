@@ -316,7 +316,7 @@
     // One levelStats entry is one statement (its trigger and number may sit on separate lines); what squadmates get
     // is cut off.
     for (const raw of Array.isArray(lines) ? lines : [lines]) {
-      const sentence = String(raw || '').replace(/<[^>]+>/g, '').replace(/\r/g, '').split(/\bSquadmates\b/)[0];
+      const sentence = String(raw || '').replace(/<[^>]+>/g, '').replace(/\r/g, '').replace(/(\d),(?=\d{3}(?!\d))/g, '$1').split(/\bSquadmates\b/)[0];   // (s57) "1,200" is one number
       if (!/Ability (Strength|Duration|Range|Efficiency)/.test(sentence)) continue;
       const conditional = /^\s*On |While|\bfor \d+(\.\d+)?\s*s\b|\bnext\b|[Ss]tack|up to|every|Attacks from|Unique Status|Squad increases/.test(sentence) || /:/.test(sentence);
       if (/have \d+(\.\d+)?% Ability/.test(sentence)) { out.push({ stat: null, value: null, conditional: true, text: sentence.trim() }); continue; }

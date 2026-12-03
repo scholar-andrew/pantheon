@@ -79,7 +79,8 @@
   function statLines(lines) {
     const out = [];
     for (const raw of Array.isArray(lines) ? lines : [lines]) {
-      const sentence = String(raw || '').replace(/<[^>]+>/g, '').replace(/\r/g, '').split(/\bSquadmates\b|\ballies\b/i)[0];
+      // (s57) DE writes thousands with a comma ("+1,200 Armor", Arcane Tanker and Ultimatum at rank 5): read as one number.
+      const sentence = String(raw || '').replace(/<[^>]+>/g, '').replace(/\r/g, '').replace(/(\d),(?=\d{3}(?!\d))/g, '$1').split(/\bSquadmates\b|\ballies\b/i)[0];
       // Ability augments, and auras that work on enemies ("Enemies lose -18% Armor"), say nothing of the frame's own stats.
       if (/Augment:/.test(sentence) || /^\s*Enem/i.test(sentence) || /Companions? receives?/i.test(sentence)) continue;
       if (!new RegExp(ANY_STAT).test(sentence)) continue;
