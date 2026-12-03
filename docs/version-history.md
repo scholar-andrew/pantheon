@@ -1,5 +1,11 @@
 # Version history
 
+## 0.1.1
+- Ebisu: every syndicate and vendor shows its own picture (dark ones on a light tile), on its card, its shop, in search and beside standing prices.
+- Ebisu, Standing: all cards are the same size. Trade-ins, currencies and a card's notes are small buttons that open over the card.
+- Ebisu, Shops: right-click a category's symbol to leave that category out of All; right-click it again to bring it back.
+- Ebisu, Nightwave: redrawn. The season's rank and creds side by side, and the rank rewards as cards with pictures, ticked when reached and the next one marked.
+
 ## 0.1.0
 - Ebisu's shops now work like the Syndicates & Vendors tool's. Every syndicate and vendor (Baro, Varzia, Teshin and the rest too) has a card on the Standing tab that opens its shop, with how much of it you own.
 - Shop tiles: symbols down the side for the kind of item, tradeable, built (blue) or not yet (grey), reusable blueprint and mastery (gold when mastered); badges for the rank needed, NOW or ? and the buy limit; prices with each currency's picture; a tick or a count in the corner and a link to the item's wiki page. Green when you own it, blue when you have what a blueprint makes. Click a tile for your mod copies at each rank or what a blueprint builds.
