@@ -1150,8 +1150,9 @@ li.reward-item { display: flex; align-items: center; gap: 6px; }
 .syn-emblem-dark { background: color-mix(in srgb, #e8e2d4 85%, transparent); }
 .ware-cur.syn-emblem { width: 18px; height: 18px; } .ware-cur.syn-emblem .pic { width: 16px; height: 16px; }
 /* (s57, the owner) Standing cards of one size: trade-ins, currencies and notes open over the card; the shop line at the bottom. */
-.ebisu-cards { grid-auto-rows: 270px; }
-.ebisu-cards > .syn-card { height: 270px; overflow: visible; }
+.ebisu-cards { grid-auto-rows: minmax(300px, auto); align-items: stretch; }
+.ebisu-cards > .syn-card { min-height: 300px; overflow: visible; }
+/* (s57, the owner: "the Open shop button is misaligned") the shop line sits at the bottom of every card, so the buttons line up */
 .ebisu-cards > .syn-card .syn-shop { margin-top: auto; }
 .syn-drops { display: flex; flex-wrap: wrap; gap: 6px; }
 .syn-drop > summary { min-height: 28px; padding: 2px 9px; gap: 6px; font-size: var(--fs-0); }
