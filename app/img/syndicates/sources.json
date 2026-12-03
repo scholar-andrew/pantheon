@@ -1,0 +1,196 @@
+{
+ "_licence": "Game art (c) Digital Extremes. Copies of each syndicate's or vendor's picture on its WARFRAME Wiki page (wiki.warframe.com, CC BY-NC-SA 3.0), 128 px wide.",
+ "_source": "From the Syndicates & Vendors tool (its data/icons/syndicates, written by its tools/Update-Icons.ps1 from the main image of each shop's wiki page), copied 2026-12-03. dark: the picture is dark, so it sits on a light tile.",
+ "icons": {
+  "SteelMeridianSyndicate": {
+   "file": "SteelMeridianSyndicate.png",
+   "dark": false,
+   "sha256": "3df13adc95d488c00d7e77b86d34ccf6ec0073eddeefd7117c6842e7bbcba4bf"
+  },
+  "ArbitersSyndicate": {
+   "file": "ArbitersSyndicate.png",
+   "dark": false,
+   "sha256": "458a4bf0431d22e13ce8df8a0eaedff5fd997a05801c3a6a7340580683fa08ff"
+  },
+  "CephalonSudaSyndicate": {
+   "file": "CephalonSudaSyndicate.png",
+   "dark": false,
+   "sha256": "be0f695c828f6ff0855b14e38ec03e073915bd8c17f0e489e27dc5de3ec1a0d4"
+  },
+  "PerrinSyndicate": {
+   "file": "PerrinSyndicate.png",
+   "dark": false,
+   "sha256": "3844671d68e9354f55e8d29adf32c3a8abfc772ea5cf80367df61c29469b34ab"
+  },
+  "RedVeilSyndicate": {
+   "file": "RedVeilSyndicate.png",
+   "dark": false,
+   "sha256": "c4bedbe1d4e77508cfc112ea2fc33907a449d6fd7639e783ee14968b6a129fc1"
+  },
+  "NewLokaSyndicate": {
+   "file": "NewLokaSyndicate.png",
+   "dark": false,
+   "sha256": "5605e519e2af7482a7aea77f15b452a03ad309c51c486b8856199905338623c5"
+  },
+  "CetusSyndicate": {
+   "file": "CetusSyndicate.png",
+   "dark": false,
+   "sha256": "48a9138fbd2cef4aeb4437c74e3b4236090b582b70fe20490c64d2c78cdc490a"
+  },
+  "QuillsSyndicate": {
+   "file": "QuillsSyndicate.png",
+   "dark": false,
+   "sha256": "b0638785f6a46e3e8be94494776bd4f84a9b87e54ba6bda850374f5a4453828d"
+  },
+  "SolarisSyndicate": {
+   "file": "SolarisSyndicate.png",
+   "dark": false,
+   "sha256": "4f589c5f6fa5e8304f608630bdbbba313f8dd62cfd1bf447b1f25792d26dfb43"
+  },
+  "VoxSyndicate": {
+   "file": "VoxSyndicate.png",
+   "dark": true,
+   "sha256": "1788a599863902658b92bbe3ba054443c2a91ad031069bea64fcfc84bba1bbe9"
+  },
+  "VentKidsSyndicate": {
+   "file": "VentKidsSyndicate.png",
+   "dark": false,
+   "sha256": "15f7a11f2cc87efc8adf4fead6d57237b3b091fdc8978795c6ce02a6b7a29c52"
+  },
+  "EntratiSyndicate": {
+   "file": "EntratiSyndicate.png",
+   "dark": false,
+   "sha256": "533e19aa07bfc0b505d313f9af9953b114b1f9f6507b3135b4b425ef1a260503"
+  },
+  "NecraloidSyndicate": {
+   "file": "NecraloidSyndicate.png",
+   "dark": false,
+   "sha256": "852dde0511ce2b699e6380ea1cbf38f2add8ef4015044f6b6d25a14fe881711c"
+  },
+  "ZarimanSyndicate": {
+   "file": "ZarimanSyndicate.png",
+   "dark": false,
+   "sha256": "ceac569a45cdb57ae0ba7610a46d6f9c19c2e8aa0042cbaaa31cef074af94aec"
+  },
+  "EntratiLabSyndicate": {
+   "file": "EntratiLabSyndicate.png",
+   "dark": false,
+   "sha256": "4341c7f85a560895d420d8c6f389520d83fa763c50ce69ce185f2a69ffe8f5b7"
+  },
+  "HexSyndicate": {
+   "file": "HexSyndicate.png",
+   "dark": false,
+   "sha256": "17b381b3bfd86124e7e8ad578814a63e98fd38dcf0a2356c37941c117d1c4431"
+  },
+  "ConclaveSyndicate": {
+   "file": "ConclaveSyndicate.png",
+   "dark": false,
+   "sha256": "463d363e04895c1ec8357151f169b2864e40a34c405530ff860998a44ee93dfa"
+  },
+  "LibrarySyndicate": {
+   "file": "LibrarySyndicate.png",
+   "dark": false,
+   "sha256": "d7fc82850851f45d6bd6c57246fb9ca8e5af0acd74cceef152de1a737b4ee65c"
+  },
+  "KahlSyndicate": {
+   "file": "KahlSyndicate.png",
+   "dark": false,
+   "sha256": "b01ae02c144bfc48fd8725c33d33a9dca931183734975721826d237e2f995da1"
+  },
+  "NightcapJournalSyndicate": {
+   "file": "NightcapJournalSyndicate.png",
+   "dark": false,
+   "sha256": "8193ddd2bbae93180eecc228f99b5a60b4a57591bc7d53c07bbb54e6564a068e"
+  },
+  "SteelPath": {
+   "file": "SteelPath.png",
+   "dark": false,
+   "sha256": "14a94cb8a9a7a9d847253ade7b822ed9f4b21dd71d4ff1082add2eecbd09d165"
+  },
+  "Palladino": {
+   "file": "Palladino.png",
+   "dark": true,
+   "sha256": "fefec46f40b4d2fab99aa6a25bb6c11fa54dfcae2e6b076369c5ed6dd9614f70"
+  },
+  "BaroKiTeer": {
+   "file": "BaroKiTeer.png",
+   "dark": true,
+   "sha256": "e8d9cf66ed450bf2c644a0b70e80ebc761fb0cf2db8cea926e91245e78ca4e0c"
+  },
+  "Varzia": {
+   "file": "Varzia.png",
+   "dark": true,
+   "sha256": "a1a3bbb3a7ea8a1f1e3a0f55cc592e02e9016c789600c9f2ff0908cf12131537"
+  },
+  "Acrithis": {
+   "file": "Acrithis.png",
+   "dark": false,
+   "sha256": "66793a34a684010971272180bd3f09f71a8c9bf0a3907050aafe16aa878fea16"
+  },
+  "CephalonMelica": {
+   "file": "CephalonMelica.png",
+   "dark": true,
+   "sha256": "f8d8f26e9f71dc8fa4a46044fcfb8e8f4fd2857c460da7c8cdbce1e0ec33701f"
+  },
+  "KayaVelasco": {
+   "file": "KayaVelasco.png",
+   "dark": false,
+   "sha256": "d5bd0024e3db82f66d6c26bb009584a20dc61ca49388e0facadd44502c5e2455"
+  },
+  "KoumeiShrine": {
+   "file": "KoumeiShrine.jpg",
+   "dark": true,
+   "sha256": "249a0dadd4a76c9bc2e382093f48e5432e9929a18c285bf62f5fb3fecc64663b"
+  },
+  "AspirantZorba": {
+   "file": "AspirantZorba.png",
+   "dark": true,
+   "sha256": "e39ca0aacf3ec5fc826668caf83cd3b003c75b6f684181905c5c6cf2777189fc"
+  },
+  "OrdisVendor": {
+   "file": "OrdisVendor.png",
+   "dark": true,
+   "sha256": "d5582b88b8ecf30c5494539d6d2c580e75d153652b5d698cbccdc85a525029a3"
+  },
+  "DevilsTriad": {
+   "file": "DevilsTriad.png",
+   "dark": true,
+   "sha256": "505e9675335c8a8a86242e233be8b5cd358e9148a266d93bfabeafc38597c43b"
+  },
+  "Hunhow": {
+   "file": "Hunhow.png",
+   "dark": true,
+   "sha256": "b8bd992ec44f424b4e3e788b6c621cb5f0558ac349cfbe611529c135f980d51e"
+  },
+  "ErgoGlastHolokey": {
+   "file": "ErgoGlastHolokey.png",
+   "dark": false,
+   "sha256": "71c4013aa88bdde68cdc7556b6c9f98274f69378ab2261e05ae08f4519a0d734"
+  },
+  "NaberusEvent": {
+   "file": "NaberusEvent.png",
+   "dark": true,
+   "sha256": "c90f0746b5754b97724e733ffa0d599a79a4bd8543f7a22a042805cdfd19c673"
+  },
+  "BellyOfTheBeastEvent": {
+   "file": "BellyOfTheBeastEvent.png",
+   "dark": true,
+   "sha256": "f422aeeb847fd3664318e35fe73e4760e04eecc33754db7d0936ed9c926aa8a5"
+  },
+  "EightClawEvent": {
+   "file": "EightClawEvent.png",
+   "dark": false,
+   "sha256": "266e6c6dc4047bfef4f9ff3e037bf04dc584f11f57998336a5d64b3ba5c9c830"
+  },
+  "EventSyndicate": {
+   "file": "EventSyndicate.png",
+   "dark": false,
+   "sha256": "2f5e09312ae4e587d66ccc2ae384a0cab1812a7eaa688d2e97e450aa1c5e141c"
+  },
+  "NightwaveShop": {
+   "file": "Nightwave.png",
+   "dark": false,
+   "sha256": "42c0e4283c10af39f84bad2c694faa8c5a648b49f712ae8b8476be2f08574b51"
+  }
+ }
+}

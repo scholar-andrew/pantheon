@@ -154,11 +154,21 @@ function ebisuIn(ms) {
   return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min';
 }
 
+// Every syndicate's and vendor's picture (S&V's icons, app/img/syndicates, from each one's wiki page; sources.json there):
+// by shop tag, [file, dark]. A dark picture sits on a light tile. The game's own sigil is the fallback for a tag not here.
+const EBISU_ICONS = { SteelMeridianSyndicate: ['SteelMeridianSyndicate.png', false], ArbitersSyndicate: ['ArbitersSyndicate.png', false], CephalonSudaSyndicate: ['CephalonSudaSyndicate.png', false], PerrinSyndicate: ['PerrinSyndicate.png', false], RedVeilSyndicate: ['RedVeilSyndicate.png', false], NewLokaSyndicate: ['NewLokaSyndicate.png', false], CetusSyndicate: ['CetusSyndicate.png', false], QuillsSyndicate: ['QuillsSyndicate.png', false], SolarisSyndicate: ['SolarisSyndicate.png', false], VoxSyndicate: ['VoxSyndicate.png', true], VentKidsSyndicate: ['VentKidsSyndicate.png', false], EntratiSyndicate: ['EntratiSyndicate.png', false], NecraloidSyndicate: ['NecraloidSyndicate.png', false], ZarimanSyndicate: ['ZarimanSyndicate.png', false], EntratiLabSyndicate: ['EntratiLabSyndicate.png', false], HexSyndicate: ['HexSyndicate.png', false], ConclaveSyndicate: ['ConclaveSyndicate.png', false], LibrarySyndicate: ['LibrarySyndicate.png', false], KahlSyndicate: ['KahlSyndicate.png', false], NightcapJournalSyndicate: ['NightcapJournalSyndicate.png', false], SteelPath: ['SteelPath.png', false], Palladino: ['Palladino.png', true], BaroKiTeer: ['BaroKiTeer.png', true], Varzia: ['Varzia.png', true], Acrithis: ['Acrithis.png', false], CephalonMelica: ['CephalonMelica.png', true], KayaVelasco: ['KayaVelasco.png', false], KoumeiShrine: ['KoumeiShrine.jpg', true], AspirantZorba: ['AspirantZorba.png', true], OrdisVendor: ['OrdisVendor.png', true], DevilsTriad: ['DevilsTriad.png', true], Hunhow: ['Hunhow.png', true], ErgoGlastHolokey: ['ErgoGlastHolokey.png', false], NaberusEvent: ['NaberusEvent.png', true], BellyOfTheBeastEvent: ['BellyOfTheBeastEvent.png', true], EightClawEvent: ['EightClawEvent.png', false], EventSyndicate: ['EventSyndicate.png', false], NightwaveShop: ['Nightwave.png', false] };
+function ebisuEmblem(tag, name, size) {
+  const i = EBISU_ICONS[tag];
+  if (i) return el('span', { class: 'syn-emblem syn-emblem-' + (size || 'm') + (i[1] ? ' syn-emblem-dark' : ''), 'aria-hidden': 'true' }, pictureImg('/img/syndicates/' + i[0], size || 'm', ''));
+  const B = typeof PantheonBlocks !== 'undefined' ? PantheonBlocks : null, id = B && B.syndicateEmblemId(name || ebisuShopName(tag));
+  return id ? itemPicture(id, size || 'm', '') : null;
+}
+
 // One syndicate's card.
 function ebisuCard(r, rep, ctx) {
   const B = typeof PantheonBlocks !== 'undefined' ? PantheonBlocks : null;
   const head = el('div', { class: 'syn-head' },
-    B && B.syndicateEmblemId(r.name) ? itemPicture(B.syndicateEmblemId(r.name), 'm', '') : null,
+    ebisuEmblem(r.tag, r.name, 'm'),
     el('div', { class: 'syn-title' }, el('strong', {}, r.name),
       el('span', { class: 'dim' }, r.maxRank > 0 ? 'Rank ' + r.rank + ' of ' + r.maxRank + (r.hostile ? ' · hostile to you' : '') : r.noStanding ? '' : 'No ranks'),
       // (Redesign, s57) The ranks as pips: lit up to yours (none lit when hostile).
@@ -173,25 +183,34 @@ function ebisuCard(r, rep, ctx) {
   }
   if (r.hasDailyLimit && !r.noDailyLimit) kids.push(el('div', { class: 'syn-line' }, ebisuBar(r.leftToday, r.dailyLimit, 'Standing left to earn today'),
     el('span', {}, ebisuNumber(r.leftToday) + ' left today' + (r.sharedLimit ? ' (one limit for all six)' : ''))));
-  // Trade-ins: what you hold and what it is worth.
+  // (s57, the owner: "all medallions/currencies collapsed, cards of one size") Trade-ins, currencies, a vendor's
+  // stock and the card's note are small buttons that open over the card, so every card keeps the same size.
+  const drops = [];
   const heldItems = r.items.filter(i => i.count > 0), all = !!ebisuState.showAll[r.tag], shown = all ? r.items : heldItems;
   if (r.items.length) {
-    const chip = i => el('span', { class: 'need-chip syn-chip' + (i.count > 0 ? '' : ' syn-none') }, /^\/Lotus\//.test(i.type) ? itemPicture(i.type, 's', '') : null,
-      el('span', {}, ebisuNumber(i.count) + ' × ' + i.name), i.each > 0 ? el('span', { class: 'dim' }, ' = ' + ebisuNumber(i.value)) : null);
-    kids.push(el('div', { class: 'syn-trade' },
-      el('p', {}, el('strong', {}, 'Trade-ins: '), r.stashValue > 0 ? ebisuNumber(r.stashValue) + ' standing' + (r.countsTowardLimit ? ' (' + r.stashInDaysOfLimit + (r.stashInDaysOfLimit === 1 ? ' day' : ' days') + ' of the daily limit)' : ' (medallions skip the daily limit)') : 'none held',
-        r.tradeInVendor ? el('span', { class: 'dim' }, ' · turned in at ' + r.tradeInVendor) : null),
-      shown.length ? el('div', { class: 'chip-row no-names' }, ...shown.map(chip)) : null,
+    const chip = i => el('li', { class: i.count > 0 ? '' : 'syn-none' }, /^\/Lotus\//.test(i.type) ? itemPicture(i.type, 's', '') : el('span', { class: 'shop-cur-pic' }),
+      el('span', {}, i.name), el('b', {}, '\u00d7' + ebisuNumber(i.count)), el('span', { class: 'dim' }, i.each > 0 ? '= ' + ebisuNumber(i.value) : ''));
+    drops.push(ebisuDrop('syn-drop', [el('span', {}, 'Trade-ins'), el('span', { class: r.stashValue > 0 ? 'shop-more' : 'dim' }, r.stashValue > 0 ? ebisuNumber(r.stashValue) : 'none')],
+      'The trade-ins ' + r.name + ' takes for standing, what you hold of each and what it is worth',
+      el('p', {}, r.stashValue > 0 ? ebisuNumber(r.stashValue) + ' standing' + (r.countsTowardLimit ? ' (' + r.stashInDaysOfLimit + (r.stashInDaysOfLimit === 1 ? ' day' : ' days') + ' of the daily limit)' : ' (medallions skip the daily limit)') : 'None held.',
+        r.tradeInVendor ? el('span', { class: 'dim' }, ' Turned in at ' + r.tradeInVendor + '.') : null),
+      shown.length ? el('ul', { class: 'plain shop-drop-list no-names' }, ...shown.map(chip)) : null,
       r.items.length > heldItems.length ? el('button', { class: 'btn btn-quiet', type: 'button', 'aria-expanded': String(all), onclick: () => { ebisuState.showAll[r.tag] = !all; ebisuRedraw(); } },
         all ? 'Show only what I hold' : 'Show all ' + r.items.length + ' kinds') : null));
   }
-  if (r.currencies.length && !r.shopOnly) kids.push(el('p', {}, el('strong', {}, 'You hold: '), ...r.currencies.map((c, i) => el('span', {}, i ? ' · ' : '', c.type ? itemPicture(c.type, 's', '') : null, ' ' + ebisuNumber(c.count) + ' ' + c.name))));
+  if (r.currencies.length && !r.shopOnly) {
+    const first = r.currencies[0];
+    drops.push(ebisuDrop('syn-drop', [el('span', {}, r.currencies.length === 1 ? first.name : 'Currencies'), el('span', { class: 'shop-more' }, r.currencies.length === 1 ? ebisuNumber(first.count) : String(r.currencies.length))],
+      'What you hold of the currencies ' + r.name + ' uses',
+      el('ul', { class: 'plain shop-drop-list no-names' }, ...r.currencies.map(c => el('li', {}, c.type ? itemPicture(c.type, 's', '') : el('span', { class: 'shop-cur-pic' }), el('span', {}, c.name), el('b', {}, ebisuNumber(c.count)), el('span', {}))))));
+  }
   if (r.shop) {
     const sh = r.shop;
-    kids.push(el('p', {}, sh.countAll === 0 ? 'You own everything ' + sh.vendor + ' sells.'
-      : sh.vendor + ': ' + sh.countAll + (sh.countAll === 1 ? ' ware' : ' wares') + ' you do not own cost ' + ebisuNumber(sh.needAll) + ' Stock: about ' + sh.weeksAll + (sh.weeksAll === 1 ? ' week' : ' weeks') + ' at ' + sh.perWeek + ' a week.'));
+    drops.push(ebisuDrop('syn-drop', [el('span', {}, sh.vendor), el('span', { class: sh.countAll ? 'shop-more' : 'ok' }, sh.countAll ? String(sh.countAll) : '\u2713')], 'What ' + sh.vendor + ' sells that you do not own',
+      el('p', {}, sh.countAll === 0 ? 'You own everything ' + sh.vendor + ' sells.' : sh.countAll + (sh.countAll === 1 ? ' ware' : ' wares') + ' you do not own cost ' + ebisuNumber(sh.needAll) + '. Stock: about ' + sh.weeksAll + (sh.weeksAll === 1 ? ' week' : ' weeks') + ' at ' + sh.perWeek + ' a week.')));
   }
-  if (r.note) kids.push(el('p', { class: 'dim syn-note' }, r.note));
+  if (r.note) drops.push(ebisuDrop('syn-drop', [el('span', {}, 'About')], 'About ' + r.name, el('p', { class: 'syn-note' }, r.note)));
+  if (drops.length) kids.push(el('div', { class: 'syn-drops' }, ...drops));
   // (Plan 33 step 2) Its shop: what you lack there, and the button that opens it.
   const shopLine = ebisuShopLine(r.tag, ctx, 'standing');
   if (shopLine) kids.push(shopLine);
@@ -232,7 +251,7 @@ function ebisuStandingTab(rep) {
     if (!rows.length) continue;
     parts.push(el('section', { class: 'section' }, el('h2', {}, g.place ? g.group + ': ' + g.place : g.group),
       g.group === 'New' ? el('p', { class: 'dim' }, 'Found in your inventory but not in Pantheon\'s table yet (a game update can add these).') : null,
-      el('div', { class: 'syn-grid' }, ...rows.map(r => ebisuCard(r, rep, ctx)))));
+      el('div', { class: 'syn-grid ebisu-cards' }, ...rows.map(r => ebisuCard(r, rep, ctx)))));
   }
 
   // Trade-ins more than one syndicate takes.
@@ -468,8 +487,7 @@ function ebisuGlyph(kind, cls, label, filled) {
 function ebisuCurrencyPicture(currency, tag, ctx) {
   const c = String(currency || '');
   if (c === 'standing') {
-    const B = typeof PantheonBlocks !== 'undefined' ? PantheonBlocks : null, emblem = B && B.syndicateEmblemId(ebisuShopName(tag));
-    return emblem ? itemPicture(emblem, 's', 'standing') : null;
+    return ebisuEmblem(tag, ebisuShopName(tag), 's');
   }
   if (/^credits$/i.test(c)) return typeof userSettings !== 'undefined' && userSettings && userSettings.wikiData === 'off' ? null : pictureImg('/wikipic?file=Credits64.png', 's', 'credits');
   const id = PantheonShops.currencyId(c, ctx);
@@ -674,8 +692,7 @@ function ebisuShopList(rep, ctx) {
   const rest = Object.keys(ebisuShops.shops).filter(tag => !carded.has(tag)).map(tag => {
     const line = ebisuShopLine(tag, ctx, '');
     if (!line) return null;
-    const B = typeof PantheonBlocks !== 'undefined' ? PantheonBlocks : null, emblem = B && B.syndicateEmblemId(ebisuShopName(tag));
-    return el('article', { class: 'card syn-card', 'data-syndicate': tag }, el('div', { class: 'syn-head' }, emblem ? itemPicture(emblem, 'm', '') : null, el('div', { class: 'syn-title' }, el('strong', {}, ebisuShopName(tag)))), line);
+    return el('article', { class: 'card syn-card', 'data-syndicate': tag }, el('div', { class: 'syn-head' }, ebisuEmblem(tag, ebisuShopName(tag), 'm'), el('div', { class: 'syn-title' }, el('strong', {}, ebisuShopName(tag)))), line);
   }).filter(Boolean);
   return [el('p', { class: 'dim' }, 'Every shop opens from its card on the Standing tab' + (rest.length ? '; these have no card there.' : '.') + ' Type above to find a ware in any shop.'),
     rest.length ? el('section', { class: 'section' }, el('h2', {}, 'Other shops'), el('div', { class: 'syn-grid' }, ...rest)) : null];
@@ -718,6 +735,8 @@ setInterval(() => {
 }, 30000);
 
 // A drop-down beside the category tabs (the currencies, Accepts): its button and what opens under it.
+// (s57) One open at a time: opening one, or a click anywhere else, closes the others.
+document.addEventListener('click', e => { for (const d of document.querySelectorAll('details.shop-drop[open], details.notice-pick[open]')) if (!d.contains(e.target)) d.open = false; });
 function ebisuDrop(cls, summary, title, ...body) {
   return el('details', { class: 'shop-drop ' + (cls || '') }, el('summary', { title: title || '' }, ...summary), el('div', { class: 'shop-drop-body' }, ...body));
 }
@@ -770,7 +789,7 @@ function ebisuSectionNote(sec, base, ctx) {
 // One shop's screen.
 function ebisuShopScreen(rep, ctx, tag) {
   const S = PantheonShops, shop = ebisuShops.shops[tag], row = rep.factions.find(r => r.tag === tag) || null, parts = [];
-  const all = S.tiles(tag, ctx), B = typeof PantheonBlocks !== 'undefined' ? PantheonBlocks : null, emblem = B && B.syndicateEmblemId(shop.name);
+  const all = S.tiles(tag, ctx), emblem = ebisuEmblem(tag, shop.name, 'm');
   const ranks = (shop.ranks || []).slice().sort((a, b) => a.rank - b.rank), mine = row ? ranks.find(r => r.rank === row.rank) : null;
   // The header: emblem, name, your rank's insignia and title, and a line with your standing.
   const line = [];
@@ -780,7 +799,7 @@ function ebisuShopScreen(rep, ctx, tag) {
     line.push(row.maxed ? 'at max standing' : ebisuNumber(row.roomToCap) + ' to max');
   }
   const back = ebisuState.from === 'standing' || ebisuState.from === 'search' ? ebisuState.from : 'shops';
-  parts.push(el('div', { class: 'shop-head' }, emblem ? itemPicture(emblem, 'm', '') : null,
+  parts.push(el('div', { class: 'shop-head' }, emblem,
     el('div', { class: 'shop-title' }, el('h2', {}, shop.name), line.length ? el('span', { class: 'dim' }, line.join(' · ')) : null),
     mine && mine.file ? el('span', { class: 'shop-insignia', title: 'Your rank: ' + row.rank + (mine.title ? ', ' + mine.title : '') }, ebisuWikiPicture(mine.file, 'm')) : null,
     clearSelection('ebisu-shop'),
@@ -835,8 +854,8 @@ function ebisuShopScreen(rep, ctx, tag) {
   const sel = EBISU_CATS.find(c => c.key === ebisuState.cat) || EBISU_CATS[0];
   const tabs = present.length > 2 ? el('div', { class: 'shop-cats', role: 'radiogroup', 'aria-label': 'Category' }, ...present.map(c => el('button', {
     class: 'shop-cat' + (c.key === ebisuState.cat ? ' shop-cat-on' : '') + (c.filter ? ' shop-cat-filter' : '') + (hiddenCats.has(c.key) ? ' shop-cat-hidden' : ''), type: 'button', role: 'radio', 'aria-checked': String(c.key === ebisuState.cat),
-    title: c.label + ' (' + counts[c.key] + ')' + (c.note ? ': ' + c.note : '') + (hiddenCats.has(c.key) ? ' — hidden from All' : c.key === 'all' && leftOut ? ' — ' + leftOut + ' more in hidden categories' : ''), 'aria-label': c.label + ', ' + counts[c.key],
-    onclick: () => { ebisuState.cat = c.key; ebisuRedraw(); } }, ebisuGlyph('cat-' + c.key, '', c.label)))) : null;
+    title: c.label + ' (' + counts[c.key] + ')' + (c.note ? ': ' + c.note : '') + (hiddenCats.has(c.key) ? ' — hidden from All (right-click to show it again)' : c.key === 'all' && leftOut ? ' — ' + leftOut + ' more in hidden categories' : c.filter ? '' : ' — right-click to hide it from All'), 'aria-label': c.label + ', ' + counts[c.key],
+    onclick: () => { ebisuState.cat = c.key; ebisuRedraw(); }, oncontextmenu: ev => ebisuCatMenu(ev, c) }, ebisuGlyph('cat-' + c.key, '', c.label)))) : null;
   parts.push(el('div', { class: 'shop-bar' },
     el('div', { class: 'shop-bar-cats' }, tabs ? el('div', { class: 'shop-cat-label' }, sel.label.toUpperCase() + ' (' + list.length + ')') : null, tabs),
     el('div', { class: 'shop-bar-end' }, ebisuAccepts(row), ebisuCurrencyButton(tag, row, list, ctx))));
@@ -948,9 +967,9 @@ function ebisuSearch(rep, ctx, text) {
   const parts = [el('h3', { class: 'shop-search-title' }, browse ? 'All ' + label : 'Search: ' + q.replace(/[,;| ]+$/, '')), el('p', { class: 'dim', role: 'status' }, sub)];
   if (!browse && Object.keys(counts).length > 2) parts.push(ebisuCatTabs(counts, cat, k => { ebisuState.searchCat = k; ebisuRedraw(); }, true));
   if (shops.length) parts.push(el('div', { class: 'syn-grid shop-search-shops' }, ...shops.map(s => {
-    const B = typeof PantheonBlocks !== 'undefined' ? PantheonBlocks : null, emblem = B && B.syndicateEmblemId(ebisuShopName(s.tag)), row = rowOf(s.tag);
+    const emblem = ebisuEmblem(s.tag, ebisuShopName(s.tag), 'm'), row = rowOf(s.tag);
     return el('button', { class: 'card syn-card shop-search-shop', type: 'button', onclick: () => { ebisuShopOpen(s.tag, 'search'); ebisuState.vendor = s.vendor; ebisuRedraw(); } },
-      emblem ? itemPicture(emblem, 'm', '') : null, el('span', { class: 'shop-title' }, el('strong', {}, s.name),
+      emblem, el('span', { class: 'shop-title' }, el('strong', {}, s.name),
         el('span', { class: 'dim' }, (s.vendor ? 'Vendor at ' + ebisuShopName(s.tag) : row && row.shopOnly ? 'Vendor' : 'Syndicate') + ' · ' + s.wares + (s.wares === 1 ? ' ware' : ' wares') + (row && !row.noStanding && row.maxRank > 0 ? ' · your rank ' + row.rank + ' of ' + row.maxRank : ''))),
       el('span', { class: 'btn btn-secondary' }, 'Open shop →'));
   })));
@@ -970,14 +989,22 @@ function ebisuSearch(rep, ctx, text) {
   })));
   return parts;
 }
+// (s57, the owner) Right-click a category tab to leave that category out of All; right-click it again to bring it back.
+// All, Tradeable and Rotating are not categories of their own, so they have no such menu.
+function ebisuCatMenu(ev, c) {
+  if (!c || c.key === 'all' || c.filter) return;
+  ev.preventDefault();
+  ebisuHideCat(c.key, !ebisuHiddenCats().has(c.key));
+}
 // A row of category tabs (the shop screen's look): counts gives each category's count, pick(key) chooses one.
 function ebisuCatTabs(counts, chosen, pick, withLabel) {
-  const present = EBISU_CATS.filter(c => c.key === 'all' || counts[c.key]), sel = EBISU_CATS.find(c => c.key === chosen) || EBISU_CATS[0];
+  const present = EBISU_CATS.filter(c => c.key === 'all' || counts[c.key]), sel = EBISU_CATS.find(c => c.key === chosen) || EBISU_CATS[0], hiddenCats = ebisuHiddenCats();
   return el('div', { class: 'shop-bar-cats' }, withLabel ? el('div', { class: 'shop-cat-label' }, sel.label.toUpperCase() + (counts[sel.key] != null ? ' (' + counts[sel.key] + ')' : '')) : null,
     el('div', { class: 'shop-cats', role: 'radiogroup', 'aria-label': 'Category' }, ...present.map(c => el('button', {
-      class: 'shop-cat' + (c.key === chosen ? ' shop-cat-on' : '') + (c.filter ? ' shop-cat-filter' : ''), type: 'button', role: 'radio', 'aria-checked': String(c.key === chosen),
-      title: c.label + (counts[c.key] != null ? ' (' + counts[c.key] + ')' : '') + (c.note ? ': ' + c.note : ''), 'aria-label': c.label + (counts[c.key] != null ? ', ' + counts[c.key] : ''),
-      onclick: () => pick(c.key) }, ebisuGlyph('cat-' + c.key, '', c.label)))));
+      class: 'shop-cat' + (c.key === chosen ? ' shop-cat-on' : '') + (c.filter ? ' shop-cat-filter' : '') + (hiddenCats.has(c.key) ? ' shop-cat-hidden' : ''), type: 'button', role: 'radio', 'aria-checked': String(c.key === chosen),
+      title: c.label + (counts[c.key] != null ? ' (' + counts[c.key] + ')' : '') + (c.note ? ': ' + c.note : '') + (c.key === 'all' || c.filter ? '' : hiddenCats.has(c.key) ? ' — hidden from All (right-click to show it again)' : ' — right-click to hide it from All'),
+      'aria-label': c.label + (counts[c.key] != null ? ', ' + counts[c.key] : ''),
+      onclick: () => pick(c.key), oncontextmenu: ev => ebisuCatMenu(ev, c) }, ebisuGlyph('cat-' + c.key, '', c.label)))));
 }
 // The list under the search box as you type: up to 8 items (the part after the last comma), each with its picture,
 // where it is sold and how many you have. Arrow keys move, Enter or a click picks: the name replaces what is being
@@ -1148,21 +1175,37 @@ function ebisuNightwaveTab(rep) {
   }
   const nw = rep.nightwave, cur = nw.current, parts = [];
   if (cur) {
+    // (s57, the owner: "clean up the Nightwave tab") The season at a glance, as the Standing tab: rank and creds.
     const table = ebisuNightwave && ebisuNightwave.seasons ? ebisuNightwave.seasons[cur.tag] : null;
-    const inRank = cur.standing - cur.rank * nw.standingPerRank;
-    parts.push(el('section', { class: 'section' }, el('h2', {}, cur.name),
-      el('div', { class: 'cards' },
-        el('div', { class: 'card' }, el('h2', {}, 'Rank'), el('div', { class: 'value' }, cur.rank <= cur.ranks ? cur.rank + ' of ' + cur.ranks : cur.ranks + ' + ' + cur.prestige + ' prestige'),
-          el('div', { class: 'note' }, ebisuNumber(cur.toNextRank) + ' standing to the next rank' + (cur.rank < cur.ranks ? '; ' + ebisuNumber(cur.toFinalRank) + ' to rank ' + cur.ranks + '.' : ' (each prestige rank gives ' + nw.prestigeCreds + ' creds).')),
-          ebisuBar(Math.max(0, inRank), nw.standingPerRank, 'Standing in this rank')),
-        el('div', { class: 'card' }, el('h2', {}, 'Creds'), el('div', { class: 'value' }, ebisuNumber(cur.creds)),
-          el('div', { class: 'note' }, 'Spend them at Nora\'s Cred Offerings before the season ends; after that they only sell for credits.'),
-          el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => ebisuShopOpen('NightwaveShop') }, 'Open the Cred Offerings')))));
-    if (table && (table.rewards || []).length) parts.push(el('section', { class: 'section' }, el('h2', {}, 'Rank rewards'),
-      el('p', { class: 'dim' }, 'A tick marks the ranks you have reached. Pantheon cannot see whether you claimed a reward.'),
-      el('ol', { class: 'plain nw-track' }, ...table.rewards.map(r => el('li', { class: 'nw-step' + (r.rank <= cur.rank ? ' nw-done' : r.rank === cur.rank + 1 ? ' nw-next' : '') },
-        el('span', { class: 'nw-rank' }, (r.rank <= cur.rank ? '\u2713 ' : '') + r.rank), el('span', {}, String(r.reward || '')))))));
-    else if (ebisuNightwave === false) parts.push(el('p', { class: 'dim' }, 'The table of rank rewards could not be read.'));
+    const inRank = Math.max(0, cur.standing - cur.rank * nw.standingPerRank), done = Math.min(cur.rank, cur.ranks);
+    const ring = typeof PantheonCharts !== 'undefined' ? PantheonCharts.scoreRing(done, cur.ranks, { size: 84, text: done + '/' + cur.ranks, label: 'ranks', colour: 'var(--accent)' }) : null;
+    parts.push(el('div', { class: 'nw-season' }, ebisuEmblem('NightwaveShop', 'Nightwave', 'm'), el('div', { class: 'shop-title' }, el('h2', {}, cur.name), el('span', { class: 'dim' }, 'This Nightwave season'))));
+    parts.push(el('div', { class: 'hero' },
+      el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Rank'),
+        el('div', { class: 'ebisu-left' }, ring,
+          el('div', {}, el('div', { class: 'hero-num' }, el('b', {}, cur.rank <= cur.ranks ? String(cur.rank) : cur.ranks + ' + ' + cur.prestige), el('span', {}, cur.rank <= cur.ranks ? 'of ' + cur.ranks : 'prestige')),
+            el('div', { class: 'hero-sub' }, ebisuNumber(cur.toNextRank) + ' standing to the next rank' + (cur.rank < cur.ranks ? '; ' + ebisuNumber(cur.toFinalRank) + ' to rank ' + cur.ranks + '.' : ' (each prestige rank gives ' + nw.prestigeCreds + ' creds).')),
+            el('span', { class: 'meter nw-meter', role: 'img', 'aria-label': ebisuNumber(inRank) + ' of ' + ebisuNumber(nw.standingPerRank) + ' standing in this rank' }, el('i', { style: 'width:' + Math.min(100, inRank / nw.standingPerRank * 100).toFixed(1) + '%' }))))),
+      el('section', { class: 'hero-card' }, el('div', { class: 'hero-kicker' }, 'Creds'),
+        el('div', { class: 'hero-num' }, el('b', {}, ebisuNumber(cur.creds)), el('span', {}, 'creds')),
+        el('div', { class: 'hero-sub' }, 'Spend them at Nora\'s Cred Offerings before the season ends; after that they only sell for credits.'),
+        el('div', { class: 'row-actions' }, el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => ebisuShopOpen('NightwaveShop') }, 'Open the Cred Offerings \u2192')))));
+    // The rank rewards as cards of one size: a tick when reached, the next one marked.
+    if (table && (table.rewards || []).length) {
+      const pic = r => {
+        if (/\bCred\b/i.test(String(r.reward)) && cur.credType) return itemPicture(cur.credType, 'm', '');
+        let entry = null;
+        try { entry = typeof namesIndex === 'function' && typeof PantheonNames !== 'undefined' ? PantheonNames.lookup(namesIndex(), String(r.target || r.reward)) : null; } catch (e) { entry = null; }
+        return entry && typeof namedPicture === 'function' ? namedPicture(entry, 'm') : pictureBlank('m', '');
+      };
+      parts.push(el('section', { class: 'section' }, el('h2', {}, 'Rank rewards', el('span', { class: 'subtab-count' }, done + ' of ' + table.rewards.length)),
+        el('p', { class: 'dim' }, 'A tick marks the ranks you have reached. Pantheon cannot see whether you claimed a reward.'),
+        el('ol', { class: 'plain nw-cards no-names' }, ...table.rewards.map(r => {
+          const state = r.rank <= cur.rank ? 'nw-done' : r.rank === cur.rank + 1 ? 'nw-next' : '';
+          return el('li', { class: 'nw-card ' + state, title: 'Rank ' + r.rank + ': ' + r.reward + (state === 'nw-done' ? ' (reached)' : state === 'nw-next' ? ' (your next rank)' : '') },
+            el('span', { class: 'nw-card-rank' }, (state === 'nw-done' ? '\u2713 ' : '') + r.rank), el('span', { class: 'nw-card-pic' }, pic(r)), el('span', { class: 'nw-card-name' }, String(r.reward || '')));
+        }))));
+    } else if (ebisuNightwave === false) parts.push(el('p', { class: 'dim' }, 'The table of rank rewards could not be read.'));
     else if (ebisuNightwave) parts.push(el('p', { class: 'dim' }, 'Pantheon has no reward list for this season yet.'));
   }
   const old = nw.seasons.filter(s => !s.isCurrent);
@@ -1170,7 +1213,7 @@ function ebisuNightwaveTab(rep) {
     const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Season'), el('th', {}, 'Rank reached'), el('th', {}, 'Creds left'), el('th', {}, 'They sell for')));
     for (const s of old.slice().reverse()) t.append(el('tr', {}, el('td', {}, s.name), el('td', {}, s.rank <= s.ranks ? String(s.rank) : s.ranks + ' + ' + s.prestige + ' prestige'), el('td', {}, ebisuNumber(s.creds)), el('td', {}, s.creds ? ebisuNumber(s.sellCredits) + ' credits' : '-')));
     parts.push(el('section', { class: 'section' }, el('h2', {}, 'Earlier seasons'),
-      nw.oldCreds ? el('p', {}, ebisuNumber(nw.oldCreds) + ' creds from ended seasons can only be sold now: ' + ebisuNumber(nw.oldCredsCredits) + ' credits in all.') : null, el('div', { class: 'table-wrap' }, t)));
+      nw.oldCreds ? el('p', { class: 'dim' }, ebisuNumber(nw.oldCreds) + ' creds from ended seasons can only be sold now: ' + ebisuNumber(nw.oldCredsCredits) + ' credits in all.') : null, el('div', { class: 'table-wrap' }, t)));
   }
   parts.push(plainDetails('ebisu.nightwave.how', 'How we worked it out', el('p', { class: 'dim' }, 'Each rank takes 10,000 standing; a season has 30 ranks (the first Intermission had 15), and every rank past the last is a prestige rank worth 15 creds. Your rank, standing and creds come from your inventory; the rewards of each rank from the WARFRAME Wiki\'s season pages.')));
   return parts;

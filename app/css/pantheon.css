@@ -1142,3 +1142,30 @@ li.reward-item { display: flex; align-items: center; gap: 6px; }
 .ware-valence.dmg-c-Heat { color: #ff8a3d; } .ware-valence.dmg-c-Cold { color: #8fd8ff; } .ware-valence.dmg-c-Electricity { color: #b794ff; } .ware-valence.dmg-c-Toxin { color: #7fd957; }
 .ware-valence.dmg-c-Radiation { color: #f2d04b; } .ware-valence.dmg-c-Magnetic { color: #6fa8ff; } .ware-valence.dmg-c-Viral { color: #e8749e; } .ware-valence.dmg-c-Corrosive { color: #c2d94a; }
 .ware-valence.dmg-c-Gas { color: #a6dda8; } .ware-valence.dmg-c-Blast { color: #ffb45a; }
+/* (s57, the owner) Every syndicate's picture (app/img/syndicates); a dark one on a light tile. */
+.syn-emblem { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 8px; line-height: 0; }
+.syn-emblem .pic { object-fit: contain; }
+.syn-emblem-m { width: 48px; height: 48px; } .syn-emblem-m .pic { width: 44px; height: 44px; }
+.syn-emblem-s { width: 22px; height: 22px; border-radius: 4px; } .syn-emblem-s .pic { width: 20px; height: 20px; }
+.syn-emblem-dark { background: color-mix(in srgb, #e8e2d4 85%, transparent); }
+.ware-cur.syn-emblem { width: 18px; height: 18px; } .ware-cur.syn-emblem .pic { width: 16px; height: 16px; }
+/* (s57, the owner) Standing cards of one size: trade-ins, currencies and notes open over the card; the shop line at the bottom. */
+.ebisu-cards { grid-auto-rows: 270px; }
+.ebisu-cards > .syn-card { height: 270px; overflow: visible; }
+.ebisu-cards > .syn-card .syn-shop { margin-top: auto; }
+.syn-drops { display: flex; flex-wrap: wrap; gap: 6px; }
+.syn-drop > summary { min-height: 28px; padding: 2px 9px; gap: 6px; font-size: var(--fs-0); }
+.syn-drop .shop-drop-body { left: 0; right: auto; }
+.syn-drop .shop-drop-list li { grid-template-columns: 22px 1fr auto auto; }
+.syn-drop li.syn-none { opacity: .55; }
+/* (s57, the owner) The Nightwave tab: the season's head, rank and creds, and the rank rewards as cards of one size. */
+.nw-season { display: flex; align-items: center; gap: 12px; margin: 6px 0 10px; } .nw-season h2 { margin: 0; }
+.nw-meter { display: block; margin-top: 8px; max-width: 280px; }
+.nw-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-rows: 150px; gap: 8px; }
+.nw-card { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; padding: 26px 8px 8px; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: var(--tab-radius); overflow: hidden; }
+.nw-card-rank { position: absolute; top: 6px; left: 8px; font-size: var(--fs-0); font-weight: 700; color: var(--text-dim); }
+.nw-card-pic { line-height: 0; } .nw-card-pic .pic { width: 48px; height: 48px; object-fit: contain; }
+.nw-card-name { font-size: var(--fs-0); line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.nw-card.nw-done { border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: color-mix(in srgb, var(--ok) 10%, var(--panel)); }
+.nw-card.nw-done .nw-card-rank { color: var(--ok); }
+.nw-card.nw-next { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); } .nw-card.nw-next .nw-card-rank { color: var(--accent); }
