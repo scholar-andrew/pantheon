@@ -1,5 +1,14 @@
 # Version history
 
+## 0.1.3
+- Hephaestus: Kitguns and Zaws have full numbers, worked out from their parts with the WARFRAME Wiki's part table; yours are on the Weapon tab and open from a loadout slot, and they take Kitgun or Zaw arcanes.
+- Operator tab: the Tektolyst Artifact is a slot screen (five mod slots and an arcane slot, filled by dragging or clicking). The Loadout tab has an Operator tab with your Amp, artifact and arcanes, and a button that opens them on the Operator tab.
+- Weapon numbers: Cathode Grace, Grave Spirit, Electric Shield (guns) and Overdrive count as crit buffs; an Adarza Kavat's Cat's Eye adds its critical chance. Tau and Void statuses are counted, and the Electricity status when Magnetic breaks shields.
+- Add a build from text: reads ranks after a mod ("R8", "Rank 8", "(8)", "8/10"), a polarity on a mod's line, arcanes, and on a Warframe its Archon shards and its exalted weapon's mods. The Forma planner counts Jade's second aura slot and lists exalted weapons as items of their own.
+- Kairos: a second tick box (off at first) sends a phone alert once per rotation when a rotating shop has wares you lack. A vaulted relic Varzia sells this rotation says "Varzia sells it now".
+- Ebisu, Nightwave: the season's rewards are one sideways row that goes on into the prestige ranks, starting at your next reward.
+- Update warnings now also cover passives, mods, arcanes and weapons with hand-written rules, and the status cards; new places, factions and missions are learned from the world state.
+
 ## 0.1.2
 - Ebisu, Standing: the Open shop buttons line up on every card. Cards in a row are the same height, and a card grows only when its text needs more room.
 
