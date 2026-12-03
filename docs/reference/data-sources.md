@@ -148,3 +148,9 @@ What players pay each other is in no data from DE. warframe.market publishes the
 - Game files and game memory: never.
 - warframe.market: used for one thing since session s52 (section 12).
 - Community APIs for world state: not used; it comes straight from DE.
+
+## Focus way icons and tree layouts
+`app/img/focus/` holds one icon per Focus way (75), cut from pictures of the game's own Focus screen on 2026-12-03:
+each node's gold kept and the rest made clear (a round cut, so a few waybound icons lose the tip of their top
+ornament). `app/js/focus-tree.js` holds where each way sits in each school's tree and the lines between them, read off
+the same pictures. A way the game adds or moves needs both read again from the game.

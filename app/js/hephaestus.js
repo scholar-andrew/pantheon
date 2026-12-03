@@ -118,7 +118,7 @@ function forgeWikiAlias() {
 }
 function buildForgeIndex() {
   forgeWikiAlias();
-  const indexKey = catalogueBuild + '|' + (account ? account.mods.length + '|' + (account.arsenal || []).length : 0) + '|' + (typeof wiki !== 'undefined' && wiki && wiki.modular ? 'm' : '');
+  const indexKey = catalogueBuild + '|' + (account ? account.mods.length + '|' + (account.arsenal || []).length : 0) + '|' + (typeof wiki !== 'undefined' && wiki && wiki.modular ? 'm' : '') + (typeof wiki !== 'undefined' && wiki && wiki.gear ? 'g' : '');
   if (forgeIndex && forgeIndex.build === indexKey) return forgeIndex;
   // DE's export lists a second Grimoire (its path says Doppelganger: a copy an enemy double carries, with other numbers);
   // it is left out unless the account holds one, so the list has one Grimoire.
@@ -129,6 +129,8 @@ function buildForgeIndex() {
   // (s57) The account's Kitguns and Zaws, each worked out from its parts (PantheonModular, the wiki's part table):
   // one record for each set of parts, which the game does not list as a weapon of its own.
   for (const w of forgeModularWeapons()) if (!weapons.some(x => x.uniqueName === w.uniqueName)) weapons.push(w);
+  // (s57) Each beast's claws (PantheonCompanion.clawsRecord: its first attack from the wiki), so they have a mod screen.
+  for (const w of forgeClawsWeapons()) if (!weapons.some(x => x.uniqueName === w.uniqueName)) weapons.push(w);
   weapons.sort((a, b) => a.name.localeCompare(b.name));
   // (s54) With the mods the game data leaves out (PantheonGameData.MISSING_MODS: Quick Thinking).
   let mods = (typeof PantheonGameData !== 'undefined' && PantheonGameData.withMissingMods ? PantheonGameData.withMissingMods(forgeList('ExportUpgrades')) : forgeList('ExportUpgrades')).filter(m => m.compatName && Array.isArray(m.levelStats) && !/\/Randomized\//.test(m.uniqueName || ''));
@@ -158,10 +160,22 @@ function forgeModularWeapons() {
   for (const a of (account && account.arsenal) || []) { const w = forgeModularWeapon(a.parts); if (w) out.push(w); }
   return out;
 }
+// (s57) The claws of every beast in DE's list (Kubrows, Kavats, Predasites, Vulpaphylas, the Helminth Charger), as
+// weapon records keyed "<beast id>#claws". A beast the wiki gives no attack for has none.
+function forgeClawsWeapons() {
+  if (typeof PantheonCompanion === 'undefined' || typeof wiki === 'undefined' || !wiki || !wiki.gear) return [];
+  const out = [];
+  for (const c of forgeList('ExportSentinels')) {
+    if (!c || c.productCategory !== 'KubrowPets' || !c.name) continue;
+    const rec = PantheonCompanion.clawsRecord(wiki.gear, c, PantheonDamage.SLOTS);
+    if (rec) out.push(rec);
+  }
+  return out;
+}
 
 // The riven type (ExportUpgrades entry) a weapon takes, or null.
 function forgeRivenType(idx, w) {
-  const tail = w && PantheonRiven.typeFor(PantheonWeapon.weaponClass(w));
+  const tail = w && !w.claws && PantheonRiven.typeFor(PantheonWeapon.weaponClass(w));
   if (!tail) return null;
   for (const [id, r] of idx.rivenById) if (id.endsWith('/' + tail)) return r;
   return null;
@@ -1151,13 +1165,15 @@ function renderHephaestus() {
   function drawValence() {
     const w = forge.weaponId && idx.byId.get(forge.weaponId);
     const owned = w && account && account.arsenal.find(a => a.type === w.uniqueName);
-    accountNote.textContent = owned ? 'In your arsenal: rank ' + owned.rank + ', ' + owned.forma + ' Forma' + (owned.valence ? ', ' + owned.valence.element + ' ' + owned.valence.percent + '% (filled in below)' : '') + '.' : (w && account ? 'Not in your arsenal.' : '');
+    accountNote.textContent = owned ? 'In your arsenal: rank ' + owned.rank + ', ' + owned.forma + ' Forma' + (owned.valence ? ', ' + owned.valence.element + ' ' + owned.valence.percent + '% (filled in below)' : '') + '.' : (w && w.claws ? 'A beast\'s own weapon: it comes with the beast and takes the Claws mods. Open it from a loadout\'s Claws slot for the mods your account has on it.' : w && account ? 'Not in your arsenal.' : '');
     const el1 = el('select', { class: 'field field-small', 'aria-label': 'Bonus element' }, el('option', { value: '' }, 'No bonus element'), ...VALENCE_ELEMENTS.map(e => el('option', { value: e }, e)));
     el1.value = forge.valence.element;
     const pc = el('input', { class: 'field field-small', type: 'number', min: '25', max: '60', step: '0.1', 'aria-label': 'Bonus percent', value: String(forge.valence.percent || 60) });
     const update = () => { forge.valence = { element: el1.value, percent: Number(pc.value) || 0 }; recompute(); };
     el1.addEventListener('change', update); pc.addEventListener('change', update);
-    valenceWrap.replaceChildren(el('span', { class: 'dim' }, 'Kuva / Tenet / Coda bonus'), el1, pc, el('span', { class: 'dim' }, '%'));
+    // (s57) A beast's claws have no bonus element.
+    if (w && w.claws) valenceWrap.replaceChildren();
+    else valenceWrap.replaceChildren(el('span', { class: 'dim' }, 'Kuva / Tenet / Coda bonus'), el1, pc, el('span', { class: 'dim' }, '%'));
     const loadMsg = el('span', { class: 'dim', role: 'status' });
     equippedWrap.replaceChildren(loadMsg);
     loadMsg.id = 'forgeLoadMsg';
@@ -2080,7 +2096,7 @@ function renderHephaestus() {
     let ladder = null;
     try { ladder = PantheonLadder.primary(ladderInput); } catch (e) { ladder = null; }
     const heroWho = heroTarget ? { name: forge.target.name, level: heroTarget.level, steelPath: forge.target.steelPath } : null;
-    const headline = heroFigures(ladder, heroWho, { onRampLength: forgePickRamp });
+    const headline = heroFigures(ladder, heroWho, { onRampLength: forgePickRamp, claws: !!(build.weapon && build.weapon.claws) });
     // What each slot adds to the three: worked out just after the page is drawn, then put under each slot's card.
     const shareSig = forgeSig();
     if (ladder && (!forgeShares || forgeShares.sig !== shareSig)) {
@@ -2251,7 +2267,7 @@ function renderHephaestus() {
     maths.push(el('p', { class: 'dim' }, 'Not counted: ' + r.notModelled.join('; ') + '. Formulas: docs/planning/02-codex.md.'));
     // The Mods view: the three figures under the build, so a change shows at once (the words are kept for a screen reader).
     const headText = forgeHeadline(r, versus, fight, forge.target.name, shownLevel, forge.target.steelPath).join(' · ');
-    benchHead.replaceChildren(heroFigures(ladder, heroWho, { compact: true, onRampLength: forgePickRamp }), el('span', { class: 'visually-hidden', role: 'status' }, headText), el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { if (forgeTabs) forgeTabs.showTab('damage'); } }, 'What each figure counts, and every other figure'));
+    benchHead.replaceChildren(heroFigures(ladder, heroWho, { compact: true, onRampLength: forgePickRamp, claws: !!(build.weapon && build.weapon.claws) }), el('span', { class: 'visually-hidden', role: 'status' }, headText), el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { if (forgeTabs) forgeTabs.showTab('damage'); } }, 'What each figure counts, and every other figure'));
     out.push(forgeDetails('maths', 'How we worked it out', ...maths));
     results.replaceChildren(...out);
     drawThoth(w, build, mode);

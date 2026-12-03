@@ -1,0 +1,20 @@
+// Tests for the Focus trees' layout data (app/js/focus-tree.js, s57): read off the game's Focus screen 2026-12-03.
+'use strict';
+
+(function (T) {
+  T('Focus trees: five schools of 15 ways each, every line joins two of its ways, each school has its Tauron Strike, the ten waybound ways are on the trees, and every way has its icon', () => {
+    const trees = window.FOCUS_TREES || (typeof FOCUS_TREES !== 'undefined' ? FOCUS_TREES : null);
+    if (!trees) return false;
+    const all = [];
+    for (const [school, t] of Object.entries(trees)) {
+      const names = t.nodes.map(n => n[0]);
+      if (t.nodes.length !== 15 || new Set(names).size !== 15) return false;
+      if (!t.edges.every(([a, b]) => names.includes(a) && names.includes(b))) return false;
+      if (t.nodes.filter(n => n[3]).length !== 1 || !/Tauron Strike$/.test(t.nodes.find(n => n[3])[0])) return false;
+      if (!t.nodes.every(n => n[1] > 0 && n[1] < t.w && n[2] > 0 && n[2] < t.h)) return false;
+      all.push(...names);
+    }
+    const icon = n => { const x = new XMLHttpRequest(); x.open('HEAD', '../../app' + focusIconUrl(n), false); x.send(); return x.status === 200; };
+    return Object.keys(trees).sort().join() === 'Madurai,Naramon,Unairu,Vazarin,Zenurik' && FOCUS_WAYBOUND.every(n => all.includes(n)) && all.every(icon) && focusIconUrl("Killer's Rush") === '/img/focus/killer-s-rush.png';
+  });
+})(window.PantheonTest);

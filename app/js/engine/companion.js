@@ -212,7 +212,19 @@
     if (!a || !(a.total > 0) || !Array.isArray(slots)) return null;
     const dps = new Array(Math.max(20, slots.length)).fill(0);
     for (const t of a.types) { const i = slots.indexOf(t.type); if (i >= 0) dps[i] = t.value; }
-    return { name: a.name || 'Claws', uniqueName: (c && c.uniqueName ? c.uniqueName : '') + '#claws', productCategory: 'Melee', damagePerShot: dps, totalDamage: a.total, criticalChance: a.critChance, criticalMultiplier: a.critMultiplier, procChance: a.statusChance, fireRate: 1 };
+    // (s57) It carries `claws`: the mod kinds it takes (PantheonWeapon.modFits), so the Weapon tab gives it a mod screen
+    // of its own. DE's mods say which (ExportUpgrades compatName, 2026-10-28 data): "Claws" for every beast, "Kavat
+    // Claws" (Swipe), "Kubrow Claws" (Mecha Overdrive) and "Helminth Claws" (Strain Fever) for those only.
+    const name = String((c && c.name) || '').trim();
+    return { name: (name ? name + ' claws' : a.name || 'Claws'), uniqueName: (c && c.uniqueName ? c.uniqueName : '') + '#claws', productCategory: 'Melee', damagePerShot: dps, totalDamage: a.total, criticalChance: a.critChance, criticalMultiplier: a.critMultiplier, procChance: a.statusChance, fireRate: 1,
+      claws: { of: c && c.uniqueName ? c.uniqueName : '', compats: clawsCompats(c) } };
+  }
+  function clawsCompats(c) {
+    const name = String((c && c.name) || ''), out = ['Claws'];
+    if (/ Kavat$/.test(name)) out.push('Kavat Claws');
+    if (/ Kubrow$/.test(name) || name === 'Helminth Charger') out.push('Kubrow Claws');
+    if (name === 'Helminth Charger') out.push('Helminth Claws');
+    return out;
   }
   // Its own precepts: the mods only it (or its plain cousin, or its kind of robot) takes, with their words at the top
   // rank. These are a companion's abilities; Pantheon shows what they say and does not turn them into numbers.

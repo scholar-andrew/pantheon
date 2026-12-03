@@ -23,6 +23,15 @@
   const PRIMARY_SHOTGUNS = ['Catchmoon', 'Sporelacer'];
   const TRIGGERS = { 'Semi-Auto': 'SEMI', Auto: 'AUTO', Held: 'HELD', Charge: 'CHARGE', Burst: 'BURST' };
   const ZAW_SLOTS = { OneHanded: 'one-handed', TwoHanded: 'two-handed' };
+  // (s57) Where the game's Arsenal shows otherwise than the wiki's part table (read in the game 2026-12-03, base stats
+  // of four Kitguns and two Zaws; Catchmoon, Tombfinger and the Zaws Cyath and Sepfahn agreed in every number):
+  //   - A beam chamber (trigger Held: Gaze, Vermisplicer) has its range copied into its fire rate in the table (the two
+  //     columns are the same). The game shows a Gaze on a Haymaker grip at fire rate 12 with a range of 21 m, so a beam
+  //     is taken at 12 a second whatever the grip (the other grips, and the primary beams, not seen in the game).
+  //   - A Rattleguts with a Splat loader (magazine "High") holds 67 in the game, 64 in the table. Its other sizes, and
+  //     the primary Rattleguts, not seen in the game.
+  const BEAM_FIRE_RATE = 12;
+  const GAME_MAGAZINE = { kitgunSecondary: { Rattleguts: { High: 67 } } };
 
   function damageArray(byType) {
     const arr = SLOTS.map(() => 0);
@@ -60,8 +69,8 @@
       criticalChance: round((Number(c.CritChance) || 0) + (Number(l.CritChance) || 0), 4),
       criticalMultiplier: round((Number(c.CritMultiplier) || 0) + (Number(l.CritMultiplier) || 0), 4),
       procChance: round((Number(c.StatusChance) || 0) + (Number(l.StatusChance) || 0), 4),
-      fireRate: Number((c.FireRate || {})[id.grip]) || 0,
-      magazineSize: Number((c.Magazine || {})[l.Magazine]) || 0,
+      fireRate: c.Trigger === 'Held' ? BEAM_FIRE_RATE : Number((c.FireRate || {})[id.grip]) || 0,
+      magazineSize: Number(((GAME_MAGAZINE[id.kind] || {})[id.chamber] || {})[l.Magazine]) || Number((c.Magazine || {})[l.Magazine]) || 0,
       reloadTime: Number(l.Reload) || 0,
       multishot: Number(c.Multishot) || 1,
       trigger: TRIGGERS[c.Trigger] || 'AUTO',
@@ -92,8 +101,9 @@
       procChance: round((Number(s.StatusChance) || 0) + (Number(l.StatusChance) || 0), 4),
       fireRate: round((Number(g.Speed) || 0) + (Number(s.Speed) || 0) + (Number(l.Speed) || 0), 3),
       omegaAttenuation: Number(s.Disposition) || 1,
-      modular: { kind: 'zaw', slot: 'melee', hand: ZAW_SLOTS[hand], type: (s.Type || {})[hand] || '', parts: { strike: id.strike, grip: id.grip, link: id.link },
-        slide: round(all * (Number((((s.Multi || {})[hand]) || {}).Slide) || 0), 1) }
+      // (Its heavy, slam and slide attacks and its reach are those of its kind of weapon, type: PantheonWeapon.meleeFacts.
+      // The table's Slide multiplier is from before the melee rework: the game shows a slide attack of twice a hit.)
+      modular: { kind: 'zaw', slot: 'melee', hand: ZAW_SLOTS[hand], type: (s.Type || {})[hand] || '', parts: { strike: id.strike, grip: id.grip, link: id.link } }
     };
   }
 

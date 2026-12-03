@@ -9,7 +9,7 @@
 
 const FRAME_SENS_TOP = 4;
 const framePlanner = {
-  frame: '', owned: false, squad: true, helminthOn: true, invigOn: true, shardsOn: true, forma: true, rankBy: 'game',
+  frame: '', owned: false, squad: true, helminthOn: true, invigOn: true, shardsOn: true, forma: true, rankBy: 'game', focusOn: true,
   bodyShare: (typeof plannerStore !== 'undefined' && plannerStore.get('frameBodyShare', 50)),   // percent of the time played as the other body (plan 23)
   anchorMods: [], anchorArcanes: [], anchorHelminth: '', keep: [],
   scoring: (typeof plannerStore !== 'undefined' && plannerStore.get('frameScoring', null)) || null,
@@ -184,7 +184,69 @@ function framePlannerImpetusBox(idx, f) {
     ...m.notes.map(n => el('p', { class: 'dim' }, n)));
 }
 function framePlannerCtx(f) {
-  return { table: wiki.abilities, frame: f.name, frameRow: f.base, entries: framePlannerEntries(), squad: framePlanner.squad, scoring: framePlanner.scoring, statusCount: Math.max(1, framePlannerStatusTypes(f).length) };
+  return { table: wiki.abilities, frame: f.name, frameRow: f.base, entries: framePlannerEntries(), squad: framePlanner.squad, scoring: framePlanner.scoring, statusCount: Math.max(1, framePlannerStatusTypes(f).length),
+    focusEffects: frameFocus().effects };
+}
+// (s57) The planner's search, scores and results: with the Focus school's ways counted while its box is ticked.
+function framePlannerScoreCtx(f) { return Object.assign(framePlannerCtx(f), { focusOn: !!framePlanner.focusOn }); }
+// (s57, the owner: "account for what each focus school provides a loadout") The Focus school counted on a Warframe and
+// its weapons: 'auto' (the loadout's own school when one is open, else the account's active one), 'none', or a school.
+// Kept in this browser. What it gives is PantheonAmp.focusForWarframe: the account's unlocked ways at their ranks, or
+// every way of the school at its top rank with no account. None of it shows in the game's Arsenal, so it counts in
+// "All on" (and a weapon's Focus buffs while ticked).
+let frameFocusChoice = (() => { try { return localStorage.getItem('pantheon.frameFocus') || 'auto'; } catch (e) { return 'auto'; } })();
+const frameFocusKept = { key: '', value: null };
+function frameFocusSchool() {
+  const A = typeof PantheonAmp !== 'undefined' ? PantheonAmp : null;
+  if (!A || frameFocusChoice === 'none') return '';
+  if (A.SCHOOLS.includes(frameFocusChoice)) return frameFocusChoice;
+  const lo = typeof forgeLoadout !== 'undefined' && forgeLoadout && forgeLoadout.lo && typeof PantheonLoadout !== 'undefined' && PantheonLoadout.filled(forgeLoadout.lo) ? forgeLoadout.lo.focus : '';
+  const acc = typeof account !== 'undefined' && account && account.summary && account.summary.focus ? account.summary.focus.active : '';
+  return A.SCHOOLS.includes(lo) ? lo : A.SCHOOLS.includes(acc) ? acc : '';
+}
+function frameFocus() {
+  const A = typeof PantheonAmp !== 'undefined' ? PantheonAmp : null, school = frameFocusSchool();
+  const table = typeof gameFiles !== 'undefined' && gameFiles && gameFiles.ExportUpgrades ? gameFiles.ExportUpgrades.ExportFocusUpgrades || [] : [];
+  const ways = typeof account !== 'undefined' && account && account.summary && account.summary.focus && Array.isArray(account.summary.focus.ways) && account.summary.focus.ways.length ? account.summary.focus.ways : null;
+  const key = school + '|' + table.length + '|' + (ways ? ways.length + ':' + ways.reduce((n, w) => n + (Number(w.level) || 0), 0) : 'top');
+  if (frameFocusKept.key !== key) { frameFocusKept.key = key; frameFocusKept.value = A && school && table.length ? Object.assign(A.focusForWarframe(table, ways, school), { fromAccount: !!ways }) : { school: '', effects: [], words: [], fromAccount: false }; }
+  return frameFocusKept.value;
+}
+function frameFocusPick(v) {
+  frameFocusChoice = v || 'auto';
+  try { localStorage.setItem('pantheon.frameFocus', frameFocusChoice); } catch (e) { /* this page only */ }
+  framePlanner.results = null;
+}
+// What the school gives a weapon, as buffs to tick (off at first, as the game's Arsenal shows none): Naramon's melee
+// critical chance (a mod's percent), Madurai's Phoenix Talons (every physical type, like IPS mods).
+function frameFocusWeaponBuffs() {
+  return frameFocus().effects.filter(e => e.target === 'weapon').map(e => e.stat === 'critChance'
+    ? { ability: e.name, kind: 'critChance', how: 'critMod', amount: e.value, only: e.only || '', on: false, words: 'Focus way' + (e.note ? ', ' + e.note : '') + ', added to the mods\' critical chance' }
+    : { ability: e.name, kind: 'damage', how: 'physical', amount: e.value, only: e.only || '', on: false, words: 'Focus way, all mission long; added to the physical mods' });
+}
+// What the school gives, in words, one line a way: "Stone Skin (Unairu): +200 armour, all mission long".
+function frameFocusLine(e) {
+  const pct = v => '+' + Math.round(v * 1000) / 10 + '%';
+  const what = e.stat === 'armor' ? '+' + Math.round(e.value) + ' armour' : e.stat === 'energy' ? '+' + Math.round(e.value) + ' energy' : e.stat === 'energyRegen' ? '+' + e.value + ' energy a second'
+    : e.stat === 'strength' ? pct(e.value) + ' Ability Strength' : e.stat === 'duration' ? pct(e.value) + ' Ability Duration' : e.stat === 'castSpeed' ? pct(e.value) + ' casting speed'
+    : e.stat === 'critChance' ? pct(e.value) + ' melee critical chance' : e.stat === 'physical' ? pct(e.value) + ' physical damage on its weapons (not abilities)' : pct(e.value) + ' ' + e.stat;
+  return e.name + ': ' + what + (e.note ? ' (' + e.note + ')' : '') + (e.always ? ', all mission long' : ', while it is up');
+}
+// The Warframe tab's Focus row: the school chosen and what it gives, with the ways not turned into numbers in words.
+function frameFocusBox(redraw) {
+  const A = typeof PantheonAmp !== 'undefined' ? PantheonAmp : null;
+  if (!A) return null;
+  const fx = frameFocus(), school = frameFocusSchool();
+  const autoName = (() => { const c = frameFocusChoice; frameFocusChoice = 'auto'; const s = frameFocusSchool(); frameFocusChoice = c; return s; })();
+  const pick = el('select', { class: 'field field-small', 'aria-label': 'Focus school counted' }, el('option', { value: 'auto' }, 'Focus school: ' + (autoName ? autoName + ' (the one in use)' : 'the one in use (none)')),
+    el('option', { value: 'none' }, 'No Focus school'), ...A.SCHOOLS.map(s => el('option', { value: s }, s)));
+  pick.value = frameFocusChoice;
+  pick.addEventListener('change', () => { frameFocusPick(pick.value); redraw(); });
+  const lines = fx.effects.map(e => el('li', {}, frameFocusLine(e)));
+  return el('div', { class: 'bench-note focus-box', 'data-focus-school': school || 'none' }, el('div', { class: 'bench-heading' }, 'FOCUS SCHOOL'), el('div', { class: 'row-actions' }, pick),
+    school ? (lines.length ? el('ul', { class: 'lo-extra' }, ...lines) : el('p', { class: 'dim' }, 'None of ' + school + '\'s ways ' + (fx.fromAccount ? 'you have unlocked ' : '') + 'changes these numbers.')) : null,
+    school && fx.words.length ? el('details', { class: 'dim' }, el('summary', {}, 'Also from ' + school + ', not in the numbers (' + fx.words.length + ')'), el('ul', { class: 'lo-extra' }, ...fx.words.map(w => el('li', {}, el('b', {}, w.name + ': '), w.text)))) : null,
+    school ? el('p', { class: 'dim' }, 'Counted in "All on", not in "Arsenal": the game\'s upgrade screen shows no Focus way. ' + (fx.fromAccount ? 'At the ranks you have unlocked.' : 'At each way\'s top rank (no account read).')) : null);
 }
 // The search options for one frame. kind: 'best' (one spoke's own climb), 'pick' (a quick fit) or 'wide'.
 function framePlannerOpts(idx, f, ownedOnly, extra) {
@@ -195,7 +257,8 @@ function framePlannerOpts(idx, f, ownedOnly, extra) {
   if (own && framePlanner.shardsOn) build.shards = (own.shards || []).slice(0, 5).map(s => ({ colour: s.colour, stat: s.stat, tauforged: !!s.tauforged }));
   const held = framePlanner.frame === f.name;
   return Object.assign({
-    ctx: framePlannerCtx(f), build, mods: c.mods, exilus: c.exilus, auras: c.auras, arcanes: c.arcanes,
+    // (s57) With the Focus school's ways counted in the scores when its box is ticked (measure's focusOn).
+    ctx: framePlannerScoreCtx(f), build, mods: c.mods, exilus: c.exilus, auras: c.auras, arcanes: c.arcanes,
     shards: framePlanner.shardsOn && !ownedOnly ? F.SHARDS : [],
     helminth: framePlannerHelminth(ownedOnly), abilities: wiki.abilities.frames[f.name].abilities,
     invigorations: framePlanner.invigOn ? { offense: Object.keys(F.INVIGORATION.offense), utility: Object.keys(F.INVIGORATION.utility) } : null,
@@ -401,7 +464,7 @@ function framePlannerRun() {
   const kitParts = new Map();
   const worthIt = (f, s) => {
     if (s === 'survival') return true;
-    if (!kitParts.has(f.name)) { let m = null; try { m = F.measure(framePlannerCtx(f), F.emptyBuild()).measures; } catch (e) { m = null; } kitParts.set(f.name, m); }
+    if (!kitParts.has(f.name)) { let m = null; try { m = F.measure(framePlannerScoreCtx(f), F.emptyBuild()).measures; } catch (e) { m = null; } kitParts.set(f.name, m); }
     const m = kitParts.get(f.name);
     return !m || !!(m[s] && Object.keys(m[s].parts || {}).length);
   };
@@ -465,7 +528,7 @@ function framePlannerRun() {
     if (raised) saveBests();
     for (const r of results) {
       Object.assign(r, F.rate(r.measures, bests, prof, framePlanner.scoring));
-      r.detail = F.measure(framePlannerCtx(r.frame), r.build).detail;
+      r.detail = F.measure(framePlannerScoreCtx(r.frame), r.build).detail;
       const cap = framePlannerRoom(r.frame, r.ownedOnly); r.forma = cap.forma(r.build); r.polFrom = cap.from;
     }
     const by = r => (framePlanner.rankBy === 'account' ? r.fitAccount : r.fitGame);
@@ -548,7 +611,7 @@ function framePlannerRun() {
     const tested = shown.slice(0, FRAME_SENS_TOP);
     if (tested.length > 1) {
       try {
-        const s = F.sensitivity(tested.map(r => ({ ctx: framePlannerCtx(r.frame), build: r.build })), bests, prof, framePlanner.scoring, framePlanner.rankBy);
+        const s = F.sensitivity(tested.map(r => ({ ctx: framePlannerScoreCtx(r.frame), build: r.build })), bests, prof, framePlanner.scoring, framePlanner.rankBy);
         tested.forEach((r, i) => { r.sens = Object.assign({ rank: i + 1 }, s.cards[i]); });
         framePlanner.sens = { steady: s.steady, n: tested.length, variants: s.variants };
       } catch (e) { framePlanner.sens = null; }
@@ -675,7 +738,9 @@ function framePlannerSection() {
       box('Helminth abilities', () => framePlanner.helminthOn, v => { framePlanner.helminthOn = v; }), ' · ',
       box('Invigorations', () => framePlanner.invigOn, v => { framePlanner.invigOn = v; }), ' · ',
       box('Archon shards', () => framePlanner.shardsOn, v => { framePlanner.shardsOn = v; }), ' · ',
-      box('Forma allowed', () => framePlanner.forma, v => { framePlanner.forma = v; })),
+      box('Forma allowed', () => framePlanner.forma, v => { framePlanner.forma = v; }), ' · ',
+      // (s57) The Focus school's ways in the scores (frameFocus: the school in use, or the Warframe tab's choice).
+      box('Focus school' + (frameFocusSchool() ? ' (' + frameFocusSchool() + ')' : ''), () => framePlanner.focusOn, v => { framePlanner.focusOn = v; })),
     framePlanner.owned ? el('p', { class: 'dim' }, 'Only what you own: your mods at the ranks you have, the Helminth abilities you have fed, and your Warframe\'s own Archon shards as they are.') : '');
 
   // ---- Held fixed (a chosen frame): mods, arcanes, the Helminth ability, abilities to keep ----

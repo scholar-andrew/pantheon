@@ -271,7 +271,7 @@
   // two multiply; base ones add to the damage mods; fire rate buffs add up like fire rate mods.
   function buffSum(buffs, opts) {
     const melee = !!(opts && opts.melee);
-    let faction = 0, mult = 1, rate = 0, base = 0, crit = 0, critMod = 0, critDmg = 0, critDmgFinal = 1;
+    let faction = 0, mult = 1, rate = 0, base = 0, crit = 0, critMod = 0, critDmg = 0, critDmgFinal = 1, physical = 0;
     const extra = {};
     for (const b of buffs || []) {
       if (!b || !b.on || !(Number(b.amount) > 0)) continue;
@@ -283,6 +283,7 @@
       else if (b.kind === 'critDamage') { if (b.how === 'critDmgFinal') critDmgFinal *= 1 + a; else critDmg += a; }
       else if (b.kind === 'damage') {
         if (b.how === 'faction') faction += a;
+        else if (b.how === 'physical') physical += a;   // (s57) every physical type, like IPS mods (Phoenix Talons)
         else if (b.how === 'base') base += a;
         else if ((b.how === 'instance' || b.how === 'element') && b.type) { const k = (b.how === 'instance' ? 'extra' : 'elem') + b.type; extra[k] = (extra[k] || 0) + a; }
         else mult *= 1 + a;
@@ -297,6 +298,7 @@
     if (critMod > 0) out.critChance = critMod;
     if (critDmg > 0) out.critDamage = critDmg;
     if (critDmgFinal > 1) out.critDamageFinal = critDmgFinal - 1;
+    if (physical > 0) out.physicalAll = physical;
     for (const k of Object.keys(extra)) out[k] = extra[k];
     return out;
   }

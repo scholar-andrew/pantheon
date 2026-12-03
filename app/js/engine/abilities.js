@@ -311,6 +311,21 @@
   // "stacks") is conditional and given at its full value ("+0.24% ... Stacks up to 250x" -> 60%, "6% ... up to 72%" ->
   // 72%). What squadmates get is left out (Power Donation: you lose 30%); "casts have 175% Efficiency" (a set value) and
   // anything else not understood is returned with stat null so it can be listed.
+  // (s57) A mod's or arcane's casting speed lines ("+50% Casting Speed": Natural Talent; "+15% Casting Speed": Speed
+  // Drift; "On Low Health: ... +30% Casting Speed for 8s": Final Act), each { value, conditional, text }. An augment's
+  // "Crush gains +50% casting speed" is for one ability and is left out. A line with a trigger is conditional.
+  function castLines(lines) {
+    const out = [];
+    for (const raw of Array.isArray(lines) ? lines : [lines]) {
+      const sentence = String(raw || '').replace(/<[^>]+>/g, '').replace(/\r/g, '').split(/\bSquadmates\b/)[0];
+      if (/Augment:/.test(sentence)) continue;
+      const m = /([+-]?\d+(?:\.\d+)?)%\s+Cast(?:ing)? Speed/i.exec(sentence);
+      if (!m) continue;
+      const conditional = /^\s*On |While|\bfor \d+(\.\d+)?\s*s\b|\bnext\b|[Ss]tack|up to|every/.test(sentence) || /:/.test(sentence);
+      out.push({ value: Number(m[1]) / 100, conditional, text: sentence.trim() });
+    }
+    return out;
+  }
   function statLines(lines) {
     const out = [];
     // One levelStats entry is one statement (its trigger and number may sit on separate lines); what squadmates get
@@ -353,9 +368,12 @@
     // (The WARFRAME Wiki, Arcane Impetus: 14 kinds at most, 13 without the Void status.)
     const statusCount = Math.max(1, Math.min(14, Math.floor(Number(p.statusCount) || 1)));
     const stats = { strength: 1, duration: 1, range: 1, efficiency: 1 }, byKey = {}, sources = [], unread = [];
+    // (s57) Casting speed: kept apart from the four (no ability stat of the game's upgrade screen), 1 = normal.
+    let castSpeed = 1;
     const add = s => {
       sources.push(s);
       if (!s.counted) return;
+      if (s.stat === 'castSpeed') { castSpeed += s.value; return; }
       if (s.onlyKey) { const k = (byKey[s.onlyKey] = byKey[s.onlyKey] || {}); k[s.stat] = (k[s.stat] || 0) + s.value; }
       else stats[s.stat] += s.value;
     };
@@ -378,6 +396,10 @@
         const times = l.perStatus ? statusCount : 1;
         add({ id, name: entry.name + boostNote + (l.perStatus ? ' (' + statusCount + (statusCount === 1 ? ' kind' : ' kinds') + ' of status from your abilities)' : ''), kind, stat: l.stat, value: l.value * boost * times, conditional: l.conditional, counted: !l.conditional || !!use[id], onlyKey: l.onlyKey, text: l.text, perStatus: !!l.perStatus, statusCount: l.perStatus ? statusCount : null });
       });
+      castLines(levels[r].stats || []).forEach((l, j) => {
+        const id = kind + ':' + (entry.uniqueName || entry.name) + ':cast' + j;
+        add({ id, name: entry.name + boostNote, kind, stat: 'castSpeed', value: l.value * boost, conditional: l.conditional, counted: !l.conditional || !!use[id], onlyKey: null, text: l.text });
+      });
     };
     (p.mods || []).forEach((x, i) => x && upgrade(x.mod, x.rank, 'mod', i));
     (p.arcanes || []).forEach((x, i) => x && upgrade(x.arcane, x.rank, 'arcane', i));
@@ -386,6 +408,12 @@
       if (!hit || s.colour !== 'Crimson') return;
       add({ id: 'shard:' + i, name: (s.tauforged ? 'Tauforged ' : '') + s.colour + ' Archon Shard', kind: 'shard', stat: hit[0], value: hit[1] * (s.tauforged ? 1.5 : 1), conditional: false, counted: true, onlyKey: null, text: s.stat });
     });
+    // (s57) p.extra: sources from outside the build (the Focus school's ways, target 'ability'): { id, name, stat
+    // (strength, duration, range, efficiency), value, conditional, text }; a conditional one counts when `use` has it.
+    for (const x of p.extra || []) {
+      if (!x || x.target && x.target !== 'ability' || !(x.stat in stats || x.stat === 'castSpeed')) continue;
+      add({ id: x.id, name: x.name, kind: x.kind || 'focus', stat: x.stat, value: Number(x.value) || 0, conditional: !!x.conditional, counted: !x.conditional || !!use[x.id], onlyKey: null, text: x.text || '', note: x.note || '' });
+    }
     // A frame carries one offense and one utility invigoration at once (Strength / Duration / Range are offense,
     // Efficiency is utility), so `invigorations` is a list; `invigoration` (one stat) is still taken.
     const invs = [].concat(p.invigorations || [], p.invigoration ? [p.invigoration] : []).filter((s, i, all) => INVIGORATIONS[s] != null && all.indexOf(s) === i);
@@ -395,7 +423,7 @@
     // (s54) The sum of tenths and hundredths lands a hair under the number meant (1 + 0.55 - 0.275 + 0.15 =
     // 1.4249999...), and the page then showed 142% where the game shows 143% (an Oberon, 2026-11-29).
     for (const k of Object.keys(stats)) stats[k] = Math.round(stats[k] * 1e9) / 1e9;
-    return { stats, byKey, sources, unread };
+    return { stats, byKey, sources, unread, castSpeed: Math.round(castSpeed * 1e9) / 1e9 };
   }
   // (s52) The kinds of status effect a Warframe's abilities can inflict, for Arcane Impetus ("Unique Status Effects
   // from Abilities"): every damage type its abilities' rows name (all the parts of a multi-part ability), the

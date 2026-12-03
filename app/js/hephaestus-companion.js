@@ -144,7 +144,7 @@ function gearBench(def) {
     const hits = C().attacksOf(G, c);
     if (hits.length) parts.push(el('h3', {}, 'Its own attacks'), el('div', { class: 'comp-cards' }, ...hits.map(a => el('div', { class: 'card' }, el('h2', {}, a.name), el('div', { class: 'value' }, num(a.total) + ' a hit'),
       el('div', { class: 'note' }, a.types.map(t => num(t.value) + ' ' + t.type).join(', ') + ' \u00b7 critical ' + Math.round(a.critChance * 100) + '% at ' + a.critMultiplier + '\u00d7 \u00b7 status ' + Math.round(a.statusChance * 100) + '% \u00b7 about ' + num(a.average) + ' a hit with critical hits counted')))),
-      el('p', { class: 'dim' }, 'Before any mod: Claws mods go on the beast\'s own weapon, which has no mod screen here yet. How often it attacks is not in the data, so there is no damage a second.'));
+      el('p', { class: 'dim' }, 'Before any mod: Claws mods go on the beast\'s own weapon, which has its own mod screen on the Weapon tab ("' + nameOf(c) + ' claws"). How often it attacks is not in the data, so there is no damage a second.'));
     if (r.needsFrame) parts.push(el('p', { class: 'lo-message', role: 'status' }, 'A Link mod is fitted, and it gives a share of your Warframe\'s numbers. Type them below, or open the companion from a loadout, and its share is counted.'
       + (def.link && typeof frameForgeFrame === 'function' && frameForgeFrame() ? ' (The bars under the mods already take them from ' + frameForgeFrame().name + ' on the Warframe tab.)' : '')));
 
@@ -261,7 +261,7 @@ function gearBench(def) {
       + (def.link ? ' (Enhanced Vitality, Calculated Redirection, Metal Fiber), plus a Link mod\'s share of your Warframe\'s figure. Two things are assumed and not checked against the game: that a Link mod\'s share is not raised by the percent mods, and that the game data\'s figures are the ones the Arsenal shows at your companion\'s rank.'
         : '. Its own figure is the one at full rank: the game data\'s, plus what it gains by ranking up (health, shields and 50 energy). An ability stat starts at 100% and the mods\' percents are added. Checked against the game\'s Arsenal for a Voidrig and an Amesha.')),
       el('p', { class: 'dim' }, 'Capacity: the WARFRAME Wiki lists which polarities its slots carry, not which slots, so every mod is counted where it drains least; the game may hold a mod on a worse slot until you move it.'),
-      el('p', { class: 'dim' }, 'Not worked out: ' + (def.link ? 'how often it attacks, what its precepts do in numbers, a beast\'s claw mods, shield recharge' : 'its abilities in numbers, its movement, shield recharge') + '.')));
+      el('p', { class: 'dim' }, 'Not worked out: ' + (def.link ? 'how often it attacks, what its precepts do in numbers, shield recharge (a beast\'s claw mods are on the Weapon tab, under its claws)' : 'its abilities in numbers, its movement, shield recharge') + '.')));
     state.wrap = el('section', { class: 'section comp-forge' }, el('h2', {}, nameOf(c)), ...parts);
     return state.wrap;
   }

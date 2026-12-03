@@ -421,7 +421,7 @@ function frameStatInfo(key, ctx) {
   const srcOf = () => {
     const S0 = ctx.sources;
     if (!S0) return [];
-    const isAbility = ['strength', 'duration', 'range', 'efficiency'].includes(key), k = key;
+    const isAbility = ['strength', 'duration', 'range', 'efficiency', 'castSpeed'].includes(key), k = key;
     if (!isAbility && !['health', 'shield', 'armor', 'energy', 'sprint'].includes(k)) return [];
     const a0 = (isAbility ? S0.ability : S0.frame) || [], a1 = (isAbility ? S0.abilityOn : S0.frameOn) || a0;
     const say = x => (x.how === 'flat' ? infoSigned(0, '')(x.value) : x.how === 'times' ? 'x' + infoFix(2)(x.value) : infoSigned(1, '%')(x.value * 100));
@@ -506,6 +506,10 @@ function frameStatInfo(key, ctx) {
       return card('Ability efficiency', infoP('Lowers what abilities cost.'),
         infoPoint('Abilities cost ', ...two(I.costShare(a.efficiency), a1 ? I.costShare(a1.efficiency) : null, pctT), ' of their listed energy.'),
         infoPoint('The game stops at 175% Efficiency: a quarter of the cost. Below 25% Efficiency nothing costs more than 175%.'));
+    case 'castSpeed':
+      // (s57) ctx.castSpeed: [arsenal, all on] (PantheonAbilities.buildStats' castSpeed).
+      return card('Casting speed', infoP('How fast the Warframe plays an ability\'s cast. 100% is normal; 150% casts in two thirds of the time. The game\'s upgrade screen does not show it.'),
+        infoPoint(...two((ctx.castSpeed || [1])[0], (ctx.castSpeed || [])[1], pctT), '.'));
     default: return null;
   }
 }

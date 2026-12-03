@@ -275,7 +275,9 @@ function frameForgeAbilityBuffs(idx, f) {
     frameForgeBuffCache.key = key; frameForgeBuffCache.list = list;
   }
   const on = frameForge.buffsOn || {};
-  return frameForgeBuffCache.list.map(b => Object.assign({}, b, { on: !!on[b.ability + '|' + b.kind] }));
+  // (s57) With what the Focus school gives the Warframe's own weapons (exalted ones): ticks like the ability buffs.
+  const focus = typeof frameFocusWeaponBuffs === 'function' ? frameFocusWeaponBuffs() : [];
+  return frameForgeBuffCache.list.concat(focus).map(b => Object.assign({}, b, { on: !!on[b.ability + '|' + b.kind] }));
 }
 function frameForgeBuffTicks(idx, f, redraw) {
   const buffs = frameForgeAbilityBuffs(idx, f);
@@ -508,7 +510,9 @@ function frameForgeDraw() {
       }
       if (typeof forgeLoadoutThing === 'function' && forgeLoadout && forgeLoadout.lo) archgun = !!forgeLoadoutThing('archgun');
     } catch (e) { secondary = null; }
-    const econCtx = Object.assign({}, framePlannerCtx(f), { companionMods: compMods, secondary, archgun });
+    // (s57) The loadout in a mission: its Focus school's ways count (frameFocus), so its energy a second has Wellspring.
+    const econCtx = Object.assign({}, framePlannerCtx(f), { companionMods: compMods, secondary, archgun, focusOn: true });
+    const econFocus = typeof frameFocusSchool === 'function' && frameFocus().effects.length ? frameFocusSchool() : '';
     const econBuild = frameForgeEngineBuild(idx);
     setTimeout(() => {
       if (!grid.isConnected) return;
@@ -536,6 +540,7 @@ function frameForgeDraw() {
         'The loadout: survival ' + Math.round(b.survival).toLocaleString('en-US') + ', ' + one(b.energy) + ' energy a second' + (b.runsOn === 'energy' && b.energyNeeded ? ' (its abilities want ' + one(b.energyNeeded) + ')' : '') + ', ' + one(b.health) + ' health a second'
           + ', ' + one(b.shield) + ' shields a second' + (b.maxShield ? ' (of ' + Math.round(b.maxShield).toLocaleString('en-US') + ')' : '')
           + (hasOg ? ', ' + one(b.overguard) + ' Overguard a second' : '') + (hasHeld ? ', ' + Math.round(b.overguardHeld).toLocaleString('en-US') + ' Overguard held' : '')
+          + (econFocus ? ', with what ' + econFocus + ' gives counted' : '')
           // Each Overguard source: how it is worked out and how it refills.
           + (b.overguardPlan || []).map(s => '. ' + s.name + ': ' + s.how + ' (' + s.refill + (s.multipliers && s.multipliers.length ? '; ' + s.multipliers.join('; ') : '') + ')').join('')
           + (comp ? ', with ' + companionBench.nameOf(comp) + '’s mods from the Companion tab' : '; put a companion on the Companion tab to count its mods') + '.'
@@ -690,12 +695,15 @@ function frameForgeDraw() {
       // The cards show both ends too.
       tipCtx.on = on && on.turnedOn.length ? { stats: s1, ability: a1, survival: sv1 } : null;
       // And what adds to each stat, at both ends.
+      tipCtx.castSpeed = [d0.abilityStats.castSpeed || 1, on ? on.abilityStats.castSpeed || 1 : null];
       tipCtx.sources = { frame: d0.frameStats.sources, frameOn: on ? on.frameStats.sources : d0.frameStats.sources, ability: d0.abilityStats.sources, abilityOn: on ? on.abilityStats.sources : d0.abilityStats.sources, base: d0.frameStats.base };
       const sprintText = v => String(Math.round((Number(v) || 0) * 100) / 100), none = v => (v ? n0(v) : 'none');
       table.append(el('tr', { class: 'bench-cols' }, el('th', {}, ''), el('th', { title: 'What the game\'s arsenal shows: no conditional counted.' }, 'Arsenal'), el('th', { title: 'With every conditional of this build turned on.' }, 'All on')));
       for (const [key, label, v, w, text] of [['health', 'Health', s0.health, s1 && s1.health, n0], ['shield', 'Shields', s0.shield, s1 && s1.shield, none], ['armor', 'Armour', s0.armor, s1 && s1.armor, n0], ['energy', 'Energy', s0.energy, s1 && s1.energy, none],
         ['sprint', 'Sprint speed', s0.sprint, s1 && s1.sprint, sprintText], ['effective', 'Effective health', d0.survival.effectiveHealth, ehp1, n0],
-        ['strength', 'Strength', a0.strength, a1 && a1.strength, pc], ['duration', 'Duration', a0.duration, a1 && a1.duration, pc], ['range', 'Range', a0.range, a1 && a1.range, pc], ['efficiency', 'Efficiency', a0.efficiency, a1 && a1.efficiency, pc]]) {
+        ['strength', 'Strength', a0.strength, a1 && a1.strength, pc], ['duration', 'Duration', a0.duration, a1 && a1.duration, pc], ['range', 'Range', a0.range, a1 && a1.range, pc], ['efficiency', 'Efficiency', a0.efficiency, a1 && a1.efficiency, pc],
+        // (s57) Casting speed (not on the game's upgrade screen): mods such as Natural Talent, and the Focus school.
+        ['castSpeed', 'Cast speed', d0.abilityStats.castSpeed || 1, on ? on.abilityStats.castSpeed || 1 : null, pc]]) {
         const same = w == null || Math.abs(Number(w) - Number(v)) < 5e-4 * Math.max(1, Math.abs(Number(v)));
         table.append(infoTip(el('tr', key === 'strength' ? { class: 'bench-dmg-first' } : {}, el('td', {}, label), el('td', {}, text(v)), el('td', { class: 'bench-full' + (same ? ' bench-same' : '') }, w == null ? '\u2014' : text(w))), () => frameStatInfo(key, tipCtx)));
       }
@@ -728,6 +736,8 @@ function frameForgeDraw() {
   };
   const mainStats = statsFor(shownFrame, engineBuild, Object.assign({}, frameForge, { aura2: otherBody ? frameForgeExtra(otherBody.id).aura : null }), { own, heading: bodies ? shownName.toUpperCase() : 'WARFRAME', kit: bodies ? shownName : null });
   const measured = mainStats.measured, statsBox = mainStats.box;
+  // (s57) The Focus school counted in "All on" (frame-planner-ui.js frameFocusBox), under the main body's numbers.
+  if (typeof frameFocusBox === 'function') { const fb = frameFocusBox(frameForgeDraw); if (fb) statsBox.append(fb); }
   const conflicts = PantheonWeapon.modConflicts([frameForge.aura, frameForge.exilus].concat(frameForge.mods).map((s, i) => s && (i === 0 ? idx.auraById : idx.modById).get(s.id)).filter(Boolean));
   parts.push(el('section', { class: 'section' }, el('h2', {}, 'Upgrades'),
     el('div', { class: 'bench' }, el('div', { class: 'bench-title' }, el('span', { class: 'bench-name' }, 'UPGRADES / ' + (bodies ? shownName.toUpperCase() + ' (' + f.name.toUpperCase() + ')' : f.name.toUpperCase()), el('span', { class: 'bench-rank-tag', title: own ? 'Its rank, from your arsenal.' : 'Not yours: taken at rank 30.' }, '[' + (own ? own.rank : 30) + ']')), clearSelection('heph-frame'), own ? fittingsStrip(own, 'warframe') : null,

@@ -54,4 +54,41 @@
     return W.arcaneFits(arc('Pax Bolt'), kit) && W.arcaneFits(arc('Secondary Deadhead'), kit) && !W.arcaneFits(arc('Exodia Force'), kit) &&
       W.arcaneFits(arc('Exodia Force'), zw) && W.arcaneFits(arc('Melee Influence'), zw) && !W.arcaneFits(arc('Pax Bolt'), zw) && !W.arcaneFits(arc('Pax Bolt'), pistol);
   });
+
+  // (s57) Four Kitguns in the game's Arsenal, 2026-12-03 (base stats): Haymaker, Catchmoon, Killstream: fire rate 1.17, magazine 7, reload 1.3 s, 35%, 2.3x, status 13%, Impact 191, Heat 269; Ramble, Rattleguts,
+  // Splat: 8.83, magazine 67, 1.7 s, 33%, 2.3x, 11%, Total 27; Haymaker, Gaze, Splat:
+  // fire rate 12, magazine 43, 39%, 2.3x, 17%, Total 20; Haymaker, Tombfinger, Slapneedle: 2.17,
+  // magazine 15, 31%, 2.1x, 20%, a hit of 91 and a blast of 89 (180 together, as Pantheon counts a launcher).
+  T('Modular: four Kitguns as the game\'s Arsenal shows them (a beam at fire rate 12, a Rattleguts on a Splat loader holding 67)', () => {
+    const t = table(), w = p => M.weapon(t, p);
+    const aw = w(['Catchmoon', 'Haymaker', 'Killstream']), ff = w(['Rattleguts', 'Ramble', 'Splat']), zp = w(['Gaze', 'Haymaker', 'Splat']), te = w(['Tombfinger', 'Haymaker', 'Slapneedle']);
+    return aw.fireRate === 1.17 && aw.magazineSize === 7 && aw.reloadTime === 1.3 && near(aw.criticalChance, 0.35) && near(aw.criticalMultiplier, 2.3) && near(aw.procChance, 0.13) && aw.damagePerShot[0] === 191 && aw.damagePerShot[3] === 269 &&
+      ff.fireRate === 8.83 && ff.magazineSize === 67 && ff.reloadTime === 1.7 && near(ff.criticalChance, 0.33) && near(ff.procChance, 0.11) && near(ff.totalDamage, 27) &&
+      zp.fireRate === 12 && zp.magazineSize === 43 && near(zp.criticalChance, 0.39) && near(zp.procChance, 0.17) && near(zp.totalDamage, 20) && w(['Vermisplicer', 'Gibber', 'Splat']).fireRate === 12 &&
+      te.fireRate === 2.17 && te.magazineSize === 15 && near(te.criticalChance, 0.31) && near(te.criticalMultiplier, 2.1) && near(te.procChance, 0.2) && near(te.totalDamage, 180);
+  });
+
+  // (s57) Two Zaws in the game's Arsenal, 2026-12-03: Jayap, Cyath, Ekwana II Jai: Total 244, heavy
+  // 1,464, slam 488, heavy slam 732, slide 488, reach 3 m; Peye, Sepfahn, Vargeet II Jai: Total 218,
+  // heavy 1,090, slam 436, heavy slam 654, slide 436, reach 2.5 m.
+  T('Modular: a Zaw\'s heavy, slam and slide attacks and reach are its kind of weapon\'s (a polearm, a nikana), as the game shows', () => {
+    const t = table();
+    const x = new XMLHttpRequest(); x.open('GET', '../../app/data/wiki/weapon-melee.json', false); x.send(); W.useMeleeFacts(JSON.parse(x.responseText));
+    const one = (p, heavy, slam, hslam, slide, reach) => {
+      const w = M.weapon(t, p), f = W.meleeFacts(w), r = W.computeWeapon({ weapon: w, mods: [], conditions: {} });
+      return near(r.heavy.perHit, heavy, 1) && near(r.slam.hit, slam, 1) && near(r.slam.heavyHit, hslam, 1) && near(r.slide.hit, slide, 1) && f.reach === reach && f.windUp === null;
+    };
+    const ok = one(['Cyath', 'Jayap', 'Ekwana II Jai'], 1464, 488, 732, 488, 3) && one(['Sepfahn', 'Peye', 'Vargeet II Jai'], 1090, 436, 654, 436, 2.5);
+    W.useMeleeFacts(null);
+    return ok;
+  });
+
+  T('Claws: a beast\'s claws take the Claws mods (and its own kind\'s), not other melee mods, postures or arcanes, and have no combo counter', () => {
+    const gear = { companions: { '/t/Smeeta': { attacks: [{ name: 'Smeeta Claws', damage: { Slash: 50 }, critChance: 0.2, critMultiplier: 2, statusChance: 0.1 }] } } };
+    const rec = window.PantheonCompanion.clawsRecord(gear, { uniqueName: '/t/Smeeta', name: 'Smeeta Kavat' }, window.PantheonDamage.SLOTS);
+    const mod = (compatName, type) => ({ name: 'm', compatName, type: type || 'MELEE', levelStats: [{ stats: ['+10% Melee Damage'] }] });
+    return rec.name === 'Smeeta Kavat claws' && rec.uniqueName === '/t/Smeeta#claws' && W.modFits(mod('Claws'), rec) && W.modFits(mod('Kavat Claws'), rec) && !W.modFits(mod('Kubrow Claws'), rec) &&
+      !W.modFits(mod('Melee'), rec) && !W.modFits(mod('Claws', 'STANCE'), rec) && !W.arcaneFits({ name: 'Melee Influence', levelStats: [{ stats: ['x'] }] }, rec) && W.hasCombo(rec) === false &&
+      window.PantheonCompanion.clawsRecord(gear, { uniqueName: '/t/Smeeta', name: 'Helminth Charger' }, window.PantheonDamage.SLOTS).claws.compats.join() === 'Claws,Kubrow Claws,Helminth Claws';
+  });
 })(window.PantheonTest);

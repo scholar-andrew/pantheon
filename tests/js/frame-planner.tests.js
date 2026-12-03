@@ -116,4 +116,57 @@
     return Math.abs(calmA.strength - 1) < 1e-9 && Math.abs(on.abilityStats.stats.strength - 1.3) < 1e-9 && calmS.armor === 100 && on.frameStats.stats.armor === 300 && on.frameStats.stats.health === calmS.health &&
       on.turnedOn.join() === 'Made-up Might,Made-up Guard' && none.turnedOn.length === 0 && none.frameStats.stats.health === 400;
   });
+  // (s57) What a Focus school gives a Warframe: the ways' own words at the rank unlocked (game data words, 2026-12-03).
+  T('Focus: each school\'s ways turned into Warframe, ability and weapon numbers from their words at the rank held; Boundless Energy raises the pages; the rest in words; nothing for another school', () => {
+    const A = window.PantheonAmp, way = (id, name, pol, ...ranks) => ({ uniqueName: '/F/' + id, name, polarity: pol, levelStats: ranks.map(r => ({ stats: [r] })) });
+    const table = [way('Skin', 'Stone Skin', 'AP_WARD', 'Increases Armor for Warframe and Operator by 100.', 'Increases Armor for Warframe and Operator by 200.'),
+      way('Benison', 'Tempered Benison', 'AP_WARD', 'Shockwaves create 5 Armor Motes that grant +450 temporary Armor. Max 5.'),
+      way('Pages', 'Spectral Pages', 'AP_POWER', 'Create 4 spectral pages granting an additional 10% Cast Speed, Ability Strength, Duration, and 100 bonus Energy per page.'),
+      way('Bound', 'Boundless Energy', 'AP_POWER', 'Ability strength, duration, and cast speed granted by spectral pages increased by 40%.'),
+      way('Well', 'Wellspring', 'AP_POWER', 'First Ability creates a well of energy for 8s. Allies passing through the well gain 5 Energy/s for 30s.'),
+      way('Rush', "Killer's Rush", 'AP_TACTIC', 'Initiating a finisher as Operator switches to Warframe, increasing melee Critical Chance by 50% for 40s.'),
+      way('Transfer', 'Power Transfer', 'AP_ATTACK', '100% Amp Critical Damage for 20s on switching to Operator. 50% Casting Speed on switching to Warframe.'),
+      way('Sling', 'Sling Strength', 'AP_ATTACK', 'Switching to Warframe after a Chained Sling adds 40% Ability Strength for 20s.')];
+    const u = A.focusForWarframe(table, [{ id: '/F/Skin', level: 0 }, { id: '/F/Benison', level: 0 }, { id: '/F/Pages', level: 0 }], 'Unairu');
+    const z = A.focusForWarframe(table, null, 'Zenurik'), m = A.focusForWarframe(table, null, 'Madurai'), n = A.focusForWarframe(table, null, 'Naramon');
+    const near = (a, b) => Math.abs(a - b) < 1e-9, get = (r, way, stat) => r.effects.find(e => e.way === way && e.stat === stat);
+    return u.effects.length === 2 && get(u, 'Stone Skin', 'armor').value === 100 && get(u, 'Stone Skin', 'armor').always === true && get(u, 'Stone Skin', 'armor').conditional === true && get(u, 'Tempered Benison', 'armor').value === 2250 && get(u, 'Tempered Benison', 'armor').always === false
+      && near(get(z, 'Spectral Pages', 'strength').value, 0.56) && near(get(z, 'Spectral Pages', 'duration').value, 0.56) && get(z, 'Spectral Pages', 'energy').value === 400 && get(z, 'Wellspring', 'energyRegen').value === 5
+      && near(get(m, 'Sling Strength', 'strength').value, 0.4) && near(get(m, 'Power Transfer', 'castSpeed').value, 0.5) && m.words.length === 0
+      && get(n, "Killer's Rush", 'critChance').only === 'melee' && near(get(n, "Killer's Rush", 'critChance').value, 0.5) && A.focusForWarframe(table, [], 'Unairu').effects.length === 0;
+  });
+  T('Focus: what the school gives counts in "All on" and not in the arsenal numbers (armour, energy, energy a second, strength, duration); a weapon effect is not a Warframe stat', () => {
+    const F = window.PantheonFramePlanner, row = window.PantheonFrameStats.baseStats({ name: 'Testframe', health: 100, shield: 100, armor: 100, power: 100 });
+    const fx = [{ id: 'focus:Stone Skin:0', name: 'Stone Skin (Unairu)', target: 'frame', stat: 'armor', how: 'flat', value: 200, conditional: true },
+      { id: 'focus:Spectral Pages:0', name: 'Spectral Pages (Zenurik)', target: 'ability', stat: 'strength', how: 'percent', value: 0.4, conditional: true },
+      { id: 'focus:Spectral Pages:2', name: 'Spectral Pages (Zenurik)', target: 'frame', stat: 'energy', how: 'flat', value: 400, conditional: true },
+      { id: 'focus:Wellspring:0', name: 'Wellspring (Zenurik)', target: 'frame', stat: 'energyRegen', how: 'flat', value: 5, conditional: true },
+      { id: 'focus:Rush:0', name: "Killer's Rush (Naramon)", target: 'weapon', stat: 'critChance', how: 'critMod', value: 0.5, conditional: true }];
+    const ctx = { frameRow: row, focusEffects: fx }, b = F.emptyBuild(), on = F.allOn(ctx, b), arsenal = F.measure(ctx, b).detail;
+    return on.frameStats.stats.armor === 300 && on.frameStats.stats.energy === arsenal.frameStats.stats.energy + 400 && on.frameStats.regen.energy === 5 && Math.abs(on.abilityStats.stats.strength - 1.4) < 1e-9
+      && arsenal.frameStats.stats.armor === 100 && arsenal.abilityStats.stats.strength === 1 && arsenal.frameStats.regen.energy === 0 && on.turnedOn.includes('Stone Skin (Unairu)') && !on.turnedOn.some(x => /Killer/.test(x));
+  });
+  T('Cast speed: a mod\'s "Casting Speed" line counts (Natural Talent, Speed Drift), one with a trigger only when on (Final Act), an augment\'s for one ability not at all; Focus adds Spectral Pages\' and Power Transfer\'s', () => {
+    const Ab = window.PantheonAbilities, mod = (name, line) => ({ mod: { name, uniqueName: '/T/' + name, levelStats: [{ stats: [line] }] }, rank: 0 });
+    const r = Ab.buildStats({ mods: [mod('Natural Talent', '+50% Casting Speed'), mod('Speed Drift', '+12% Sprint Speed\r\n+15% Casting Speed'), mod('Final Act', 'On Low Health:\r\n+30% Ability Strength\r\n+30% Casting Speed for 8s'), mod('Fracturing Crush', 'Crush Augment: Crush gains +50% casting speed.')] });
+    const fa = r.sources.find(x => x.name === 'Final Act' && x.stat === 'castSpeed'), on = Ab.buildStats({ mods: [mod('Final Act', 'On Low Health:\r\n+30% Ability Strength\r\n+30% Casting Speed for 8s')], use: { [fa.id]: true } });
+    const A = window.PantheonAmp, table = [{ uniqueName: '/F/PT', name: 'Power Transfer', polarity: 'AP_ATTACK', levelStats: [{ stats: ['100% Amp Critical Damage for 20s on switching to Operator. 50% Casting Speed on switching to Warframe.'] }] }];
+    const pt = A.focusForWarframe(table, null, 'Madurai').effects.find(e => e.stat === 'castSpeed');
+    const withPt = Ab.buildStats({ extra: [pt], use: { [pt.id]: true } });
+    return Math.abs(r.castSpeed - 1.65) < 1e-9 && fa.conditional === true && Math.abs(on.castSpeed - 1.3) < 1e-9 && r.stats.strength === 1 && Math.abs(withPt.castSpeed - 1.5) < 1e-9 && Ab.buildStats({}).castSpeed === 1;
+  });
+  T('Focus with focusOn: the measures count the school (energy a second for uptime, armour for survival); without it they are the arsenal\'s', () => {
+    const F = window.PantheonFramePlanner, row = window.PantheonFrameStats.baseStats({ name: 'Testframe', health: 100, shield: 100, armor: 100, power: 100 });
+    const fx = [{ id: 'focus:Wellspring:0', name: 'Wellspring (Zenurik)', target: 'frame', stat: 'energyRegen', how: 'flat', value: 5, conditional: true }, { id: 'focus:Stone Skin:0', name: 'Stone Skin (Unairu)', target: 'frame', stat: 'armor', how: 'flat', value: 200, conditional: true }];
+    const off = F.measure({ frameRow: row, focusEffects: fx }, F.emptyBuild()).detail, on = F.measure({ frameRow: row, focusEffects: fx, focusOn: true }, F.emptyBuild()).detail;
+    return off.frameStats.regen.energy === 0 && off.frameStats.stats.armor === 100 && on.frameStats.regen.energy === 5 && on.frameStats.stats.armor === 300;
+  });
+  T('Phoenix Talons on a weapon: +30% of every physical type, like IPS mods together; elements untouched', () => {
+    const W = window.PantheonWeapon, dps = new Array(20).fill(0); dps[0] = 10; dps[1] = 20; dps[2] = 30; dps[3] = 40;
+    const w = { name: 'Testgun', uniqueName: '/T/Gun', productCategory: 'LongGuns', damagePerShot: dps, totalDamage: 100, criticalChance: 0, criticalMultiplier: 1, procChance: 0, fireRate: 1, magazineSize: 10, reloadTime: 1 };
+    const sum = window.PantheonLoadout.buffSum([{ kind: 'damage', how: 'physical', amount: 0.3, on: true }]);
+    const r = W.computeWeapon({ weapon: w, mods: [], conditions: {}, extraSum: sum }), r0 = W.computeWeapon({ weapon: w, mods: [], conditions: {} });
+    const t = r.preTypes;
+    return sum.physicalAll === 0.3 && Math.abs(t.Impact - 13) < 1e-9 && Math.abs(t.Puncture - 26) < 1e-9 && Math.abs(t.Slash - 39) < 1e-9 && t.Heat === 40 && r.perShot > r0.perShot;
+  });
 })(window.PantheonTest);

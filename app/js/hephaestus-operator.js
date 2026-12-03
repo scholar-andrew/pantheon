@@ -107,12 +107,14 @@ function renderOperatorForge() {
     parts.push(el('h3', {}, 'Tektolyst Artifact and Focus'),
       mineRow.length ? el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'From your account:'), ...mineRow) : null,
       el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'School:'), schoolSel),
-      operatorArtifactScreen(S, A, antiques, gearAcc, set),
+      operatorArtifactScreen(S, A, antiques, gearAcc, set, school),
       S.artifactArcane && A.ARTIFACT_ARCANES[S.artifactArcane] ? el('p', { class: 'dim' }, S.artifactArcane + ' at rank 5: ' + A.ARTIFACT_ARCANES[S.artifactArcane] + ' It waits on something in a mission, so it is not in the numbers.') : null,
       el('p', { class: 'dim' }, 'The artifact\'s mods take no capacity and are counted at the rank you hold them at (their top rank when your account has none fitted). Each belongs to a school, shown in brackets; your five come from ' + O.unique + (O.unique === 1 ? ' school.' : ' schools.')));
     if (hasWays) { const tick = el('input', { type: 'checkbox', id: 'op-focus-on' }); tick.checked = !S.focusOff; tick.addEventListener('change', () => set({ focusOff: !tick.checked }));
       parts.push(el('p', {}, tick, el('label', { for: 'op-focus-on' }, ' Count the Focus ways you have unlocked: ' + (school ? school + '\'s, and every waybound you have made universal (' + ways.length + ' on).' : 'pick a school first.')))); }
     else parts.push(el('p', { class: 'dim' }, 'Your Focus ways are read from your account data; there is none here yet, so no Focus way is counted.'));
+    // (s57) The school's tree of ways as the game lays it out (focus-tree.js).
+    if (school && typeof focusTreeScreen === 'function') { const tree = focusTreeScreen(school); if (tree) parts.push(el('h3', {}, school + '\'s ways'), tree); }
     parts.push(el('div', { class: 'comp-cards', 'data-operator-cards': '4' },
       opCard('Operator health', num(st.health), 'its own ' + A.OPERATOR_BASE.health), opCard('Operator shields', num(st.shields), 'its own ' + A.OPERATOR_BASE.shields),
       opCard('Operator armour', num(st.armor), 'its own ' + A.OPERATOR_BASE.armor), opCard('Tauron Strike', pctOf(st.initialCharge), 'charge it starts a mission with')));
@@ -150,7 +152,7 @@ if (typeof clearPlace === 'function') clearPlace({
 // other benches': five mod slots and the arcane slot as cards (buildGrid), filled from two trays by drag and drop or a
 // click, moved or swapped between slots, and dragged back onto a tray to come off. S: the Operator tab's state (names
 // in S.artifactMods and S.artifactArcane); antiques: PantheonAmp.artifactMods(); set: change the state and redraw.
-function operatorArtifactScreen(S, A, antiques, gearAcc, set) {
+function operatorArtifactScreen(S, A, antiques, gearAcc, set, school) {
   const byName = new Map(antiques.map(x => [x.name, x]));
   // The artifact arcanes are not in DE's arcane list: a card from the wiki's words at rank 5 and DE's picture id.
   const ids = {};
@@ -176,11 +178,45 @@ function operatorArtifactScreen(S, A, antiques, gearAcc, set) {
     accepts: (k, what) => (k === 'arcane0' ? what.item != null && !!A.ARTIFACT_ARCANES[what.item] : what.slot != null ? modKey(what.slot) : what.item != null && byName.has(what.item)),
     onDrop: drop });
   grid.setAttribute('data-artifact-grid', String(mods.filter(Boolean).length));
+  const board = operatorArtifactBoard(grid, school || S.school);
   const modTrayBox = modTray({ label: 'Artifact mods', items: antiques.map(x => ({ id: x.name, name: x.name + ' (' + x.school + ')' })), taken: new Set(S.artifactMods.filter(Boolean)),
     query: { get: () => S.trayQuery || '', set: v => { S.trayQuery = v; } }, removable: modKey,
     onPick: id => { const free = S.artifactMods.findIndex(n => !n); if (free >= 0) drop('mod' + free, { item: id }); },
     onRemove: k => { if (modKey(k)) set({ artifactMods: S.artifactMods.map((n, j) => (j === idxOf(k) ? '' : n)) }); } });
   const arcTrayBox = modTray({ label: 'Artifact arcanes', items: Object.keys(A.ARTIFACT_ARCANES).map(n => ({ id: n, name: n })), taken: new Set([S.artifactArcane].filter(Boolean)),
     removable: k => k === 'arcane0', onPick: id => drop('arcane0', { item: id }), onRemove: k => { if (k === 'arcane0') set({ artifactArcane: '' }); } });
-  return el('div', { class: 'artifact-screen' }, grid, modTrayBox, arcTrayBox);
+  return el('div', { class: 'artifact-screen' }, board || grid, modTrayBox, arcTrayBox);
+}
+
+// (s57, the owner: "give each Tektolyst artifact screen its own layout as it is in the arsenal") Where each school's
+// artifact puts its five mod slots around the arcane, read off the game's upgrade screen 2026-12-03 (the owner's
+// artifacts; which slot is which from the order the account lists their mods). x, y: the card's centre in percent of
+// the board, which keeps the game screen's proportions (560 x 340). Unairu's (Cogron) was seen empty, so its order is
+// taken to go clockwise from the top like the other four's.
+const ARTIFACT_BOARDS = {
+  Vazarin: { name: 'Nidri', slots: [[64.5, 16.8], [84.8, 45.6], [80.4, 73.5], [48.8, 86.2], [16.4, 87.1]], arcane: [49.8, 52.9] },
+  Naramon: { name: 'Vexoric', slots: [[32.3, 12.6], [70, 25.3], [84.3, 69.4], [48.8, 83.8], [17, 48.5]], arcane: [49.8, 52.4] },
+  Madurai: { name: 'Thara', slots: [[49.8, 15.3], [81.4, 56.8], [71.6, 82.1], [26.8, 73.8], [17, 40.6]], arcane: [49.8, 52.4] },
+  Zenurik: { name: 'Lorak', slots: [[49.8, 15.3], [81.4, 53.2], [65.7, 81.2], [33.9, 81.2], [18, 53.2]], arcane: [49.8, 52.4] },
+  Unairu: { name: 'Cogron', slots: [[49.8, 15.3], [76.1, 48.5], [82.7, 82.1], [17.5, 71.2], [24.1, 44.1]], arcane: [49.8, 52.4] }
+};
+// The grid's six slots (mod0 to mod4, arcane0) moved onto a board laid out as the school's artifact is in the game:
+// the arcane in a diamond at the middle, a line from it to each mod slot. null when no school is chosen (the plain
+// grid stays). The slots keep their own drag, drop and pop-up card.
+function operatorArtifactBoard(grid, school) {
+  const L = ARTIFACT_BOARDS[school];
+  if (!L || !grid) return null;
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'art-lines'); svg.setAttribute('viewBox', '0 0 560 340'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
+  const px = p => [p[0] * 5.6, p[1] * 3.4];
+  const [cx, cy] = px(L.arcane);
+  const add = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); svg.append(n); };
+  for (const p of L.slots) { const [x, y] = px(p); add('line', { x1: cx, y1: cy, x2: x, y2: y }); }
+  add('path', { class: 'art-diamond', d: 'M' + cx + ' ' + (cy - 78) + ' L' + (cx + 70) + ' ' + cy + ' L' + cx + ' ' + (cy + 78) + ' L' + (cx - 70) + ' ' + cy + ' Z' });
+  const board = el('div', { class: 'art-board art-' + school.toLowerCase(), role: 'group', 'aria-label': L.name + ', the ' + school + ' Tektolyst Artifact: five mod slots around its arcane, laid out as in the game', 'data-artifact-grid': grid.getAttribute('data-artifact-grid'), 'data-artifact-board': school },
+    svg, el('span', { class: 'art-name' }, L.name, el('small', {}, school)));
+  const place = (node, p) => { if (!node) return; node.style.left = p[0] + '%'; node.style.top = p[1] + '%'; node.classList.add('art-slot'); board.append(node); };
+  L.slots.forEach((p, i) => place(grid.querySelector('[data-slot="mod' + i + '"]'), p));
+  place(grid.querySelector('[data-slot="arcane0"]'), L.arcane);
+  return el('div', { class: 'art-board-wrap' }, board);
 }

@@ -207,6 +207,12 @@
       const value = SHARD_FLAT[stat] * (s.tauforged ? 1.5 : 1);
       add({ id: 'shard:' + i, name: (s.tauforged ? 'Tauforged ' : '') + 'Azure Archon Shard', kind: 'shard', stat, how: 'flat', value, conditional: false, counted: true, text: s.stat });
     });
+    // (s57) p.extra: sources from outside the build (the Focus school's ways: PantheonAmp.focusForWarframe, target
+    // 'frame'), each { id, name, stat, how, value, conditional, text }; a conditional one counts when `use` has it.
+    for (const x of p.extra || []) {
+      if (!x || x.target && x.target !== 'frame' || !(STATS.includes(x.stat) || x.stat === 'energyRegen' || x.stat === 'healthRegen')) continue;
+      add({ id: x.id, name: x.name, kind: x.kind || 'focus', stat: x.stat, how: x.how === 'percent' ? 'percent' : 'flat', value: Number(x.value) || 0, conditional: !!x.conditional, counted: !x.conditional || !!use[x.id], text: x.text || '', note: x.note || '' });
+    }
     const invs = [].concat(p.invigorations || []).map(invigorationKey).filter((k, i, all) => k && all.indexOf(k) === i);
     for (const k of invs) {
       const v = INVIGORATIONS[k];

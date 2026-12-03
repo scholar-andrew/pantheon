@@ -1175,3 +1175,55 @@ li.reward-item { display: flex; align-items: center; gap: 6px; }
 .nw-strip > .nw-card { flex: 0 0 140px; height: 150px; scroll-snap-align: start; }
 .nw-strip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .nw-card.nw-prestige:not(.nw-done):not(.nw-next) { border-style: dashed; }
+
+/* (s57) The Tektolyst Artifact as each school's is laid out in the game: the five mod slots around the arcane on a
+   board of the game screen's proportions (hephaestus-operator.js ARTIFACT_BOARDS), a line from the arcane to each. */
+.art-board-wrap { overflow-x: auto; margin: 6px 0 12px; }
+.art-board { position: relative; width: 100%; min-width: 560px; max-width: 720px; aspect-ratio: 560 / 340; margin: 0 auto; border: 1px solid var(--line); border-radius: calc(var(--radius) + 6px);
+  background: radial-gradient(ellipse at 50% 52%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 62%), var(--panel); }
+.art-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.art-lines line { stroke: color-mix(in srgb, var(--accent) 55%, transparent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.art-lines .art-diamond { fill: color-mix(in srgb, var(--accent) 8%, transparent); stroke: color-mix(in srgb, var(--accent) 70%, transparent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.art-board .art-slot { position: absolute; transform: translate(-50%, -50%); z-index: 1; }
+.art-board .art-slot:hover, .art-board .art-slot:focus-within { z-index: 3; }
+.art-board .art-slot .bg-under { display: none; }
+.art-name { position: absolute; left: 12px; top: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+.art-name small { display: block; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text-dim); }
+
+/* (s57) A Focus school's tree of ways as the game lays it out (focus-tree.js): lines between the ways, each its icon
+   (cut from the game), rank marks and name; dimmed when not unlocked; the other schools' waybound ways beside it. */
+.ft-row { display: flex; gap: 12px; align-items: stretch; }
+.ft-scroll { flex: 1; min-width: 0; overflow-x: auto; }
+.ft-board { position: relative; min-width: 640px; max-width: 980px; margin: 6px auto; border: 1px solid var(--line); border-radius: calc(var(--radius) + 6px);
+  background: radial-gradient(ellipse at 50% 50%, rgba(80, 110, 150, .22), transparent 70%), var(--panel); }
+.ft-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ft-lines line { stroke: #e0a02a; stroke-width: 3; vector-effect: non-scaling-stroke; opacity: .9; }
+.ft-lines line.ft-off { opacity: .28; }
+.ft-node { position: absolute; transform: translate(-50%, -28%); display: grid; justify-items: center; gap: 1px; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; z-index: 1; width: 13%; }
+.ft-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.ft-node .ft-icon { width: clamp(28px, 4.6vw, 48px); height: auto; aspect-ratio: 1; filter: drop-shadow(0 0 4px rgba(0, 0, 0, .7));
+  /* (s57, the owner) A dark disc behind each way, so its icon stands clear of the lines that run to it. */
+  border-radius: 50%; background: radial-gradient(circle, #0b111c 0 66%, rgba(11, 17, 28, .85) 70%, transparent 74%); }
+.ft-node.ft-tauron .ft-icon { width: clamp(36px, 6vw, 62px); }
+.ft-node.ft-locked .ft-name { opacity: .4; }
+/* (Darkened rather than see-through, so its disc still hides the lines behind it.) */
+.ft-node.ft-locked .ft-icon { filter: brightness(.42) saturate(.6) drop-shadow(0 0 4px rgba(0, 0, 0, .7)); }
+.ft-node:hover .ft-icon { filter: drop-shadow(0 0 6px rgba(240, 180, 60, .8)); }
+.ft-marks { display: flex; gap: 3px; }
+.ft-marks i { width: 6px; height: 6px; border-radius: 50%; background: rgba(240, 190, 60, .25); }
+.ft-marks i.on { background: #f2c033; }
+.ft-marks i.star { border-radius: 1px; transform: rotate(45deg); }
+.ft-name { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; text-align: center; line-height: 1.15; text-shadow: 0 1px 2px #000; }
+.ft-side { flex: 0 0 170px; border: 1px solid var(--line); border-radius: calc(var(--radius) + 6px); background: var(--panel); padding: 8px; display: grid; gap: 6px; align-content: start; margin: 6px 0; }
+.ft-side-head { font-weight: 700; letter-spacing: .08em; color: var(--accent); text-align: center; }
+.ft-side-way { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; }
+.ft-side-way .ft-icon { width: 28px; height: 28px; border-radius: 50%; background: radial-gradient(circle, #0b111c 0 66%, rgba(11, 17, 28, .85) 70%, transparent 74%); }
+.ft-side-way.ft-locked { opacity: .45; }
+.ft-detail { margin: 6px 0; }
+.ft-ranks { margin: 4px 0 0 18px; padding: 0; }
+.ft-ranks li { color: var(--text-dim); }
+.ft-ranks li.ft-held { color: inherit; font-weight: 600; }
+.ft-compact .ft-board { min-width: 520px; }
+.ft-compact .ft-name { font-size: 9px; }
+.ft-compact .ft-side { flex-basis: 130px; }
+@media (max-width: 900px) { .ft-row { flex-direction: column; } .ft-side { flex-basis: auto; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } }

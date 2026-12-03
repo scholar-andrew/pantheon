@@ -57,7 +57,10 @@ function heroFigures(p, t, o) {
     sub ? el('div', { class: 'hero-sub' }, sub) : null, ...(extra || []), f && !opt.compact ? countChips(f.includes) : null, f && !opt.compact ? triggeredLine(figure, f) : null);
   if (!p) return el('div', { class: 'hero' }, el('p', { class: 'dim' }, 'The figures could not be worked out for this build.'));
   const a = p.arsenal, g = p.target, r = p.ramp;
-  return el('div', { class: 'hero', role: 'group', 'aria-label': 'The three main damage figures' },
+  // (s57) A beast's claws: how often a beast attacks is in neither the game data nor the wiki, so the figures count
+  // one attack a second.
+  const claws = opt.claws ? el('p', { class: 'hero-sub hero-claws', role: 'note' }, 'A beast\'s claws: how often it attacks is in neither the game data nor the WARFRAME Wiki, so these figures count one attack a second. Read each as damage an attack; the game\'s Arsenal lists the claws\' numbers for one hit.') : null;
+  return el('div', { class: 'hero', role: 'group', 'aria-label': 'The three main damage figures' }, claws,
     card('arsenal', 'Arsenal damage', a, 'As the game’s Arsenal counts the build: nothing triggered, no enemy. One shot ' + figureText(a.perShot) + ' before critical hits.'),
     card('target', t ? 'On ' + who : 'On a target', g, g ? 'Hits only, with your settings. Kills it in ' + (g.ttk < 10 ? g.ttk.toFixed(1) : Math.round(g.ttk)) + ' s without status or reloads.' : 'Pick a target enemy under “Target and conditions”.'),
     card('ramp', t ? 'Ramped on ' + who : 'Ramped on a target', r, r ? 'After ' + r.seconds + ' s of firing at one enemy that has not died: every conditional up, status stacked, reloads counted. ' + Math.round(r.statusShare * 100) + '% from status effects' + (r.rampTime ? '; 90% of it reached after ' + r.rampTime + ' s' : '') + '.' : (g ? 'The status fight is not available.' : 'Pick a target enemy to see it.'),

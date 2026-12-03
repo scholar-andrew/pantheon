@@ -491,6 +491,9 @@
     // (From Warframe passives: a multiplier on the whole hit, an extra one on damage over time, a multiplier on the final
     // status chance, an extra hit of Cold as a share of the hit, flat Electricity on the next attack only.)
     punchThrough: 0, blastRadius: 0, chargeRate: 0, finalDamage: 0, dotExtra: 0, statusChanceFinal: 0, extraCold: 0, forcedCold: 0, nextHitElectricity: 0,
+    // (s57) More of every physical type at once, like Impact, Puncture and Slash mods together (Madurai's Phoenix
+    // Talons: "Physical Damage ... increased by 30%", on the Warframe's weapons and not its abilities, the wiki).
+    physicalAll: 0,
     // (s52, ability buffs one at a time: a second hit of one type as a share of the whole hit (extra...), and more
     // damage of one type as a share of the base damage like an elemental mod, kept apart (elem...).)
     extraVoid: 0, extraToxin: 0, extraViral: 0, extraHeat: 0, extraElectricity: 0, extraRadiation: 0, extraCorrosive: 0,
@@ -708,7 +711,7 @@
     // (s54) A slot of DE's list past the ones Pantheon has a name for is a damage type the game added: it is kept
     // under "Unknown damage N" and counted in the hit, with no weakness or status of its own, and the result says so.
     const unknownTypes = D.unknownSlots(base).map(u => u.type);
-    PHYSICAL.forEach((t, i) => { const v = (base[i] || 0) * (1 + physical[t]); if (v) types[t] = v; });
+    PHYSICAL.forEach((t, i) => { const v = (base[i] || 0) * (1 + physical[t] + (sum.physicalAll || 0)); if (v) types[t] = v; });
     base.forEach((v, i) => { const t = D.slotType(i); if (v && !PHYSICAL.includes(t) && !PRIMARY.includes(t)) types[t] = (types[t] || 0) + v; });
     for (const [t, v] of Object.entries(elements)) types[t] = (types[t] || 0) + v;
     const preTotal = Object.values(types).reduce((a, b) => a + b, 0);
@@ -1245,8 +1248,32 @@
   }
   // { heavy, slide, slam, heavySlam (each a multiple of a normal hit, or null: the weapon has none), slamRadius,
   // heavySlamRadius, windUp, reach, from ('wiki' | 'game data') }.
+  // (s57) A Zaw has no row of its own: its heavy, slide, slam and heavy slam attacks (as multiples of a hit), its reach
+  // and slam radii are what most weapons of its kind have in the wiki's table (a polearm, a nikana...). Read in the
+  // game 2026-12-03: a Cyath on a two-handed grip (a polearm) heavy 6x, slam and slide 2x, heavy slam 3x, reach 3 m;
+  // a Sepfahn on a one-handed grip (a nikana) heavy 5x, slam and slide 2x, heavy slam 3x, reach 2.5 m; both as the
+  // table's most common rows. The wind-up is not taken: the game shows 0.78 s and 1.4 s, the table's 0.9 s and 0.5 s.
+  const CLASS_FACTS = new Map();
+  function classFacts(cls) {
+    if (!cls || !MELEE_FACTS.size) return null;
+    if (CLASS_FACTS.has(cls) && CLASS_FACTS.get(cls).of === MELEE_FACTS) return CLASS_FACTS.get(cls).facts;
+    const rows = [...MELEE_FACTS.values()].filter(r => r.class === cls && Number(r.base) > 0);
+    const mode = list => {
+      const n = new Map();
+      for (const v of list) if (Number.isFinite(v) && v > 0) { const k = Math.round(v * 100) / 100; n.set(k, (n.get(k) || 0) + 1); }
+      let best = null, most = 0;
+      for (const [k, c] of n) if (c > most) { best = k; most = c; }
+      return best;
+    };
+    const per = k => mode(rows.map(r => Number(r[k]) / Number(r.base)));
+    const facts = rows.length ? { heavy: per('heavy'), slide: per('slide'), slam: per('slam'), heavySlam: per('heavySlam'), slamRadius: mode(rows.map(r => Number(r.slamRadius))),
+      heavySlamRadius: mode(rows.map(r => Number(r.heavySlamRadius))), windUp: null, reach: mode(rows.map(r => Number(r.reach))), from: 'wiki', kind: cls, byKind: true } : null;
+    CLASS_FACTS.set(cls, { of: MELEE_FACTS, facts });
+    return facts;
+  }
   function meleeFacts(w) {
     const f = MELEE_FACTS.get(w && w.uniqueName), total = Number(w && w.totalDamage) || 0;
+    if (!f && w && w.modular && w.modular.kind === 'zaw') { const k = classFacts(w.modular.type); if (k) return Object.assign({}, k); }
     const de = k => (total > 0 && Number(w[k]) > 0 ? Number(w[k]) / total : null);
     // (s54) Base damage an Incarnon evolution added (w.evolutionBaseDamage, already in totalDamage) is added flat to
     // each attack, so an attack worth m normal hits is worth (m x the weapon's own base + the added damage) / the base
@@ -1275,7 +1302,7 @@
     if (!FINISHERS || !w) return null;
     const name = String(w.name || ''), byName = Object.keys(FINISHERS.weapons || {}).find(n => name === n || name.replace(/ (Prime|Umbra)\b/g, '').replace(/^Exalted Blade$/, 'Exalted Blade') === n || (n === 'Valkyr Talons' && /^Valkyr (Prime )?Talons$/.test(name)) || (n === 'Exalted Blade' && /^Exalted (Prime |Umbra )?Blade$/.test(name)));
     if (byName) return Object.assign({ of: byName }, FINISHERS.weapons[byName]);
-    const f = MELEE_FACTS.get(w.uniqueName), cls = f && f.class;
+    const f = MELEE_FACTS.get(w.uniqueName), cls = (f && f.class) || (w.modular && w.modular.kind === 'zaw' ? w.modular.type : '');
     return cls && FINISHERS.classes[cls] ? Object.assign({ of: cls }, FINISHERS.classes[cls]) : null;
   }
   function useWeaponClasses() {
@@ -1311,7 +1338,7 @@
   }
   // (s53, audit N2) Only a Warframe's own melee weapon: the wiki lists no combo time for any Arch-melee, though the
   // game data carries a combo duration for them. Not checked in the game.
-  function hasCombo(w) { const c = w && w.productCategory; return c === 'Melee'; }
+  function hasCombo(w) { const c = w && w.productCategory; return c === 'Melee' && !w.claws; }
   function weaponClass(w) {
     const p = String(w.uniqueName || '');
     if (w.productCategory === 'Melee') return 'Melee';
@@ -1335,6 +1362,8 @@
   function modFits(mod, weapon) {
     const c = mod.compatName;
     if (!c || !mod.levelStats) return false;
+    // (s57) A beast's claws (PantheonCompanion.clawsRecord) take the Claws mods only, not its postures (stances).
+    if (weapon.claws) return mod.type !== 'STANCE' && (weapon.claws.compats || []).includes(c);
     // A mod that names the trigger it needs fits no other (the Cannonade mods: "Only compatible with Semi-Auto
     // Trigger"); a weapon record with no trigger is not held to it.
     if (weapon.trigger && weapon.trigger !== 'SEMI' && /Only compatible with Semi-Auto Trigger/i.test([].concat(mod.description || []).join(' '))) return false;
@@ -1392,6 +1421,7 @@
   function arcaneFits(arcane, weapon) {
     if (!arcane || !Array.isArray(arcane.levelStats)) return false;
     const t = arcaneType(arcane), kind = weapon.modular && weapon.modular.kind;
+    if (weapon.claws) return false;   // (s57) a beast's claws have no arcane slot
     if (kind === 'kitgun' && t === 'Kitgun') return true;
     if (kind === 'zaw' && t === 'Zaw') return true;
     if (weapon.productCategory === 'LongGuns') return t === 'Primary' || (t === 'Shotgun' && weaponClass(weapon) === 'Shotgun') || (t === 'Bow' && weaponClass(weapon) === 'Bow');

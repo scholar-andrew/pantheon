@@ -61,7 +61,10 @@ function forgeLoadoutThing(slot) {
   const frames = typeof framePlannerFrames === 'function' && wiki ? framePlannerFrames() : [];
   // (s57) A Kitgun or Zaw: its record from its parts (forgeModularWeapon), which the index holds too.
   const modular = own && typeof forgeModularWeapon === 'function' ? forgeModularWeapon(own.parts) : null;
-  const weapon = (modular && (idx.byId.get(modular.uniqueName) || modular)) || idx.byId.get(type) || (own && idx.byId.get(own.picture)) || null;
+  // (s57) A beast's claws: the claws record of the loadout's beast (forgeClawsWeapons), which has a mod screen.
+  const beast = slot === 'companionClaws' && forgeLoadout.lo.slots.companion ? (forgeLoadoutOwn(forgeLoadout.lo.slots.companion.itemId) || {}).type || forgeLoadout.lo.slots.companion.type : '';
+  const claws = beast ? idx.byId.get(beast + '#claws') || null : null;
+  const weapon = claws || (modular && (idx.byId.get(modular.uniqueName) || modular)) || idx.byId.get(type) || (own && idx.byId.get(own.picture)) || null;
   const frame = frames.find(f => f.id === type) || null;
   const listed = !own && !weapon && !frame && type ? forgeLoadoutAll(slot).find(x => x.type === type) : null;
   const name = own ? own.name + (own.customName ? ' “' + own.customName + '”' : '') : weapon ? weapon.name : frame ? frame.name : listed ? listed.name : '';
@@ -301,16 +304,30 @@ function forgeLoadoutAbilityBuffs(idx) {
 }
 function forgeLoadoutBuffText(b) {
   const pct = '+' + Math.round(b.amount * 100) + '%';
-  const what = b.kind === 'fireRate' ? pct + ' fire rate and attack speed' : b.kind === 'critChance' ? pct + ' critical chance' : b.how === 'instance' || b.how === 'element' ? pct + ' ' + b.type + ' damage'
+  const what = b.kind === 'fireRate' ? pct + ' fire rate and attack speed' : b.kind === 'critChance' ? pct + ' critical chance' : b.how === 'physical' ? pct + ' physical damage (Impact, Puncture and Slash)' : b.how === 'instance' || b.how === 'element' ? pct + ' ' + b.type + ' damage'
     : b.how === 'base' ? pct + ' damage' : '×' + (Math.round((1 + b.amount) * 100) / 100) + ' weapon damage';
   return b.ability + (b.helminth ? ' (Helminth)' : '') + ': ' + what + (b.words ? ' (' + (b.assumed ? 'assumed: ' : '') + b.words + (b.only === 'melee' ? '; melee only' : '') + ')' : '');
 }
+// (s57) What the loadout's Focus school gives the Warframe, its abilities and its weapons (the ways you have unlocked),
+// for the Focus slot's side panel.
+function forgeLoadoutFocusGives() {
+  if (typeof frameFocus !== 'function') return null;
+  const fx = frameFocus(), school = frameFocusSchool();
+  if (!school) return el('p', { class: 'dim' }, 'No Focus school is counted on the Warframe tab (its Focus box says "No Focus school").');
+  return el('div', { 'data-lo-focus-gives': school },
+    el('p', {}, el('b', {}, 'What ' + school + ' gives this loadout'), el('span', { class: 'dim' }, ' (counted in "All on" on the Warframe tab; a weapon\'s buffs to tick on its mod screen)')),
+    fx.effects.length ? el('ul', { class: 'lo-extra' }, ...fx.effects.map(e => el('li', {}, frameFocusLine(e)))) : el('p', { class: 'dim' }, 'None of its ways ' + (fx.fromAccount ? 'you have unlocked ' : '') + 'changes the Warframe\'s or a weapon\'s numbers.'),
+    fx.words.length ? el('p', { class: 'dim' }, 'Not in the numbers: ' + fx.words.map(w => w.name + ' (' + w.text + ')').join('; ') + '.') : null);
+}
+// (s57) What the loadout's Focus school gives its weapons (Naramon's Killer's Rush and Void Stalker: melee critical
+// chance, as a mod's percent), as buffs to tick like the Warframe's ability buffs (off at first).
+function forgeLoadoutFocusBuffs() { return typeof frameFocusWeaponBuffs === 'function' ? frameFocusWeaponBuffs() : []; }
 // Puts the loadout's set pieces and ability buffs on the weapon bench (after the Warframe's own parts are there).
 // buffs: false for a weapon the Warframe does not hold itself (the companion's): its ability buffs are not offered.
 function forgeLoadoutGiveTo(idx, slot, buffs) {
   const sp = PantheonLoadout.setPieces(forgeLoadoutGear(idx), slot);
   forge.conditions = Object.assign({}, forge.conditions, { setPieces: sp.pieces });
-  forge.abilityBuffs = buffs === false ? [] : forgeLoadoutAbilityBuffs(idx).map(b => Object.assign({ on: false }, b));
+  forge.abilityBuffs = buffs === false ? [] : forgeLoadoutAbilityBuffs(idx).map(b => Object.assign({ on: false }, b)).concat(forgeLoadoutFocusBuffs());
   forge.loadoutGave = { loadout: forgeLoadout.lo.name || '', slot, sets: sp.from };
   // (Plan 29 step 8) The Warframe's own armour and energy on the config the loadout uses, for the weapon arcanes that
   // read them (Primary Bulwark, Primary Overcharge).
@@ -496,7 +513,10 @@ function forgeLoadoutSide(idx) {
     return el('div', { class: 'lo-side' }, el('h3', {}, 'Focus school'),
       el('p', {}, own ? 'This loadout uses ' + own + '.' : f.active ? 'The school you have on is ' + f.active + '.' : 'No school is chosen.', f ? ' ' + f.waysUnlocked + (f.waysUnlocked === 1 ? ' way' : ' ways') + ' unlocked in all.' : ''),
       pts.length ? el('ul', { class: 'lo-extra' }, ...pts.map(p => el('li', {}, el('span', { class: 'dim' }, p.school + ': '), Number(p.points).toLocaleString('en-US') + ' Focus to spend'))) : null,
-      el('p', { class: 'dim' }, 'Shown only: Pantheon has no screen for choosing ways yet. What each way does is in Mímir.'));
+      forgeLoadoutFocusGives(),
+      // (s57) The school's tree of ways, as in the game (focus-tree.js).
+      (() => { const sc = own || (f && f.active) || ''; return sc && typeof focusTreeScreen === 'function' ? focusTreeScreen(sc, { compact: true }) : null; })(),
+      el('p', { class: 'dim' }, 'Pantheon has no screen for choosing ways yet. What each way does is in Mímir.'));
   }
   const thing = forgeLoadoutThing(slot);
   if (slot === 'parazon' && (!thing || !thing.own)) {

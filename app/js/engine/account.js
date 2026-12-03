@@ -408,8 +408,10 @@
     const isArcane = s => /\/CosmeticEnhancers\//.test(s.type);
     const artifacts = (Array.isArray(inv.Antiques) ? inv.Antiques : []).filter(a => a && typeof a.ItemType === 'string').map(a => {
       const m = ARTIFACT_SCHOOL.exec(a.ItemType), school = m ? { Uniaru: 'Unairu', Zanurik: 'Zenurik' }[m[1]] || m[1] : '';
-      const configs = (a.Configs || []).map((c, ci) => { const got = ((c && c.Upgrades) || []).map(slot).filter(Boolean);
-        return { config: ci, mods: got.filter(s => !isArcane(s)).slice(0, 5), arcane: got.find(isArcane) || null }; }).filter(c => c.mods.length || c.arcane);
+      // (s57) Each mod keeps its slot: `at`, its place in the config's list (0 to 4; the arcane is the sixth). Each
+      // school's artifact places its five slots its own way on the game's screen (hephaestus-operator.js).
+      const configs = (a.Configs || []).map((c, ci) => { const all = ((c && c.Upgrades) || []).map((ref, at) => { const s = slot(ref); return s ? Object.assign(s, { at }) : null; }), got = all.filter(Boolean);
+        return { config: ci, mods: got.filter(s => !isArcane(s) && s.at < 5).slice(0, 5), arcane: got.find(isArcane) || null }; }).filter(c => c.mods.length || c.arcane);
       return { type: a.ItemType, school, configs };
     });
     const artifactConfig = {};

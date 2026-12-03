@@ -104,10 +104,16 @@
     const want = config != null ? config : (gear.artifactConfig || {})[school];
     const c = a.configs.find(x => x.config === want) || (config != null ? null : a.configs[0]);
     if (!c) return null;
-    const byId = new Map((list || []).map(x => [x.id, x])), ranks = {}, names = [];
-    for (const s of c.mods || []) { const m = s && byId.get(s.type); if (m && !names.includes(m.name)) { names.push(m.name); ranks[m.name] = Math.max(0, Math.min(m.maxRank, Number(s.rank) || 0)); } }
-    while (names.length < 5) names.push('');
-    return { school, config: c.config, artifactMods: names.slice(0, 5), artifactArcane: (c.arcane && ARTIFACT_ARCANE_ID[String(c.arcane.type).split('/').pop()]) || '', ranks };
+    const byId = new Map((list || []).map(x => [x.id, x])), ranks = {}, names = ['', '', '', '', ''], later = [];
+    // (s57) A mod goes in its own slot (`at`, from the account); one without a known slot takes the first free one.
+    for (const s of c.mods || []) {
+      const m = s && byId.get(s.type);
+      if (!m || names.includes(m.name) || later.some(x => x.m === m)) continue;
+      ranks[m.name] = Math.max(0, Math.min(m.maxRank, Number(s.rank) || 0));
+      if (Number.isInteger(s.at) && s.at >= 0 && s.at < 5 && !names[s.at]) names[s.at] = m.name; else later.push({ m });
+    }
+    for (const x of later) { const free = names.indexOf(''); if (free >= 0) names[free] = x.m.name; }
+    return { school, config: c.config, artifactMods: names, artifactArcane: (c.arcane && ARTIFACT_ARCANE_ID[String(c.arcane.type).split('/').pop()]) || '', ranks };
   }
   // The rank you hold a mod at: the highest among the account's artifact configs, else its top rank.
   function artifactRank(gear, mod) {
@@ -188,6 +194,67 @@
     }
     return out.sort((a, b) => (a.school === school ? 0 : 1) - (b.school === school ? 0 : 1) || a.school.localeCompare(b.school) || a.name.localeCompare(b.name));
   }
+  // (s57, the owner: "account for what each focus school provides a loadout, power strength, energy regen, armor")
+  // What the Focus ways that are on give the Warframe, its abilities and its weapons, read from each way's own words
+  // at the rank unlocked (the game data, ExportFocusUpgrades; read 2026-12-03). Only these are turned into numbers:
+  //   Unairu   Stone Skin: "+200 Armor for Warframe and Operator" (always on); Tempered Benison: armour motes, up to 5
+  //            (while picked up).
+  //   Zenurik  Spectral Pages: per page +10% Ability Strength, Duration (and cast speed) and +100 Energy, 4 pages
+  //            (Boundless Energy raises the strength, duration and cast speed a page gives by its percent); Wellspring:
+  //            +5 Energy a second; Hardened Wellspring: +20% Ability Strength inside it.
+  //   Madurai  Sling Strength: +40% Ability Strength for 20s; Overwhelming Power: up to +50% Ability Strength.
+  //   Naramon  Killer's Rush: +50% melee Critical Chance for 40s; Void Stalker: up to +50% melee Critical Chance.
+  //   Madurai  Phoenix Talons: +30% Physical Damage on the Warframe's weapons, exalted ones too, not on abilities (all
+  //            mission long; the WARFRAME Wiki, Focus/Madurai, read 2026-12-03).
+  // All but Stone Skin wait on something done in the mission; none shows in the game's Arsenal, so all are conditional
+  // (counted when switched on, and in "everything on"). The rest of a school's ways that touch the Warframe are given in their own words (`words`).
+  // table: ExportFocusUpgrades; unlocked: the account's ways ([{ id, level, universal }]) or null for every way of the
+  // school at its top rank; school: the school in use. Returns { school, effects: [{ id, name, way, school, target
+  // ('frame' | 'ability' | 'weapon'), stat, how ('flat' | 'percent' | 'critMod'), value, conditional, only, text }],
+  // words: [{ name, school, text }] }.
+  const N2 = '(\\d+(?:\\.\\d+)?)';
+  const FOCUS_FRAME = {
+    'Stone Skin': [new RegExp('Increases Armor for Warframe and Operator by ' + N2, 'i'), m => [{ target: 'frame', stat: 'armor', how: 'flat', value: +m[1], conditional: false }]],
+    'Tempered Benison': [new RegExp('create ' + N2 + ' Armor Motes that grant \\+' + N2 + ' temporary Armor\\. Max ' + N2, 'i'), m => [{ target: 'frame', stat: 'armor', how: 'flat', value: +m[2] * +m[3], conditional: true, note: m[3] + ' motes picked up' }]],
+    'Spectral Pages': [new RegExp('Create ' + N2 + ' spectral pages granting an additional ' + N2 + '% Cast Speed, Ability Strength, Duration, and ' + N2 + ' bonus Energy per page', 'i'),
+      (m, more) => { const pages = +m[1], k = 1 + (more.boundless || 0), each = +m[2] / 100 * k, note = pages + ' pages' + (more.boundless ? ', with Boundless Energy' : '');
+        return [{ target: 'ability', stat: 'strength', how: 'percent', value: pages * each, conditional: true, note }, { target: 'ability', stat: 'duration', how: 'percent', value: pages * each, conditional: true, note },
+          { target: 'ability', stat: 'castSpeed', how: 'percent', value: pages * each, conditional: true, note },
+          { target: 'frame', stat: 'energy', how: 'flat', value: pages * +m[3], conditional: true, note: pages + ' pages' }]; }],
+    'Wellspring': [new RegExp('gain ' + N2 + ' Energy/s', 'i'), m => [{ target: 'frame', stat: 'energyRegen', how: 'flat', value: +m[1], conditional: true }]],
+    'Hardened Wellspring': [new RegExp('grant ' + N2 + '% Ability Strength', 'i'), m => [{ target: 'ability', stat: 'strength', how: 'percent', value: +m[1] / 100, conditional: true }]],
+    'Sling Strength': [new RegExp('adds ' + N2 + '% Ability Strength', 'i'), m => [{ target: 'ability', stat: 'strength', how: 'percent', value: +m[1] / 100, conditional: true }]],
+    'Overwhelming Power': [new RegExp('Max \\+' + N2 + '%', 'i'), m => [{ target: 'ability', stat: 'strength', how: 'percent', value: +m[1] / 100, conditional: true, note: 'at its most' }]],
+    "Killer's Rush": [new RegExp('melee Critical Chance by ' + N2 + '%', 'i'), m => [{ target: 'weapon', stat: 'critChance', how: 'critMod', value: +m[1] / 100, conditional: true, only: 'melee' }]],
+    'Phoenix Talons': [new RegExp('Physical Damage and Operator Damage increased by ' + N2 + '%', 'i'), m => [{ target: 'weapon', stat: 'physical', how: 'physical', value: +m[1] / 100, conditional: false }]],
+    'Void Stalker': [new RegExp('Critical Chance of melee attacks by up to ' + N2 + '%', 'i'), m => [{ target: 'weapon', stat: 'critChance', how: 'critMod', value: +m[1] / 100, conditional: true, only: 'melee', note: 'at its most' }]]
+  };
+  // Ways that act on the Warframe or its weapons but are not turned into numbers here, given in their own words.
+  // (Phoenix Spirit is left out: its words in the game data have no number ("|PERCENT|%") and the wiki has no such way.)
+  // (s57) Power Transfer's Warframe half: "50% Casting Speed on switching to Warframe" (20s at its top rank, the wiki).
+  FOCUS_FRAME['Power Transfer'] = [new RegExp(N2 + '% Casting Speed on switching to Warframe', 'i'), m => [{ target: 'ability', stat: 'castSpeed', how: 'percent', value: +m[1] / 100, conditional: true, note: 'after switching to the Warframe' }]];
+  const FOCUS_WORDS = ['Void Fuel', 'Void Strike', 'Guardian Break', 'Protective Sling', 'Inner Might', 'Energy Pulse',
+    'Opening Slam', 'Power Spike', 'Lethal Levitation', 'Poise', 'Reinforced Return', 'Last Gasp'];
+  function focusForWarframe(table, unlocked, school) {
+    const list = Array.isArray(unlocked) ? focusWays(table, unlocked, school)
+      : (table || []).filter(r => r && r.name && POLARITY_SCHOOL[r.polarity] === school).map(r => ({ id: r.uniqueName, name: r.name, school, universal: false, level: ((r.levelStats || []).length || 1) - 1, lines: levelLines(r, ((r.levelStats || []).length || 1) - 1) }));
+    const seen = new Set(), ways = list.filter(w => { const k = w.name; if (seen.has(k)) return false; seen.add(k); return true; });
+    const boundless = ways.find(w => w.name === 'Boundless Energy'), b = boundless ? new RegExp('increased by ' + N2 + '%', 'i').exec(boundless.lines.join(' ')) : null;
+    const more = { boundless: b ? +b[1] / 100 : 0 }, effects = [], words = [];
+    for (const w of ways) {
+      const rule = FOCUS_FRAME[w.name], text = w.lines.join(' ');
+      if (rule) {
+        const m = rule[0].exec(text);
+        // Every one is conditional for the maths: the game's Arsenal shows none of them (they act in a mission), so they
+        // count in "everything on" and when switched on. `always`: on all mission long once the school is in use.
+        if (m) { rule[1](m, more).forEach((e, j) => effects.push(Object.assign({ id: 'focus:' + w.name + ':' + j, name: w.name + ' (' + w.school + ')', way: w.name, school: w.school, text, only: '' }, e, { always: !e.conditional, conditional: true }))); continue; }
+      }
+      // (The game data spells one way in capitals: "PROTECTIVE SLING".)
+      const known = FOCUS_WORDS.find(n => n.toLowerCase() === String(w.name).toLowerCase());
+      if (known) words.push({ name: known, school: w.school, text });
+    }
+    return { school, effects, words };
+  }
   // The artifact's mods as the game data lists them, by name with their school: [{ id, name, school, maxRank, record }].
   function artifactMods(upgrades) {
     return (upgrades || []).filter(m => m && m.name && SCHOOL_OF[m.name] && String(m.uniqueName || '').indexOf('/Mods/Antiques/') >= 0)
@@ -224,7 +291,7 @@
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  const api = { attack, parts, part, build, fromOwned, arcanes, braces, operatorSum, operatorStats, focusWays, artifactMods, artifactFromAccount, artifactRank, SCHOOLS, SCHOOL_OF, ARTIFACT_ARCANES, ARTIFACT_ARCANE_ID, OPERATOR_BASE };
+  const api = { attack, parts, part, build, fromOwned, arcanes, braces, operatorSum, operatorStats, focusWays, focusForWarframe, artifactMods, artifactFromAccount, artifactRank, SCHOOLS, SCHOOL_OF, ARTIFACT_ARCANES, ARTIFACT_ARCANE_ID, OPERATOR_BASE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonAmp = api;
 })(typeof window !== 'undefined' ? window : globalThis);

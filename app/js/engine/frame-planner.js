@@ -92,8 +92,10 @@
     const unmet = Array.isArray(c.unmet) ? c.unmet : [], leftOut = [];
     const isUnmet = x => { const n = unmet.find(u => x.name === u || String(x.name).indexOf(u + ' ') === 0); if (n && !leftOut.includes(n)) leftOut.push(n); return !!n; };
     const twice = (run) => { const first = run({}), use = {}; for (const x of first.sources || []) if (x.conditional && x.stat && !isUnmet(x)) use[x.id] = true; return { use, out: Object.keys(use).length ? run(use) : first }; };
-    const A = twice(use => Ab().buildStats({ mods: slots, arcanes: arcs, shards: b.shards, invigorations: inv.filter(k => Ab().INVIGORATIONS[k] != null), use, statusCount: c.statusCount }));
-    const S = twice(use => FS().build(c.frameRow, { mods: slots, arcanes: arcs, shards: b.shards, invigorations: inv.filter(k => FS().INVIGORATIONS[k]), use }));
+    // (s57) c.focusEffects: what the Focus school in use gives (PantheonAmp.focusForWarframe().effects).
+    const extra = Array.isArray(c.focusEffects) ? c.focusEffects : [];
+    const A = twice(use => Ab().buildStats({ mods: slots, arcanes: arcs, shards: b.shards, invigorations: inv.filter(k => Ab().INVIGORATIONS[k] != null), use, statusCount: c.statusCount, extra }));
+    const S = twice(use => FS().build(c.frameRow, { mods: slots, arcanes: arcs, shards: b.shards, invigorations: inv.filter(k => FS().INVIGORATIONS[k]), use, extra }));
     const names = [];
     for (const x of (A.out.sources || []).concat(S.out.sources || [])) if (x.conditional && x.counted && !names.includes(x.name)) names.push(x.name);
     return { abilityStats: A.out, frameStats: S.out, turnedOn: names, leftOut: leftOut };
@@ -128,8 +130,13 @@
     const slots = [b.aura, b.aura2, b.exilus].concat(b.mods).filter(s => entryOf(s));
     const arcs = b.arcanes.filter(s => entryOf(s)).map(s => ({ arcane: entryOf(s), rank: s.rank }));
     const inv = [b.invigorations.offense, b.invigorations.utility].filter(Boolean);
-    const ab = Ab().buildStats({ mods: slots.map(s => ({ mod: entryOf(s), rank: s.rank })), arcanes: arcs, shards: b.shards, invigorations: inv.filter(k => Ab().INVIGORATIONS[k] != null), statusCount: c.statusCount });
-    const fs = FS().build(c.frameRow, { mods: slots.map(s => ({ mod: entryOf(s), rank: s.rank })), arcanes: arcs, shards: b.shards, invigorations: inv.filter(k => FS().INVIGORATIONS[k]) });
+    // (s57) The Focus school's ways (c.focusEffects). Left out of the arsenal's numbers (the game's upgrade screen shows
+    // none), unless c.focusOn: then every one counts here too, so the measures (survival, uptime and the energy a
+    // second it rests on, the scores the planner ranks by) are of the Warframe with its school in a mission.
+    const extra = Array.isArray(c.focusEffects) ? c.focusEffects : [], focusUse = {};
+    if (c.focusOn) for (const x of extra) if (x && x.id) focusUse[x.id] = true;
+    const ab = Ab().buildStats({ mods: slots.map(s => ({ mod: entryOf(s), rank: s.rank })), arcanes: arcs, shards: b.shards, invigorations: inv.filter(k => Ab().INVIGORATIONS[k] != null), statusCount: c.statusCount, extra, use: focusUse });
+    const fs = FS().build(c.frameRow, { mods: slots.map(s => ({ mod: entryOf(s), rank: s.rank })), arcanes: arcs, shards: b.shards, invigorations: inv.filter(k => FS().INVIGORATIONS[k]), extra, use: focusUse });
     // The sweep's build: names, as PantheonSustain.forBuild matches them (the regeneration invigorations and the Azure
     // shard's regeneration are counted once, by frame-stats).
     // (s57) c.companionMods: the names of the loadout's companion's mods, so what they give the Warframe counts (Synth

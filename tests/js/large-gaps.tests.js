@@ -69,6 +69,20 @@
       && first.artifactMods[0] === 'Ubri-Kaneph' && first.artifactArcane === '' && A.artifactFromAccount(gear, list, 'Madurai', 1) === null && A.artifactFromAccount(gear, list, 'Unairu') === null && A.artifactFromAccount(null, list, 'Madurai') === null
       && A.artifactRank(gear, list.find(x => x.name === 'Omn-Evi')) === 3 && A.artifactRank(gear, list.find(x => x.name === 'Evir-Ti')) === 3 && A.artifactRank(null, list.find(x => x.name === 'Ubri-Kaneph')) === 5;
   });
+  // (s57) Each school's artifact places its slots its own way in the game, so a mod keeps the slot the account has it in.
+  T('an artifact config from the account keeps each mod in its own slot (the account\'s `at`); a mod with no known slot takes the first free one', () => {
+    const rec = (tail, name) => ({ uniqueName: '/Lotus/Upgrades/Mods/Antiques/' + tail, name, levelStats: [{ stats: ['x'] }, { stats: ['x'] }] });
+    const list = A.artifactMods([rec('A', 'Ubri-Kaneph'), rec('B', 'Omn-Evi'), rec('C', 'Evir-Ti')]);
+    const t = tail => '/Lotus/Upgrades/Mods/Antiques/' + tail;
+    const gear = { artifacts: [{ school: 'Vazarin', configs: [{ config: 0, mods: [{ type: t('A'), rank: 1, at: 3 }, { type: t('B'), rank: 1, at: 1 }, { type: t('C'), rank: 1 }], arcane: null }] }], artifactConfig: {} };
+    return A.artifactFromAccount(gear, list, 'Vazarin').artifactMods.join() === 'Evir-Ti,Omn-Evi,,Ubri-Kaneph,';
+  });
+  T('the account reader keeps an artifact mod\'s slot: its place in the config\'s list, the arcane left apart', () => {
+    const inv = { Upgrades: [{ ItemId: { $oid: 'u1' }, ItemType: '/Lotus/Upgrades/Mods/Antiques/A', UpgradeFingerprint: '{"lvl":2}' }, { ItemId: { $oid: 'u2' }, ItemType: '/Lotus/Upgrades/CosmeticEnhancers/Antiques/X' }],
+      Antiques: [{ ItemType: '/Lotus/Types/Antiques/VazarinStaffAntique', Configs: [{ Upgrades: ['', '', 'u1', '', '', 'u2'] }] }] };
+    const g = window.PantheonAccount.buildAccount(inv, []).summary.operator;
+    return g.artifacts[0].school === 'Vazarin' && g.artifacts[0].configs[0].mods.length === 1 && g.artifacts[0].configs[0].mods[0].at === 2 && g.artifacts[0].configs[0].arcane.at === 5;
+  });
   T('Focus ways that are on: the unlocked ways of the chosen school and every waybound made universal, with the game data\'s words at the unlocked rank; Phoenix Talons adds to Amp damage, Inner Gaze to Amp energy, Enduring Tides to the Operator\'s health and armour; a way of another school that is not universal is left out', () => {
     const way = (id, name, polarity, ...ranks) => ({ uniqueName: id, name, polarity, levelStats: ranks.map(r => ({ stats: [r] })) });
     const table = [way('/F/A/Talons', 'Phoenix Talons', 'AP_ATTACK', 'Physical Damage and Operator Damage increased by 5%.', 'Physical Damage and Operator Damage increased by 30%.'),
