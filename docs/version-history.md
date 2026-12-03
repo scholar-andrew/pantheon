@@ -1,5 +1,8 @@
 # Version history
 
+## 0.0.9
+- Armor and other stats: a number the game writes with a thousands comma, such as Arcane Tanker's and Arcane Ultimatum's "+1,200 Armor" at rank 5, is now read whole. Before, Pantheon counted only "+200".
+
 ## 0.0.8
 - Warframe updates, waking the PC: a wake that was set before Pantheon updated itself now starts the new version of Pantheon, not the old one, and Pantheon moves the wake over to its new version.
 
