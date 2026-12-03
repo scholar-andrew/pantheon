@@ -1,5 +1,8 @@
 # Version history
 
+## 0.0.8
+- Warframe updates, waking the PC: a wake that was set before Pantheon updated itself now starts the new version of Pantheon, not the old one, and Pantheon moves the wake over to its new version.
+
 ## 0.0.7
 - Every page redrawn with pictures: rings, bars, cards and figures in place of long lists. A new **Today** page brings the next reset, the day's rings and the closest goals together; goals can be dragged into order.
 - Hephaestus: the Build page leads with three damage figures, each saying what it counts, and mods, auras and arcanes can be dragged on every build. Warframe and companion mods show what they add to survival, energy and health; shields, Overguard (Warframe by Warframe, with their augments and arcanes) and mod set bonuses are counted.
