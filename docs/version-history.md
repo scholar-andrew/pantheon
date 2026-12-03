@@ -1,5 +1,14 @@
 # Version history
 
+## 0.1.0
+- Ebisu's shops now work like the Syndicates & Vendors tool's. Every syndicate and vendor (Baro, Varzia, Teshin and the rest too) has a card on the Standing tab that opens its shop, with how much of it you own.
+- Shop tiles: symbols down the side for the kind of item, tradeable, built (blue) or not yet (grey), reusable blueprint and mastery (gold when mastered); badges for the rank needed, NOW or ? and the buy limit; prices with each currency's picture; a tick or a count in the corner and a link to the item's wiki page. Green when you own it, blue when you have what a blueprint makes. Click a tile for your mod copies at each rank or what a blueprint builds.
+- Shop screens: your rank and standing in a line at the top; vendors with their currency and a count; category tabs (Mods, Weapons, Cosmetics, Decorations and more, plus Tradeable and Rotating); Accepts (the trade-ins it takes, and what you hold); a currency button with every currency the wares cost; one summary line, live countdowns, and when buy limits reset.
+- Search finds shops, vendors, trade-ins and currencies too, ranks the item's own name first, forgives plurals and small typos, finds augments by their Warframe, and takes several searches separated by commas. A list under the box suggests items as you type; the category symbols browse a whole category; a result opens its shop at the item.
+- Hide an item everywhere (in shops, search and Can buy now), or a whole category from All; kept for your account, with a Hidden list to show them again.
+- Kairos: Shops this rotation, with what each rotating shop has on sale and what you lack. The new syndicate items notice opens the shop that takes an item.
+- Coda and Tenet weapons show this turn's element bonus, which players report on the WARFRAME Wiki (read at most every two hours; Settings > WARFRAME Wiki turns it off).
+
 ## 0.0.9
 - Armor and other stats: a number the game writes with a thousands comma, such as Arcane Tanker's and Arcane Ultimatum's "+1,200 Armor" at rank 5, is now read whole. Before, Pantheon counted only "+200".
 
