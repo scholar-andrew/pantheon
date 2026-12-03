@@ -1,5 +1,13 @@
 # Version history
 
+## 0.1.4
+- Hephaestus: Kitguns and Zaws checked against the game's Arsenal. A beam Kitgun fires 12 times a second, Rattleguts holds what the game shows, and a Zaw takes its heavy, slide and slam attacks from its class.
+- Beast claws: a Kubrow's, Kavat's or Helminth Charger's claws are on the Weapon tab with their own mod screen (claw mods only, no stance).
+- Operator tab: each Tektolyst Artifact's slot screen is laid out as in the Arsenal, and the artifact's mods keep the slots you gave them in the game.
+- Focus: the Warframe tab shows what your Focus school gives a loadout (armor, Ability Strength, energy regen, casting speed and more) and lets you pick another school. Phoenix Talons, Killer's Rush and Void Stalker can be ticked as weapon buffs, and the loadout line and Omoikane's planner scores count the school.
+- Casting speed: the Warframe tab has a Cast speed row, from the school and from mods that give it.
+- Focus trees: the Operator tab and the Focus slot show each school's tree of ways as in the game, with the game's icons, the ways you have unlocked lit, and the ways each way gives when clicked.
+
 ## 0.1.3
 - Hephaestus: Kitguns and Zaws have full numbers, worked out from their parts with the WARFRAME Wiki's part table; yours are on the Weapon tab and open from a loadout slot, and they take Kitgun or Zaw arcanes.
 - Operator tab: the Tektolyst Artifact is a slot screen (five mod slots and an arcane slot, filled by dragging or clicking). The Loadout tab has an Operator tab with your Amp, artifact and arcanes, and a button that opens them on the Operator tab.
