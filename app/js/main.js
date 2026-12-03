@@ -657,6 +657,9 @@ async function loadWiki() {
     // (s52) Companions' slot polarities and attacks, a MOA's parts, Netracell and Deep Archimedea modifiers; optional.
     let gear = null;
     try { gear = (await get('gear.json')).data || null; } catch (e) { gear = null; }
+    // (s57) Kitgun, Zaw, MOA and Hound parts with their numbers (Module:Modular/data); optional.
+    let modular = null;
+    try { modular = (await get('modular.json')).data || null; } catch (e) { modular = null; }
     // Sourced corrections on top of the snapshot (app/data/wiki/corrections.json); optional.
     let corrections = {};
     try { corrections = await get('corrections.json'); } catch (e) { corrections = {}; }
@@ -692,7 +695,7 @@ async function loadWiki() {
     // (tools/data/compare_wiki_tables.py writes it after the wiki tables are read again); optional.
     let changes = null;
     try { changes = await get('changes.json'); } catch (e) { changes = null; }
-    wiki = { changes, weaponMelee, damage: damage.data, enemies: PantheonDrops.applyEnemyCorrections(enemies.data, corrections), weaponAttacks, weaponSlots, frameSlots, gear, weaponExtras, stances, corrections, sources, abilities, incarnonIcons, acquisition };
+    wiki = { changes, weaponMelee, damage: damage.data, enemies: PantheonDrops.applyEnemyCorrections(enemies.data, corrections), weaponAttacks, weaponSlots, frameSlots, gear, modular, weaponExtras, stances, corrections, sources, abilities, incarnonIcons, acquisition };
   } catch (e) { wiki = { damage: {}, enemies: {}, sources: { sources: [], warnings: [] }, failed: true }; }
   // Weapons the wiki files under another internal name get their rows (hephaestus.js).
   try { if (typeof forgeWikiAlias === 'function') forgeWikiAlias(); } catch (e) { /* those few weapons go without */ }
@@ -716,6 +719,8 @@ async function loadCatalogue() {
   auditIndex = deDrops ? PantheonAudit.buildDeIndex(deDrops) : null;
   communityDrops = drops;
   catalogueById = new Map(catalogue.map(r => [r.id, r]));
+  // (s57) Varzia's relics, when her stock has been read already (kairos.js does it again whenever it is read).
+  if (typeof kairosVarziaRelics === 'function') PantheonDrops.markOnSale(dropIndex, kairosVarziaRelics());
   gameFiles = files;
   catalogueBuild = d.current.build;
   // (s54) Which abilities the last game update worded differently, worked out quietly for the ability pages' warning.

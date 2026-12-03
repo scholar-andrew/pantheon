@@ -12,7 +12,9 @@
   // Damage types as Pantheon writes them. The last three are ordinary words too often ("Void fissure", "True"), so
   // they count only when the word damage, status or proc follows.
   const DAMAGE = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Corrosive', 'Gas', 'Magnetic', 'Radiation', 'Viral'];
-  const DAMAGE_WITH_WORD = ['Void', 'Tau', 'True'];
+  // (s57, ready for the Tau update of 2026-12-09) Bind, Marrow and Rend, the Tau combinations (engine/damage.js), are
+  // ordinary words as well, so they too need the word after them. No picture of theirs ships yet.
+  const DAMAGE_WITH_WORD = ['Void', 'Tau', 'True', 'Bind', 'Marrow', 'Rend'];
   // Things with no row of their own in DE's item lists. id: a game id whose picture stands for it (null: none yet).
   const EXTRA = [
     { name: 'Endo', kind: 'currency', id: '/Lotus/Upgrades/Mods/FusionBundles/CommonFusionBundle' },
@@ -92,7 +94,10 @@
       first.get(key).push(e);
     }
     for (const list of first.values()) list.sort((a, b) => b.name.length - a.name.length);
-    return { byName, first, size: byName.size };
+    // (s57) The places a name in brackets may be: Pantheon's list and every system the game data names (a new planet
+    // after an update is known at once).
+    const places = new Set(PLANETS.concat((s.places || []).filter(x => typeof x === 'string' && x.length >= 3)));
+    return { byName, first, size: byName.size, places };
   }
 
   // True when the name at `at` opens a sentence: the text starts there or a full stop, colon and the like comes
@@ -135,7 +140,7 @@
       // A one-word name with a planet in brackets after it is a place on the star chart ("Titania (Uranus)").
       if (hit && !hit.entry.skip && !/ /.test(hit.entry.name)) {
         const place = /^ \(([^)]{3,20})\)/.exec(t.slice(hit.end, hit.end + 24));
-        if (place && PLANETS.includes(place[1])) { i = hit.end; continue; }
+        if (place && (index.places ? index.places.has(place[1]) : PLANETS.includes(place[1]))) { i = hit.end; continue; }
       }
       if (hit) { if (!hit.entry.skip) out.push(hit); i = hit.end; } else i++;
     }

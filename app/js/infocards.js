@@ -318,7 +318,7 @@ function damageTypeInfo(type, o) {
     if (typeof o.sources === 'function') { try { src = infoSources(o.sources(), infoSigned(1, ''), true); } catch (e) { src = []; } }
     first.push(...src);
   }
-  return { title: type.toUpperCase(), icon: damageIcon(type), pages: second ? [first, second] : [first] };
+  return infoStale({ title: type.toUpperCase(), icon: damageIcon(type), pages: second ? [first, second] : [first] }, typeof updateStatusWarning === 'function' ? updateStatusWarning() : '');
 }
 
 // A number of a card with its other end: the arsenal value, and "(all on: N)" in green when every conditional of
@@ -567,11 +567,11 @@ function abilityInfo(o) {
   const augBox = augNodes.length ? [el('div', { class: 'info-bracket', 'aria-hidden': 'true' }), ...augNodes, el('div', { class: 'info-bracket info-bracket-end', 'aria-hidden': 'true' })] : [];
   const title = String(a.name || a.page || '').toUpperCase(), sub = (o.helminth ? 'From the Helminth \u00b7 ' : '') + 'Max rank';
   const wrapAug = () => (augNodes.length ? [el('div', { class: 'info-augment-box' }, ...augBox.map(n => n.cloneNode(true)))] : []);
-  if (tabNames.length < 2) return { title, sub, pages: [[infoP(I.plain(a.description)), ...lines].concat(legend ? [infoLegend()] : [], augNodes.length ? [el('div', { class: 'info-augment-box' }, ...augBox)] : [])] };
+  if (tabNames.length < 2) return infoStale({ title, sub, pages: [[infoP(I.plain(a.description)), ...lines].concat(legend ? [infoLegend()] : [], augNodes.length ? [el('div', { class: 'info-augment-box' }, ...augBox)] : [])] }, typeof updateAbilityWarning === 'function' ? updateAbilityWarning(a.name) : '');
   const own = lines.filter((_, n) => !lineTabs[n]);
   const pages = tabNames.map((t, n) => [el('div', { class: 'info-section' }, t + ' (' + (n + 1) + ' of ' + tabNames.length + ')'), ...(n === 0 ? [infoP(I.plain(a.description))] : []), ...own.map(x => x.cloneNode(true)),
     ...lines.filter((_, m) => lineTabs[m] === t)].concat(legend ? [infoLegend()] : [], wrapAug()));
-  return { title, sub, pages };
+  return infoStale({ title, sub, pages }, typeof updateAbilityWarning === 'function' ? updateAbilityWarning(a.name) : '');
 }
 
 // The passive's icon: Pantheon's own drawing in the shape of the game's (a crest with a figure in it); the game's own
@@ -609,7 +609,14 @@ function evolutionInfo(o) {
 
 // A Warframe's passive: its text from the wiki table.
 function passiveInfo(frameName, text) {
-  return { title: 'PASSIVE', sub: frameName, pages: [[infoP(PantheonInfo.plain(text) || 'No passive is recorded for this Warframe.')]] };
+  const w = typeof updateFrameWarnings === 'function' ? updateFrameWarnings(frameName, []).find(x => /passive$/.test(x.ability)) : null;
+  return infoStale({ title: 'PASSIVE', sub: frameName, pages: [[infoP(PantheonInfo.plain(text) || 'No passive is recorded for this Warframe.')]] }, w ? w.text : '');
+}
+// (s57) A card whose numbers rest on rules Pantheon wrote by hand that the last game update or the wiki may have
+// overtaken: the warning goes at the top of its first page.
+function infoStale(card, warning) {
+  if (warning && card && card.pages && card.pages[0]) card.pages[0].unshift(el('div', { class: 'info-line info-bad', role: 'status' }, '\u26a0 ' + warning));
+  return card;
 }
 
 // ---- Every other hover text (session s53; the owner asked that all hover tips be Pantheon's own cards, paged) ----

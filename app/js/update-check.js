@@ -16,7 +16,7 @@
 const UPDATE_FILES = ['ExportWarframes', 'ExportWeapons', 'ExportUpgrades', 'ExportRelicArcane', 'ExportRegions', 'ExportSentinels'];
 // pair: the two game versions the answers below belong to. before: the previous version's files, as far as fetched.
 // game: PantheonUpdate.abilityChanges; stale: the ones Pantheon has hand-written maths for.
-const updateState = { pair: '', before: {}, game: null, stale: [], asked: '' };
+const updateState = { pair: '', before: {}, game: null, items: [], stale: [], asked: '' };
 
 // Everything Pantheon wrote by hand that hangs on an ability's or a Warframe's name.
 function updateBook() {
@@ -25,7 +25,10 @@ function updateBook() {
     buffs: typeof PantheonLoadout !== 'undefined' ? PantheonLoadout.BUFF_RULES : null,
     kit: typeof PantheonSustainKit !== 'undefined' ? PantheonSustainKit : null,
     passives: typeof PantheonWeapon !== 'undefined' ? PantheonWeapon.FRAME_PASSIVES : null,
-    invisible: typeof PantheonNeeds !== 'undefined' ? PantheonNeeds.INVISIBLE_ABILITIES : null
+    invisible: typeof PantheonNeeds !== 'undefined' ? PantheonNeeds.INVISIBLE_ABILITIES : null,
+    // (s57) Arcane Impetus's rules and the Syndicate weapons' radial effects
+    impetus: typeof PantheonAbilities !== 'undefined' ? PantheonAbilities.IMPETUS : null,
+    syndicate: typeof PantheonAbilities !== 'undefined' ? PantheonAbilities.SYNDICATE_WEAPONS : null
   });
 }
 // The game version the current one is compared with: the one you asked Pantheon to keep (it stays through any number
@@ -66,12 +69,31 @@ async function updateAfterCatalogue() {
     const before = await updateBeforeFile('ExportWarframes');
     if (!before) return;
     updateState.game = PantheonUpdate.abilityChanges(before, gameFiles.ExportWarframes);
-    updateState.stale = PantheonUpdate.stale(updateState.game, updateBook());
+    // (s57) and the mods, arcanes and weapons whose words changed (the previous version's three files, once a pair)
+    const old = {};
+    for (const key of ['ExportUpgrades', 'ExportRelicArcane', 'ExportWeapons']) { const f = await updateBeforeFile(key); if (f) old[key] = f; }
+    updateState.items = PantheonUpdate.itemChanges(old, gameFiles);
+    updateState.stale = PantheonUpdate.stale(updateState.game.concat(updateState.items), updateBook());
   } catch (e) { updateState.game = null; updateState.stale = []; }
 }
 // The warning an ability's page shows, or ''.
 function updateAbilityWarning(name) {
   try { return PantheonUpdate.warningFor(name, updateState.stale, updateWikiStale()); } catch (e) { return ''; }
+}
+// (s57) The same for a mod, an arcane or a weapon (a mod or arcane page, a hover card), by its name.
+function updateItemWarning(name) { return updateAbilityWarning(name); }
+// (s57) A Warframe's warnings for its bench: each of its abilities and its passive that changed after Pantheon's own
+// maths for it was written. Returns [{ ability, text }].
+function updateFrameWarnings(frameName, abilityNames) {
+  const out = [];
+  for (const a of abilityNames || []) { const t = updateAbilityWarning(a); if (t) out.push({ ability: a, text: t }); }
+  try { const p = (updateState.stale || []).find(s => s.kind === 'passive' && s.frame === frameName); if (p) out.push({ ability: frameName + '\'s passive', text: 'The last game update changed this passive. Pantheon\'s own rules for ' + p.parts.join(' and ') + ' were written before that, so they may be out of date.' }); } catch (e) { /* none */ }
+  return out;
+}
+// (s57) Whether the status rules may be out of date: the wiki changed its damage-type table since it was read in.
+function updateStatusWarning() {
+  const w = typeof wiki !== 'undefined' ? wiki : null;
+  return w && w.changes && PantheonUpdate.tableStale(w.changes, 'damage-types') ? 'The WARFRAME Wiki changed its table of damage types and status effects since Pantheon read it. Pantheon\'s status rules were written from the old one, so they may be out of date.' : '';
 }
 
 // Every build to work out twice: the builds saved in Hephaestus and the configs on your own weapons, in the saved shape.
@@ -218,9 +240,11 @@ async function renderUpdateCheck(container) {
   if (updatePair()) for (const key of UPDATE_FILES) { const f = await updateBeforeFile(key); if (f) before[key] = f; }
   const builds = Object.keys(before).length ? await updateBuildList() : [];
   const r = updateWork({ before, after, wiki: w, builds, names: {
+    // (s57) the names learned from the world state count as known too (world-tabs.js)
     places: typeof PantheonNames !== 'undefined' ? PantheonNames.PLANETS : null,
-    factions: typeof WORLD_TAB_FACTIONS !== 'undefined' ? WORLD_TAB_FACTIONS : null, missions: typeof WORLD_TAB_MISSIONS !== 'undefined' ? WORLD_TAB_MISSIONS : null } });
-  if (r.game) { updateState.game = r.game; updateState.stale = r.stale; }
+    factions: typeof WORLD_TAB_FACTIONS !== 'undefined' ? Object.assign({}, WORLD_TAB_FACTIONS, typeof worldTabsLearned === 'function' ? worldTabsLearned().factions : {}) : null,
+    missions: typeof WORLD_TAB_MISSIONS !== 'undefined' ? Object.assign({}, WORLD_TAB_MISSIONS, typeof worldTabsLearned === 'function' ? worldTabsLearned().missions : {}) : null } });
+  if (r.game) { updateState.game = r.game; updateState.stale = r.stale.concat(PantheonUpdate.stale(updateState.items || [], updateBook())); }
   const base = updateBase();
   container.replaceChildren(...updateDraw(r, r.haveBefore && base ? { previous: base.build + (base.kept ? ' (the one you kept)' : ''), current: dataStatus.current.build } : null));
 }

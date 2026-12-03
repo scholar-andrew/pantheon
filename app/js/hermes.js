@@ -34,7 +34,8 @@ const HERMES_TABLES = {
   'stances': ['Stances', 'Each stance\'s combos, their damage and hits (Hephaestus, Omoikane\'s weapon planner).'],
   'weapon-extras': ['Weapon spread and class', 'Each gun\'s spread and its class, for pellets in a crowd (Omoikane\'s weapon planner).'],
   'weapon-melee': ['Melee weapons', 'Each melee weapon\'s reach, heavy attack, slam and follow-through (Hephaestus, Omoikane).'],
-  'weapon-rates': ['Charge times', 'How long a charged weapon takes to charge, and which attack charges (Hephaestus).']
+  'weapon-rates': ['Charge times', 'How long a charged weapon takes to charge, and which attack charges (Hephaestus).'],
+  'modular': ['Kitgun and Zaw parts', 'What each Kitgun chamber, grip and loader and each Zaw strike, grip and link gives, so a Kitgun or Zaw of yours gets its numbers (Hephaestus).']
 };
 
 // Which wiki rows a newer kept patch note changed a number on (PantheonNews.staleWiki). Filled once Huginn's reads

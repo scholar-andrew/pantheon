@@ -17,8 +17,10 @@ function namesIndex() {
   const B = typeof PantheonBlocks !== 'undefined' ? PantheonBlocks : null;
   const abilities = [];
   for (const a of (Array.isArray(abil) ? abil : abil ? Object.values(abil) : [])) if (a && (a.name || a.page) && a.id) abilities.push({ name: a.name || a.page, id: a.id });
+  let places = [];
+  try { places = [...new Set(((gameFiles && gameFiles.ExportRegions && gameFiles.ExportRegions.ExportRegions) || []).map(r => r && r.systemName).filter(Boolean))]; } catch (e) { places = []; }
   namesIdx = PantheonNames.build({
-    catalogue: cat || [], abilities,
+    catalogue: cat || [], abilities, places,
     factions: B ? B.FACTION_EMBLEM : [],
     syndicates: B && B.SYNDICATE_NAMES ? B.SYNDICATE_NAMES : []
   });

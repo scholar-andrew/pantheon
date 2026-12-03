@@ -118,13 +118,18 @@ function forgeWikiAlias() {
 }
 function buildForgeIndex() {
   forgeWikiAlias();
-  if (forgeIndex && forgeIndex.build === catalogueBuild + '|' + (account ? account.mods.length : 0)) return forgeIndex;
+  const indexKey = catalogueBuild + '|' + (account ? account.mods.length + '|' + (account.arsenal || []).length : 0) + '|' + (typeof wiki !== 'undefined' && wiki && wiki.modular ? 'm' : '');
+  if (forgeIndex && forgeIndex.build === indexKey) return forgeIndex;
   // DE's export lists a second Grimoire (its path says Doppelganger: a copy an enemy double carries, with other numbers);
   // it is left out unless the account holds one, so the list has one Grimoire.
   const held = new Set(account ? (account.arsenal || []).map(a => a.type) : []);
   for (const w of forgeList('ExportWeapons')) if (w && typeof w.name === 'string' && /^<ARCHWING> /.test(w.name)) w.name = w.name.replace(/^<ARCHWING> /, '');
   const weapons = forgeList('ExportWeapons').filter(w => forgeIsBenchWeapon(w) && Array.isArray(w.damagePerShot) && w.totalDamage > 0 && (!/Doppelganger/.test(w.uniqueName || '') || held.has(w.uniqueName)))
     .sort((a, b) => a.name.localeCompare(b.name));
+  // (s57) The account's Kitguns and Zaws, each worked out from its parts (PantheonModular, the wiki's part table):
+  // one record for each set of parts, which the game does not list as a weapon of its own.
+  for (const w of forgeModularWeapons()) if (!weapons.some(x => x.uniqueName === w.uniqueName)) weapons.push(w);
+  weapons.sort((a, b) => a.name.localeCompare(b.name));
   // (s54) With the mods the game data leaves out (PantheonGameData.MISSING_MODS: Quick Thinking).
   let mods = (typeof PantheonGameData !== 'undefined' && PantheonGameData.withMissingMods ? PantheonGameData.withMissingMods(forgeList('ExportUpgrades')) : forgeList('ExportUpgrades')).filter(m => m.compatName && Array.isArray(m.levelStats) && !/\/Randomized\//.test(m.uniqueName || ''));
   // DE's export also lists "Intermediate"/"Expert" copies that share a normal mod's name (most hidden from
@@ -137,10 +142,21 @@ function buildForgeIndex() {
   const arcanes = forgeList('ExportRelicArcane').filter(a => Array.isArray(a.levelStats) && a.name).sort((a, b) => a.name.localeCompare(b.name));
   const stances = forgeList('ExportUpgrades').filter(m => m.type === 'STANCE' && m.name).sort((a, b) => a.name.localeCompare(b.name));
   const auras = forgeList('ExportUpgrades').filter(m => m.type === 'AURA' && m.name && Array.isArray(m.levelStats) && m.levelStats.length).sort((a, b) => a.name.localeCompare(b.name));
-  forgeIndex = { build: catalogueBuild + '|' + (account ? account.mods.length : 0), weapons, byId: new Map(weapons.map(w => [w.uniqueName, w])), mods, modById: new Map(mods.map(m => [m.uniqueName, m])),
+  forgeIndex = { build: indexKey, weapons, byId: new Map(weapons.map(w => [w.uniqueName, w])), mods, modById: new Map(mods.map(m => [m.uniqueName, m])),
     rivenById: new Map(rivenTypes.map(r => [r.uniqueName, r])), stances, stanceById: new Map(stances.map(s => [s.uniqueName, s])), auras, auraById: new Map(auras.map(s => [s.uniqueName, s])), arcanes, arcaneById: new Map(arcanes.map(a => [a.uniqueName, a])),
     modSets: ((gameFiles && gameFiles.ExportUpgrades && gameFiles.ExportUpgrades.ExportModSet) || []) };
   return forgeIndex;
+}
+
+// (s57) The weapon record for a Kitgun or Zaw from its parts (names, main part first), or null.
+function forgeModularWeapon(parts) {
+  const t = typeof wiki !== 'undefined' && wiki ? wiki.modular : null;
+  return t && typeof PantheonModular !== 'undefined' && Array.isArray(parts) && parts.length >= 3 ? PantheonModular.weapon(t, parts) : null;
+}
+function forgeModularWeapons() {
+  const out = [];
+  for (const a of (account && account.arsenal) || []) { const w = forgeModularWeapon(a.parts); if (w) out.push(w); }
+  return out;
 }
 
 // The riven type (ExportUpgrades entry) a weapon takes, or null.
@@ -699,14 +715,27 @@ function forgeFormaSection(idx) {
   const box = el('section', { class: 'section' });
   if (typeof PantheonCapacity === 'undefined' || !PantheonCapacity.sharedLayout) return box;
   const C = PantheonCapacity, P = forgeFormaPlan;
-  const slotWords = id => (id === 'exilus' ? 'the Exilus slot' : id === 'stance' ? 'the stance slot' : id === 'aura' ? 'the aura slot' : 'slot ' + (Number(String(id).slice(1)) + 1));
+  const slotWords = id => (id === 'exilus' ? 'the Exilus slot' : id === 'stance' ? 'the stance slot' : id === 'aura' ? 'the aura slot' : id === 'aurab' ? 'the second aura slot' : 'slot ' + (Number(String(id).slice(1)) + 1));
   const polWords = p => (p ? C.polarityName(p) + (C.polarityMark(p) ? ' (' + C.polarityMark(p) + ')' : '') : 'no polarity');
   const draw = () => {
     const groups = new Map();
     for (const b of forgeBuilds || []) { const w = idx.byId.get(b.weapon); if (w) { if (!groups.has(w.uniqueName)) groups.set(w.uniqueName, { w, builds: [] }); groups.get(w.uniqueName).builds.push(b); } }
     // (s52) Warframe builds: the same question, with the aura slot in place of the stance slot.
     const frames = typeof framePlannerFrames === 'function' ? framePlannerFrames() : [];
-    for (const b of (typeof frameBuilds !== 'undefined' && Array.isArray(frameBuilds) ? frameBuilds : [])) { const f = frames.find(x => x.id === b.frame); if (f) { if (!groups.has(f.id)) groups.set(f.id, { w: { uniqueName: f.id, name: f.name }, frame: true, builds: [] }); groups.get(f.id).builds.push(b); } }
+    // (s57) Each exalted weapon a Warframe build fits mods on is an item of its own (its own capacity and slots).
+    const exNames = new Map((typeof PantheonAbilities !== 'undefined' && PantheonAbilities.exaltedList && typeof wiki !== 'undefined' && wiki && wiki.abilities ? PantheonAbilities.exaltedList(wiki.abilities) : []).map(x => [x.id, x.name]));
+    for (const b of (typeof frameBuilds !== 'undefined' && Array.isArray(frameBuilds) ? frameBuilds : [])) {
+      const f = frames.find(x => x.id === b.frame);
+      if (!f) continue;
+      if (!groups.has(f.id)) groups.set(f.id, { w: { uniqueName: f.id, name: f.name }, frame: true, builds: [] });
+      groups.get(f.id).builds.push(b);
+      for (const x of Array.isArray(b.extras) ? b.extras : []) {
+        if (!x || !exNames.has(x.item) || !(x.mods || []).some(Boolean)) continue;
+        const key = f.id + '|' + x.item;
+        if (!groups.has(key)) groups.set(key, { w: { uniqueName: key, name: exNames.get(x.item) + ' (' + f.name + ')' }, exalted: true, builds: [] });
+        groups.get(key).builds.push({ id: b.id + '|' + x.item, name: b.name, mods: x.mods, exilus: x.exilus, stance: x.stance, polarities: x.polarities });
+      }
+    }
     const many = [...groups.values()].filter(g => g.builds.length >= 2).sort((a, b) => a.w.name.localeCompare(b.w.name));
     const kids = [el('h2', {}, 'Forma for several builds on one weapon or Warframe'),
       el('p', { class: 'dim' }, 'A weapon or Warframe that carries more than one of your builds: which slot polarities let all of them fit, with the fewest Forma. Each build keeps its mods in the slots it has them in.')];
@@ -728,7 +757,7 @@ function forgeFormaSection(idx) {
     fromSel.addEventListener('change', () => { P.from = fromSel.value; draw(); });
     kids.push(el('p', {}, (g.frame ? 'The Warframe\'s' : 'The weapon\'s') + ' slots as they are now: as saved in ', fromSel));
     const fromBuild = picked.find(b => b.id === P.from), bp = (fromBuild && fromBuild.polarities) || {};
-    const start = { exilus: bp.exilus || '', stance: bp.stance || '', aura: bp.aura || '' };
+    const start = { exilus: bp.exilus || '', stance: bp.stance || '', aura: bp.aura || '', aurab: bp.aurab || '' };
     for (let i = 0; i < FORGE_SLOTS; i++) start['m' + i] = (bp.mods && bp.mods[i]) || '';
     const left = [];
     const builds = picked.map(b => {
@@ -737,9 +766,11 @@ function forgeFormaSection(idx) {
       if (b.exilus) { const m = idx.modById.get(b.exilus.id); if (m) slots.push({ slot: 'exilus', mod: m, rank: b.exilus.rank }); }
       if (b.stance) { const m = idx.stanceById.get(b.stance.id); if (m) slots.push({ slot: 'stance', mod: m, rank: b.stance.rank }); }
       if (g.frame && b.aura) { const m = idx.auraById.get(b.aura.id); if (m) slots.push({ slot: 'aura', mod: m, rank: b.aura.rank }); }
+      // (s57) Jade's second aura slot.
+      if (g.frame && b.aurab) { const m = idx.auraById.get(b.aurab.id); if (m) slots.push({ slot: 'aurab', mod: m, rank: b.aurab.rank }); }
       return { name: b.name, slots };
     });
-    const top = !g.frame && typeof PantheonPlanner !== 'undefined' && PantheonPlanner.takesValence(g.w) ? 40 : 30, base = C.baseCapacity(top, 0, true);
+    const top = !g.frame && !g.exalted && typeof PantheonPlanner !== 'undefined' && PantheonPlanner.takesValence(g.w) ? 40 : 30, base = C.baseCapacity(top, 0, true);
     const r = C.sharedLayout({ base, start, builds });
     if (r.ok) {
       kids.push(el('p', { role: 'status' }, el('b', {}, r.forma === 0 ? 'No Forma needed: ' : r.forma + (r.forma === 1 ? ' Forma: ' : ' Forma: ')),
@@ -752,8 +783,8 @@ function forgeFormaSection(idx) {
         never.length ? never.join(' and ') + (never.length === 1 ? ' does' : ' do') + ' not fit even with every slot matching its own mods: lower a mod\'s rank or take one out.'
           : 'Each build fits by itself, but they want different polarities on the same slots. Untick a build, or move a mod to another slot in one of them.'));
     }
-    kids.push(el('p', { class: 'dim' }, 'Worked out at rank ' + top + ' with an Orokin ' + (g.frame ? 'Reactor' : 'Catalyst') + ' (' + base + ' capacity)' + (top === 40 ? ', the top for a Kuva, Tenet or Coda weapon' : '') + '. Changing a slot\'s polarity resets the ' + (g.frame ? 'Warframe' : 'weapon') + ' to rank 0 each time, as any Forma does.'
-      + (g.frame ? ' The second aura slot of a Warframe with two, and its exalted weapons, are left out.' : '')
+    kids.push(el('p', { class: 'dim' }, 'Worked out at rank ' + top + ' with an Orokin ' + (g.frame || g.exalted ? 'Reactor' : 'Catalyst') + ' (' + base + ' capacity)' + (top === 40 ? ', the top for a Kuva, Tenet or Coda weapon' : '') + '. Changing a slot\'s polarity resets the ' + (g.frame || g.exalted ? 'Warframe' : 'weapon') + ' to rank 0 each time, as any Forma does.'
+      + (g.frame ? ' Its exalted weapons are listed as items of their own.' : g.exalted ? ' An exalted weapon has slots and capacity of its own, taken here as the Warframe\'s: rank 30 with its Reactor (not checked in the game).' : '')
       + (left.length ? ' Left out: ' + left.join('; ') + '.' : '') + (r.partial ? ' The search was cut short: there may be a layout with fewer Forma.' : '')));
     box.replaceChildren(...kids);
   };
@@ -783,11 +814,29 @@ function forgeTextRead(idx) {
   const frames = typeof framePlannerFrames === 'function' ? framePlannerFrames() : [];
   const items = frames.map(f => ({ id: f.id, name: f.name, kind: 'F' })).concat((idx.weapons || []).map(w => ({ id: w.uniqueName, name: w.name, kind: 'W' })));
   const mods = idx.mods.concat(idx.auras || [], idx.stances || []).map(m => ({ id: m.uniqueName, name: m.name }));
-  const got = PantheonImportText.parse(forgeShare.text, { items, mods });
+  // (s57) Arcanes, a Warframe's exalted weapons (the wiki's list, by the Warframe they belong to) and Archon shards too.
+  const arcanes = (idx.arcanes || []).map(a => ({ id: a.uniqueName, name: a.name }));
+  const A = typeof PantheonAbilities !== 'undefined' ? PantheonAbilities : null, table = typeof wiki !== 'undefined' && wiki ? wiki.abilities : null;
+  const exList = A && A.exaltedList && table ? A.exaltedList(table) : [];
+  const exalted = exList.map(x => ({ id: x.id, name: x.name, frame: x.frame }));
+  const shards = (typeof PantheonFramePlanner !== 'undefined' && PantheonFramePlanner.SHARDS ? PantheonFramePlanner.SHARDS : []).concat(PantheonWeapon.WEAPON_SHARDS || []).map(s => ({ colour: s.colour, stat: s.stat }));
+  const got = PantheonImportText.parse(forgeShare.text, { items, mods, arcanes, exalted, shards });
   if (!got.ok) return got;
   const modOf = id => idx.modById.get(id) || (idx.auraById && idx.auraById.get(id)) || (idx.stanceById && idx.stanceById.get(id));
+  // An exalted weapon as the Warframe bench takes it (hephaestus-frame.js): DE's record with the kind of weapon it is.
+  const exRecord = new Map();
+  const exWeapon = item => {
+    if (!exRecord.has(item.id)) { const x = exList.find(e => e.id === item.id) || { name: item.name, slot: 'Melee' }, e = forgeList('ExportWeapons').find(z => z.uniqueName === item.id);
+      exRecord.set(item.id, Object.assign({}, e || { name: item.name, uniqueName: item.id }, { productCategory: { Primary: 'LongGuns', Secondary: 'Pistols', Melee: 'Melee' }[x.slot] || 'Melee' })); }
+    return exRecord.get(item.id);
+  };
   const slotOf = (id, item) => {
     const m = modOf(id); if (!m) return null;
+    if (item.kind === 'X') {
+      const w = exWeapon(item);
+      if (m.type === 'AURA' || !PantheonWeapon.modFits(m, w) || (A && A.exaltedRefuses && A.exaltedRefuses(item.name, m))) return null;
+      return m.type === 'STANCE' ? 'stance' : m.isUtility ? 'exilus' : 'mod';
+    }
     if (item.kind === 'F') {
       if (idx.auraById && idx.auraById.get(id)) return 'aura';
       const base = item.name.replace(/ (Prime|Umbra)$/, '');
@@ -798,7 +847,9 @@ function forgeTextRead(idx) {
     return m.type === 'STANCE' ? 'stance' : m.type === 'AURA' ? null : m.isUtility ? 'exilus' : 'mod';
   };
   const rankOf = id => { const m = modOf(id); return m ? Math.max(0, (m.levelStats || []).length - 1) : 0; };
-  return Object.assign({ ok: true, item: got.item }, PantheonImportText.toBuild(got, slotOf, rankOf, PantheonShare.newId()));
+  const arcaneFits = (id, item) => { const a = idx.arcaneById.get(id); if (!a) return false; if (item.kind === 'F') return PantheonWeapon.arcaneType(a) === 'Warframe'; const w = idx.byId.get(item.id); return !!w && PantheonWeapon.arcaneFits(a, w); };
+  const arcaneRank = id => { const a = idx.arcaneById.get(id); return a ? Math.min(5, Math.max(0, (a.levelStats || []).length - 1)) : 0; };
+  return Object.assign({ ok: true, item: got.item }, PantheonImportText.toBuild(got, slotOf, rankOf, PantheonShare.newId(), '', { arcaneFits, arcaneRank }));
 }
 function forgeShareSection(idx, onAdded) {
   const box = el('section', { class: 'section' });
@@ -879,11 +930,12 @@ function forgeTextSection(idx, draw, onAdded) {
     draw();
   } }, 'Add this build') : null;
   return [el('h3', {}, 'Add a build from text'),
-    el('p', { class: 'dim' }, 'For a build from a website or a friend\'s message. Select the build on the page, copy it, and paste it here; or type the names. Pantheon takes the first weapon or Warframe named and every mod named, each at its top rank. Build sites such as Overframe do not let a program read their pages, so Pantheon cannot fetch a link for you.'),
+    el('p', { class: 'dim' }, 'For a build from a website or a friend\'s message. Select the build on the page, copy it, and paste it here; or type the names. Pantheon takes the first weapon or Warframe named and every mod named, at its top rank unless a rank is written right after it ("Serration R8", "Rank 8", "(8)", "8/10"). A polarity named on a mod\'s line ("Madurai Serration") goes on its slot. Arcanes named go on too, and on a Warframe its Archon shards ("Tauforged Crimson: Ability Strength") and its exalted weapon with the mods that fit it. Build sites such as Overframe do not let a program read their pages, so Pantheon cannot fetch a link for you.'),
     area, el('div', { class: 'row-actions' }, read, save),
     r ? el('p', { role: 'status' }, 'Read: ' + r.item.name + ' with ' + r.placed.length + (r.placed.length === 1 ? ' mod' : ' mods') + ' (' + r.placed.join(', ') + ').'
       + (r.left.length ? ' Left out, because they do not fit it or there was no slot left: ' + r.left.join(', ') + '.' : '')
-      + ' Polarities, arcanes and ranks below the top are not read: set those after opening the build.') : null,
+      + (r.arcanes.length ? ' Arcanes: ' + r.arcanes.join(', ') + '.' : '') + (r.shards ? ' Archon shards: ' + r.shards + '.' : '') + (r.exalted.length ? ' On ' + r.exalted.join(', ') + ': the mods that fit it.' : '')
+      + ' Check the build after opening it: a rank or polarity written in another way than above is not read.') : null,
     el('p', { class: 'dim', role: 'status' }, forgeShare.textNote)];
 }
 function forgeToSaved() {

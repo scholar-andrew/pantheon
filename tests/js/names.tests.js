@@ -115,4 +115,12 @@
     const wing = rows.find(r => r.id === '/T/Odonata'), bp = rows.find(r => r.id === '/T/OdonataBlueprint');
     return wing.name === 'Odonata Prime' && wing.entry.name === '<ARCHWING> Odonata Prime' && (!bp || bp.category !== 'Blueprint' || bp.name === 'Odonata Prime Blueprint');
   });
+  // (s57) Ready for the Tau update: the three Tau combinations are damage names, but only with the word after them.
+  T('Names: Bind, Marrow and Rend are damage types when "damage", "status" or "proc" follows, and plain words otherwise', () => {
+    return names('Marrow damage and a Rend proc, then Bind status') === 'Marrow|Rend|Bind' && names('bind the marrow and rend it') === '' && N.lookup(IDX, 'Rend').kind === 'damage';
+  });
+  T('Names: a place in brackets may be any system the game data names, so a new planet after an update is known at once', () => {
+    const idx = N.build({ catalogue: [{ id: 'X', name: 'Hydra', category: 'Warframe' }], places: ['Tauros'] });
+    return N.find(idx, 'Hydra (Tauros) is a node').length === 0 && N.find(idx, 'Hydra (Nowhere)').length === 1 && N.find(idx, 'Hydra (Earth)').length === 0;
+  });
 })(window.PantheonTest);

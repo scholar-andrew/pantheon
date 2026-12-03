@@ -208,8 +208,15 @@
   //   instance: a second hit of one damage type worth a share of the whole hit (Xata's Whisper: Void; Toxic Lash: Toxin).
   //   element:  more damage of one type as a share of the weapon's base damage, like an elemental mod, kept apart
   //             from the weapon's own elements (Nourish: Viral).
-  //   critFlat: critical chance added after the mods, as flat points (Wrathful Advance on melee; Covenant).
-  // only: 'melee' when the buff acts on melee weapons alone. An ability with no rule here is taken as `final` and
+  //   critFlat: critical chance added after the mods, as flat points (Wrathful Advance on melee; Covenant; Overdrive's
+  //             "final Critical Chance Vulnerability" on the enemies it hits).
+  //   critMod:  critical chance added beside the mods, like Point Strike (Cathode Grace: "additive to the bonus from mods").
+  //   critDmgMod: critical damage added beside the mods, like Vital Sense (Grave Spirit: "stacks additively with critical
+  //             damage mods").
+  //   critDmgFinal: critical damage that multiplies every other source (Electric Shield: "multiplicative to all other
+  //             sources of critical damage"; only shots fired through it, so not melee).
+  //   (s57: the four from their WARFRAME Wiki pages, read 2026-12-03.)
+  // only: 'melee' when the buff acts on melee weapons alone; 'gun' when not on melee. An ability with no rule here is taken as `final` and
   // marked assumed: the page says so beside it.
   const BUFF_RULES = {
     'Roar': { how: 'faction' },
@@ -220,7 +227,11 @@
     'Toxic Lash': { how: 'instance', type: 'Toxin' },
     'Nourish': { how: 'element', type: 'Viral' },
     'Wrathful Advance': { how: 'critFlat', only: 'melee' },
-    'Covenant': { how: 'critFlat' }
+    'Covenant': { how: 'critFlat' },
+    'Overdrive': { how: 'critFlat' },
+    'Cathode Grace': { how: 'critMod' },
+    'Grave Spirit': { how: 'critDmgMod' },
+    'Electric Shield': { how: 'critDmgFinal', only: 'gun' }
   };
   const HOW_WORDS = {
     faction: 'counts as faction damage: it multiplies the hit, and damage over time a second time',
@@ -229,6 +240,9 @@
     instance: 'a second hit worth this share of the whole hit',
     element: 'added like an elemental mod, kept apart from the weapon\'s own elements',
     critFlat: 'critical chance added after the mods',
+    critMod: 'critical chance added beside the mods, like Point Strike',
+    critDmgMod: 'critical damage added beside the mods, like Vital Sense',
+    critDmgFinal: 'critical damage multiplied on top of every other source',
     speed: 'adds to fire rate and attack speed mods'
   };
   // [{ ability, helminth, kind ('damage' | 'fireRate' | 'critChance'), amount (0.5 = +50%), how, type, only, assumed, words }].
@@ -245,7 +259,9 @@
         } else if (p.unit === 'x fire rate' && Number(p.value) > 1) out.push(Object.assign(base, { kind: 'fireRate', amount: Number(p.value) - 1, how: 'speed', type: '', only: (rule && rule.only) || '', assumed: false, words: HOW_WORDS.speed }));
         // A critical chance buff is counted only for an ability whose rule says it is flat points; the others stay out
         // (the measure does not say whether they add or multiply).
-        else if (p.unit === 'critical chance added' && rule && rule.how === 'critFlat' && Number(p.value) > 0) out.push(Object.assign(base, { kind: 'critChance', amount: Number(p.value), how: 'critFlat', type: '', only: rule.only || '', assumed: false, words: HOW_WORDS.critFlat }));
+        else if (p.unit === 'critical chance added' && rule && (rule.how === 'critFlat' || rule.how === 'critMod') && Number(p.value) > 0) out.push(Object.assign(base, { kind: 'critChance', amount: Number(p.value), how: rule.how, type: '', only: rule.only || '', assumed: false, words: HOW_WORDS[rule.how] }));
+        // (s57) Critical damage buffs, by the rule of how each adds (Grave Spirit, Electric Shield).
+        else if (p.unit === 'critical damage added' && rule && (rule.how === 'critDmgMod' || rule.how === 'critDmgFinal') && Number(p.value) > 0) out.push(Object.assign(base, { kind: 'critDamage', amount: Number(p.value), how: rule.how, type: '', only: rule.only || '', assumed: false, words: HOW_WORDS[rule.how] }));
       }
     }
     return out;
@@ -255,14 +271,16 @@
   // two multiply; base ones add to the damage mods; fire rate buffs add up like fire rate mods.
   function buffSum(buffs, opts) {
     const melee = !!(opts && opts.melee);
-    let faction = 0, mult = 1, rate = 0, base = 0, crit = 0;
+    let faction = 0, mult = 1, rate = 0, base = 0, crit = 0, critMod = 0, critDmg = 0, critDmgFinal = 1;
     const extra = {};
     for (const b of buffs || []) {
       if (!b || !b.on || !(Number(b.amount) > 0)) continue;
       if (b.only === 'melee' && !melee) continue;
+      if (b.only === 'gun' && melee) continue;
       const a = Number(b.amount);
       if (b.kind === 'fireRate') rate += a;
-      else if (b.kind === 'critChance') crit += a;
+      else if (b.kind === 'critChance') { if (b.how === 'critMod') critMod += a; else crit += a; }
+      else if (b.kind === 'critDamage') { if (b.how === 'critDmgFinal') critDmgFinal *= 1 + a; else critDmg += a; }
       else if (b.kind === 'damage') {
         if (b.how === 'faction') faction += a;
         else if (b.how === 'base') base += a;
@@ -276,6 +294,9 @@
     if (base > 0) out.damage = base;
     if (rate > 0) out.fireRate = rate;
     if (crit > 0) out.critChanceFlat = crit;
+    if (critMod > 0) out.critChance = critMod;
+    if (critDmg > 0) out.critDamage = critDmg;
+    if (critDmgFinal > 1) out.critDamageFinal = critDmgFinal - 1;
     for (const k of Object.keys(extra)) out[k] = extra[k];
     return out;
   }

@@ -89,10 +89,6 @@ function renderOperatorForge() {
   // ---- (s54) The Tektolyst Artifact ----
   if (antiques.length) {
     const schoolSel = sel('Focus school', A.SCHOOLS, school, v => set({ school: v }), '— school —');
-    const modSel = i => { const cur = S.artifactMods[i], list = antiques.filter(x => x.name === cur || !S.artifactMods.includes(x.name));
-      const box = el('select', { class: 'field', 'aria-label': 'Artifact mod ' + (i + 1) }, el('option', { value: '' }, '— mod ' + (i + 1) + ' —'), ...list.map(x => el('option', { value: x.name }, x.name + ' (' + x.school + ')')));
-      box.value = list.some(x => x.name === cur) ? cur : ''; box.addEventListener('change', () => set({ artifactMods: S.artifactMods.map((x, j) => (j === i ? box.value : x)) })); return box; };
-    const arcNames = Object.keys(A.ARTIFACT_ARCANES), arcSel = sel('Artifact arcane', arcNames, S.artifactArcane, v => set({ artifactArcane: v }), '— artifact arcane —');
     const st = A.operatorStats(anySum ? O.sum : null), pctOf = v => (Math.round(v * 1000) / 10) + '%';
     const opCard = (title, value, note) => el('div', { class: 'card' }, el('h2', {}, title), el('div', { class: 'value' }, value), el('div', { class: 'note' }, note));
     const lineList = rows => el('ul', { class: 'needs-list' }, ...rows.map(r => el('li', {}, el('b', {}, r.from + ': '), r.words + (r.what ? ' — counted as ' + r.what : ''))));
@@ -110,8 +106,9 @@ function renderOperatorForge() {
     }
     parts.push(el('h3', {}, 'Tektolyst Artifact and Focus'),
       mineRow.length ? el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'From your account:'), ...mineRow) : null,
-      el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'School:'), schoolSel, ...[0, 1, 2, 3, 4].map(modSel)),
-      el('div', { class: 'lo-own-row' }, arcSel, S.artifactArcane && A.ARTIFACT_ARCANES[S.artifactArcane] ? el('span', { class: 'dim' }, 'At rank 5: ' + A.ARTIFACT_ARCANES[S.artifactArcane] + ' It waits on something in a mission, so it is not in the numbers.') : null),
+      el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'School:'), schoolSel),
+      operatorArtifactScreen(S, A, antiques, gearAcc, set),
+      S.artifactArcane && A.ARTIFACT_ARCANES[S.artifactArcane] ? el('p', { class: 'dim' }, S.artifactArcane + ' at rank 5: ' + A.ARTIFACT_ARCANES[S.artifactArcane] + ' It waits on something in a mission, so it is not in the numbers.') : null,
       el('p', { class: 'dim' }, 'The artifact\'s mods take no capacity and are counted at the rank you hold them at (their top rank when your account has none fitted). Each belongs to a school, shown in brackets; your five come from ' + O.unique + (O.unique === 1 ? ' school.' : ' schools.')));
     if (hasWays) { const tick = el('input', { type: 'checkbox', id: 'op-focus-on' }); tick.checked = !S.focusOff; tick.addEventListener('change', () => set({ focusOff: !tick.checked }));
       parts.push(el('p', {}, tick, el('label', { for: 'op-focus-on' }, ' Count the Focus ways you have unlocked: ' + (school ? school + '\'s, and every waybound you have made universal (' + ways.length + ' on).' : 'pick a school first.')))); }
@@ -148,3 +145,42 @@ if (typeof clearPlace === 'function') clearPlace({
   clear: operatorForgeClear,
   pick: async () => { if (typeof loadWiki === 'function') await loadWiki(); const n = PantheonAmp.parts((wiki.abilities || {}).amps || {}); operatorForge.prism = n.prisms[0] || ''; operatorForge.scaffold = n.scaffolds[0] || ''; operatorForge.touched = true; forgeOpenTab = 'operator'; const main = document.getElementById('main'); main.dataset.view = ''; show('hephaestus'); }
 });
+
+// (s57, the owner: "add mod/arcane screen for tektolyst artifacts") The Tektolyst Artifact as a mod screen like the
+// other benches': five mod slots and the arcane slot as cards (buildGrid), filled from two trays by drag and drop or a
+// click, moved or swapped between slots, and dragged back onto a tray to come off. S: the Operator tab's state (names
+// in S.artifactMods and S.artifactArcane); antiques: PantheonAmp.artifactMods(); set: change the state and redraw.
+function operatorArtifactScreen(S, A, antiques, gearAcc, set) {
+  const byName = new Map(antiques.map(x => [x.name, x]));
+  // The artifact arcanes are not in DE's arcane list: a card from the wiki's words at rank 5 and DE's picture id.
+  const ids = {};
+  for (const [tail, name] of Object.entries(A.ARTIFACT_ARCANE_ID || {})) ids[name] = tail;
+  const arcaneOf = name => (A.ARTIFACT_ARCANES[name] ? { name, uniqueName: '/Lotus/Upgrades/CosmeticEnhancers/Antiques/' + (ids[name] || ''), rarity: 'LEGENDARY',
+    levelStats: [0, 1, 2, 3, 4, 5].map(i => ({ stats: [i === 5 ? A.ARTIFACT_ARCANES[name] : '(its words below rank 5 are not in the tables)'] })) } : null);
+  const mods = [0, 1, 2, 3, 4].map(i => { const x = byName.get(S.artifactMods[i]); return x ? { mod: x.record, rank: A.artifactRank(gearAcc, x), name: x.name + ' (' + x.school + ')' } : null; });
+  const arc = arcaneOf(S.artifactArcane);
+  const modKey = k => /^mod[0-4]$/.test(k), idxOf = k => Number(k.slice(3));
+  // What a drop means: a mod name from the tray onto a mod slot, a slot's card onto another slot (move or swap), an
+  // arcane onto the arcane slot.
+  const drop = (to, what) => {
+    if (to === 'arcane0') { if (what.item != null && A.ARTIFACT_ARCANES[what.item]) set({ artifactArcane: what.item }); return; }
+    if (!modKey(to)) return;
+    const list = S.artifactMods.slice(), t = idxOf(to);
+    if (what.slot != null && modKey(what.slot)) { const f = idxOf(what.slot); const v = list[f]; list[f] = list[t]; list[t] = v; }
+    else if (what.item != null && byName.has(what.item)) { const had = list.indexOf(what.item); if (had >= 0) list[had] = list[t]; list[t] = what.item; }
+    else return;
+    set({ artifactMods: list });
+  };
+  const grid = buildGrid({ kind: 'plain', width: 118, mods, arcanes: [arc ? { arcane: arc, rank: 5 } : null],
+    canDrag: k => modKey(k) || k === 'arcane0', canDrop: k => modKey(k) || k === 'arcane0',
+    accepts: (k, what) => (k === 'arcane0' ? what.item != null && !!A.ARTIFACT_ARCANES[what.item] : what.slot != null ? modKey(what.slot) : what.item != null && byName.has(what.item)),
+    onDrop: drop });
+  grid.setAttribute('data-artifact-grid', String(mods.filter(Boolean).length));
+  const modTrayBox = modTray({ label: 'Artifact mods', items: antiques.map(x => ({ id: x.name, name: x.name + ' (' + x.school + ')' })), taken: new Set(S.artifactMods.filter(Boolean)),
+    query: { get: () => S.trayQuery || '', set: v => { S.trayQuery = v; } }, removable: modKey,
+    onPick: id => { const free = S.artifactMods.findIndex(n => !n); if (free >= 0) drop('mod' + free, { item: id }); },
+    onRemove: k => { if (modKey(k)) set({ artifactMods: S.artifactMods.map((n, j) => (j === idxOf(k) ? '' : n)) }); } });
+  const arcTrayBox = modTray({ label: 'Artifact arcanes', items: Object.keys(A.ARTIFACT_ARCANES).map(n => ({ id: n, name: n })), taken: new Set([S.artifactArcane].filter(Boolean)),
+    removable: k => k === 'arcane0', onPick: id => drop('arcane0', { item: id }), onRemove: k => { if (k === 'arcane0') set({ artifactArcane: '' }); } });
+  return el('div', { class: 'artifact-screen' }, grid, modTrayBox, arcTrayBox);
+}

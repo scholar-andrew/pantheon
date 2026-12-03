@@ -290,4 +290,19 @@
       return /may be out of date/.test(got) && none === '' && updateAbilityWarning('Roar') === '';
     });
   }
+  // (s57) The warning reaches the rules written by hand that hang on items: Arcane Impetus and the Syndicate weapons.
+  T('update: a mod, arcane or weapon the update reworded is flagged when Pantheon wrote rules for it (Arcane Impetus, its companion mods, a Syndicate weapon by its name); the wiki\'s damage-type table flags the status rules', () => {
+    const book = U.ruleBook({ impetus: { noStack: ['Sickening Pulse'], everyKind: [], companionMods: ['Coolant Leak'], bondCarriers: [] }, syndicate: { Telos: 'Truth' } });
+    const before = { ExportUpgrades: { ExportUpgrades: [{ uniqueName: '/M/Coolant', name: 'Coolant Leak', description: 'Freezes.', levelStats: [{ stats: ['old'] }] }, { uniqueName: '/M/Other', name: 'Other Mod', description: 'Same.' }] },
+      ExportRelicArcane: { ExportRelicArcane: [{ uniqueName: '/A/Imp', name: 'Arcane Impetus', levelStats: [{ stats: ['+1 stack'] }] }] },
+      ExportWeapons: { ExportWeapons: [{ uniqueName: '/W/TelosBoltor', name: 'Telos Boltor', description: 'Gas cloud.' }, { uniqueName: '/W/Braton', name: 'Braton', description: 'Rifle.' }] } };
+    const after = { ExportUpgrades: { ExportUpgrades: [{ uniqueName: '/M/Coolant', name: 'Coolant Leak', description: 'Freezes.', levelStats: [{ stats: ['new'] }] }, { uniqueName: '/M/Other', name: 'Other Mod', description: 'Changed.' }] },
+      ExportRelicArcane: { ExportRelicArcane: [{ uniqueName: '/A/Imp', name: 'Arcane Impetus', levelStats: [{ stats: ['+2 stacks'] }] }] },
+      ExportWeapons: { ExportWeapons: [{ uniqueName: '/W/TelosBoltor', name: 'Telos Boltor', description: 'Toxic cloud.' }, { uniqueName: '/W/Braton', name: 'Braton', description: 'Rifle, reworded.' }] } };
+    const items = U.itemChanges(before, after), stale = U.stale(items, book), names = stale.map(x => x.item).sort().join('|');
+    const warn = U.warningFor('Telos Boltor', stale, []);
+    return items.length === 5 && names === 'Arcane Impetus|Coolant Leak|Telos Boltor' && book.abilities.get('Sickening Pulse')[0] === 'how it counts for Arcane Impetus' &&
+      /radial effect/.test(warn) && U.warningFor('Braton', stale, []) === '' && U.itemChanges(null, after).length === 0 &&
+      U.tableStale({ tables: { 'damage-types': { added: 0, removed: 0, changed: 2 } } }, 'damage-types') === true && U.tableStale({ tables: { 'damage-types': { added: 0, removed: 0, changed: 0 } } }, 'damage-types') === false && U.tableStale({}, 'damage-types') === false;
+  });
 })(window.PantheonTest);

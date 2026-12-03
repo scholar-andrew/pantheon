@@ -24,4 +24,24 @@
       && f.build.mods[0].id === '/Lotus/M/FlowB' && f.build.mods[0].rank === 10 && f.build.mods[1] === null && f.placed.length === 3 && f.left.join() === 'Serration' && f.build.name === 'Mesa (from text)'
       && w.kind === 'W' && w.build.weapon === '/Lotus/W/Braton' && w.build.mods.every(Boolean) && w.build.mods[0].rank === 30 && w.left.join() === 'M8,M9' && w.build.name === 'b Mine /b' && w.build.valence.element === '';
   });
+  // (s57) Ranks, polarities, arcanes, Archon shards and an exalted weapon.
+  T('import from text: a rank after a mod (never above its top), a polarity on its line, arcanes that fit, shards on a Warframe, and the exalted weapon\'s own mods', () => {
+    const its = items.concat([{ id: '/Lotus/F/Excalibur', name: 'Excalibur', kind: 'F' }]);
+    const ms = mods.concat([{ id: '/Lotus/M/Fury', name: 'Fury' }, { id: '/Lotus/M/Intensify', name: 'Intensify' }]);
+    const arcanes = [{ id: '/Lotus/A/Energize', name: 'Arcane Energize' }, { id: '/Lotus/A/Grace', name: 'Arcane Grace' }, { id: '/Lotus/A/Fury', name: 'Primary Merciless' }];
+    const exalted = [{ id: '/Lotus/X/ExBlade', name: 'Exalted Blade', frame: 'Excalibur' }, { id: '/Lotus/X/Talons', name: 'Valkyr Talons', frame: 'Valkyr' }];
+    const shards = [{ colour: 'Crimson', stat: 'Ability Strength' }, { colour: 'Azure', stat: 'Health Max' }];
+    const text = 'Excalibur Prime-ish build\nAura: Madurai Corrosive Projection R3\nIntensify (5)\nNaramon Flow 4/10\nExalted Blade: Fury Rank 2\nArcanes: Arcane Energize, Primary Merciless, Arcane Grace\nTauforged Crimson Archon Shard - Ability Strength\nAzure: Health Max\nValkyr Talons';
+    const p = I.parse(text, { items: its, mods: ms, arcanes, exalted, shards });
+    const frameMods = new Set(['/Lotus/M/Intensify', '/Lotus/M/FlowA']);
+    const slotOf = (id, it) => it.kind === 'X' ? (id === '/Lotus/M/Fury' ? 'mod' : null) : id === '/Lotus/M/Aura' ? 'aura' : frameMods.has(id) ? 'mod' : null;
+    const f = I.toBuild(p, slotOf, () => 10, 'f1', '', { arcaneFits: id => id !== '/Lotus/A/Fury', arcaneRank: () => 5 });
+    const b = f.build, mod = id => b.mods.find(s => s && s.id === id);
+    const w = I.toBuild(I.parse('Braton: Serration R30 Vazarin\nPrimary Merciless', { items, mods, arcanes }), () => 'mod', () => 10, 'w1', '', { arcaneFits: () => true, arcaneRank: () => 5 });
+    return p.ok && p.item.id === '/Lotus/F/Excalibur' && p.exalted.length === 1 && p.exalted[0].id === '/Lotus/X/ExBlade' && p.shards.length === 2 && p.shards[0].tauforged && !p.shards[1].tauforged
+      && b.aura.rank === 3 && b.polarities.aura === 'AP_ATTACK' && mod('/Lotus/M/Intensify').rank === 5 && mod('/Lotus/M/FlowA').rank === 4 && b.polarities.mods[b.mods.findIndex(s => s && s.id === '/Lotus/M/FlowA')] === 'AP_TACTIC'
+      && b.arcanes.map(a => a && a.id).join() === '/Lotus/A/Energize,/Lotus/A/Grace' && b.shards[0].stat === 'Ability Strength' && b.extras.length === 1 && b.extras[0].item === '/Lotus/X/ExBlade' && b.extras[0].mods[0].id === '/Lotus/M/Fury' && b.extras[0].mods[0].rank === 2
+      && f.exalted.join() === 'Exalted Blade' && f.arcanes.length === 2 && f.shards === 2
+      && w.build.mods[0].rank === 10 && w.build.polarities.mods[0] === 'AP_DEFENSE' && w.build.arcane.id === '/Lotus/A/Fury' && !('shards' in w.build) && !('extras' in w.build);
+  });
 })(window.PantheonTest);

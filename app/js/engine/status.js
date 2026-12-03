@@ -18,8 +18,17 @@
     Gas: { duration: 6, dot: 0.5, delay: 0, cap: 10 },
     Viral: { duration: 6, cap: 10 }, Magnetic: { duration: 6, cap: 10 }, Corrosive: { duration: 8, cap: 10 },
     Cold: { duration: 6, cap: 10 }, Puncture: { duration: 10, cap: 5 }, Radiation: { duration: 12, cap: 10 },
-    Blast: { duration: 1.5, cap: 10, burst: 0.3, full: 3, detonate: true }, Impact: { duration: 1, cap: 5 }
+    Blast: { duration: 1.5, cap: 10, burst: 0.3, full: 3, detonate: true }, Impact: { duration: 1, cap: 5 },
+    // (s57) Tau: each stack lasts 8 s on its own, at most 10, and raises the status chance of later hits by 10% of
+    // their own (multiplicative: 10 stacks double it). Void: a 3 s field that pulls projectiles; no damage of its own.
+    // (WARFRAME Wiki, Damage/Tau_Damage, Damage/Void_Damage and Status Effect, read 2026-12-03.)
+    Tau: { duration: 8, cap: 10 }, Void: { duration: 3, cap: Infinity }
   };
+  const TAU_STEP = 0.1;
+  // (s57) Magnetic on shield break: a forced Electricity status dealing 3% of the target's maximum shields per Magnetic
+  // stack, 30% at most, over 6 s (WARFRAME Wiki, Damage/Magnetic_Damage, read 2026-12-03). [I] Pantheon gives it as a
+  // plain amount: the page says status and Electricity mods raise it, which is not counted.
+  const MAGNETIC_BREAK = { share: 0.03, most: 0.3, seconds: 6 };
   // Heat armour strip while burning: 0 / 15.9 / 29.3 / 40.5 / 50% at 0, 0.5, 1, 1.5, 2 s (wiki Heat).
   const HEAT_STRIP = [0, 0.159, 0.293, 0.405, 0.5];
 
@@ -76,7 +85,8 @@
     const bane = opts.bane || 1;
     const maxT = opts.seconds || 60;
     const durationScale = Math.max(0, 1 + (first.statusDuration || 0)); // [I] status duration lengthens every status
-    let health = target.health, shield = target.shield || 0;
+    let health = target.health, shield = target.shield || 0, shieldBroke = false;
+    const maxShield = target.shield || 0;
     const baseArmor = (target.armor || 0) * (1 - (Number(opts.strip) || 0) / 100);
     let flatStrip = 0;  // armour taken off for good by hits (Shattering Impact: a flat amount per hit, before the percentage strips; wiki)
     const stacks = {}; // type -> [{ n, until, tick, from }]
@@ -103,6 +113,16 @@
         const toShield = a * typeMult(type, 'Shield') * magneticMult(count('Magnetic'));
         if (toShield <= shield) { shield -= toShield; return { shield: toShield, health: 0 }; }
         const used = shield; shield = 0; a = a * (1 - used / toShield);
+        // (s57) The shields just broke while Magnetic is on: the forced Electricity status (MAGNETIC_BREAK).
+        if (!shieldBroke) {
+          shieldBroke = true;
+          const mag = count('Magnetic');
+          if (mag > 0) {
+            const total = maxShield * Math.min(MAGNETIC_BREAK.most, MAGNETIC_BREAK.share * Math.min(10, mag));
+            (stacks.Electricity = stacks.Electricity || []).push({ n: 1, until: t + MAGNETIC_BREAK.seconds, start: t, tick: total / MAGNETIC_BREAK.seconds, one: 0, burst: 0, fromBreak: true });
+            delete counted.Electricity;
+          }
+        }
       }
       const armorFactor = (opt && opt.bypassArmor) ? 1 : 1 - 0.9 * Math.min(armorNow(t), 2700) / 2700;
       const toHealth = a * (opt && opt.noWeakness ? 1 : typeMult(type, target.faction)) * armorFactor * viralMult(count('Viral'));
@@ -147,7 +167,8 @@
           for (const rule of r.ruleProcs || []) if (rule.stat === 'damageOnHit') { const got = hit(rule.value * Math.min(1, rule.chance) * projectiles * bane, rule.type, t); dealt.direct += (got.health || 0) + (got.shield || 0); }
           if (r.armorPerHit) flatStrip = Math.min(baseArmor, flatStrip + r.armorPerHit * projectiles);
           // Procs: status chance per projectile, by damage share.
-          const procs = projectiles * (r.statusChance || 0);
+          // (s57) Tau stacks on the target raise the hit's status chance by 10% of it each (Damage/Tau_Damage).
+          const procs = projectiles * (r.statusChance || 0) * (1 + TAU_STEP * Math.min(10, count('Tau')));
           // (s57) A status applied by a weak point hit ticks with that body part's multiplier and the hit's critical
           // multiplier, the two multiplied (WARFRAME Wiki, Status Effect "DoT Damage Scaling", Damage/Slash_Damage and
           // Damage/Heat_Damage, read 2026-12-02: "multipliers on Enemy Body Parts ... stack multiplicatively"). So the
@@ -231,7 +252,7 @@
     const total = Object.values(dealt).reduce((a, b) => a + b, 0);
     return { ttk: health <= 0 ? t : null, seconds: t, dealt, total, procsPerSecond, timeline,
       statusShare: total ? 1 - dealt.direct / total : 0,
-      notModelled: ['Blast\'s 10-stack blast on nearby enemies', 'Radiation\'s confusion (no damage to the target itself, except to Liches and the like from their allies)', 'Electricity and Gas spreading to other enemies', 'Magnetic\'s forced Electricity on shield break', 'enemy armour scaling with Steel Path modifiers beyond level', 'a head\'s doubled critical damage on status ticks (the wiki does not say whether ticks get it)'] };
+      notModelled: ['Blast\'s 10-stack blast on nearby enemies', 'Radiation\'s confusion (no damage to the target itself, except to Liches and the like from their allies)', 'Electricity and Gas spreading to other enemies', 'the mods on Magnetic\'s forced Electricity at shield break (its plain amount is counted)', 'Void\'s pull on projectiles (it deals no damage of its own)', 'enemy armour scaling with Steel Path modifiers beyond level', 'a head\'s doubled critical damage on status ticks (the wiki does not say whether ticks get it)'] };
   }
 
   // The elements each combined status is made of (wiki Damage), for Primary Debilitate.

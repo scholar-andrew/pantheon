@@ -534,4 +534,12 @@
     return near(shown(r, 'Radiation'), 67.2) && near(shown(r, 'Magnetic'), 21 * 0.423 * 3.2) && near(shown(r, 'Heat'), 21 * 1.423 * 2.25 * 3.2) && Math.abs(shown(r, 'Heat') - 215.2) < 0.06 &&
       near(shown(plain, 'Heat'), 151.2) && plain.preTypes.Magnetic === undefined;
   });
+  // (s57) Cat's Eye on the companion: +60% critical chance after the mods, counted as up and said so.
+  T("Weapon: Cat's Eye on an Adarza Kavat adds final critical chance to every weapon, counted while it is up", () => {
+    const W = window.PantheonWeapon;
+    const rifle = { name: 'R', uniqueName: '/Lotus/Weapons/R', productCategory: 'LongGuns', damagePerShot: [10, 0, 0], totalDamage: 10, criticalChance: 0.2, criticalMultiplier: 2, procChance: 0.1, fireRate: 5, multishot: 1, magazineSize: 30, reloadTime: 2 };
+    const src = [{ from: 'Adarza Kavat', mods: [{ mod: { name: "Cat's Eye", levelStats: [{ stats: ['Adarza Kavat grants 60% increased critical chance for 10s to allies within 25m every 20s.'] }] }, rank: 3 }] }];
+    const g = W.gearGifts(rifle, src), r = W.computeWeapon({ weapon: rifle, mods: [], conditions: {}, extraSum: W.giftSum(g) });
+    return g.length === 1 && g[0].met === null && /10 s/.test(g[0].needs) && Math.abs(r.critChance - 0.8) < 1e-9;
+  });
 })(window.PantheonTest);

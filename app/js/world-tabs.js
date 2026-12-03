@@ -38,8 +38,30 @@ function worldTabsRegion(code) {
   }
   return worldTabsState.factions.get(code) || null;
 }
-function worldTabsFaction(code) { const r = worldTabsRegion(code); return r ? WORLD_TAB_FACTIONS[r.factionIndex] || '' : ''; }
-function worldTabsMission(code) { const r = worldTabsRegion(code); return r ? WORLD_TAB_MISSIONS[r.missionIndex] || '' : ''; }
+// (s57) Names learned from the live world state for numbers the lists above do not know (a new faction or kind of
+// mission after an update), kept on this PC: PantheonWorldTabs.learnNames.
+const WORLD_TABS_LEARNED_KEY = 'pantheon.world.learned';
+function worldTabsLearned() {
+  if (!worldTabsState.learned) {
+    let kept = null;
+    try { kept = JSON.parse(localStorage.getItem(WORLD_TABS_LEARNED_KEY) || 'null'); } catch (e) { kept = null; }
+    const clean = m => { const o = {}; for (const k of Object.keys((m && typeof m === 'object') ? m : {}).slice(0, 100)) if (/^\d{1,3}$/.test(k) && typeof m[k] === 'string' && m[k].length <= 60) o[k] = m[k]; return o; };
+    worldTabsState.learned = { factions: clean(kept && kept.factions), missions: clean(kept && kept.missions) };
+  }
+  return worldTabsState.learned;
+}
+// Learns from a world state (called when one is drawn); keeps what is new.
+function worldTabsLearn(world) {
+  if (!world || typeof PantheonWorldTabs === 'undefined' || !PantheonWorldTabs.learnNames) return;
+  const have = worldTabsLearned();
+  const known = { factions: Object.assign({}, WORLD_TAB_FACTIONS, have.factions), missions: Object.assign({}, WORLD_TAB_MISSIONS, have.missions) };
+  const got = PantheonWorldTabs.learnNames(world, worldTabsRegion, known);
+  if (!Object.keys(got.factions).length && !Object.keys(got.missions).length) return;
+  Object.assign(have.factions, got.factions); Object.assign(have.missions, got.missions);
+  try { localStorage.setItem(WORLD_TABS_LEARNED_KEY, JSON.stringify(have)); } catch (e) { /* this visit only */ }
+}
+function worldTabsFaction(code) { const r = worldTabsRegion(code); return r ? WORLD_TAB_FACTIONS[r.factionIndex] || worldTabsLearned().factions[String(r.factionIndex)] || '' : ''; }
+function worldTabsMission(code) { const r = worldTabsRegion(code); return r ? WORLD_TAB_MISSIONS[r.missionIndex] || worldTabsLearned().missions[String(r.missionIndex)] || '' : ''; }
 function worldTabsLevel(code) {
   const r = worldTabsRegion(code), lo = r ? Number(r.minEnemyLevel) : NaN, hi = r ? Number(r.maxEnemyLevel) : NaN;
   return lo > 0 && hi >= lo ? [lo, hi] : null;
@@ -119,6 +141,7 @@ function worldTabsOptions(world, now) {
 }
 function worldTabsList() {
   const world = typeof boosterState !== 'undefined' ? boosterState.world : null, now = Date.now();
+  if (world && world !== worldTabsState.learnedFrom) { worldTabsState.learnedFrom = world; worldTabsLearn(world); }
   return PantheonWorldTabs.tabs(world, now, worldTabsOptions(world, now));
 }
 function worldTabsLeft(row, now) {

@@ -261,7 +261,7 @@ function gearBench(def) {
       + (def.link ? ' (Enhanced Vitality, Calculated Redirection, Metal Fiber), plus a Link mod\'s share of your Warframe\'s figure. Two things are assumed and not checked against the game: that a Link mod\'s share is not raised by the percent mods, and that the game data\'s figures are the ones the Arsenal shows at your companion\'s rank.'
         : '. Its own figure is the one at full rank: the game data\'s, plus what it gains by ranking up (health, shields and 50 energy). An ability stat starts at 100% and the mods\' percents are added. Checked against the game\'s Arsenal for a Voidrig and an Amesha.')),
       el('p', { class: 'dim' }, 'Capacity: the WARFRAME Wiki lists which polarities its slots carry, not which slots, so every mod is counted where it drains least; the game may hold a mod on a worse slot until you move it.'),
-      el('p', { class: 'dim' }, 'Not worked out: ' + (def.link ? 'how often it attacks, what its precepts do in numbers, a beast\'s claw mods, shield recharge, a Hound\'s numbers' : 'its abilities in numbers, its movement, shield recharge') + '.')));
+      el('p', { class: 'dim' }, 'Not worked out: ' + (def.link ? 'how often it attacks, what its precepts do in numbers, a beast\'s claw mods, shield recharge' : 'its abilities in numbers, its movement, shield recharge') + '.')));
     state.wrap = el('section', { class: 'section comp-forge' }, el('h2', {}, nameOf(c)), ...parts);
     return state.wrap;
   }
@@ -303,7 +303,7 @@ function gearSavedSection(onOpen) {
 }
 
 const companionBench = gearBench({ id: 'companion', file: 'ExportSentinels', kinds: ['sentinel', 'beast'], robots: true, sources: /^(Sentinels|KubrowPets)$/, link: true, clearId: 'heph-companion',
-  words: { one: 'Companion', pick: 'pick a companion', none: 'Pick a Sentinel, a beast, a MOA or a Hound to fit its mods and see its health, shields and armour. A MOA\'s numbers come from its core and gyro; a Hound has none.' } });
+  words: { one: 'Companion', pick: 'pick a companion', none: 'Pick a Sentinel, a beast, a MOA or a Hound to fit its mods and see its health, shields and armour. A MOA\'s numbers come from its core and gyro, a Hound\'s from its core and bracket.' } });
 const vehicleBench = gearBench({ id: 'vehicle', file: 'ExportWarframes', kinds: ['archwing', 'necramech'], sources: /^(SpaceSuits|MechSuits)$/, link: false, clearId: 'heph-vehicle',
   words: { one: 'Archwing or Necramech', pick: 'pick an Archwing or a Necramech', none: 'Pick an Archwing or a Necramech to fit its mods and see its health, shields, armour, energy and ability stats. K-Drives have no numbers: their mods change speed and tricks.' } });
 // (The names the loadout screen and the forge use.)

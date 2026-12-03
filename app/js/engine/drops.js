@@ -89,9 +89,32 @@
     // "<its name> Relic"). Its lines say so and come after the relics that can still be had.
     const relicOpen = new Map();
     const open = name => { if (!relicOpen.has(name)) { const e = index.get(norm(name + ' Relic')); relicOpen.set(name, !!(e && e.sources.some(s => s.kind !== 'Relic'))); } return relicOpen.get(name); };
-    for (const entry of index.values()) for (const s of entry.sources) if (s.kind === 'Relic' && s.relic && !open(s.relic)) { s.vaulted = true; s.where = s.where.replace(/\)$/, ', vaulted)'); }
+    // (s57) dropsGone keeps that it is out of the drop tables, so markOnSale can say Varzia sells it and undo that.
+    for (const entry of index.values()) for (const s of entry.sources) if (s.kind === 'Relic' && s.relic && !open(s.relic)) { s.vaulted = true; s.dropsGone = true; s.plainWhere = s.where; s.where = s.where.replace(/\)$/, ', vaulted)'); }
     for (const entry of index.values()) entry.sources.sort((a, b) => (a.vaulted ? 1 : 0) - (b.vaulted ? 1 : 0) || (b.chance || 0) - (a.chance || 0));
     return index;
+  }
+
+  // (s57) The relics Varzia sells now (relicNames: "Lith S20" or "Lith S20 Relic", from the world's vault wares): a
+  // relic out of the drop tables that she sells reads "Varzia sells it now" and is not vaulted (it can be had); the
+  // rest read vaulted again. Called again whenever her stock is read, so last week's relics go back.
+  function markOnSale(dropIndex, relicNames) {
+    if (!dropIndex) return 0;
+    const sale = new Set((relicNames || []).map(n => norm(String(n || '').replace(/ Relic$/i, ''))));
+    let marked = 0;
+    for (const entry of dropIndex.values()) {
+      let changed = false;
+      for (const s of entry.sources) {
+        if (!s.dropsGone) continue;
+        const on = sale.has(norm(s.relic));
+        if (on) marked++;
+        if (on === !!s.varzia) continue;
+        s.varzia = on; s.vaulted = !on; changed = true;
+        s.where = String(s.plainWhere || s.where).replace(/\)$/, on ? ', Varzia sells it now)' : ', vaulted)');
+      }
+      if (changed) entry.sources.sort((a, b) => (a.vaulted ? 1 : 0) - (b.vaulted ? 1 : 0) || (b.chance || 0) - (a.chance || 0));
+    }
+    return marked;
   }
 
   function sourcesFor(dropIndex, itemName) {
@@ -164,7 +187,7 @@
     return rows;
   }
 
-  const api = { buildDropIndex, sourcesFor, unmatchedNames, factionTable, enemyRows, enemyFaction, applyEnemyCorrections, norm, splitAmount };
+  const api = { buildDropIndex, markOnSale, sourcesFor, unmatchedNames, factionTable, enemyRows, enemyFaction, applyEnemyCorrections, norm, splitAmount };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonDrops = api;
 })(typeof window !== 'undefined' ? window : globalThis);

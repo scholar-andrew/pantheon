@@ -132,4 +132,19 @@
       near(fast.dealt.Blast, 6000, 1e-9) && none.dealt.Blast === 0 &&
       short.dealt.Blast > 30 * 4.8 && /10-stack/.test(slow.notModelled.join(' ')) && !/Blast and Radiation/.test(slow.notModelled.join(' '));
   });
+  // (s57) Tau, Void and Magnetic's forced Electricity at shield break, from the wiki's pages (read 2026-12-03).
+  T('status: Tau stacks raise later status chance by 10% of it each (10 stacks double it); Void deals nothing; Magnetic on breaking shields gives a forced Electricity of 3% of the shields per stack over 6 s', () => {
+    const big = { faction: 'Grineer', health: 1e9, shield: 0, armor: 0 };
+    const plainOnly = S.simulate([weapon({ Impact: 100 }, 0.5)], big, plain, tm, { seconds: 10 });
+    const withTau = S.simulate([weapon({ Impact: 100 }, 0.5, { forcedProcs: { Tau: 1 } })], big, plain, tm, { seconds: 10 });
+    const voidOnly = S.simulate([weapon({ Impact: 100 }, 0, { forcedProcs: { Void: 1 } })], big, plain, tm, { seconds: 10 });
+    const noVoid = S.simulate([weapon({ Impact: 100 }, 0)], big, plain, tm, { seconds: 10 });
+    // Shields of 1,000: Magnetic forced each shot; the shields break within the fight and Electricity appears.
+    const shielded = { faction: 'Grineer', health: 1e9, shield: 1000, armor: 0 };
+    const mag = S.simulate([weapon({ Impact: 300 }, 0, { forcedProcs: { Magnetic: 1 } })], shielded, plain, tm, { seconds: 12 });
+    const noMag = S.simulate([weapon({ Impact: 300 }, 0)], shielded, plain, tm, { seconds: 12 });
+    return withTau.procsPerSecond.Impact > plainOnly.procsPerSecond.Impact * 1.3 && withTau.procsPerSecond.Impact <= plainOnly.procsPerSecond.Impact * 2 + 1e-9 &&
+      near(voidOnly.total, noVoid.total, 1e-9) && voidOnly.procsPerSecond.Void > 0 && S.RULES.Tau.duration === 8 && S.RULES.Tau.cap === 10 &&
+      mag.dealt.Electricity > 0 && noMag.dealt.Electricity === 0 && mag.dealt.Electricity <= 1000 * 0.3 + 1e-6;
+  });
 })(window.PantheonTest);

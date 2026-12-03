@@ -3230,6 +3230,27 @@ info={
         $lines[-1] -eq "made-up-topic-0001`tAn invasion at Test Node (Earth) rewards 3 Test Fieldron (3 of the 5 you still need)." -and $roundState.Watch.lastSentAt -eq $nowR -and
         $watch.listAt -eq 1700000000000 -and $watch.listWanted -eq 3 -and $watch.tray -eq $false -and (Invoke-TestRequest -Path '/api/kairos/watch').Status -eq 401
     }
+    Test-Check 'Rotating shops (s57, opt-in): the watch list marks what the account has; the round says what Baro has on sale only when asked; the phone setting keeps the choice' {
+        $shopsJson = '{"table":{"shops":{"BaroKiTeer":{"name":"Baro Ki''Teer","wares":[{"name":"Testframe","rotation":"baro","types":["/Lotus/Test/Frame"]},{"name":"Always Here","cost":1,"currency":"credits"}]}}},"config":{}}'
+        $out2 = Join-Path $scratch 'watch-shops.json'
+        $r = Update-PantheonWatchList -AppRoot $appRoot -RawDir $watchRaw -InventoryPath '' -GoalsJson '[]' -OutPath $out2 -Signature 'shops-sig' -NowMs 1700000000000 -ShopsJson $shopsJson
+        $doc = [System.IO.File]::ReadAllText($out2) | ConvertFrom-Json
+        $nowS = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+        $world = '{"trader":{"from":' + ($nowS - 3600000) + ',"to":' + ($nowS + 86400000) + ',"items":["/Lotus/StoreItems/Test/Frame"],"node":""}}'
+        $with = Get-PantheonWatchLines -AppRoot $appRoot -WorldJson $world -ListJson ([System.IO.File]::ReadAllText($out2)) -NowMs $nowS -Shops
+        $without = Get-PantheonWatchLines -AppRoot $appRoot -WorldJson $world -ListJson ([System.IO.File]::ReadAllText($out2)) -NowMs $nowS
+        $line = @($with.lines | Where-Object { $_.key -like 'shop:*' })
+        $p1 = ((& $kPost '/api/kairos/phone' '{"on":false,"topic":"made-up-topic-0001","shops":true}').Body | ConvertFrom-Json).state.phone
+        $p2 = ((& $kPost '/api/kairos/phone' '{"on":false,"topic":"made-up-topic-0001"}').Body | ConvertFrom-Json).state.phone
+        $p3 = ((& $kPost '/api/kairos/phone' '{"on":false,"topic":"made-up-topic-0001","shops":false}').Body | ConvertFrom-Json).state.phone
+        $bad = (& $kPost '/api/kairos/phone' '{"on":false,"topic":"made-up-topic-0001","shops":"yes"}').Status
+        Remove-Item -LiteralPath $out2 -Confirm:$false -ErrorAction SilentlyContinue
+        $ok = $r.ok -and @($doc.list.shops.shops).Count -eq 1 -and $doc.list.shops.baroIds.'/Lotus/Test/Frame' -eq 'Testframe' -and $line.Count -eq 1 -and $line[0].key -eq ('shop:BaroKiTeer:' + ($nowS + 86400000)) -and
+            $line[0].text -like "Baro Ki'Teer: 1 ware on sale now, 1 you do not have. The stock changes *" -and @($without.lines | Where-Object { $_.key -like 'shop:*' }).Count -eq 0 -and
+            $p1.shops -eq $true -and $p2.shops -eq $true -and $p3.shops -eq $false -and $bad -eq 400
+        if (-not $ok) { throw "r=$($r | ConvertTo-Json -Compress) shops=$($doc.list.shops | ConvertTo-Json -Compress -Depth 5) with=$($with.lines | ConvertTo-Json -Compress) p=$($p1.shops),$($p2.shops),$($p3.shops) bad=$bad" }
+        $ok
+    }
     Remove-Item -LiteralPath $watchOut -Confirm:$false -ErrorAction SilentlyContinue
     Test-Check 'R143: the tray''s Phone alerts switches them on and off (topic kept), its tip follows, and Quit stops the helper loop' {
         [void](& $kPost '/api/kairos/phone' '{"on":false,"topic":"made-up-topic-0001"}')

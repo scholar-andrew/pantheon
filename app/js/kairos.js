@@ -18,6 +18,19 @@ let kairosPhoneNote = '';
 async function loadKairosWorld() {
   kairosWorldAsked = Date.now();
   try { const a = await shared('/api/world', () => api('/api/world')); kairosWorld = a && a.world ? a : false; } catch (e) { kairosWorld = false; }
+  // (s57) The relics Varzia sells now no longer read vaulted in the drop lists.
+  if (typeof dropIndex !== 'undefined' && dropIndex) PantheonDrops.markOnSale(dropIndex, kairosVarziaRelics());
+}
+// The relics in Varzia's stock now, by name ("Lith S20 Relic"), from the world view; [] when it is not read.
+function kairosVarziaRelics() {
+  const v = kairosWorld && kairosWorld.world && kairosWorld.world.vault, out = [];
+  for (const w of (v && Array.isArray(v.wares) ? v.wares : [])) {
+    const id = String((w && w.item) || '').replace('/Lotus/StoreItems/', '/Lotus/');
+    if (!/\/Projections\//.test(id)) continue;
+    const row = typeof catalogueById !== 'undefined' && catalogueById ? catalogueById.get(id) : null;
+    if (row && row.name) out.push(row.name);
+  }
+  return out;
 }
 async function loadKairosState() {
   try { kairosState = (await api('/api/kairos')).state || {}; } catch (e) { kairosState = {}; kairosMessage = plainProblem('Couldn\'t read your checklist.', e); }
@@ -288,10 +301,22 @@ function renderKairos() {
     phone.on ? kairosWatchLine(now) : '',
     el('p', {}, topic, ' ', phone.on ? el('button', { class: 'btn', type: 'button', onclick: () => setPhone(false) }, 'Switch off') : el('button', { class: 'btn', type: 'button', onclick: () => setPhone(true) }, 'Switch on'),
       phone.on ? ' ' : '', phone.on ? el('button', { class: 'btn btn-quiet', type: 'button', onclick: testPhone }, 'Send a test') : ''),
+    // (s57, the owner: "rotation alerts as phone alerts, opt-in") The rotating shops too: off unless ticked.
+    (() => {
+      const cb = el('input', { type: 'checkbox' });
+      cb.checked = !!phone.shops;
+      cb.addEventListener('change', async () => {
+        try { kairosState = (await postJson('/api/kairos/phone', { on: !!phone.on, topic: phone.topic || '', shops: cb.checked })).state; kairosPhoneNote = cb.checked ? 'Rotating shops will be in your phone alerts.' : 'Rotating shops are out of your phone alerts.'; loadKairosWatch().then(kairosRedraw); }
+        catch (e) { kairosPhoneNote = plainProblem("Couldn't save that.", e); }
+        kairosRedraw();
+      });
+      return el('p', {}, el('label', { class: 'sec-toggle' }, cb, " Also tell me when a rotating shop (Baro Ki'Teer, Varzia, Teshin's weekly offer, Acrithis, an operation) has wares I do not have"),
+        el('br'), el('span', { class: 'dim' }, 'Once per rotation: "Baro Ki\'Teer: 12 wares on sale now, 9 you do not have." Needs your account (Muninn).'));
+    })(),
     plainStatus(kairosPhoneNote),
     phone.on ? null : el('p', {}, 'To set it up:'),
     phone.on ? null : el('ol', {}, el('li', {}, 'Install the ntfy app on your phone.'), el('li', {}, 'In the app, subscribe to a topic name only you know. Make it long and hard to guess.'), el('li', {}, 'Type the same name here and press Switch on.')),
-    el('p', { class: 'dim' }, 'Anyone who knows the topic name can read the alerts. They only hold item names and times, nothing about your account.')));
+    el('p', { class: 'dim' }, "Anyone who knows the topic name can read the alerts. They hold item names and times; with rotating shops ticked, also how many of a shop's wares you do not have. Nothing else about your account.")));
   how.push(el('p', { class: 'dim' }, 'Phone alerts go through the ntfy.sh service. Pantheon\'s helper sends them, by the same rules as "For your goals", every 5 minutes while it runs; Quit on the tray icon stops it. Other services of this kind (Gotify, Pushover, a Discord or Telegram bot) are not built in yet.'));
 
   // ---------- Checklist ----------

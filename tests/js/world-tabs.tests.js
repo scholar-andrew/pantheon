@@ -183,4 +183,13 @@
     const t = W.tabs(world, NOW, opts);
     return W.nextChange(t, NOW) === NOW + 18 * MIN && W.nextChange(W.tabs(world, NOW + 40 * MIN, opts), NOW + 40 * MIN) === NOW + 2 * HOUR && W.nextChange([], NOW) === 0;
   });
+  // (s57) Ready for the Tau update: a faction or kind of mission the lists do not know is named from the live world.
+  T('names for unknown faction and mission numbers are learned from the world: a fissure or alert names its node\'s mission type, an invasion its node\'s faction; known numbers are left alone', () => {
+    const regions = { NewNode1: { factionIndex: 10, missionIndex: 40 }, NewNode2: { factionIndex: 10, missionIndex: 41 }, OldNode: { factionIndex: 0, missionIndex: 1 } };
+    const world = { fissureList: [{ node: 'NewNode1', type: 'MT_TAU_HUNT' }, { node: 'OldNode', type: 'MT_EXTERMINATION' }], alerts: [{ node: 'NewNode2', type: 'MT_ASCENSION' }],
+      invasions: [{ node: 'NewNode1', attacker: 'FC_GRINEER', defender: 'FC_TAU_HOST' }, { node: 'Nowhere', defender: 'FC_CORPUS' }] };
+    const got = W.learnNames(world, code => regions[code] || null, { factions: { 0: 'Grineer' }, missions: { 1: 'Exterminate' } });
+    return got.missions['40'] === 'Tau Hunt' && got.missions['41'] === 'Ascension' && !('1' in got.missions) && got.factions['10'] === 'Tau Host' && !('0' in got.factions) &&
+      Object.keys(W.learnNames(null, () => null, {}).missions).length === 0 && Object.keys(W.learnNames(world, null, {}).factions).length === 0;
+  });
 })(window.PantheonTest);

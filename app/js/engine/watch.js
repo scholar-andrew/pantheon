@@ -71,7 +71,9 @@
       }
     }
     const regions = files.ExportRegions && files.ExportRegions.ExportRegions;
-    return { wanted: list, relics, nodes: nodeNames(regions), account: account ? true : false };
+    // (s57) With the shop table given (opt-in phone alerts for rotating shops): the shops' part too.
+    const shops = i.shops ? shopWatch({ table: i.shops.table, config: i.shops.config, inventory: i.inventory, now: i.now }, files, catalogue) : null;
+    return { wanted: list, relics, nodes: nodeNames(regions), account: account ? true : false, shops: shops };
   }
 
   // The world matched against a watch list (watchList's shape): PantheonKairos.alerts with the list's lookups.
@@ -86,6 +88,73 @@
     });
   }
 
+  // ---- Rotating shops (s57, the owner 2026-12-03: "rotation alerts as phone alerts, opt-in") ----
+  // The heavy part, with the watch list: every rotating ware of every shop with whether you have it (PantheonShops.tile:
+  // owned, built, or a thing you only ever count), the ids of what Baro may bring (so the world's list can be read
+  // without the game data), the things you hold (for Varzia's live list) and her bundles. input: { table (shops.json),
+  // config (standing.json), inventory, now }; files and catalogue as watchList has them. Returns null without a table.
+  function shopWatch(input, files, catalogue) {
+    const i = input || {}, S = global.PantheonShops, O = global.PantheonOwned;
+    if (!i.table || !S || !O) return null;
+    const table = S.prepare(i.table), config = i.config || {};
+    const owned = O.index(i.inventory || {}, config), traits = O.traits(files, catalogue);
+    const ctx = { owned: owned, traits: traits, config: config, table: table, report: null, rot: null, now: Number(i.now) || Date.now() };
+    const shops = [], baroKeys = new Set();
+    for (const tag of Object.keys(table.shops || {})) {
+      const shop = table.shops[tag], wares = [];
+      for (const w of shop.wares || []) {
+        if (!w || !w.name || !w.rotation || w.rotation === 'permanent' || w.rotation === 'varzia') continue;
+        const t = S.tile(w, tag, null, ctx);
+        wares.push({ name: String(w.name), rotation: w.rotation, rotIndex: w.rotIndex == null ? null : w.rotIndex, rotAnchor: w.rotAnchor || null, rotDays: w.rotDays || null,
+          rotCount: w.rotCount || null, rotMatch: w.rotMatch || null, have: !!(t.owned || (t.built && !t.reusable) || t.stack) });
+        if (w.rotation === 'baro') baroKeys.add(O.nameKey(w.name));
+      }
+      if (wares.length) shops.push({ tag: tag, name: String(shop.name || tag), wares: wares });
+    }
+    const baroIds = {};
+    if (baroKeys.size) for (const r of catalogue || []) if (r && r.id && baroKeys.has(O.nameKey(r.name))) baroIds[O.plain(r.id)] = r.name;
+    const held = [];
+    owned.held.forEach(id => { if (!owned.stacks.has(id)) held.push(id); });
+    return { shops: shops, baroIds: baroIds, held: held, bundles: table.bundles || null, varziaName: table.shops && table.shops.Varzia ? String(table.shops.Varzia.name) : 'Varzia' };
+  }
+  // The light part, each round: what the rotating shops have on sale now (the world state; Acrithis's picks from the
+  // wiki's report), how many of those you do not have, and when the stock changes. Returns [{ tag, name, now, lack,
+  // until }], only shops with something on sale.
+  function shopState(world, sw, acrithis, now) {
+    const S = global.PantheonShops, R = global.PantheonRotations;
+    if (!world || !sw || !S || !R) return [];
+    const names = sw.baroIds || {};
+    const rot = R.build({ world: world, news: [], acrithis: acrithis || null, name: id => names[id] || null, now: now });
+    const ctx = { rot: rot, now: now };
+    const out = [];
+    for (const shop of sw.shops || []) {
+      const live = shop.wares.filter(w => S.state(w, ctx) === 'now');
+      if (!live.length) continue;
+      const first = live[0];
+      let until = null;
+      if (first.rotation === 'baro' && rot.baro) until = rot.baro.leave || null;
+      else if (first.rotation === 'steelpath' || first.rotation === 'acrithis') until = S.rotationNext('week', now);
+      else if (first.rotation === 'weekloop') { try { until = S.loopTurn(first.rotAnchor, Number(first.rotDays), Number(first.rotCount), now).next; } catch (e) { until = null; } }
+      else if (first.rotation === 'event' && typeof rot.operation === 'function') until = rot.operation(String(first.rotMatch)).end || null;
+      out.push({ tag: shop.tag, name: shop.name, now: live.length, lack: live.filter(w => !w.have).length, until: until });
+    }
+    // Varzia: the game's own list of this rotation (her always-there stock is not a rotation).
+    const vw = R.varziaWares(world, () => null, sw.bundles);
+    if (vw && vw.length) {
+      const held = new Set(sw.held || []), turn = vw.filter(w => w.rotation === 'varzia');
+      if (turn.length) out.push({ tag: 'Varzia', name: sw.varziaName || 'Varzia', now: turn.length, lack: turn.filter(w => !(w.types || []).every(id => held.has(plainId(id)))).length, until: rot.varziaUntil || null });
+    }
+    return out;
+  }
+  // As phone lines: a shop with something you do not have, once per rotation (the key holds when it changes).
+  function shopLines(state, whenText) {
+    const w = whenText || when;
+    return (state || []).filter(s => s.lack > 0).map(s => ({
+      key: ('shop:' + s.tag + ':' + (s.until || 0)).replace(/[^A-Za-z0-9:_/.-]/g, '_').slice(0, 300),
+      text: (s.name + ': ' + s.now + (s.now === 1 ? ' ware' : ' wares') + ' on sale now, ' + s.lack + ' you do not have' + (s.until ? '. The stock changes ' + w(s.until) : '') + '.').slice(0, 300)
+    }));
+  }
+
   function when(ms) { return new Date(ms).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
   // Kairos's matches as phone lines: { key, text }. The key names the thing and its end, so each goes out once.
   function phoneLines(foundList, whenText) {
@@ -96,7 +165,7 @@
     }));
   }
 
-  const api = { plainId, rowOf, itemName, relicRewards, nodeNames, wanted, watchList, found, when, phoneLines };
+  const api = { plainId, rowOf, itemName, relicRewards, nodeNames, wanted, watchList, found, when, phoneLines, shopWatch, shopState, shopLines };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonWatch = api;
 })(typeof window !== 'undefined' ? window : globalThis);

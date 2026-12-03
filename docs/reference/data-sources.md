@@ -62,6 +62,7 @@ Converted from the wiki's Lua data modules by `tools/data/update_wiki_tables.py`
 | `finishers.json` (by hand, s53) | the page `Finisher`, its three tables (page revision 2026-09-23) | the wiki's weapon class; three weapons by name | the weapon maths: finisher damage |
 | `weapon-slots.json` (`--slots`) | `Module:Weapons/data/*` | game id | Hephaestus |
 | `weapon-extras.json` (`--extras`) | `Module:Weapons/data/primary, secondary, melee` | game id | Omoikane build planner (Incarnon charges, melee form length, spread, class) |
+| `modular.json` (`--modular`) | `Module:Modular/data` | part name | Kitgun and Zaw numbers from their parts (app/js/engine/modular.js), worked out as the wiki's Module:Modular does |
 | `stances.json` (`--stances`) | `Module:Stances/data` | stance name | Omoikane build planner (stance combos) |
 | `market.json` (`--market`) | `Module:Blueprints/data` | **name** of what the blueprint builds | Ganesha |
 | `research.json` (`--research`) | `Module:Research/data` | **name** of the thing researched | Ganesha |

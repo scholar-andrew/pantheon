@@ -734,6 +734,14 @@ function frameForgeDraw() {
         own ? null : el('span', { class: 'dim' }, 'Not in your arsenal: taken at rank 30 with a Reactor.'), message ? el('span', { class: 'dim bench-save-msg', role: 'status' }, message) : null, saveBtn),
       ...[saveForm, el('div', { class: 'bench-body' }, statsBox, el('div', { class: 'bench-center' }, ...[configTabs, grid, frameTray, typeof needsList === 'function' ? needsList(warnings, k => B.slotLabel(k)) : null, (() => { try { return typeof forgeLoadoutGiftsBox === 'function' ? forgeLoadoutGiftsBox(idx, f.id) : null; } catch (e) { return null; } })(), (() => { try { return typeof framePlannerImpetusBox === 'function' ? framePlannerImpetusBox(idx, f) : null; } catch (e) { return null; } })()].filter(Boolean)))].filter(Boolean)),
     conflicts.length ? el('p', { role: 'status' }, '⚠ The game won\'t let you fit these together: ' + conflicts.join('; ') + '.') : null,
+    // (s57) This Warframe's abilities or passive that the last game update (or the wiki) changed after Pantheon's own
+    // maths for them was written: the bench's numbers for them may be out of date.
+    (() => {
+      if (typeof updateFrameWarnings !== 'function') return null;
+      const names = PantheonAbilities.forFrame(wiki.abilities, shownName || f.name).slice(0, 4).map(a => a.name);
+      const w = updateFrameWarnings(shownName || f.name, names);
+      return w.length ? el('p', { role: 'status', 'data-stale-frame': f.name }, '⚠ ' + w.map(x => x.ability).join(', ') + ': changed since Pantheon\'s own maths for ' + (w.length === 1 ? 'it' : 'them') + ' was written, so ' + (w.length === 1 ? 'its' : 'their') + ' numbers here may be out of date. Point at ' + (w.length === 1 ? 'it' : 'one') + ' for more.') : null;
+    })(),
     second && frameForge.aurab ? el('p', { class: 'dim' }, f.name + ' has two aura slots: both auras are counted.') : null,
     bodies ? el('p', { class: 'dim' }, 'Each brother has his own aura slot, and both benefit from both auras: ' + bodies[0] + '\'s and ' + bodies[1] + '\'s numbers each count the two. They share the Archon shards; arcanes and the Helminth ability are each brother\'s own.') : null,
     lacking.length ? el('p', {}, el('b', {}, 'You don\'t have: '), lacking.map(m => m.name + (m.have == null ? '' : ' (yours is rank ' + m.have + ', this wants ' + m.rank + ')')).join(', ') + '.') : null,

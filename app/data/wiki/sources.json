@@ -469,6 +469,14 @@
    "readAt": 1796026335218,
    "sha256": "7c27c73434d2e4f44e8a817635b490d3ea5f2722cf7fc29f256353e559ed4448",
    "entries": 7
+  },
+  {
+   "table": "modular",
+   "module": "Module:Modular/data",
+   "url": "https://wiki.warframe.com/index.php?title=Module:Modular/data&action=raw",
+   "readAt": 1796311557914,
+   "sha256": "9afb97c2088881446f33ced78ad24161f5f8d2b5ee2d516dbeb6dadd9c3e4325",
+   "entries": 132
   }
  ],
  "warnings": [

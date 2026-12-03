@@ -806,6 +806,30 @@ def weapon_rates():
     return out, sources, now_ms
 
 
+def modular_table():
+    """--modular (s57). The parts of a Kitgun, a Zaw, a MOA and a Hound with their numbers, from Module:Modular/data
+    (the module the wiki's own Kitgun and Zaw tables are worked out from; Module:Modular says how): kitgunSecondary and
+    kitgunPrimary {chamber, grip, loader}, zaw {strike, grip, link}, moa {bracket, core, gyro, model}, hound {bracket,
+    core, model, stabilizer}, each part by name with the module's own fields (Damage, CritChance, Magazine...)."""
+    now_ms = int(time.time() * 1000)
+    url, text = fetch("Modular/data")
+    table = read_table(text, "return", "Module:Modular/data") or {}
+    lower = lambda d: {k[:1].lower() + k[1:]: v for k, v in d.items()} if isinstance(d, dict) else {}
+    rows = {}
+    for src, dst in (("KitgunSecondary", "kitgunSecondary"), ("KitgunPrimary", "kitgunPrimary"), ("Zaw", "zaw"),
+                     ("MOA", "moa"), ("Hound", "hound")):
+        rows[dst] = lower(table.get(src))
+    parts = sum(len(v) for kind in rows.values() for v in kind.values() if isinstance(v, dict))
+    need = [("kitgunSecondary", "chamber", 5), ("kitgunSecondary", "loader", 15), ("kitgunPrimary", "chamber", 5),
+            ("zaw", "strike", 10), ("zaw", "grip", 8), ("zaw", "link", 15), ("hound", "core", 3)]
+    for kind, part, least in need:
+        if len(rows[kind].get(part) or {}) < least:
+            raise SystemExit("Modular: only %d %s %s parts; nothing changed" % (len(rows[kind].get(part) or {}), kind, part))
+    sources = [{"table": "modular", "module": "Module:Modular/data", "url": url, "readAt": now_ms,
+                "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "entries": parts}]
+    return rows, sources, now_ms
+
+
 def main_table(name, builder, minimum):
     """--extras / --stances: refresh one table, keeping the others and their sources entries."""
     rows, new_sources, now_ms = builder()
@@ -2067,6 +2091,9 @@ if __name__ == "__main__":
             sys.exit(0)
         if "--gear" in sys.argv[1:]:
             main_table("gear", gear_table, 30)
+            sys.exit(0)
+        if "--modular" in sys.argv[1:]:
+            main_table("modular", modular_table, 5)
             sys.exit(0)
         if "--frame-slots" in sys.argv[1:]:
             main_table("frame-slots", frame_slots, 80)

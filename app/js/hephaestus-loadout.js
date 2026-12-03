@@ -59,7 +59,9 @@ function forgeLoadoutThing(slot) {
   if (!s) return null;
   const idx = buildForgeIndex(), own = forgeLoadoutOwn(s.itemId), type = own ? own.type : s.type;
   const frames = typeof framePlannerFrames === 'function' && wiki ? framePlannerFrames() : [];
-  const weapon = idx.byId.get(type) || (own && idx.byId.get(own.picture)) || null;
+  // (s57) A Kitgun or Zaw: its record from its parts (forgeModularWeapon), which the index holds too.
+  const modular = own && typeof forgeModularWeapon === 'function' ? forgeModularWeapon(own.parts) : null;
+  const weapon = (modular && (idx.byId.get(modular.uniqueName) || modular)) || idx.byId.get(type) || (own && idx.byId.get(own.picture)) || null;
   const frame = frames.find(f => f.id === type) || null;
   const listed = !own && !weapon && !frame && type ? forgeLoadoutAll(slot).find(x => x.type === type) : null;
   const name = own ? own.name + (own.customName ? ' “' + own.customName + '”' : '') : weapon ? weapon.name : frame ? frame.name : listed ? listed.name : '';
@@ -729,6 +731,37 @@ function forgeLoadoutLast() {
   forgeLoadoutSet(lo, { selected: '', tab: 'main', pantheonId: '', saveName: '', saveMsg: '' });
 }
 
+// (s57) The Operator's gear as the account has it on now: the Amp, the Tektolyst Artifact of the Focus school in use
+// (that school's config in use) and the Operator's two arcanes. The game keeps one set for every loadout. A button
+// puts it on the Operator tab (its numbers and its artifact screen).
+function forgeLoadoutOperator() {
+  const A = typeof PantheonAmp !== 'undefined' ? PantheonAmp : null, op = account && account.summary ? account.summary.operator : null;
+  if (!A || !op) return [el('p', { class: 'dim lo-tab-note' }, 'Import your account (Muninn) to see your Operator\'s Amp, Tektolyst Artifact and arcanes here.')];
+  const table = typeof wiki !== 'undefined' && wiki && wiki.abilities ? wiki.abilities : {}, amps = table.amps || {}, arcTable = table.operatorArcanes || {};
+  const ampItem = op.amp ? ((account.arsenal || []).find(a => a.source === 'OperatorAmps' && a.id === op.amp) || null) : null;
+  const amp = ampItem && Object.keys(amps).length ? A.fromOwned(amps, ampItem.parts || [], ampItem.name) : null;
+  const ampWords = amp ? (amp.whole || [amp.prism, amp.scaffold].filter(Boolean).join(' + ')) + (amp.brace ? ', with the ' + amp.brace : '') : ampItem ? ampItem.name : 'none on';
+  const up = (typeof gameFiles !== 'undefined' && gameFiles && gameFiles.ExportUpgrades) || {}, antiques = A.artifactMods(up.ExportUpgrades || []);
+  const focus = account.summary.focus || null, school = focus && A.SCHOOLS.includes(focus.active) ? focus.active : '';
+  const art = school && antiques.length ? A.artifactFromAccount(op, antiques, school) : null;
+  const opArcs = (op.arcanes || []).map(s => { const hit = A.arcanes(arcTable, 'Operator').find(x => x.id === s.type); return hit ? hit.name : ''; }).filter(Boolean);
+  const row = (label, value) => el('p', {}, el('b', {}, label + ': '), value);
+  const open = el('button', { class: 'btn btn-main', type: 'button', 'data-lo-operator': '1', onclick: () => {
+    if (typeof operatorForge === 'undefined') return;
+    Object.assign(operatorForge, amp ? { prism: amp.prism || '', scaffold: amp.scaffold || '', whole: amp.whole || '', brace: amp.brace || '' } : {}, art ? { school: art.school, artifactMods: art.artifactMods, artifactArcane: art.artifactArcane } : {},
+      opArcs.length ? { opArcanes: [opArcs[0] || '', opArcs[1] || ''] } : {}, { from: 'From your loadout screen: the Operator\'s gear as your account has it on.' });
+    if (typeof operatorForgeKeep === 'function') operatorForgeKeep();
+    forgeOpenTab = 'operator'; forgeLoadout.back = true; forgeLoadoutKeep(); redrawForge();
+  } }, 'Open on the Operator tab');
+  return [el('div', { class: 'lo-operator', 'data-lo-operator-tab': '1' },
+    row(op.drifter ? 'Drifter' : 'Operator', op.drifter ? 'the Drifter is the one you play' : 'the Operator is the one you play'),
+    row('Amp', ampWords),
+    row('Tektolyst Artifact', art ? school + ': ' + (art.artifactMods.filter(Boolean).join(', ') || 'no mods') + (art.artifactArcane ? '; ' + art.artifactArcane : '') : school ? 'none fitted for ' + school : 'no Focus school in use'),
+    row('Arcanes', opArcs.length ? opArcs.join(', ') : 'none'),
+    el('div', { class: 'row-actions' }, open),
+    el('p', { class: 'dim lo-tab-note' }, 'The game keeps one Operator set for every loadout, so this tab is the same whichever loadout is chosen.'))];
+}
+
 function renderForgeLoadout() {
   forgeLoadoutLoad();
   const E = PantheonLoadout, idx = buildForgeIndex(), lo = forgeLoadout.lo;
@@ -752,8 +785,10 @@ function renderForgeLoadout() {
     parts.push(el('p', { class: 'dim' }, 'From your mission of ' + forgeLoadoutDay(lo.at) + (lo.name ? ', which matches your in-game loadout “' + lo.name + '”' : '') + '.'
       + (some ? ' A slot that mission did not use shows what it last held, with the date.' : '') + ' Only missions played on this PC are known.'));
   }
-  const tab = E.TABS.find(t => t.id === forgeLoadout.tab) || E.TABS[0];
-  const tabBar = el('div', { class: 'lo-tabs', role: 'group', 'aria-label': 'Loadout tabs' }, ...E.TABS.map(t => el('button', { class: 'lo-tab', type: 'button', 'aria-pressed': String(t.id === tab.id), title: t.name,
+  // (s57) The Operator and Amp: one set for the whole account in the game, so a tab of the page's own beside the four.
+  const TABS = E.TABS.concat([{ id: 'operator', name: 'Operator and Amp (the same in every loadout)', short: 'Operator', groups: [] }]);
+  const tab = TABS.find(t => t.id === forgeLoadout.tab) || TABS[0];
+  const tabBar = el('div', { class: 'lo-tabs', role: 'group', 'aria-label': 'Loadout tabs' }, ...TABS.map(t => el('button', { class: 'lo-tab', type: 'button', 'aria-pressed': String(t.id === tab.id), title: t.name,
     onclick: () => { Object.assign(forgeLoadout, { tab: t.id, selected: '', picker: '' }); forgeLoadoutRedraw(); } }, t.short)));
   const slots = [];
   for (const g of tab.groups) {
@@ -770,7 +805,8 @@ function renderForgeLoadout() {
       if (bro && slot === 'frame') slots.push(forgeLoadoutBrotherCard(bro));
     }
   }
-  if (tab.id !== 'main') slots.push(el('p', { class: 'dim lo-tab-note' }, 'What is fitted is shown here. Pantheon works out no numbers for ' + (tab.id === 'companion' ? 'companions' : tab.id === 'archgun' ? 'an Arch-gun on land beyond its own mod screen' : 'Archwings, Necramechs and K-Drives') + ' yet.'));
+  if (tab.id === 'operator') slots.push(...forgeLoadoutOperator());
+  else if (tab.id !== 'main') slots.push(el('p', { class: 'dim lo-tab-note' }, 'What is fitted is shown here. Pantheon works out no numbers for ' + (tab.id === 'companion' ? 'companions' : tab.id === 'archgun' ? 'an Arch-gun on land beyond its own mod screen' : 'Archwings, Necramechs and K-Drives') + ' yet.'));
   const body = el('div', { class: 'lo-grid' }, el('div', { class: 'lo-left' }, tabBar, el('div', { class: 'lo-slots' }, ...slots)), forgeLoadoutSide(idx));
   parts.push(body);
   parts.push(forgeLoadoutSummary(idx));

@@ -224,7 +224,7 @@
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  const api = { attack, parts, part, build, fromOwned, arcanes, braces, operatorSum, operatorStats, focusWays, artifactMods, artifactFromAccount, artifactRank, SCHOOLS, SCHOOL_OF, ARTIFACT_ARCANES, OPERATOR_BASE };
+  const api = { attack, parts, part, build, fromOwned, arcanes, braces, operatorSum, operatorStats, focusWays, artifactMods, artifactFromAccount, artifactRank, SCHOOLS, SCHOOL_OF, ARTIFACT_ARCANES, ARTIFACT_ARCANE_ID, OPERATOR_BASE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonAmp = api;
 })(typeof window !== 'undefined' ? window : globalThis);

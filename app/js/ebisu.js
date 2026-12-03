@@ -1198,13 +1198,23 @@ function ebisuNightwaveTab(rep) {
         try { entry = typeof namesIndex === 'function' && typeof PantheonNames !== 'undefined' ? PantheonNames.lookup(namesIndex(), String(r.target || r.reward)) : null; } catch (e) { entry = null; }
         return entry && typeof namedPicture === 'function' ? namedPicture(entry, 'm') : pictureBlank('m', '');
       };
-      parts.push(el('section', { class: 'section' }, el('h2', {}, 'Rank rewards', el('span', { class: 'subtab-count' }, done + ' of ' + table.rewards.length)),
-        el('p', { class: 'dim' }, 'A tick marks the ranks you have reached. Pantheon cannot see whether you claimed a reward.'),
-        el('ol', { class: 'plain nw-cards no-names' }, ...table.rewards.map(r => {
-          const state = r.rank <= cur.rank ? 'nw-done' : r.rank === cur.rank + 1 ? 'nw-next' : '';
-          return el('li', { class: 'nw-card ' + state, title: 'Rank ' + r.rank + ': ' + r.reward + (state === 'nw-done' ? ' (reached)' : state === 'nw-next' ? ' (your next rank)' : '') },
-            el('span', { class: 'nw-card-rank' }, (state === 'nw-done' ? '\u2713 ' : '') + r.rank), el('span', { class: 'nw-card-pic' }, pic(r)), el('span', { class: 'nw-card-name' }, String(r.reward || '')));
-        }))));
+      // (s57, the owner: "horizontal like S&V, continuing with prestige tiers") One row that scrolls sideways: the
+      // season's ranks, then its prestige ranks (each worth the prestige creds), scrolled to where you are.
+      const tiers = table.rewards.map(r => ({ rank: r.rank, label: String(r.reward || ''), pic: () => pic(r) }));
+      const top = Math.max(0, Number(table.prestigeRanks) || 0), last = cur.ranks;
+      for (let k = 1; k <= top; k++) tiers.push({ rank: last + k, prestige: k, label: 'Prestige ' + k + ': ' + nw.prestigeCreds + ' creds', pic: () => cur.credType ? itemPicture(cur.credType, 'm', '') : pictureBlank('m', '') });
+      const strip = el('ol', { class: 'plain nw-strip no-names', tabindex: '0', 'aria-label': 'Rank rewards, ' + tiers.length + ' tiers; scroll sideways' }, ...tiers.map(t => {
+        const state = t.rank <= cur.rank ? 'nw-done' : t.rank === cur.rank + 1 ? 'nw-next' : '';
+        return el('li', { class: 'nw-card ' + state + (t.prestige ? ' nw-prestige' : ''), 'data-rank': String(t.rank), title: (t.prestige ? 'Prestige rank ' + t.prestige + ' (rank ' + t.rank + ')' : 'Rank ' + t.rank) + ': ' + t.label + (state === 'nw-done' ? ' (reached)' : state === 'nw-next' ? ' (your next rank)' : '') },
+          el('span', { class: 'nw-card-rank' }, (state === 'nw-done' ? '\u2713 ' : '') + (t.prestige ? 'P' + t.prestige : t.rank)), el('span', { class: 'nw-card-pic' }, t.pic()), el('span', { class: 'nw-card-name' }, t.label));
+      }));
+      // A mouse wheel scrolls the row sideways; when the tab is drawn, the row starts a little before your next rank.
+      strip.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && strip.scrollWidth > strip.clientWidth) { e.preventDefault(); strip.scrollLeft += e.deltaY; } }, { passive: false });
+      setTimeout(() => { const at = strip.querySelector('.nw-next') || strip.querySelector('.nw-done:last-of-type'); if (at) strip.scrollLeft = Math.max(0, at.offsetLeft - 2 * at.offsetWidth); }, 0);
+      const prestigeDone = Math.max(0, cur.rank - last);
+      parts.push(el('section', { class: 'section' }, el('h2', {}, 'Rank rewards', el('span', { class: 'subtab-count' }, done + ' of ' + table.rewards.length + (top ? ' \u00b7 prestige ' + Math.min(prestigeDone, top) + ' of ' + top : ''))),
+        el('p', { class: 'dim' }, 'A tick marks the ranks you have reached; scroll sideways for the rest. After rank ' + last + ' every prestige rank gives ' + nw.prestigeCreds + ' creds' + (top ? ' (this season has ' + top + ')' : '') + '. Pantheon cannot see whether you claimed a reward.'),
+        strip));
     } else if (ebisuNightwave === false) parts.push(el('p', { class: 'dim' }, 'The table of rank rewards could not be read.'));
     else if (ebisuNightwave) parts.push(el('p', { class: 'dim' }, 'Pantheon has no reward list for this season yet.'));
   }

@@ -15,8 +15,9 @@ Set-StrictMode -Version 2.0
 
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 # The engine files the watch runs, in load order. They must keep to the syntax chakra.dll reads (see watch.js).
-$script:WatchEngineFiles = @('gamedata', 'drops', 'account', 'goals', 'kairos', 'watch')
-$script:RoundEngineFiles = @('kairos', 'watch')
+# (s57: owned and shops for the rotating shops' alerts in the list; rotations for them in the round)
+$script:WatchEngineFiles = @('gamedata', 'drops', 'account', 'goals', 'kairos', 'owned', 'shops', 'watch')
+$script:RoundEngineFiles = @('kairos', 'owned', 'shops', 'rotations', 'watch')
 # The engine's memory cap for the watch list (the game data is tens of megabytes as JSON).
 $script:ListMaxMegabytes = 1536
 
@@ -62,9 +63,10 @@ function Get-PantheonWatchList {
 function Update-PantheonWatchList {
     # Works out the watch list from files on disk and writes it (atomically) to OutPath. RawDir: the current game
     # build's raw export folder. InventoryPath: the current account's inventory.json, or ''. GoalsJson: the saved
-    # goals as a JSON array. Returns @{ ok; wanted; problem }.
-    param([string]$AppRoot, [string]$RawDir, [string]$InventoryPath, [string]$GoalsJson, [string]$OutPath, [string]$Signature, [long]$NowMs)
-    $globals = @{ __goals = $GoalsJson; __inventory = ''; __drops = '' }
+    # goals as a JSON array. ShopsJson (s57, opt-in): { table, config } as JSON for the rotating shops' part, or ''.
+    # Returns @{ ok; wanted; problem }.
+    param([string]$AppRoot, [string]$RawDir, [string]$InventoryPath, [string]$GoalsJson, [string]$OutPath, [string]$Signature, [long]$NowMs, [string]$ShopsJson = '')
+    $globals = @{ __goals = $GoalsJson; __inventory = ''; __drops = ''; __shops = $ShopsJson; __now = [string]$NowMs }
     $keys = @()
     foreach ($file in @(Get-ChildItem -LiteralPath $RawDir -Filter 'Export*.json' -File -ErrorAction SilentlyContinue)) {
         $key = $file.BaseName
@@ -81,7 +83,8 @@ function Update-PantheonWatchList {
 (function (g) {
   var files = {};
   JSON.parse(g.__keys).forEach(function (k) { files[k] = JSON.parse(g['__file_' + k]); g['__file_' + k] = null; });
-  var list = PantheonWatch.watchList({ files: files, drops: g.__drops ? JSON.parse(g.__drops) : null, inventory: g.__inventory ? JSON.parse(g.__inventory) : null, goals: JSON.parse(g.__goals || '[]') });
+  var list = PantheonWatch.watchList({ files: files, drops: g.__drops ? JSON.parse(g.__drops) : null, inventory: g.__inventory ? JSON.parse(g.__inventory) : null, goals: JSON.parse(g.__goals || '[]'),
+    shops: g.__shops ? JSON.parse(g.__shops) : null, now: Number(g.__now) });
   return JSON.stringify(list);
 })(this);
 '@
@@ -98,16 +101,19 @@ function Update-PantheonWatchList {
 
 function Get-PantheonWatchLines {
     # The light step: the world view (as JSON) matched against the stored watch list (as JSON). Returns
-    # @{ found = <count>; lines = @(@{ key; text }) }.
-    param([string]$AppRoot, [string]$WorldJson, [string]$ListJson, [long]$NowMs)
+    # @{ found = <count>; lines = @(@{ key; text }) }. Shops (s57, opt-in): the rotating shops' lines too, with
+    # AcrithisJson the wiki's kept report of her picks ('' when there is none).
+    param([string]$AppRoot, [string]$WorldJson, [string]$ListJson, [long]$NowMs, [switch]$Shops, [string]$AcrithisJson = '')
     $step = @'
 (function (g) {
   var stored = JSON.parse(g.__list);   // the stored file ({ version, at, signature, list }) or the list itself
-  var found = PantheonWatch.found(JSON.parse(g.__world), stored && stored.list ? stored.list : stored, Number(g.__now));
-  return JSON.stringify({ found: found.length, lines: PantheonWatch.phoneLines(found) });
+  var list = stored && stored.list ? stored.list : stored, world = JSON.parse(g.__world), now = Number(g.__now);
+  var found = PantheonWatch.found(world, list, now), lines = PantheonWatch.phoneLines(found);
+  if (g.__shops === '1' && list && list.shops) lines = lines.concat(PantheonWatch.shopLines(PantheonWatch.shopState(world, list.shops, g.__acrithis ? JSON.parse(g.__acrithis) : null, now)));
+  return JSON.stringify({ found: found.length, lines: lines });
 })(this);
 '@
-    $json = Invoke-PantheonEngine -AppRoot $AppRoot -Files $script:RoundEngineFiles -Globals @{ __world = $WorldJson; __list = $ListJson; __now = [string]$NowMs } -Script $step
+    $json = Invoke-PantheonEngine -AppRoot $AppRoot -Files $script:RoundEngineFiles -Globals @{ __world = $WorldJson; __list = $ListJson; __now = [string]$NowMs; __shops = $(if ($Shops) { '1' } else { '' }); __acrithis = $AcrithisJson } -Script $step
     $r = $json | ConvertFrom-Json
     return @{ found = [int]$r.found; lines = @($r.lines) }
 }
@@ -116,8 +122,10 @@ function Test-PantheonEngineFiles {
     # Loads every engine file the watch uses in chakra.dll and returns '' or the first problem (helper checks).
     param([string]$AppRoot)
     try {
-        $r = Invoke-PantheonEngine -AppRoot $AppRoot -Files $script:WatchEngineFiles -Globals @{} -Script "[typeof PantheonGameData, typeof PantheonDrops, typeof PantheonAccount, typeof PantheonGoals, typeof PantheonKairos, typeof PantheonWatch].join(',')"
-        if ($r -ne 'object,object,object,object,object,object') { return "Not every engine loaded: $r" }
+        $r = Invoke-PantheonEngine -AppRoot $AppRoot -Files $script:WatchEngineFiles -Globals @{} -Script "[typeof PantheonGameData, typeof PantheonDrops, typeof PantheonAccount, typeof PantheonGoals, typeof PantheonKairos, typeof PantheonOwned, typeof PantheonShops, typeof PantheonWatch].join(',')"
+        if ($r -ne 'object,object,object,object,object,object,object,object') { return "Not every engine loaded: $r" }
+        $r2 = Invoke-PantheonEngine -AppRoot $AppRoot -Files $script:RoundEngineFiles -Globals @{} -Script "[typeof PantheonRotations, typeof PantheonShops, typeof PantheonWatch.shopState].join(',')"
+        if ($r2 -ne 'object,object,function') { return "Not every round engine loaded: $r2" }
         return ''
     } catch { return $_.Exception.Message }
 }

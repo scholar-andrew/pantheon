@@ -486,7 +486,7 @@
 
   // The running sums of the weapon maths. A mod stat counts only when it lands in one of these (or is an element,
   // a physical type, a faction multiplier or a per-status-type bonus, which have their own handling).
-  const SUM_ZERO = { critMultiplierFlat: 0, damage: 0, multishot: 0, critChance: 0, critDamage: 0, statusChance: 0, fireRate: 0, reloadSpeed: 0, magazine: 0, statusDuration: 0, statusDamage: 0,
+  const SUM_ZERO = { critMultiplierFlat: 0, critDamageFinal: 0, damage: 0, multishot: 0, critChance: 0, critDamage: 0, statusChance: 0, fireRate: 0, reloadSpeed: 0, magazine: 0, statusDuration: 0, statusDamage: 0,
     critChanceFlat: 0, critChanceHeavyExtra: 0, critChancePerCombo: 0, statusChancePerCombo: 0, heavyDamage: 0, windUp: 0, heavyEfficiency: 0, initialCombo: 0, slamDamage: 0, bleedDamage: 0, bleedDuration: 0,
     // (From Warframe passives: a multiplier on the whole hit, an extra one on damage over time, a multiplier on the final
     // status chance, an extra hit of Cold as a share of the hit, flat Electricity on the next attack only.)
@@ -753,6 +753,9 @@
     // Melee Doughty (wiki): Puncture's share of the damage x status chance, per 10%, added to the critical multiplier, to +50.
     // Arcane Crepuscular: a flat bonus on top of the modded multiplier (wiki).
     critMultiplier += sum.critMultiplierFlat;
+    // (s57) A critical damage buff that multiplies every other source (Electric Shield, WARFRAME Wiki: "multiplicative to
+    // all other sources of critical damage").
+    if (sum.critDamageFinal) critMultiplier *= 1 + sum.critDamageFinal;
     if (sum.critPerPunctureStatus && perShot) critMultiplier += Math.min(50, Math.round((perType.Puncture || 0) / perShot * statusChance * 10 * sum.critPerPunctureStatus * 10) / 10);
     // Heavy attack (wiki Melee): [base x (1 + damage mods + "Melee Damage on Heavy Attack") x elements] x heavy multiplier
     // x combo multiplier. The heavy multiplier is DE's heavyAttackDamage / totalDamage (Fragor 1,200 / 200 = x6 as on the wiki).
@@ -1384,10 +1387,13 @@
   // The arcanes a weapon's own arcane slot takes: a primary takes Primary arcanes (a shotgun also the Shotgun ones, a
   // bow the Bow one), a secondary the Secondary ones, a melee weapon the Melee ones. Warframe arcanes that buff
   // weapons (Arcane Fury, Rise, Avenger...) sit on the Warframe, not here. Kitgun and Zaw arcanes fit only those
-  // (modular weapons are not in Pantheon yet).
+  // (s57: a Kitgun or Zaw worked out from its parts, PantheonModular, carries `modular`; it takes its own arcanes
+  // besides those of its kind of weapon.)
   function arcaneFits(arcane, weapon) {
     if (!arcane || !Array.isArray(arcane.levelStats)) return false;
-    const t = arcaneType(arcane);
+    const t = arcaneType(arcane), kind = weapon.modular && weapon.modular.kind;
+    if (kind === 'kitgun' && t === 'Kitgun') return true;
+    if (kind === 'zaw' && t === 'Zaw') return true;
     if (weapon.productCategory === 'LongGuns') return t === 'Primary' || (t === 'Shotgun' && weaponClass(weapon) === 'Shotgun') || (t === 'Bow' && weaponClass(weapon) === 'Bow');
     if (weapon.productCategory === 'Pistols') return t === 'Secondary';
     if (weapon.productCategory === 'Melee') return t === 'Melee';
@@ -1454,7 +1460,11 @@
     { re: /If the Companion exceeds (\d+(?:\.\d+)?) Max Shields or Overshields then your fire rate is increased (\d+(?:\.\d+)?)%/i, fits: w => !isMelee(w), sum: m => ({ fireRate: Number(m[2]) / 100 }), words: m => '+' + m[2] + '% fire rate',
       needs: m => 'your companion has over ' + m[1] + ' shields or Overshields', met: (m, c) => (c && c.shields != null ? c.shields > Number(m[1]) : null) },
     { re: /If the Companion's Critical Chance is over (\d+(?:\.\d+)?)% then you gain \+(\d+(?:\.\d+)?)x Final Critical Damage Multiplier/i, fits: () => true, sum: m => ({ critMultiplierFlat: Number(m[2]) }), words: m => '+' + m[2] + ' critical damage, after the mods',
-      needs: m => 'your companion\'s critical chance is over ' + m[1] + '%', met: (m, c) => (c && c.critChance != null ? c.critChance * 100 > Number(m[1]) : null) }
+      needs: m => 'your companion\'s critical chance is over ' + m[1] + '%', met: (m, c) => (c && c.critChance != null ? c.critChance * 100 > Number(m[1]) : null) },
+    // (s57) Cat's Eye, an Adarza Kavat's precept: critical chance for its allies, added after every other bonus (WARFRAME
+    // Wiki, Cat's Eye, read 2026-12-03: "absolute or final"). It is up for its duration, then waits 20 s: counted as up.
+    { re: /grants (\d+(?:\.\d+)?)% increased critical chance for (\d+(?:\.\d+)?)s to allies/i, fits: () => true, sum: m => ({ critChanceFlat: Number(m[1]) / 100 }), words: m => '+' + m[1] + '% critical chance, after the mods',
+      needs: m => 'Cat\'s Eye is up (' + m[2] + ' s, then 20 s to come back)', met: () => null }
   ];
   // sources: [{ from (its name), mods: [{ mod, rank }], companion: { critChance, shields } (what is known of it) }],
   // this weapon's own mods left out.

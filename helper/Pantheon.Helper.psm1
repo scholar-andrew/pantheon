@@ -701,7 +701,15 @@ function Get-PantheonWatchSignature {
     $goalsStamp = 0L
     if (Test-Path -LiteralPath $goalsPath -PathType Leaf) { $goalsStamp = (Get-Item -LiteralPath $goalsPath).LastWriteTimeUtc.Ticks }
     $raw = Join-Path (Join-Path (Join-Path $State.Settings.DataRoot 'gamedata') $current.build) 'raw'
-    return [pscustomobject]@{ text = "1|$($current.build)|$acct|$goalsStamp"; raw = $raw; account = $(if ($acct) { $user.account } else { $null }) }
+    # (s57) With the rotating shops' alerts on: the shop table in use (built on this PC, else the shipped one) too.
+    $shopsTable = ''; $shopsStamp = ''
+    $kairos = Get-PantheonKairos -Settings $State.Settings
+    if ($kairos.phone.shops) {
+        $own = Join-Path (Join-Path $State.Settings.DataRoot 'shops') 'shops.json'
+        $shopsTable = $(if (Test-Path -LiteralPath $own -PathType Leaf) { $own } else { Join-Path $State.Settings.AppRoot 'data\wiki\shops.json' })
+        if (Test-Path -LiteralPath $shopsTable -PathType Leaf) { $shopsStamp = [string](Get-Item -LiteralPath $shopsTable).LastWriteTimeUtc.Ticks } else { $shopsTable = '' }
+    }
+    return [pscustomobject]@{ text = "1|$($current.build)|$acct|$goalsStamp|shops:$shopsStamp"; raw = $raw; account = $(if ($acct) { $user.account } else { $null }); shopsTable = $shopsTable }
 }
 
 function Start-PantheonWatchListJob {
@@ -712,20 +720,25 @@ function Start-PantheonWatchListJob {
     $inventory = ''
     if ($Signature.account) { $p = Get-PantheonAccountFile -Settings $State.Settings -Key $Signature.account -Name 'inventory.json'; if ($p) { $inventory = $p } }
     $goalsJson = ConvertTo-Json -InputObject @(Get-PantheonGoals -Settings $State.Settings) -Depth 6 -Compress
+    # (s57) the shop table and the standing table, for the rotating shops' part (only with that alert on)
+    $shopsJson = ''
+    if ($Signature.shopsTable) {
+        try { $shopsJson = '{"table":' + [System.IO.File]::ReadAllText($Signature.shopsTable, $script:Utf8NoBom) + ',"config":' + [System.IO.File]::ReadAllText((Join-Path $State.Settings.AppRoot 'data\wiki\standing.json'), $script:Utf8NoBom) + '}' } catch { $shopsJson = '' }
+    }
     $box = [hashtable]::Synchronized(@{ state = 'running'; startedAt = (Get-PantheonNowMs); result = $null; problem = ''; signature = $Signature.text })
     $shell = [powershell]::Create()
     $job = {
-        param($ModulePath, $AppRoot, $RawDir, $Inventory, $GoalsJson, $OutPath, $Signature, $Box)
+        param($ModulePath, $AppRoot, $RawDir, $Inventory, $GoalsJson, $OutPath, $Signature, $Box, $ShopsJson)
         try {
             Import-Module $ModulePath -Force
-            $Box.result = Update-PantheonWatchList -AppRoot $AppRoot -RawDir $RawDir -InventoryPath $Inventory -GoalsJson $GoalsJson -OutPath $OutPath -Signature $Signature -NowMs ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
+            $Box.result = Update-PantheonWatchList -AppRoot $AppRoot -RawDir $RawDir -InventoryPath $Inventory -GoalsJson $GoalsJson -OutPath $OutPath -Signature $Signature -NowMs ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) -ShopsJson $ShopsJson
             $Box.state = $(if ($Box.result.ok) { 'done' } else { 'failed' })
             if (-not $Box.result.ok) { $Box.problem = $Box.result.problem }
         } catch { $Box.state = 'failed'; $Box.problem = $_.Exception.Message }
         $Box.finishedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
         [GC]::Collect()
     }
-    [void]$shell.AddScript($job.ToString()).AddArgument((Join-Path $PSScriptRoot 'Pantheon.Watch.psm1')).AddArgument($State.Settings.AppRoot).AddArgument($Signature.raw).AddArgument($inventory).AddArgument($goalsJson).AddArgument((Get-PantheonWatchPath -Settings $State.Settings)).AddArgument($Signature.text).AddArgument($box)
+    [void]$shell.AddScript($job.ToString()).AddArgument((Join-Path $PSScriptRoot 'Pantheon.Watch.psm1')).AddArgument($State.Settings.AppRoot).AddArgument($Signature.raw).AddArgument($inventory).AddArgument($goalsJson).AddArgument((Get-PantheonWatchPath -Settings $State.Settings)).AddArgument($Signature.text).AddArgument($box).AddArgument($shopsJson)
     $State.WatchJob = [pscustomobject]@{ Shell = $shell; Handle = $shell.BeginInvoke(); Box = $box }
     $State.Watch.jobHandled = $false
     return $true
@@ -741,7 +754,11 @@ function Invoke-PantheonWatchRound {
     $kairos = Get-PantheonKairos -Settings $State.Settings
     $view = Get-PantheonWorldView -Path (Join-Path $State.Settings.DataRoot 'cache\worldstate.json')
     if (-not $view) { return @{ found = 0; sent = 0; problem = 'The world state could not be read' } }
-    $r = Get-PantheonWatchLines -AppRoot $State.Settings.AppRoot -WorldJson (ConvertTo-Json -InputObject $view -Depth 10 -Compress) -ListJson ([System.IO.File]::ReadAllText($listPath, $script:Utf8NoBom)) -NowMs $NowMs
+    # (s57) the rotating shops' lines too when that alert is on, with the wiki's kept report of Acrithis's picks
+    $acrithisJson = ''
+    $acrithisPath = Join-Path (Join-Path $State.Settings.DataRoot 'wiki') 'acrithis.json'
+    if ($kairos.phone.shops -and (Test-Path -LiteralPath $acrithisPath -PathType Leaf)) { try { $acrithisJson = [System.IO.File]::ReadAllText($acrithisPath, $script:Utf8NoBom) } catch { $acrithisJson = '' } }
+    $r = Get-PantheonWatchLines -AppRoot $State.Settings.AppRoot -WorldJson (ConvertTo-Json -InputObject $view -Depth 10 -Compress) -ListJson ([System.IO.File]::ReadAllText($listPath, $script:Utf8NoBom)) -NowMs $NowMs -Shops:([bool]$kairos.phone.shops) -AcrithisJson $acrithisJson
     $sent = 0; $problem = ''
     foreach ($line in $r.lines) {
         $key = [string]$line.key; $text = ([string]$line.text -replace '[\x00-\x1f]', ' ').Trim()
@@ -1638,7 +1655,7 @@ function Invoke-PantheonApi {
             if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
             try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
             $get = { param($name) if ($body -and $body.PSObject.Properties[$name]) { $body.$name } else { $null } }
-            $result = Set-PantheonKairosPhone -Settings $State.Settings -On (& $get 'on') -Topic (& $get 'topic')
+            $result = Set-PantheonKairosPhone -Settings $State.Settings -On (& $get 'on') -Topic (& $get 'topic') -Shops (& $get 'shops')
             Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
         }
         '/api/kairos/notify' {

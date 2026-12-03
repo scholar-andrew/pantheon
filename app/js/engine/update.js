@@ -173,6 +173,32 @@
     return out.sort((a, b) => a.frame.localeCompare(b.frame) || a.ability.localeCompare(b.ability));
   }
 
+  // (s57) Mods, arcanes and weapons whose own words the update changed: [{ item, id, kind: 'item', file, from, to }].
+  // A mod or arcane's words are its description and the lines of its top rank; a weapon's its description.
+  function itemChanges(before, after) {
+    const out = [];
+    const words = e => text([e.description || '', ...(Array.isArray(e.levelStats) && e.levelStats.length ? (e.levelStats[e.levelStats.length - 1].stats || []) : [])].join(' '));
+    for (const key of ['ExportUpgrades', 'ExportRelicArcane', 'ExportWeapons']) {
+      if (!before || !after || !before[key] || !after[key]) continue;
+      const old = new Map();
+      for (const e of entriesOf(before[key])) if (e.uniqueName) old.set(e.uniqueName, e);
+      for (const e of entriesOf(after[key])) {
+        const o = e.uniqueName ? old.get(e.uniqueName) : null;
+        if (!o) continue;
+        const a = words(o), b = words(e);
+        if (a !== b && (a || b)) out.push({ item: nameOf(e), id: e.uniqueName, kind: 'item', file: key, from: a, to: b });
+      }
+    }
+    return out.sort((x, y) => x.item.localeCompare(y.item));
+  }
+  // Whether the wiki changed one of its tables since it was last read in (app/data/wiki/changes.json `tables`): the
+  // status rules are written from the damage-type table, so a change there means they may be out of date.
+  function tableStale(changesFile, table) {
+    const t = changesFile && changesFile.tables ? changesFile.tables[table] : null;
+    if (!t || typeof t !== 'object') return false;
+    return ['gained', 'lost', 'changed', 'added', 'removed'].some(k => Number(t[k]) > 0 || (Array.isArray(t[k]) && t[k].length > 0));
+  }
+
   // ---------- 5. What Pantheon wrote by hand ----------
   // The things whose maths or wording a person wrote from the wiki's or the game's words as they were, by the name
   // they hang on. reg: { rules (PantheonAbilities.RULES), buffs (PantheonLoadout.BUFF_RULES), kit (PantheonSustainKit),
@@ -191,7 +217,18 @@
     // (PantheonWeapon.FRAME_PASSIVES: { key: { frames: [names], ... } })
     for (const p of Object.values(r.passives || {})) for (const name of (p && Array.isArray(p.frames) ? p.frames : [])) add(frames, name, 'what its passive adds to a weapon');
     for (const name of Array.isArray(r.invisible) ? r.invisible : r.invisible instanceof Set ? [...r.invisible] : Object.keys(r.invisible || {})) add(abilities, name, 'that it makes you invisible (for mods that need it)');
-    return { abilities, frames };
+    // (s57) Arcane Impetus's rules (PantheonAbilities.IMPETUS, from its wiki page): the arcane itself, the abilities it
+    // names, and the companion mods that give it stacks.
+    const items = new Map(), prefixes = new Map();
+    const imp = r.impetus || null;
+    if (imp) {
+      add(items, 'Arcane Impetus', 'its stacks on the Warframe bench');
+      for (const name of (imp.noStack || []).concat(imp.everyKind || [])) add(abilities, name, 'how it counts for Arcane Impetus');
+      for (const name of (imp.companionMods || []).concat(imp.bondCarriers || [])) add(items, name, 'how it counts for Arcane Impetus');
+    }
+    // The Syndicate weapons' radial effects (PantheonAbilities.SYNDICATE_WEAPONS: name prefix -> effect).
+    for (const prefix of Object.keys(r.syndicate || {})) add(prefixes, prefix, 'its Syndicate radial effect');
+    return { abilities, frames, items, prefixes };
   }
   const baseFrame = name => String(name || '').split(' ').filter(w => w !== 'Prime' && w !== 'Umbra').join(' ');
 
@@ -202,12 +239,17 @@
     for (const c of changes || []) {
       let parts = [];
       if (c.kind === 'passive') parts = (book.frames.get(c.frame) || book.frames.get(baseFrame(c.frame)) || []);
+      else if (c.kind === 'item') {
+        // (s57) a mod, arcane or weapon: by its name, or a weapon by the Syndicate prefix its name starts with
+        parts = (book.items && book.items.get(c.item)) || [];
+        if (!parts.length && book.prefixes) for (const [prefix, p] of book.prefixes) if (String(c.item).split(' ')[0] === prefix) parts = p;
+      }
       else parts = book.abilities.get(c.kind === 'renamed' ? c.from : c.ability) || [];
       if (!parts.length) continue;
-      const key = c.kind + '|' + (c.ability || baseFrame(c.frame));
+      const key = c.kind + '|' + (c.kind === 'item' ? c.item : c.ability || baseFrame(c.frame));
       if (seen.has(key)) continue;   // a Prime and its plain Warframe share their abilities
       seen.add(key);
-      out.push({ frame: c.frame, ability: c.ability, kind: c.kind, parts: parts.slice(), from: c.from, to: c.to });
+      out.push({ frame: c.frame, ability: c.ability, item: c.item || '', kind: c.kind, parts: parts.slice(), from: c.from, to: c.to });
     }
     return out;
   }
@@ -225,6 +267,8 @@
   // One ability's warning for a page, or '' when nothing says it changed: staleList is stale()'s answer, wikiList
   // wikiStale()'s.
   function warningFor(name, staleList, wikiList) {
+    const item = (staleList || []).find(s => s.kind === 'item' && s.item === name);
+    if (item) return 'The last game update changed this item\'s description. Pantheon\'s own rules for ' + item.parts.join(' and ') + ' were written before that, so they may be out of date.';
     const g = (staleList || []).find(s => s.ability === name || (s.kind === 'renamed' && s.from === name));
     const w = (wikiList || []).find(s => s.ability === name && s.parts.length);
     if (!g && !w) return '';
@@ -313,7 +357,7 @@
     return { level: bits.length ? 'look' : 'ok', counts: c, line: bits.length ? 'To look at: ' + bits.join(', ') + '.' : 'Nothing found that Pantheon does not understand.' };
   }
 
-  const api = { KIND_FIELDS, newKinds, damage, handled, abilityChanges, ruleBook, stale, wikiStale, warningFor, buildsMoved, changeText, summary, MOVED_FIELDS, WEAPON_MOD_KINDS };
+  const api = { KIND_FIELDS, newKinds, damage, handled, abilityChanges, itemChanges, tableStale, ruleBook, stale, wikiStale, warningFor, buildsMoved, changeText, summary, MOVED_FIELDS, WEAPON_MOD_KINDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonUpdate = api;
 })(typeof window !== 'undefined' ? window : globalThis);

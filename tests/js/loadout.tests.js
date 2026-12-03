@@ -170,4 +170,17 @@
       names('name', 'titania') === '- Pilot' && names('name', 'FROST') === '10. Frost' && names('name', '0 e') === '02. Ember' && names('name', 'nothing') === '' &&
       E.PICK_SORTS[0].id === 'name' && all[0].name === '10. Frost';
   });
+  // (s57) More critical buffs, each by how its wiki page says it adds (read 2026-12-03).
+  T('Loadout: Cathode Grace adds crit chance beside the mods, Grave Spirit crit damage beside the mods, Electric Shield multiplies crit damage for guns only, Overdrive is final crit chance', () => {
+    const L = window.PantheonLoadout, W = window.PantheonWeapon;
+    const m = [{ name: 'Cathode Grace', parts: [{ part: 'Weapon buffs', unit: 'critical chance added', value: 0.5 }] }, { name: 'Grave Spirit', parts: [{ part: 'Weapon buffs', unit: 'critical damage added', value: 0.5 }] },
+      { name: 'Electric Shield', parts: [{ part: 'Weapon buffs', unit: 'critical damage added', value: 1 }] }, { name: 'Overdrive', parts: [{ part: 'Weapon buffs', unit: 'critical chance added', value: 0.25 }] },
+      { name: 'Unknown Crit', parts: [{ part: 'Weapon buffs', unit: 'critical damage added', value: 2 }] }];
+    const on = L.abilityBuffs(m).map(b => Object.assign({ on: true }, b)), gunSum = L.buffSum(on), meleeSum = L.buffSum(on, { melee: true });
+    const gun = { name: 'Test', uniqueName: '/Lotus/Weapons/Test', damagePerShot: [10, 10, 10], totalDamage: 30, criticalChance: 0.2, criticalMultiplier: 2, procChance: 0.1, fireRate: 5, productCategory: 'LongGuns', multishot: 1, magazineSize: 30, reloadTime: 2 };
+    const bare = W.computeWeapon({ weapon: gun, mods: [], conditions: {} }), buffed = W.computeWeapon({ weapon: gun, mods: [], conditions: {}, extraSum: gunSum });
+    // crit chance 0.2 x (1 + 0.5) + 0.25 = 0.55; crit multiplier 2 x (1 + 0.5) x 2 = 6.
+    return on.length === 4 && gunSum.critChance === 0.5 && gunSum.critChanceFlat === 0.25 && gunSum.critDamage === 0.5 && gunSum.critDamageFinal === 1 && !('critDamageFinal' in meleeSum) &&
+      Math.abs(buffed.critChance - 0.55) < 1e-9 && Math.abs(buffed.critMultiplier - 6) < 1e-9 && Math.abs(bare.critMultiplier - 2) < 1e-9;
+  });
 })(window.PantheonTest);

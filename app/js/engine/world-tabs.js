@@ -347,7 +347,35 @@
     return Number.isFinite(at) ? at : 0;
   }
 
-  const api = { arbitrationTier, ARBITRATION_TIERS, TABS, TIERS, SORTIE_LEVELS, ARCHON_LEVELS, tabs, nextChange, plain, missionsDone };
+  // (s57, ready for the Tau update) Names for faction and mission-type numbers the game data uses but Pantheon's
+  // lists do not know (ExportRegions has only the numbers). The live world state names them for the same nodes:
+  // fissures, alerts and sortie or archon missions give a node's mission type ("MT_EXTERMINATION"), and an invasion is
+  // fought on a node of its defending faction ("FC_CORPUS"). regionOf(node) gives the node's ExportRegions row;
+  // known: { factions, missions } as the page keeps them (number -> name). Returns { factions, missions } with only
+  // the numbers not known before, each with a name made from the game's own code.
+  function learnNames(world, regionOf, known) {
+    const k = known || {}, out = { factions: {}, missions: {} }, w = world || {};
+    if (typeof regionOf !== 'function') return out;
+    const knownOf = (map, n) => map && Object.prototype.hasOwnProperty.call(map, String(n));
+    const mission = (node, type) => {
+      const r = node ? regionOf(node) : null, n = r ? r.missionIndex : null, name = plain(type, /^MT_/);
+      if (n == null || !name || knownOf(k.missions, n) || knownOf(out.missions, n)) return;
+      out.missions[String(n)] = name;
+    };
+    for (const f of w.fissureList || []) if (f) mission(f.node, f.type);
+    for (const a of w.alerts || []) if (a) mission(a.node, a.type);
+    for (const m of (w.sortie && w.sortie.missions) || []) if (m) mission(m.node, m.type);
+    for (const m of (w.archon && w.archon.missions) || []) if (m) mission(m.node, m.type);
+    for (const inv of w.invasions || []) {
+      if (!inv || !inv.node || !inv.defender) continue;
+      const r = regionOf(inv.node), n = r ? r.factionIndex : null, name = plain(inv.defender, /^FC_/);
+      if (n == null || !name || knownOf(k.factions, n) || knownOf(out.factions, n)) continue;
+      out.factions[String(n)] = name;
+    }
+    return out;
+  }
+
+  const api = { arbitrationTier, ARBITRATION_TIERS, TABS, TIERS, SORTIE_LEVELS, ARCHON_LEVELS, tabs, nextChange, plain, missionsDone, learnNames };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PantheonWorldTabs = api;
 })();

@@ -48,8 +48,11 @@ function itemHeader(row) {
     visual = id ? itemPicture(id, 'l', PantheonDrops.enemyFaction(row.entry).display) : null;
   }
   else visual = PantheonPictures.pictureUrl(row.id) ? itemPicture(row.id, 'l', row.name) : null;
+  // (s57) A mod, arcane or weapon the last game update reworded after Pantheon's own rules for it were written.
+  const name = String(row.name).replace(/<[^>]+>\s*/g, ''), stale = typeof updateItemWarning === 'function' ? updateItemWarning(name) : '';
   return el('div', { class: 'item-head' }, visual,
-    el('div', { class: 'item-head-text' }, el('h3', {}, String(row.name).replace(/<[^>]+>\s*/g, '')), el('p', { class: 'dim', title: row.id }, row.category + (note ? ' · ' + note : ''))));
+    el('div', { class: 'item-head-text' }, el('h3', {}, name), el('p', { class: 'dim', title: row.id }, row.category + (note ? ' · ' + note : '')),
+      stale ? el('p', { role: 'status', 'data-stale-item': name }, '⚠ ' + stale) : null));
 }
 
 // Damage types as chips with their icons (a type the icon set lacks is written as text).
