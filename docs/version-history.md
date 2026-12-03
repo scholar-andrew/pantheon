@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.2
+- Ebisu, Standing: the Open shop buttons line up on every card. Cards in a row are the same height, and a card grows only when its text needs more room.
+
 ## 0.1.1
 - Ebisu: every syndicate and vendor shows its own picture (dark ones on a light tile), on its card, its shop, in search and beside standing prices.
 - Ebisu, Standing: all cards are the same size. Trade-ins, currencies and a card's notes are small buttons that open over the card.

@@ -1,6 +1,6 @@
 # Pantheon
 
-Version: 0.1.1 (in development)
+Version: 0.1.2 (in development)
 
 A free companion planner for Warframe on Windows. Pantheon reads what you own, shows how strong your builds are against each enemy faction, works out what any build or goal would cost and how long it would take, tracks your account's progress, and keeps your daily and weekly to-dos in one place.
 
@@ -43,7 +43,7 @@ Pantheon is a set of pages, each with one job and named after a mythic figure.
 `docs/security.md` lists every request Pantheon makes and every file it reads or writes.
 
 ## Status
-Version 0.1.1, in development, made by one person. The numbers are worked out from Digital Extremes' game data and the WARFRAME Wiki's formulas. In 0.0.2 to 0.0.4 the bench's numbers for a set of real builds were checked against the game's Arsenal; many others have not been checked against the game yet, and the pages say where a number is an estimate. Expect rough edges.
+Version 0.1.2, in development, made by one person. The numbers are worked out from Digital Extremes' game data and the WARFRAME Wiki's formulas. In 0.0.2 to 0.0.4 the bench's numbers for a set of real builds were checked against the game's Arsenal; many others have not been checked against the game yet, and the pages say where a number is an estimate. Expect rough edges.
 
 Windows will warn on the first start, because Pantheon is plain scripts and not a signed program. `INSTALL.md` says what to press.
 
