@@ -992,17 +992,91 @@ li.reward-item { display: flex; align-items: center; gap: 6px; }
 .rank-ladder { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
 .rank-step { padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: var(--fs-0); color: var(--text-dim); }
 .rank-done { color: var(--text); } .rank-mine { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-.ware-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; }
-.ware-tile { display: flex; gap: 9px; align-items: flex-start; padding: 7px 9px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--tab-radius); min-width: 0; }
+.ware-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 6px; }
+/* (Plan 33 step 1, s57) The tile as S&V draws it: symbols down the side, badges on the picture, a corner mark. */
+.ware-tile { position: relative; display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px 7px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--tab-radius); min-width: 0; cursor: pointer; }
+.ware-tile:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
 .ware-tile:focus-visible { outline: 2px solid var(--accent); }
-.ware-text { min-width: 0; flex: 1; } .ware-name { font-weight: 600; overflow-wrap: anywhere; }
-.ware-price { font-size: 0.95em; } .ware-can .ware-cost { color: var(--accent); font-weight: 600; }
+.ware-have { background: color-mix(in srgb, var(--ok) 13%, var(--panel)); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.ware-prod { background: color-mix(in srgb, var(--info) 14%, var(--panel)); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.ware-faded { opacity: 0.5; } .ware-unknown { opacity: 0.8; } .ware-locked .ware-name { color: var(--text-dim); }
+.ware-icons { display: flex; flex-direction: column; gap: 3px; width: 16px; flex: none; padding-top: 2px; }
+.ware-ico { display: inline-flex; width: 16px; height: 16px; color: var(--text-dim); }
+.ware-glyph { width: 100%; height: 100%; }
+.ware-g-trade { color: var(--ok); } .ware-g-off { color: color-mix(in srgb, var(--text-dim) 55%, transparent); }
+.ware-g-on-blue { color: var(--info); } .ware-g-on-gold { color: #e8c36a; }
+.ware-pic { position: relative; flex: none; line-height: 0; }
+.ware-badge { position: absolute; line-height: 1.25; font-size: 10px; font-weight: 700; padding: 0 4px; border-radius: 3px; background: rgba(8, 8, 14, .82); color: var(--text); pointer-events: none; white-space: nowrap; }
+.ware-b-rank { left: -3px; bottom: -3px; } .ware-b-locked { color: var(--fail); }
+.ware-b-now { left: -3px; top: -3px; color: var(--on-accent); background: var(--accent); }
+.ware-b-unknown { left: -3px; top: -3px; color: var(--wait); }
+.ware-b-limit { right: -3px; bottom: -3px; color: #111; background: var(--wait); }
+.ware-text { min-width: 0; flex: 1; padding-right: 22px; } .ware-name { font-weight: 600; overflow-wrap: anywhere; }
+.ware-price { font-size: 0.95em; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+.ware-cost { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.ware-cur.pic-s { width: 16px; height: 16px; } .ware-cur-box { display: inline-flex; align-items: center; }
+.ware-join { font-size: var(--fs-0); }
+.ware-can .ware-cost { color: var(--accent); font-weight: 600; }
 .ware-where { font-size: var(--fs-0); }
 .ware-marks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
-.ware-mark { font-size: var(--fs-0); padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--text-dim); white-space: nowrap; }
-.ware-own { color: var(--ok); border-color: var(--ok); } .ware-lock { color: var(--fail); border-color: var(--fail); } .ware-now { color: var(--accent); border-color: var(--accent); }
-.ware-have { opacity: 0.62; } .ware-locked .ware-name { color: var(--text-dim); } .ware-out { opacity: 0.45; }
+.ware-corner { position: absolute; top: 5px; right: 6px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.ware-tick { color: var(--ok); font-weight: 700; font-size: var(--fs-0); white-space: nowrap; } .ware-count { color: var(--text-dim); font-size: var(--fs-0); white-space: nowrap; }
+.ware-wiki { display: inline-flex; color: var(--text-dim); } .ware-wiki:hover, .ware-wiki:focus-visible { color: var(--accent); }
 .ware-sec-locked { color: var(--text-dim); }
+.ware-g-cat { color: var(--text); opacity: .75; }
+/* (Plan 33 step 2) The shop screen: header line, vendor buttons, category tabs, drop-downs, the cards' shop line. */
+.shop-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; } .shop-title h2 { margin: 0; }
+.shop-insignia { margin-left: 6px; }
+.shop-vendor { display: inline-flex; align-items: center; gap: 6px; } .shop-vendor .subtab-count { margin-left: 2px; }
+.shop-cur-pic.pic-s { width: 20px; height: 20px; } span.shop-cur-pic { display: inline-block; width: 20px; height: 20px; }
+.shop-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 10px 0 4px; }
+.shop-bar-cats { min-width: 0; } .shop-bar-end { display: flex; gap: 8px; align-items: flex-start; }
+.shop-cat-label { font-size: var(--fs-0); letter-spacing: .08em; color: var(--text-dim); margin-bottom: 4px; }
+.shop-cats { display: flex; flex-wrap: wrap; gap: 4px; }
+.shop-cat { width: 36px; height: 34px; display: inline-flex; align-items: center; justify-content: center; padding: 0; background: var(--panel); color: var(--text-dim); border: 1px solid var(--line); border-radius: var(--tab-radius); cursor: pointer; }
+.shop-cat .ware-ico { width: 18px; height: 18px; color: inherit; }
+.shop-cat:hover, .shop-cat:focus-visible { color: var(--text); border-color: var(--accent); }
+.shop-cat-on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.shop-cat-on:hover, .shop-cat-on:focus-visible { color: var(--on-accent); }
+.shop-cat-filter:not(.shop-cat-on) { border-style: dashed; }
+.shop-drop { position: relative; }
+.shop-drop > summary, .shop-cur-one { list-style: none; display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; min-height: 34px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--tab-radius); cursor: pointer; }
+.shop-cur-one { cursor: default; }
+.shop-drop > summary::-webkit-details-marker { display: none; }
+.shop-drop[open] > summary, .shop-drop > summary:hover { border-color: var(--accent); }
+.shop-cur-text { display: flex; flex-direction: column; line-height: 1.1; } .shop-cur-text small { color: var(--text-dim); font-size: var(--fs-0); }
+.shop-more { color: var(--wait); font-weight: 700; font-size: var(--fs-0); }
+.shop-drop-body { position: absolute; right: 0; top: calc(100% + 4px); z-index: 50; min-width: 260px; max-width: min(420px, 92vw); max-height: 60vh; overflow: auto; padding: 8px 10px; background: var(--panel-solid); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); }
+.shop-drop-list li { display: grid; grid-template-columns: 22px 1fr auto auto; gap: 8px; align-items: center; padding: 3px 0; }
+.shop-drop-list .dim { font-size: var(--fs-0); text-align: right; }
+.shop-summary { font-weight: 600; margin: 6px 0 2px; }
+.shop-sec-note { margin: -4px 0 6px; font-size: var(--fs-0); }
+.syn-shop { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); display: grid; gap: 4px; }
+.syn-shop-text { margin: 0; font-size: var(--fs-0); } .syn-open { justify-self: start; }
+/* (Plan 33 step 3) Search: the box with its type-ahead list, the category picker, shop and trade-in results, the flash. */
+.shop-search-field { position: relative; flex: 1; min-width: 240px; max-width: 560px; } .shop-search-field .field { width: 100%; }
+.shop-suggest { position: absolute; left: 0; right: 0; top: calc(100% + 3px); z-index: 55; padding: 4px; background: var(--panel-solid); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); }
+.shop-suggest-item { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 5px; cursor: pointer; }
+.shop-suggest-item:hover, .shop-suggest-on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.shop-suggest-item .dim { font-size: var(--fs-0); }
+.shop-search-under { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 8px 0; }
+.shop-search-title { margin: 10px 0 2px; }
+.shop-search-shops { margin: 8px 0; }
+.shop-search-shop { display: flex; align-items: center; gap: 10px; text-align: left; font: inherit; color: var(--text); cursor: pointer; }
+.shop-search-shop .btn { margin-left: auto; }
+.shop-search-special { display: grid; gap: 4px; margin: 8px 0; }
+.shop-special { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; width: 100%; padding: 6px 10px; text-align: left; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: var(--tab-radius); cursor: pointer; }
+.shop-special:hover, .shop-special:focus-visible, .shop-search-shop:hover { border-color: var(--accent); }
+.ware-flash { animation: ware-flash 0.8s ease-in-out 3; }
+@keyframes ware-flash { 50% { box-shadow: 0 0 0 3px var(--accent); border-color: var(--accent); } }
+[data-motion="reduced"] .ware-flash { animation: none; outline: 3px solid var(--accent); }
+/* The tile's pop-up. */
+.ware-callout { position: absolute; z-index: 60; min-width: 230px; max-width: min(360px, 92vw); padding: 10px 12px; background: var(--panel-solid); color: var(--text); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); }
+.ware-callout-name { font-weight: 700; } .ware-callout-title { color: var(--text-dim); margin-top: 2px; }
+.ware-callout-lines { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 8px 0; }
+.ware-callout-lines dt { color: var(--text-dim); } .ware-callout-lines dd { margin: 0; text-align: right; }
+.ware-c-gold { color: #e8c36a; } .ware-c-ok { color: var(--ok); } .ware-c-blue { color: var(--info); }
+.ware-callout .row-actions { margin-top: 6px; gap: 6px; } .ware-callout .ware-ico { margin-right: 2px; }
 
 /* Ebisu step 3: the new-items notice, shop facts, "in this rotation". */
 .ebisu-notice { margin: 8px 0 12px; border-color: var(--accent); }
@@ -1054,3 +1128,17 @@ li.reward-item { display: flex; align-items: center; gap: 6px; }
 .info-bracket { height: 6px; border: 1px solid var(--accent-hot); border-bottom: 0; margin: 0 2px 4px; }
 .info-bracket-end { border: 1px solid var(--accent-hot); border-top: 0; margin: 4px 2px 0; }
 .info-augment-box .info-augment { border-top: 0; padding-top: 0; }
+/* (Plan 33 step 4) Hidden items and categories. */
+.shop-cat-hidden:not(.shop-cat-on) { opacity: .5; }
+.shop-hide-cats { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0 10px; }
+.shop-hide-cat { display: inline-flex; align-items: center; gap: 4px; } .shop-hide-cat .ware-ico { width: 16px; height: 16px; }
+.shop-hidden-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 0; max-width: 520px; }
+.notice-open { cursor: pointer; font: inherit; color: inherit; } .notice-open:hover, .notice-pick > summary:hover { border-color: var(--accent); }
+.notice-pick { position: relative; display: inline-block; } .notice-pick > summary { cursor: pointer; list-style: none; } .notice-pick > summary::-webkit-details-marker { display: none; } .notice-pick .shop-drop-body { left: 0; right: auto; }
+/* (Plan 33 step 5) A Coda or Tenet weapon's element bonus, in the element's colour (S&V's colours, roughly the game's). */
+.ware-valence { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 0 6px; font-size: var(--fs-0); font-weight: 600; border: 1px solid currentColor; border-radius: 999px; color: #d4d6dc; }
+.ware-valence .sym { width: 14px; height: 14px; }
+.ware-valence-stale { border-style: dashed; opacity: .8; }
+.ware-valence.dmg-c-Heat { color: #ff8a3d; } .ware-valence.dmg-c-Cold { color: #8fd8ff; } .ware-valence.dmg-c-Electricity { color: #b794ff; } .ware-valence.dmg-c-Toxin { color: #7fd957; }
+.ware-valence.dmg-c-Radiation { color: #f2d04b; } .ware-valence.dmg-c-Magnetic { color: #6fa8ff; } .ware-valence.dmg-c-Viral { color: #e8749e; } .ware-valence.dmg-c-Corrosive { color: #c2d94a; }
+.ware-valence.dmg-c-Gas { color: #a6dda8; } .ware-valence.dmg-c-Blast { color: #ffb45a; }

@@ -187,4 +187,79 @@
       can.join('|') === 'Sands of Inaros|Echo-Lure|Glyph and Scene Set|Harrow Honoria|Peppered Bait' && hidden.indexOf('Echo-Lure') < 0 && hidden.length === 4 &&
       forVauban.length === 1 && forVauban[0].ware.name === 'Vauban Systems Blueprint' && forGlyph.length === 2 && S.waresFor('/Lotus/Nothing', c).length === 0;
   });
+
+  // (s57, plan 33 step 1) What a tile shows as S&V's do: the Tradeable mark, your mod copies by rank, the wiki page.
+  T('Shops: the wiki\'s name for a ware drops amounts, brackets and "Blueprint" (S&V\'s cases); a name with a page of another name opens that page, any other the wiki search', () => {
+    const N = S.wikiName, pages = { '3 Day Affinity Booster': 'Affinity Booster', 'Lanzo Fishing Spear': 'Fishing#Spears and Lures' };
+    return N('15 Lyroic Bridge') === 'Lyroic Bridge' && N('Forma x3') === 'Forma' && N('10,000 Kuva') === 'Kuva' && N('Eidolon Phylaxis (x5) Blueprint') === 'Eidolon Phylaxis' &&
+      N('Axios Javelineers (Styanax)') === 'Axios Javelineers' && N('*Calaverita Sentinel Mask') === 'Calaverita Sentinel Mask' && N('3 Day Affinity Booster') === '3 Day Affinity Booster' &&
+      N('Auroxium Alloy x20 Blueprint (Old Man Suumbaat)') === 'Auroxium Alloy' && N('Coprite Alloy x20 blueprint') === 'Coprite Alloy' && N('') === '' && N(null) === '' &&
+      S.wikiUrl('3 Day Affinity Booster', pages) === 'https://wiki.warframe.com/w/Affinity_Booster' &&
+      S.wikiUrl('Lanzo Fishing Spear', pages) === 'https://wiki.warframe.com/w/Fishing#Spears_and_Lures' &&
+      S.wikiUrl('Orokin Ducats', pages) === 'https://wiki.warframe.com/w/Special:Search?search=Orokin%20Ducats&go=Go' &&
+      S.wikiUrl('Ki\'Teer & Co/Things', { "Ki'Teer & Co/Things": 'A/B & C' }) === 'https://wiki.warframe.com/w/A/B_%26_C' && S.wikiUrl('', pages) === null && S.wikiUrl('toString', {}) .indexOf('Special:Search') > 0;
+  });
+
+  T('Shops: a tile carries the Tradeable mark, your copies of a mod at each rank, and the wiki name (a blueprint\'s is what it builds)', () => {
+    const c = ctx(), cetus = c.report.factions.find(r => r.tag === 'CetusTag');
+    const flow = S.tile({ name: 'Flow', cost: 10, currency: 'standing', trade: true, types: ['/Lotus/Upgrades/Mods/Flow'] }, 'CetusTag', cetus, c);
+    const none = S.tile({ name: 'Streamline', cost: 10, currency: 'standing', types: ['/Lotus/Upgrades/Mods/Streamline'] }, 'CetusTag', cetus, c);
+    const systems = tileOf(c, 'CetusTag', 'Vauban Systems Blueprint'), braton = tileOf(c, 'CetusTag', 'Braton Blueprint'), kuva = tileOf(c, 'CetusTag', '10,000 Kuva');
+    // Flow: two copies at rank 5, one ranked copy at 0 plus 7 spares at 0 = 8 at rank 0.
+    return flow.trade === true && none.trade === false && flow.copies.length === 2 && flow.copies[0].rank === 0 && flow.copies[0].count === 8 && flow.copies[1].rank === 5 && flow.copies[1].count === 2 &&
+      none.copies === null && flow.wikiName === 'Flow' && systems.wikiName === 'Vauban' && braton.wikiName === 'Braton' && kuva.wikiName === 'Kuva' && tileOf(c, 'BaroTag', 'Void Surplus').wikiName === 'Void Surplus';
+  });
+
+  // (s57, plan 33 step 3) Search as S&V's: scoring, plurals, typos, commas, augment words, shops, trade-ins, currencies.
+  T('Shops search: edit distance counts a swap of neighbours as one; typos are found from 4 letters (1) and 7 (2)', () => {
+    const v = new Set(['hema', 'peppered', 'bait', 'kuva']);
+    return S.editDistance('kitten', 'sitting') === 3 && S.editDistance('abcd', 'abdc') === 1 && S.editDistance('', 'abc') === 3 &&
+      S.fuzzyWords('hemma', v).has('hema') && S.fuzzyWords('pepered', v).has('peppered') && S.fuzzyWords('kva', v).size === 0 && S.fuzzyWords('baot', v).has('bait');
+  });
+
+  T('Shops search: the item\'s own name ranks first, then a plural or a typo; commas search for several; an augment is found by its Warframe; hidden ones are left out and counted', () => {
+    const c = ctx();
+    c.table.shops.CetusTag.wares.push({ name: 'Venom Dose', cost: 1, currency: 'standing', terms: 'Saryn augment Spores Warframe Mod' });
+    const idx = S.searchIndex(c), find = q => S.findWares(idx, q, null).hits.sort((a, b) => b.score - a.score);
+    const vauban = find('vauban'), baits = find('baits'), typo = find('pepered'), two = S.findWares(idx, 'ruhang, braton', null), saryn = find('saryn'), shop = find('ostrons echo');
+    const hid = S.findWares(idx, 'bait', new Set(['pepperedbait']));
+    return vauban[0].entry.name === 'Vauban Systems Blueprint' && vauban[0].score === 10 &&
+      baits.some(h => h.entry.name === 'Peppered Bait' && h.score === 3) && typo.length === 1 && typo[0].entry.name === 'Peppered Bait' && typo[0].score === 1 &&
+      two.parts === 2 && two.hits.some(h => h.entry.name === 'Ruhang Blueprint') && two.hits.some(h => h.entry.name === 'Braton Blueprint') &&
+      saryn.length === 1 && saryn[0].entry.name === 'Venom Dose' && shop.length === 1 && shop[0].entry.name === 'Echo-Lure' &&
+      hid.hidden === 1 && !hid.hits.some(h => h.entry.name === 'Peppered Bait') && S.findWares(idx, '', null).hits.length === 0;
+  });
+
+  T('Shops search: currencies are found and open the shop that takes them; shops and their vendors match by the start of their words; a category lists every shop\'s wares A to Z', () => {
+    const c = ctx(), idx = S.searchIndex(c), laudavi = S.findWares(idx, 'laudavi', null).hits.filter(h => h.entry.kind === 'currency');
+    const ducats = S.findWares(idx, 'ducats', null).hits.find(h => h.entry.kind === 'currency');
+    const ost = S.findShops(c, 'ostr'), tesh = S.findShops(c, 'tesh'), rot = S.categoryWares(idx, 'rotating', w => w.cat || 'misc');
+    return laudavi.length === 1 && laudavi[0].entry.tag === 'CetusTag' && laudavi[0].entry.ware.count === 300 && ducats.entry.tag === 'BaroTag' && ducats.entry.ware.count === 250 &&
+      !idx.entries.some(e => e.kind === 'currency' && (e.name === 'standing' || e.name === 'credits')) &&
+      ost.length === 1 && ost[0].tag === 'CetusTag' && ost[0].vendor === '' && ost[0].wares === 13 && tesh.length === 1 && tesh[0].tag === 'SteelTag' && tesh[0].vendor === 'Teshin (weekly offer)' && tesh[0].wares === 2 &&
+      S.findShops(c, 'x').length === 0 && rot.length === 9 && rot[0].entry.name === 'Amber Archon Shard' && rot.every(h => !h.entry.kind);
+  });
+  // (s57, plan 33 step 4) Hiding by name, and what the rotating shops have on sale now.
+  T('Shops: an item is hidden by its name everywhere (Can buy now too); the rotating shops say how many wares are on sale now, how many you lack and when the stock changes', () => {
+    const DAY = 86400000, rot = { baro: { active: true, arrive: NOW - 100000, leave: NOW + DAY, node: '', keys: new Set(['prismaskana']) }, acrithis: null, operations: () => 'none', operation: () => ({ state: 'none' }) };
+    const c = ctx(rot), a = S.rotationAlerts(c), by = tag => a.find(x => x.tag === tag);
+    const can = S.canBuyNow(c, new Set([S.hiddenKey('Echo-Lure')])).map(x => x.tile.ware.name);
+    const steelNow = S.steelIndex(NOW) < 2;
+    return S.hiddenKey('10,000 Kuva') === '10000kuva' && S.hiddenKey("Ki'Teer Sigil") === 'kiteersigil' && S.hiddenKey(null) === '' && can.indexOf('Echo-Lure') < 0 && can.indexOf('Peppered Bait') >= 0 &&
+      by('BaroTag').now === 1 && by('BaroTag').lack === 1 && by('BaroTag').until === NOW + DAY &&
+      by('LabTag').now === 1 && by('LabTag').until === S.loopTurn('2022-09-12', 7, 3, NOW).next && by('HexTag').now === 1 && by('HexTag').until === S.loopTurn('2025-03-18', 4, 2, NOW).next &&
+      (steelNow ? by('SteelTag').now === 1 && by('SteelTag').until === S.rotationNext('week', NOW) : !by('SteelTag')) && !by('CetusTag') && a.every((x, i) => i === 0 || a[i - 1].lack >= x.lack);
+  });
+  // (s57, plan 33 step 5) Coda and Tenet weapons' element bonus, from the wiki's player-reported tables.
+  T('Shops: the element bonus of this turn\'s Coda batch and of the Tenet weapons; a report older than the turn is marked, a bad row dropped; a tile shows it only while on sale', () => {
+    const v = { tenet: { editedAt: NOW - 1000, rows: [{ name: 'Tenet Ferrox', element: 'Electricity', pct: 31.4 }, { name: 'Bad Row', element: 'Fire', pct: 5 }, { name: 'Too Much', element: 'Heat', pct: 500 }] },
+      coda: { editedAt: 1, a: [{ name: 'Coda Hema', element: 'Cold', pct: 31.4 }], b: { name: 'Coda Tysis', element: 'Magnetic', pct: 25.3 } } };
+    const m = S.valence(v, NOW), batch = S.loopTurn('2025-03-18', 4, 2, NOW).index, tenetStart = Date.UTC(2015, 11, 3) + Math.floor((NOW - Date.UTC(2015, 11, 3)) / (4 * 86400000)) * 4 * 86400000;
+    const here = batch === 0 ? 'Coda Hema' : 'Coda Tysis', away = batch === 0 ? 'Coda Tysis' : 'Coda Hema';
+    const c = ctx(null); c.valence = m;
+    const on = tileOf(c, 'HexTag', here), off = tileOf(c, 'HexTag', away);
+    return m.get('Tenet Ferrox').element === 'Electricity' && m.get('Tenet Ferrox').pct === 31.4 && m.get('Tenet Ferrox').stale === (NOW - 1000 < tenetStart) && m.get('Tenet Ferrox').until === tenetStart + 4 * 86400000 &&
+      !m.has('Bad Row') && !m.has('Too Much') && m.has(here) && !m.has(away) && m.get(here).stale === true && m.get(here).reported === 1 &&
+      S.valence(null, NOW).size === 0 && on.state === 'now' && on.valence && on.valence.element === m.get(here).element && off.state === 'out' && off.valence === null && tileOf(c, 'CetusTag', 'Ruhang Blueprint').valence === null;
+  });
 })(window.PantheonTest);

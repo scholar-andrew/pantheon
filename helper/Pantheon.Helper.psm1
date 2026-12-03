@@ -1539,6 +1539,8 @@ function Invoke-PantheonApi {
             if ($request.HttpMethod -ne 'GET') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET' }; return }
             $user = Get-PantheonUserSettings -Settings $State.Settings
             $stock = Get-PantheonWikiStock -Settings $State.Settings -NowMs (Get-PantheonNowMs) -NoFetch:($user.wikiData -ne 'on')
+            # (plan 33 step 5) and the Coda and Tenet weapons' element bonus, at most every 2 hours
+            $stock['valence'] = Get-PantheonWikiValence -Settings $State.Settings -NowMs (Get-PantheonNowMs) -NoFetch:($user.wikiData -ne 'on')
             $stock['setting'] = [string]$user.wikiData
             Send-PantheonJson -Response $response -Status 200 -Data $stock
         }
@@ -1591,6 +1593,24 @@ function Invoke-PantheonApi {
             $key = $(if ($body.PSObject.Properties['key']) { [string]$body.key } else { '' })
             if (-not $body.PSObject.Properties['items'] -or -not (Save-PantheonEbisuList -Settings $State.Settings -Key $key -Items $body.items -NowMs (Get-PantheonNowMs))) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send an account and its list (at most 500 wares)' }; return }
             Send-PantheonJson -Response $response -Status 200 -Data (Get-PantheonEbisuList -Settings $State.Settings -Key $key)
+        }
+        '/api/ebisu/hidden' {
+            # Plan 33 step 4: the items (by name) and categories an account hid from the shops, read and replaced whole.
+            if ($request.HttpMethod -eq 'GET') {
+                $q = Get-PantheonQuery -RawUrl $request.RawUrl
+                $hid = Get-PantheonEbisuHidden -Settings $State.Settings -Key ([string]$q['key'])
+                if ($null -eq $hid) { Send-PantheonJson -Response $response -Status 404 -Data @{ error = 'Unknown account' }; return }
+                Send-PantheonJson -Response $response -Status 200 -Data $hid
+                return
+            }
+            if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use GET or POST' }; return }
+            try { $body = Read-PantheonJsonBody -Request $request -MaxBytes 524288 } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
+            $key = $(if ($body.PSObject.Properties['key']) { [string]$body.key } else { '' })
+            # (plain assignments: $(if ...) would turn a one-item list into the item itself; "items": "x" stays a string and is refused)
+            $items = @(); if ($body.PSObject.Properties['items']) { $items = $body.items }
+            $cats = @(); if ($body.PSObject.Properties['cats']) { $cats = $body.cats }
+            if (-not (Save-PantheonEbisuHidden -Settings $State.Settings -Key $key -Items $items -Cats $cats -NowMs (Get-PantheonNowMs))) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send an account, its hidden items (at most 2000) and categories' }; return }
+            Send-PantheonJson -Response $response -Status 200 -Data (Get-PantheonEbisuHidden -Settings $State.Settings -Key $key)
         }
         '/api/schedules' {
             # s47: this hour's arbitration (and the next two) and today's Steel Path incursions, from browse.wf's

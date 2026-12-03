@@ -269,6 +269,9 @@ function renderKairos() {
         : 'Nothing live in the game right now gives what your goals need. Pantheon is watching for ' + wanted.length + (wanted.length === 1 ? ' thing.' : ' things.'))));
   how.push(el('p', { class: 'dim' }, 'For your goals: Pantheon watches Baro Ki\'Teer\'s stock, Varzia\'s Prime Resurgence (also the relics she sells, by what they can hold), Darvo\'s deal, invasion and alert rewards, this week\'s Circuit, and resource boosters. Everything that matches is shown, with how much of what you need a reward covers; it is not yet weighed by how much time it saves. "Next" lists those matches and the unticked checklist tasks by their deadline.'));
 
+  // ---------- Shops this rotation (plan 33 step 4: S&V's rotation alerts, from Ebisu's shop tables) ----------
+  if (typeof ebisuRotationSection === 'function') { const shopsNow = ebisuRotationSection(kairosRedraw); if (shopsNow) parts.push(shopsNow); }
+
   // ---------- Phone alerts ----------
   const phone = (kairosState && kairosState.phone) || { on: false, topic: '' };
   const topic = el('input', { class: 'field', type: 'text', maxlength: '64', placeholder: 'your ntfy topic', 'aria-label': 'ntfy topic for phone alerts', value: kairosTopic === null ? phone.topic : kairosTopic });

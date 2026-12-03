@@ -107,4 +107,65 @@ function Save-PantheonEbisuList {
     return $true
 }
 
-Export-ModuleMember -Function Get-PantheonEbisuSeen, Save-PantheonEbisuSeen, ConvertTo-PantheonEbisuSeen, Get-PantheonEbisuList, Save-PantheonEbisuList, ConvertTo-PantheonEbisuList
+# ---- Hidden items and categories (plan 33 step 4): what you hid from the shops, kept per account in ebisu-hidden.json ----
+# items: [{ key (the name in lowercase letters and digits only), name }], hidden everywhere by name (S&V's rule);
+# cats: the categories left out of "All" (each keeps its own tab). The owner, 2026-12-02: "by the helper, per account".
+$script:EbisuMaxHidden = 2000
+$script:EbisuCats = @('resources', 'consumables', 'mods', 'arcanes', 'frames', 'weapons', 'companions', 'weaponcos', 'framecos', 'othercos', 'sigils', 'scenes', 'keys', 'decor', 'misc')
+
+function ConvertTo-PantheonEbisuHidden {
+    # A checked copy, or $null: at most 2000 items (key a-z0-9, name plain text) and known category names.
+    param($Items, $Cats)
+    if ($Items -is [string] -or $Cats -is [string]) { return $null }
+    $plain = "^[^\x00-\x1f<>]{1,160}$"
+    $outItems = New-Object System.Collections.ArrayList; $seen = @{}   # (not $items: PowerShell names ignore case, and $Items is the parameter)
+    foreach ($e in @($Items)) {
+        if ($null -eq $e) { continue }
+        if ($e -is [string] -or $outItems.Count -ge $script:EbisuMaxHidden) { return $null }
+        $key = if ($e.PSObject.Properties['key']) { [string]$e.key } else { '' }
+        $name = if ($e.PSObject.Properties['name']) { [string]$e.name } else { '' }
+        if ($key -cnotmatch '^[a-z0-9]{1,160}$' -or $name -notmatch $plain) { return $null }
+        if ($seen.ContainsKey($key)) { continue }
+        $seen[$key] = 1
+        [void]$outItems.Add([ordered]@{ key = $key; name = $name })
+    }
+    $outCats = New-Object System.Collections.ArrayList
+    foreach ($c in @($Cats)) {
+        if ($null -eq $c) { continue }
+        if ($script:EbisuCats -cnotcontains [string]$c) { return $null }
+        if (-not $outCats.Contains([string]$c)) { [void]$outCats.Add([string]$c) }
+    }
+    return [ordered]@{ items = @($outItems); cats = @($outCats) }
+}
+
+function Get-PantheonEbisuHidden {
+    # @{ items = @(...); cats = @(...) } for an account; $null for an unknown account.
+    param($Settings, [string]$Key)
+    $path = Get-PantheonEbisuSeenPath -Settings $Settings -Key $Key
+    if (-not $path) { return $null }
+    $path = Join-Path (Split-Path -Parent $path) 'ebisu-hidden.json'
+    if (Test-Path -LiteralPath $path) {
+        try {
+            $doc = [System.IO.File]::ReadAllText($path, $script:EbisuUtf8) | ConvertFrom-Json
+            $clean = ConvertTo-PantheonEbisuHidden -Items $doc.items -Cats $doc.cats
+            if ($null -ne $clean) { return $clean }
+        } catch { }
+    }
+    return [ordered]@{ items = @(); cats = @() }
+}
+
+function Save-PantheonEbisuHidden {
+    param($Settings, [string]$Key, $Items, $Cats, [long]$NowMs)
+    $path = Get-PantheonEbisuSeenPath -Settings $Settings -Key $Key
+    $clean = ConvertTo-PantheonEbisuHidden -Items $Items -Cats $Cats
+    if (-not $path -or $null -eq $clean) { return $false }
+    $path = Join-Path (Split-Path -Parent $path) 'ebisu-hidden.json'
+    $json = ConvertTo-Json -InputObject ([ordered]@{ at = $NowMs; items = @($clean.items); cats = @($clean.cats) }) -Compress -Depth 4
+    [System.IO.File]::WriteAllText($path + '.part', $json, $script:EbisuUtf8)
+    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+    Move-Item -LiteralPath ($path + '.part') -Destination $path
+    return $true
+}
+
+Export-ModuleMember -Function Get-PantheonEbisuSeen, Save-PantheonEbisuSeen, ConvertTo-PantheonEbisuSeen, Get-PantheonEbisuList, Save-PantheonEbisuList, ConvertTo-PantheonEbisuList,
+    Get-PantheonEbisuHidden, Save-PantheonEbisuHidden, ConvertTo-PantheonEbisuHidden

@@ -50,6 +50,11 @@ $wikiWeek = [DateTime]::UtcNow.Date.ToString('yyyy-MM-dd')
 [System.IO.File]::WriteAllText((Join-Path $env:PANTHEON_WIKI 'acrithis.txt'), "{{#vardefine:AcrithisObserved|$wikiWeek}}`n{{#vardefine:AcrithisItem1|Kuva}}{{#vardefine:AcrithisItem2|Enigma Sense}}{{#vardefine:AcrithisItem3|<script>alert(1)</script>}}`n", (New-Object System.Text.UTF8Encoding($false)))
 Copy-Item -LiteralPath (Get-ChildItem -LiteralPath (Join-Path $repoRoot 'tests\fixtures\wikiicons') -Filter '*.png' | Select-Object -First 1).FullName -Destination (Join-Path $env:PANTHEON_WIKI 'Ruhang.png')
 [System.IO.File]::WriteAllText((Join-Path $env:PANTHEON_WIKI 'Jai.png'), '<html><body>Checking your browser</body></html>', (New-Object System.Text.UTF8Encoding($false)))
+# Plan 33 step 5: made-up element-bonus tables in the wiki's shape (the edit times, the Tenet page, the Coda page with its
+# two batches), with a row that must be dropped (an element the game does not have, a script in a name).
+[System.IO.File]::WriteAllText((Join-Path $env:PANTHEON_WIKI 'valence-edits.json'), '{"query":{"pages":{"1":{"title":"Tenet Weapons","revisions":[{"timestamp":"2026-11-27T10:00:00Z"}]},"2":{"title":"Coda Weapons","revisions":[{"timestamp":"2026-11-20T10:00:00Z"}]}}}}', (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText((Join-Path $env:PANTHEON_WIKI 'tenet.txt'), "<tr><td>{{Weapon|Tenet Madeup}}</td><td>{{D|Heat}}</td><td>{{ValenceBonusPercentageColor|40.5}}</td></tr>`n<tr><td>{{Weapon|Tenet Other}}</td><td>{{D|Fire}}</td><td>{{ValenceBonusPercentageColor|30}}</td></tr>`n<tr><td><script>x</script></td><td>{{D|Cold}}</td><td>{{ValenceBonusPercentageColor|30}}</td></tr>", (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText((Join-Path $env:PANTHEON_WIKI 'coda.txt'), "<th>Weapon (Batch A)</th>`n<tr><td>Coda Madeup</td><td>{{D|Cold}}</td><td>{{ValenceBonusPercentageColor|31.4}}</td></tr>`n<th>Weapon (Batch B)</th>`n<tr><td>Coda Second</td><td>{{D|Toxin}}</td><td>{{ValenceBonusPercentageColor|27.0}}</td></tr>`n<tr><td>Coda Third</td><td>{{D|Magnetic}}</td><td>{{ValenceBonusPercentageColor|25.3}}</td></tr>", (New-Object System.Text.UTF8Encoding($false)))
 $env:PANTHEON_PORT = [string]$testPort
 $env:PANTHEON_NO_BROWSER = '1'
 $env:PANTHEON_DRYRUN = ''
@@ -2950,6 +2955,16 @@ info={
             $a2.fetchedAt -eq $a1.fetchedAt -and $asked -eq 1 -and (Test-Path (Join-Path $env:PANTHEON_HOME 'wiki\acrithis.json')) -and $null -eq $page -and $good.observedAt -eq 1795478400000 -and
             (Invoke-TestRequest -Path '/api/ebisu/stock').Status -eq 401 -and (Invoke-TestRequest -Path '/api/ebisu/stock' -Method 'POST' -Headers $auth).Status -eq 405
     }
+    Test-Check 'Plan 33: the Coda and Tenet element bonus is read from the wiki''s tables (made-up files) with each page''s last edit, kept, and not asked again within 2 hours; bad rows are dropped' {
+        $v1 = ((Invoke-TestRequest -Path '/api/ebisu/stock' -Headers $auth).Body | ConvertFrom-Json).valence
+        $asked = @(Get-Content (Join-Path $env:PANTHEON_HOME 'logs\requests.jsonl') | Where-Object { $_ -match 'tenet\.txt|coda\.txt|valence-edits' }).Count
+        $t = @($v1.tenet.rows); $a = @($v1.coda.a); $b = @($v1.coda.b)
+        $ok = $v1.problem -eq '' -and $v1.fetchedAt -gt 0 -and $t.Count -eq 1 -and $t[0].name -eq 'Tenet Madeup' -and $t[0].element -eq 'Heat' -and $t[0].pct -eq 40.5 -and $v1.tenet.editedAt -eq 1795773600000 -and
+            $a.Count -eq 1 -and $a[0].name -eq 'Coda Madeup' -and $b.Count -eq 2 -and $b[1].element -eq 'Magnetic' -and $v1.coda.editedAt -eq 1795168800000 -and $asked -eq 3 -and
+            (Test-Path (Join-Path $env:PANTHEON_HOME 'wiki\valence.json')) -and (ConvertFrom-PantheonValenceTable -Text '<!DOCTYPE html><html></html>').Count -eq 0
+        if (-not $ok) { throw "v=$($v1 | ConvertTo-Json -Compress -Depth 5) asked=$asked" }
+        $ok
+    }
     Test-Check 'Plan 24: a wiki picture is given only for a file the shop table names, kept after its first use, and a web page in its place is refused' {
         $ok = Invoke-TestRequest -Path '/wikipic?file=Ruhang.png'
         $kept = @(Get-ChildItem -LiteralPath (Join-Path $env:PANTHEON_HOME 'pictures\wikishop') -File -ErrorAction SilentlyContinue).Count
@@ -3009,12 +3024,26 @@ info={
         if (-not $ok) { throw "none=$(@($none.items).Count) set=$($set.Status) $($set.Body) bad=$($bad -join ',') kept=$($kept.Count) empty=$($empty.Status) $($empty.Body)" }
         $ok
     }
+    Test-Check 'Plan 33: the items and categories an account hid from the shops: none at first, kept whole (a key twice once), emptied again; a bad key, name or category, or an unknown account, is refused' {
+        $none = (Invoke-TestRequest -Path "/api/ebisu/hidden?key=$key1" -Headers $auth).Body | ConvertFrom-Json
+        $set = Invoke-TestRequest -Path '/api/ebisu/hidden' -Method 'POST' -Headers $auth -Body ('{"key":"' + $key1 + '","items":[{"key":"ruhangblueprint","name":"Ruhang Blueprint","extra":"dropped"},{"key":"ruhangblueprint","name":"Ruhang Blueprint"},{"key":"10000kuva","name":"10,000 Kuva"}],"cats":["decor","scenes","decor"]}')
+        $got = $set.Body | ConvertFrom-Json
+        $bad = @(('{"key":"' + $key1 + '","items":[{"key":"Ruhang","name":"A"}]}'), ('{"key":"' + $key1 + '","items":[{"key":"a","name":"<b>A</b>"}]}'), ('{"key":"' + $key1 + '","items":[{"key":"a"}]}'),
+            ('{"key":"' + $key1 + '","cats":["all"]}'), ('{"key":"' + $key1 + '","items":"x"}'), ('{"key":"' + ('0' * 64) + '","items":[]}')) | ForEach-Object { (Invoke-TestRequest -Path '/api/ebisu/hidden' -Method 'POST' -Headers $auth -Body $_).Status }
+        $kept = (Invoke-TestRequest -Path "/api/ebisu/hidden?key=$key1" -Headers $auth).Body | ConvertFrom-Json
+        $empty = Invoke-TestRequest -Path '/api/ebisu/hidden' -Method 'POST' -Headers $auth -Body ('{"key":"' + $key1 + '","items":[],"cats":[]}')
+        $ok = @($none.items).Count -eq 0 -and @($none.cats).Count -eq 0 -and $set.Status -eq 200 -and @($got.items).Count -eq 2 -and @($got.items)[1].name -eq '10,000 Kuva' -and @(@($got.items)[0].PSObject.Properties.Name) -notcontains 'extra' -and
+            (@($got.cats) -join ',') -eq 'decor,scenes' -and @($bad | Where-Object { $_ -ne 400 }).Count -eq 0 -and @($kept.items).Count -eq 2 -and $empty.Status -eq 200 -and @(($empty.Body | ConvertFrom-Json).items).Count -eq 0 -and
+            (Invoke-TestRequest -Path "/api/ebisu/hidden?key=$key1").Status -eq 401 -and (Invoke-TestRequest -Path ('/api/ebisu/hidden?key=' + ('0' * 64)) -Headers $auth).Status -eq 404
+        if (-not $ok) { throw "set=$($set.Status) $($set.Body) bad=$($bad -join ',') kept=$($kept | ConvertTo-Json -Compress) empty=$($empty.Status)" }
+        $ok
+    }
     # --- Plan 24 step 5: the shop-table builder, on a made-up wiki page, item list and config (nothing goes online) ---
     Import-Module (Join-Path $repoRoot 'helper\Pantheon.Shops.psm1') -Force
     $sbFix = Join-Path $repoRoot 'tests\fixtures\shopbuild'
     $sbWork = Join-Path $scratch 'shopbuild'
     New-Item -ItemType Directory -Path (Join-Path $sbWork 'helper') -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $repoRoot 'helper\Pantheon.ShopBuilder.ps1') -Destination (Join-Path $sbWork 'helper')
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'helper\Pantheon.ShopBuilder.ps1'), (Join-Path $repoRoot 'helper\Pantheon.WareCategory.ps1') -Destination (Join-Path $sbWork 'helper')
     Copy-Item -LiteralPath (Join-Path $sbFix 'shops') -Destination (Join-Path $sbWork 'helper') -Recurse
     $sbBuild = { param($before) Invoke-PantheonShopBuild -HelperRoot (Join-Path $sbWork 'helper') -ExportFolder (Join-Path $sbFix 'export') -BeforeTable $before -OutTable (Join-Path $sbWork 'shops.json') -OutReport (Join-Path $sbWork 'report.json') `
         -WorkFolder (Join-Path $sbWork 'work') -ItemLists (Join-Path $sbFix 'items') -WikiSource (Join-Path $sbFix 'pages') -ProgressFile (Join-Path $sbWork 'progress.json') -NowMs 1800000000000 }
@@ -3043,6 +3072,20 @@ info={
         $sbTable.counts.wares -eq 4 -and $sbTable.counts.linked -eq 3 -and -not $mod.Contains('rotation') -and -not $mod.Contains('blueprint') -and -not $none.Contains('types') -and $sbTable.limits['MadeUpSyndicate'][0]['per'] -eq 'week' -and
             $bad.Count -eq 1 -and $bad[0].kind -eq 'nameDiffers' -and $bad[0].ware -eq 'Made Up Decoration' -and $bad[0].note -match 'Something Else Entirely' -and
             @($gone | Where-Object { $_.kind -eq 'unknownId' }).Count -eq 1 -and @($pictured | Where-Object { $_.kind -eq 'unknownId' }).Count -eq 0
+    }
+    Test-Check 'Plan 33: the builder marks a ware Tradeable when AlecaFrame''s item list says its item is, and the table keeps the mark' {
+        $dw = @($sbShop['wares']); $tw = @($sbTable.shops['MadeUpSyndicate'].wares)
+        $dMod = $dw | Where-Object { $_['name'] -eq 'Made Up Mod' }; $dBlade = $dw | Where-Object { $_['name'] -eq 'Made Up Blade Blueprint' }
+        $tMod = $tw | Where-Object { $_['name'] -eq 'Made Up Mod' }; $tBlade = $tw | Where-Object { $_['name'] -eq 'Made Up Blade Blueprint' }
+        $dMod['trade'] -eq $true -and $null -eq $dBlade['trade'] -and $tMod['trade'] -eq $true -and $null -eq $tBlade['trade']
+    }
+    Test-Check 'Plan 33: the builder files every ware under a category by S&V''s rule (a mod, a weapon blueprint, a decoration), and the table keeps it' {
+        $tw = @($sbTable.shops['MadeUpSyndicate'].wares); $c = @{}; foreach ($x in $tw) { $c[[string]$x['name']] = [string]$x['cat'] }
+        $c['Made Up Mod'] -eq 'mods' -and $c['Made Up Blade Blueprint'] -eq 'weapons' -and $c['Made Up Decoration'] -eq 'decor' -and $c['Thing Nobody Lists'] -ne ''
+    }
+    Test-Check 'Plan 33: the builder writes an augment''s search words (its Warframe, "augment", the ability, its type), and the table keeps them' {
+        $m = @($sbTable.shops['MadeUpSyndicate'].wares) | Where-Object { $_['name'] -eq 'Made Up Mod' }
+        [string]$m['terms'] -eq 'Madeupframe augment Made Up Power Warframe Mod'
     }
     Test-Check 'Plan 24: what changed against the table before is listed, and a shop that lost most of its wares keeps its old list (the drop guard)' {
         $old = Read-PantheonShopJson -Path (& { $p = Join-Path $sbWork 'old.json'; Write-PantheonShopJson -Path $p -Data $sbTable; $p })

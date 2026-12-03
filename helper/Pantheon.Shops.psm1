@@ -12,7 +12,7 @@
 Set-StrictMode -Version 2.0
 
 $script:ShopUtf8 = New-Object System.Text.UTF8Encoding($false)
-$script:WareKeys = @('name', 'cost', 'currency', 'extra', 'rank', 'rankTitle', 'mr', 'vendor', 'group', 'blueprint', 'types', 'allTypes', 'product', 'rotation', 'rotIndex', 'rotMatch', 'lastSeen', 'alsoAt', 'file')
+$script:WareKeys = @('name', 'cost', 'currency', 'extra', 'rank', 'rankTitle', 'mr', 'vendor', 'group', 'blueprint', 'types', 'allTypes', 'product', 'rotation', 'rotIndex', 'rotMatch', 'lastSeen', 'alsoAt', 'file', 'trade', 'cat', 'terms')
 
 function Get-PantheonShopKey { param([string]$Text) return ($Text.ToLowerInvariant() -replace '[^a-z0-9]', '') }
 

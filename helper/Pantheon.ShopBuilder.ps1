@@ -166,10 +166,50 @@ function Get-Key([string]$s) { ($s.ToLowerInvariant() -replace '[^a-z0-9]', '') 
 $byName = @{}; $bpOf = @{}
 $allByName = @{}   # every id with that name (some refined resources have an A and a B version)
 $itemList = [System.Collections.Generic.List[object]]::new()   # (id, name) of every item, for the looser matches below
+# (s57, plan 33) Items players can trade with each other: AlecaFrame's lists mark them ("tradable"); DE's game data
+# does not. A ware whose item is in here gets "trade": true, the tile's Tradeable mark.
+$tradable = New-Object 'System.Collections.Generic.HashSet[string]'
+foreach ($x in @('/Lotus/Types/Keys/SyndicateCacheHuntBaseKeyItem')) { [void]$tradable.Add($x) }   # Abyssal Beacon (the wiki: tradeable; AlecaFrame's lists lack it)
+# (s57, plan 33 step 2) For the ware categories (Pantheon.WareCategory.ps1, S&V's rule): each item's list and type
+# ("Skins|Syandana"), and the Warframe and weapon names, as S&V's tools\Update-SearchTerms.ps1 gathers them.
+. (Join-Path $PSScriptRoot 'Pantheon.WareCategory.ps1')
+$itemKinds = @{}
+$frameNames = New-Object 'System.Collections.Generic.HashSet[string]'; $weaponNames = New-Object 'System.Collections.Generic.HashSet[string]'
+$weaponLists = 'Primary', 'Secondary', 'Melee', 'Arch-Gun', 'Arch-Melee', 'SentinelWeapons'
+# (s57, plan 33 step 3) Extra search words for a mod, as S&V's tools\Update-SearchTerms.ps1 writes them: the Warframe or
+# weapon it is for, "augment" and the ability an augment changes (its first stat line reads "Spores Augment: ..."),
+# and its type ("Warframe Mod"). So "saryn" finds Venom Dose.
+$searchTerms = @{}
+function Get-PantheonModTerms($m) {
+    $words = @()
+    $compat = if ($m.PSObject.Properties['compatName']) { [string]$m.compatName } else { '' }
+    if ($compat -and $compat -notmatch '^(ANY|Any|WARFRAME|Warframe|AURA|Aura|STANCE|Stance)$') { $words += $compat }
+    if ($m.PSObject.Properties['isAugment'] -and $m.isAugment -eq $true) {
+        $words += 'augment'
+        $ls = @(if ($m.PSObject.Properties['levelStats']) { $m.levelStats })   # (@() outside: a one-item list stays a list)
+        if ($ls.Count -and $ls[0] -and $ls[0].PSObject.Properties['stats'] -and @($ls[0].stats).Count) {
+            if ([string]@($ls[0].stats)[0] -match '^\s*([^:<]{2,40}?)\s+Augment\s*:') { $words += $Matches[1] }
+        }
+    }
+    if ($m.PSObject.Properties['type'] -and $m.type) { $words += [string]$m.type }
+    (@($words | Select-Object -Unique) -join ' ')
+}
 foreach ($f in Get-ChildItem -LiteralPath $ItemLists -Filter *.json | Where-Object Name -ne 'lang.json') {
     try { $items = Get-Content $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json } catch { continue }
     foreach ($it in @($items)) {
+        if ($it -and $it.PSObject.Properties['uniqueName'] -and [string]$it.uniqueName -notlike '/Lotus/StoreItems/*') {
+            $itType = if ($it.PSObject.Properties['type']) { [string]$it.type } else { '' }
+            $itemKinds[[string]$it.uniqueName] = "$($f.BaseName)|$itType"
+            $kn = if ($it.PSObject.Properties['name']) { ([string]$it.name).ToLowerInvariant() -replace ' prime$', '' -replace ' (wraith|vandal|prisma|kuva|tenet|coda|dex|mara|rakta|sancti|secura|telos|vaykor|synoid)\b', '' } else { '' }
+            if ($kn.Length -ge 3) {
+                if ($f.BaseName -eq 'Warframes' -and $itType -eq 'Warframe') { [void]$frameNames.Add($kn) }
+                if ($weaponLists -contains $f.BaseName) { [void]$weaponNames.Add($kn) }
+            }
+            if ($f.BaseName -eq 'Mods') { $mt = Get-PantheonModTerms $it; if ($mt) { $searchTerms[[string]$it.uniqueName] = $mt } }
+        }
         if (-not ($it.PSObject.Properties['name'] -and $it.PSObject.Properties['uniqueName'])) { continue }
+        if ($it.PSObject.Properties['tradable'] -and $it.tradable -eq $true) { [void]$tradable.Add((([string]$it.uniqueName) -replace '^/Lotus/StoreItems/', '/Lotus/')) }
+        if ($it.PSObject.Properties['components']) { foreach ($c in @($it.components)) { if ($c -and $c.PSObject.Properties['tradable'] -and $c.tradable -eq $true -and $c.uniqueName) { [void]$tradable.Add((([string]$c.uniqueName) -replace '^/Lotus/StoreItems/', '/Lotus/')) } } }
         $k = Get-Key $it.name
         if (-not $byName.ContainsKey($k)) { $byName[$k] = $it.uniqueName }
         if (-not $allByName.ContainsKey($k)) { $allByName[$k] = [System.Collections.Generic.List[string]]::new() }
@@ -744,6 +784,34 @@ foreach ($xw in @($cfg.extraWares | Where-Object { $_ -and $_.shop -and $_.name 
     }
 }
 
+# (s57, plan 33) The Tradeable mark: a ware is tradeable when one of its items is (a bundle: when every part is).
+foreach ($s in @($out.Values)) {
+    if (-not ($s -is [System.Collections.IDictionary])) { continue }   # (_source)
+    foreach ($w in @($s.wares)) {
+        if (-not $w) { continue }
+        $ids = @(@($w.types) | Where-Object { $_ } | ForEach-Object { ([string]$_) -replace '^/Lotus/StoreItems/', '/Lotus/' })
+        if (-not $ids.Count) { continue }
+        $hits = @($ids | Where-Object { $tradable.Contains($_) }).Count
+        if (-not (($w.allTypes -and $hits -eq $ids.Count) -or (-not $w.allTypes -and $hits -gt 0))) { continue }
+        if ($w -is [System.Collections.IDictionary]) { $w['trade'] = $true } else { $w | Add-Member -NotePropertyName trade -NotePropertyValue $true -Force }
+    }
+}
+# (s57, plan 33 step 2) Every ware's category, S&V's rule: by its first item's id and kind, what a blueprint
+# builds, its name and its picture's file name.
+foreach ($s in @($out.Values)) {
+    if (-not ($s -is [System.Collections.IDictionary])) { continue }
+    foreach ($w in @($s.wares)) {
+        if (-not $w) { continue }
+        $cid = [string](@(@($w.types) | Where-Object { $_ }) | Select-Object -First 1)
+        $prod = ([string]$w.product) -replace '^/Lotus/StoreItems/', '/Lotus/'
+        $cat = Get-PantheonWareCategory -Name ([string]$w.name) -Id $cid -Kind $(if ($cid -and $itemKinds.ContainsKey($cid)) { $itemKinds[$cid] } else { '' }) `
+            -ProductKind $(if ($prod -and $itemKinds.ContainsKey($prod)) { $itemKinds[$prod] } else { '' }) -ProductId $prod -Hint ([string]$w.file) -Frames $frameNames -Weapons $weaponNames
+        if ($w -is [System.Collections.IDictionary]) { $w['cat'] = $cat } else { $w | Add-Member -NotePropertyName cat -NotePropertyValue $cat -Force }
+        # (plan 33 step 3) a mod's extra search words
+        $terms = (@(@($w.types) | Where-Object { $_ } | ForEach-Object { $searchTerms[(([string]$_) -replace '^/Lotus/StoreItems/', '/Lotus/')] } | Where-Object { $_ } | Select-Object -Unique) -join ' ')
+        if ($terms) { if ($w -is [System.Collections.IDictionary]) { $w['terms'] = $terms } else { $w | Add-Member -NotePropertyName terms -NotePropertyValue $terms -Force } }
+    }
+}
 [IO.File]::WriteAllText($OutFile, ($out | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding $false))
 Write-BuildProgress (@($factionList).Count + 1) (@($factionList).Count + 1) 'written'
 "wrote $OutFile ($($script:wikiRequests) requests to the wiki)"

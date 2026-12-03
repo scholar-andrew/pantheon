@@ -105,6 +105,83 @@ function Get-PantheonWikiStock {
     return [ordered]@{ acrithis = $acrithis; fetchedAt = $(if ($kept) { [long]$kept.fetchedAt } else { 0L }); problem = $problem }
 }
 
+# ---- Coda and Tenet weapons' element bonus (plan 33 step 5, s57; S&V's Get-ValenceBonuses) ----
+# Eleanor's Coda weapons and Ergo Glast's Tenet weapons each come with a random element bonus that changes every
+# 4 days. Nobody publishes it but players, in two tables on the wiki ("Tenet Weapons", "Coda Weapons", whose two
+# batches each have a table). Read at most every 2 hours (S&V's pace), only while a page asks: the two pages' last
+# edit times (one request), then each page's raw text. Only checked rows are kept: a weapon name, a damage type,
+# a percent.
+$script:WikiValenceMaxAgeMs = 120 * 60 * 1000
+$script:WikiElements = @('Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Corrosive', 'Gas', 'Magnetic', 'Radiation', 'Viral', 'Void', 'Tau')
+
+function ConvertFrom-PantheonValenceTable {
+    # The rows of a wiki table of element bonuses: @(@{ name; element; pct }); bad rows are dropped.
+    param([string]$Text)
+    $out = @()
+    if (-not $Text) { return , $out }
+    $rx = '<tr><td>\s*(?:\{\{Weapon\|)?([^{}<|]+?)(?:\}\})?\s*</td><td>\s*\{\{D\|([^}|]+)\}\}\s*</td><td>\s*\{\{ValenceBonusPercentageColor\|([\d.]+)\}\}'
+    foreach ($m in [regex]::Matches($Text, $rx)) {
+        $name = $m.Groups[1].Value.Trim(); $element = $m.Groups[2].Value.Trim(); $pct = 0.0
+        if ($name -notmatch "^[A-Za-z0-9][A-Za-z0-9 '\-]{0,59}$" -or $script:WikiElements -cnotcontains $element) { continue }
+        if (-not [double]::TryParse($m.Groups[3].Value, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$pct) -or $pct -lt 0 -or $pct -gt 100) { continue }
+        $out += [ordered]@{ name = $name; element = $element; pct = [Math]::Round($pct, 2) }
+    }
+    return , $out
+}
+
+function Get-PantheonWikiValence {
+    # @{ fetchedAt; tenet = @{ editedAt; rows }; coda = @{ editedAt; a = rows; b = rows }; problem }, from the kept
+    # copy, refreshed when it is older than 2 hours (not while paused after a failure, never with -NoFetch).
+    param($Settings, [long]$NowMs, [switch]$NoFetch)
+    $root = Join-Path $Settings.DataRoot 'wiki'
+    $path = Join-Path $root 'valence.json'
+    $kept = $null
+    if (Test-Path -LiteralPath $path) { try { $kept = [System.IO.File]::ReadAllText($path, $script:WikiUtf8) | ConvertFrom-Json } catch { $kept = $null } }
+    $problem = ''
+    $source = Get-PantheonWikiSource
+    $due = (-not $kept) -or (($NowMs - [long]$kept.fetchedAt) -ge $script:WikiValenceMaxAgeMs)
+    $paused = $script:WikiFailedAt.ContainsKey('valence') -and (($NowMs - [long]$script:WikiFailedAt['valence']) -lt $script:WikiPauseMs)
+    if ($due -and -not $NoFetch -and $null -ne $source -and -not $paused) {
+        $read = {
+            param([string]$url, [string]$file)
+            $b = $null; $p = ''
+            try {
+                if ($source) { $b = [System.IO.File]::ReadAllBytes((Join-Path $source $file)); $url = 'file:' + $file } else { $b = Invoke-PantheonWikiRequest -Url $url }
+                if ($b.Length -gt 262144) { throw 'Larger than 256 KB' }
+            } catch { $p = $_.Exception.Message }
+            Write-PantheonWikiLog -Settings $Settings -Url $url -Ok (-not $p) -Bytes $(if ($b) { $b.Length } else { 0 }) -Problem $p
+            if ($p) { throw $p }
+            $t = $script:WikiUtf8.GetString($b)
+            if ($t -match '(?is)^\s*(<!doctype|<html)') { throw 'Not wiki text (the wiki answered with a web page)' }
+            return $t
+        }
+        try {
+            $editsText = & $read ($script:WikiBase + '/api.php?action=query&prop=revisions&titles=Tenet_Weapons|Coda_Weapons&rvprop=timestamp&format=json') 'valence-edits.json'
+            $edits = @{}
+            $epoch = New-Object DateTime 1970, 1, 1, 0, 0, 0, ([DateTimeKind]::Utc)
+            $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal
+            foreach ($pg in ($editsText | ConvertFrom-Json).query.pages.PSObject.Properties) {
+                $when = [DateTime]::MinValue
+                if ([DateTime]::TryParse([string]@($pg.Value.revisions)[0].timestamp, [System.Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$when)) { $edits[[string]$pg.Value.title] = [long]($when - $epoch).TotalMilliseconds }
+            }
+            $tenetText = & $read ($script:WikiBase + '/w/Tenet_Weapons?action=raw') 'tenet.txt'
+            $codaText = & $read ($script:WikiBase + '/w/Coda_Weapons?action=raw') 'coda.txt'
+            # The Coda page keeps one table per batch; batch B's starts at "Weapon (Batch B)".
+            $iB = $codaText.IndexOf('Weapon (Batch B)')
+            $kept = [pscustomobject]@{ fetchedAt = $NowMs
+                tenet = [ordered]@{ editedAt = $(if ($edits.ContainsKey('Tenet Weapons')) { $edits['Tenet Weapons'] } else { 0L }); rows = (ConvertFrom-PantheonValenceTable -Text $tenetText) }
+                coda = [ordered]@{ editedAt = $(if ($edits.ContainsKey('Coda Weapons')) { $edits['Coda Weapons'] } else { 0L })
+                    a = (ConvertFrom-PantheonValenceTable -Text $(if ($iB -ge 0) { $codaText.Substring(0, $iB) } else { '' })); b = (ConvertFrom-PantheonValenceTable -Text $(if ($iB -ge 0) { $codaText.Substring($iB) } else { '' })) } }
+            if (-not @($kept.tenet.rows).Count -and -not @($kept.coda.a).Count -and -not @($kept.coda.b).Count) { throw 'No element bonus rows (the pages have changed)' }
+            if (-not (Test-Path -LiteralPath $root)) { New-Item -ItemType Directory -Path $root -Force | Out-Null }
+            [System.IO.File]::WriteAllText($path, ($kept | ConvertTo-Json -Compress -Depth 5), $script:WikiUtf8)
+            [void]$script:WikiFailedAt.Remove('valence')
+        } catch { $problem = $_.Exception.Message; $script:WikiFailedAt['valence'] = $NowMs }
+    }
+    if (-not $kept) { return [ordered]@{ fetchedAt = 0L; tenet = $null; coda = $null; problem = $problem } }
+    return [ordered]@{ fetchedAt = [long]$kept.fetchedAt; tenet = $kept.tenet; coda = $kept.coda; problem = $problem }
+}
+
 function Get-PantheonWikiFileList {
     # The picture file names the shipped shop table names (wares and rank insignia): the only ones ever asked for.
     param($Settings)
@@ -193,4 +270,4 @@ function Reset-PantheonWikiState {
     $script:WikiFailedAt = @{}; $script:WikiMissing = @{}; $script:WikiPictureTimes.Clear(); $script:WikiFiles = $null; $script:WikiLastRequestMs = 0L
 }
 
-Export-ModuleMember -Function Get-PantheonWikiSource, ConvertFrom-PantheonAcrithisReport, Get-PantheonWikiStock, Get-PantheonWikiFileList, Get-PantheonWikiPicture, Get-PantheonWikiPictureKind, Reset-PantheonWikiState
+Export-ModuleMember -Function Get-PantheonWikiSource, ConvertFrom-PantheonAcrithisReport, Get-PantheonWikiStock, ConvertFrom-PantheonValenceTable, Get-PantheonWikiValence, Get-PantheonWikiFileList, Get-PantheonWikiPicture, Get-PantheonWikiPictureKind, Reset-PantheonWikiState

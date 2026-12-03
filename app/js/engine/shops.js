@@ -199,9 +199,22 @@
     if (reusable) { built = false; productOwned = false; }
     // Rotating wares in stock first, then the other rotating ones, then wares with a limit, then the rest.
     const prio = st === 'now' ? 0 : st === 'out' || st === 'unknown' ? 1 : lim ? 2 : 3;
+    // (s57, plan 33) Mods and arcanes: your copies at each rank ([{ rank, count }], lowest rank first), for the
+    // tile's callout; null for anything else.
+    let copies = null;
+    for (const t of ids) {
+      const m = owned.rankCounts ? owned.rankCounts.get(t) : null;
+      if (m) { copies = [...m.entries()].filter(e => e[1] > 0).map(([rank, n]) => ({ rank, count: n })).sort((a, b) => a.rank - b.rank); break; }
+    }
+    // The wiki page: a blueprint's is the item it builds (Styanax Systems Blueprint -> Styanax).
+    let wiki = String(w.name);
+    if (isBlueprint && tr.nameOf) { const bn = tr.nameOf(finalId || prodId); if (bn) wiki = bn; }
     return { ware: w, ids, linked, owned: own, count, stack, locked, prices: p, random, afford: p.options.length ? canAfford(tag, row, p, ctx) : null,
       state: st, limit: lim, prio, isBlueprint, product: prodId || null, finalId, built, productOwned, reusable, mastery, usedIn,
-      productHave: !!(w.product && (owned.held.has(O().plain(w.product)) || owned.mastered.has(O().plain(w.product)))) };
+      productHave: !!(w.product && (owned.held.has(O().plain(w.product)) || owned.mastered.has(O().plain(w.product)))),
+      trade: !!w.trade, copies, wikiName: wikiName(wiki),
+      // (plan 33 step 5) a Coda or Tenet weapon's element bonus this turn, while it is on sale (ctx.valence: valence())
+      valence: ctx.valence && st !== 'out' ? ctx.valence.get(String(w.name)) || null : null };
   }
   // Every ware of a shop as tiles (the rows of a shop screen).
   function tiles(tag, ctx) {
@@ -309,7 +322,7 @@
       const row = ctx.report ? ctx.report.factions.find(r => r.tag === tag) || null : null;
       for (const w of shops[tag].wares || []) {
         if (!w || !w.name) continue;
-        if (hidden && hidden.has(wareKey(tag, w))) continue;
+        if (hidden && (hidden.has(wareKey(tag, w)) || hidden.has(hiddenKey(w.name)))) continue;
         if (w.rank != null && Number(w.rank) > (row ? row.rank : 0)) continue;
         const t = tile(w, tag, row, ctx);
         if (!t.prices.options.length || !t.ids.length) continue;
@@ -331,8 +344,219 @@
     return out;
   }
 
+  // ---- The wiki page of a ware (plan 33, s57; S&V's Get-WikiName and Get-WikiUrl) ----
+  // The wiki's name for a ware: amounts dropped ("15 Lyroic Bridge", "Forma x3", "Eidolon Phylaxis (x5) Blueprint"),
+  // a leading "*", a bracket at the end ("Axios Javelineers (Styanax)": the page is "Axios Javelineers") and
+  // " Blueprint" (the page is the item's). A number before "Day" stays ("3 Day Affinity Booster").
+  function wikiName(name) {
+    let n = String(name == null ? '' : name).trim().replace(/^\*+\s*/, '').replace(/\s*\(\s*(?:x\s*[\d,]+|[\d,]+\s*x)\s*\)/gi, '').replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+Blueprint$/i, '');
+    n = n.replace(/^[\d,]+\s*x?\s+(?=[^\d\s])(?!Day\b)/i, '').replace(/\s+x\s*[\d,]+$/i, '');
+    return n.trim();
+  }
+  // Its address: a name with a page of another name (app/data/wiki/wiki-pages.json, `pages`) opens that page; any
+  // other opens the wiki's search, which goes straight to a page of that name. Only ever the wiki.
+  function wikiUrl(name, pages) {
+    const n = String(name || '');
+    if (!n) return null;
+    const known = pages && Object.prototype.hasOwnProperty.call(pages, n) ? String(pages[n]) : null;
+    if (known) {
+      const m = /^(.*?)#(.+)$/.exec(known), page = m ? m[1] : known, frag = m ? '#' + m[2].replace(/ /g, '_') : '';
+      return 'https://wiki.warframe.com/w/' + encodeURIComponent(page.replace(/ /g, '_')).replace(/%2F/g, '/') + frag;
+    }
+    return 'https://wiki.warframe.com/w/Special:Search?search=' + encodeURIComponent(n) + '&go=Go';
+  }
+
+  // ---- Search across every shop (plan 33 step 3, s57; S&V's SyndicatesVendors.Search.psm1) ----
+  const SPLIT = /[^a-z0-9]+/;
+  const words = s => String(s || '').toLowerCase().split(SPLIT).filter(Boolean);
+  // Edit distance (optimal string alignment): inserting, deleting or changing a letter, or swapping two neighbours,
+  // costs 1 each.
+  function editDistance(a, b) {
+    const n = a.length, m = b.length;
+    if (!n) return m;
+    if (!m) return n;
+    const w = m + 1, d = new Array((n + 1) * w);
+    for (let i = 0; i <= n; i++) d[i * w] = i;
+    for (let j = 0; j <= m; j++) d[j] = j;
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
+      let v = Math.min(d[(i - 1) * w + j] + 1, d[i * w + j - 1] + 1, d[(i - 1) * w + j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[(i - 2) * w + j - 2] + 1);
+      d[i * w + j] = v;
+    }
+    return d[n * w + m];
+  }
+  // The index's words within a typo or two of a typed word (1 from 4 letters, 2 from 7), whole or as the start of
+  // a longer word.
+  function fuzzyWords(tok, vocab) {
+    const out = new Set(), max = tok.length >= 7 ? 2 : tok.length >= 4 ? 1 : 0;
+    if (!max) return out;
+    for (const v of vocab) {
+      if (v.length < tok.length - max) continue;
+      if (!(v[0] === tok[0] || v[0] === tok[1] || (v.length > 1 && v[1] === tok[0]))) continue;
+      if (Math.abs(v.length - tok.length) <= max && editDistance(tok, v) <= max) { out.add(v); continue; }
+      if (v.length > tok.length && editDistance(tok, v.slice(0, tok.length)) <= max) out.add(v);
+    }
+    return out;
+  }
+  // Everything a search can find: every ware of every shop, with its extra words (the builder's "terms": an
+  // augment's Warframe and ability), the shop's and the vendor's name; the trade-ins syndicates take
+  // (kind 'tradein') and the currencies shops take (kind 'currency'), which open the shop that takes them.
+  function searchIndex(ctx) {
+    const entries = [], vocab = new Set(), shops = (ctx.table && ctx.table.shops) || {}, rep = ctx.report || { factions: [], flexible: [] };
+    const rowOf = tag => rep.factions.find(r => r.tag === tag) || null;
+    const add = (tag, w, more, kind) => {
+      const nameLow = String(w.name).toLowerCase(), shopName = shops[tag] ? shops[tag].name : (rowOf(tag) || {}).name || tag;
+      const hay = [nameLow, String(more || '').toLowerCase(), String(shopName).toLowerCase(), String(w.vendor || '').toLowerCase()].join(' ');
+      const ws = new Set(words(hay));
+      for (const x of ws) vocab.add(x);
+      entries.push({ tag, shopName, ware: w, name: String(w.name), nameLow, hay, words: ws, label: String(more || ''), key: nameLow.replace(/[^a-z0-9]/g, ''), kind: kind || '' });
+    };
+    const use = new Map();
+    for (const tag of Object.keys(shops)) {
+      const cu = new Map();
+      for (const w of shops[tag].wares || []) {
+        if (!w || !w.name) continue;
+        add(tag, w, w.terms || '', '');
+        for (const option of prices(w).options) for (const p of option) cu.set(p.currency, (cu.get(p.currency) || 0) + 1);
+      }
+      use.set(tag, cu);
+    }
+    for (const r of rep.factions || []) {
+      if (r.group === 'New' || !r.items || !r.items.length) continue;
+      for (const it of r.items) {
+        if (!it || !it.name || !(it.each > 0)) continue;
+        add(r.tag, { name: it.name, vendor: r.tradeInVendor || '', types: it.kind === 'Fish' ? [] : [it.type], tradeIn: it.each, count: it.count,
+          note: 'Trade-in: ' + Math.round(it.each).toLocaleString('en-US') + ' standing each with ' + r.name + (r.tradeInVendor ? ' (at ' + r.tradeInVendor + ')' : '') + (r.countsTowardLimit ? '; counts toward the daily limit' : '; skips the daily limit') },
+          'trade in trade-in standing', 'tradein');
+      }
+    }
+    for (const x of rep.flexible || []) {
+      if (!x || !x.name) continue;
+      const target = rep.factions.find(r => r.name === (x.bestTarget || (x.accepts || [])[0]));
+      if (!target) continue;
+      add(target.tag, { name: x.name, vendor: '', types: [x.type], tradeIn: x.each, count: x.count,
+        note: 'Trade-in: ' + Math.round(x.each).toLocaleString('en-US') + ' standing each with any of ' + (x.accepts || []).join(', ') + '; counts toward the daily limit' + (x.bestTarget ? '; best on ' + x.bestTarget + ' now' : '') },
+        'trade in trade-in standing ' + (x.accepts || []).join(' '), 'tradein');
+    }
+    for (const [tag, cu] of use) {
+      for (const [c, n] of cu) {
+        if (c === 'standing' || /^credits$/i.test(c)) continue;   // (standing is the syndicate's own; credits are spent everywhere)
+        const id = currencyId(c, ctx), held = heldCurrency(tag, rowOf(tag), c, ctx);
+        add(tag, { name: c, vendor: '', types: id ? [id] : [], count: held, note: 'Currency: ' + n + (n === 1 ? ' ware' : ' wares') + ' here cost it' + (held != null ? '; you have ' + Math.round(held).toLocaleString('en-US') : '') },
+          'currency spend spent pay', 'currency');
+      }
+    }
+    return { entries, vocab };
+  }
+  // The entries a search finds: every word of one comma-separated part must be found, in the item's own name
+  // (7 at the start of a word, 3 inside one) or the rest (5 / 2: an augment's Warframe, the shop, the vendor), as a
+  // plural (3) or a typo (1); an exact name adds 10, a name that starts with the part 3. hidden: ware keys left out.
+  // Returns { hits: [{ entry, score }], parts, hidden }.
+  function findWares(index, q, hidden) {
+    const parts = String(q || '').toLowerCase().split(/[,;|]/).map(s => s.trim()).filter(Boolean), best = new Map();
+    let hid = 0;
+    for (const part of parts) {
+      const tokens = words(part);
+      if (!tokens.length) continue;
+      const fuzzy = new Map(tokens.map(t => [t, fuzzyWords(t, index.vocab)])), starts = new Map(tokens.map(t => [t, new RegExp('\\b' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))]));
+      for (const e of index.entries) {
+        let score = 0;
+        for (const t of tokens) {
+          let s = 0;
+          if (e.nameLow.includes(t)) s = starts.get(t).test(e.nameLow) ? 7 : 3;
+          else if (e.hay.includes(t)) s = starts.get(t).test(e.hay) ? 5 : 2;
+          else {
+            const stem = t.replace(/(es|s)$/, '');
+            if (stem.length >= 3 && e.hay.includes(stem)) s = 3;
+            else for (const fw of fuzzy.get(t)) if (e.words.has(fw)) { s = 1; break; }
+          }
+          if (!s) { score = 0; break; }
+          score += s;
+        }
+        if (score <= 0) continue;
+        if (hidden && hidden.has(e.key)) { hid++; continue; }
+        if (e.nameLow === part) score += 10; else if (e.nameLow.startsWith(part)) score += 3;
+        const was = best.get(e);
+        if (!was || was.score < score) best.set(e, { entry: e, score });
+      }
+    }
+    return { hits: [...best.values()], parts: parts.length, hidden: hid };
+  }
+  // Every ware of a category at every shop, A to Z (browsing with nothing typed); 'tradeable' and 'rotating' are
+  // filters across the categories. catOf(ware) gives a ware's category.
+  function categoryWares(index, cat, catOf) {
+    return index.entries.filter(e => !e.kind && (cat === 'tradeable' ? !!e.ware.trade : cat === 'rotating' ? !!(e.ware.rotation && e.ware.rotation !== 'permanent') : catOf(e.ware) === cat))
+      .sort((a, b) => a.nameLow.localeCompare(b.nameLow)).map(e => ({ entry: e, score: 0 }));
+  }
+  // Syndicates, vendors and their sellers whose names match ("ostron", "hok"): every word of a part starts a word of
+  // the name. Returns up to 8 [{ tag, name, vendor ('' for the whole shop), wares }].
+  function findShops(ctx, q) {
+    const parts = String(q || '').toLowerCase().split(/[,;|]/).map(s => s.trim()).filter(s => s.length >= 2), out = [];
+    if (!parts.length) return out;
+    const fits = name => { const ws = words(name); return parts.some(p => words(p).every(t => ws.some(x => x.startsWith(t)))); };
+    const shops = (ctx.table && ctx.table.shops) || {};
+    for (const tag of Object.keys(shops)) {
+      const shop = shops[tag], wares = shop.wares || [];
+      if (fits(shop.name)) out.push({ tag, name: shop.name, vendor: '', wares: wares.length });
+      for (const v of shop.vendors || []) {
+        const n = String(v.name || '');
+        if (!n || n === 'General offerings' || n === shop.name) continue;
+        if (fits(n.replace(/\s*\((weekly|daily|rotating) offer\)$/, ''))) out.push({ tag, name: n, vendor: n, wares: wares.filter(w => w.vendor === n).length });
+      }
+    }
+    return out.slice(0, 8);
+  }
+
+  // ---- Hiding and rotation alerts (plan 33 step 4) ----
+  // The key an item is hidden by: its name in lowercase letters and digits (S&V's rule: hidden everywhere by name,
+  // at every shop that sells it).
+  function hiddenKey(name) { return String(name == null ? '' : name).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  // What the rotating shops have on sale now: [{ tag, name, now (wares in stock), lack (of those, not yours),
+  // until (unix ms when the stock changes, or null) }], the shops with the most you lack first. S&V's rotation
+  // alert ("Baro Ki'Teer: 12 new in stock, 9 you don't own").
+  function rotationAlerts(ctx) {
+    const out = [], shops = (ctx.table && ctx.table.shops) || {}, rot = ctx.rot || {}, now = ctx.now;
+    for (const tag of Object.keys(shops)) {
+      const list = tiles(tag, ctx).filter(t => t.state === 'now');
+      if (!list.length) continue;
+      const lack = list.filter(t => !t.owned && !(t.built && !t.reusable) && !t.stack).length, first = list[0].ware;
+      let until = null;
+      if (tag === 'BaroKiTeer' && rot.baro) until = rot.baro.leave || null;
+      else if (first.rotation === 'varzia') until = rot.varziaUntil || null;
+      else if (first.rotation === 'steelpath' || first.rotation === 'acrithis') until = rotationNext('week', now);
+      else if (first.rotation === 'weekloop') { try { until = loopTurn(first.rotAnchor, Number(first.rotDays), Number(first.rotCount), now).next; } catch (e) { until = null; } }
+      else if (first.rotation === 'event' && typeof rot.operation === 'function') until = rot.operation(String(first.rotMatch)).end || null;
+      else if (first.rotation === 'baro' && rot.baro) until = rot.baro.leave || null;
+      out.push({ tag, name: shops[tag].name, now: list.length, lack, until });
+    }
+    return out.sort((a, b) => b.lack - a.lack || a.name.localeCompare(b.name));
+  }
+
+  // ---- Coda and Tenet weapons' element bonus (plan 33 step 5; S&V's Get-ValenceBonuses) ----
+  // v: the helper's reading of the wiki's two tables ({ tenet: { editedAt, rows }, coda: { editedAt, a, b } }).
+  // Each turn lasts 4 days: Tenet's from 3 December 2015, Coda's from 18 March 2025, when batch A (even turns) and
+  // batch B take turns. A table last edited before this turn began may still hold the last turn's values (stale).
+  // Returns Map weapon name -> { element, pct, reported (unix ms of the page's last edit, or null), stale, until }.
+  const ELEMENTS = ['Impact', 'Puncture', 'Slash', 'Heat', 'Cold', 'Electricity', 'Toxin', 'Blast', 'Corrosive', 'Gas', 'Magnetic', 'Radiation', 'Viral', 'Void', 'Tau'];
+  function valence(v, now) {
+    const out = new Map();
+    if (!v) return out;
+    const list = x => Array.isArray(x) ? x : x && typeof x === 'object' ? [x] : [];
+    const turn = anchor => { const a = Date.parse(anchor + 'T00:00:00Z'), n = Math.floor((now - a) / (4 * DAY)); return { n, start: a + n * 4 * DAY, next: a + (n + 1) * 4 * DAY }; };
+    const add = (rows, editedAt, t) => {
+      const reported = Number(editedAt) > 0 ? Number(editedAt) : null;
+      for (const r of list(rows)) {
+        if (!r || typeof r.name !== 'string' || ELEMENTS.indexOf(r.element) < 0 || !(Number(r.pct) >= 0 && Number(r.pct) <= 100)) continue;
+        out.set(r.name, { element: r.element, pct: Number(r.pct), reported, stale: !reported || reported < t.start, until: t.next });
+      }
+    };
+    if (v.tenet) add(v.tenet.rows, v.tenet.editedAt, turn('2015-12-03'));
+    if (v.coda) { const t = turn('2025-03-18'); add(((t.n % 2) + 2) % 2 === 0 ? v.coda.a : v.coda.b, v.coda.editedAt, t); }
+    return out;
+  }
+
   const api = { prepare, loopTurn, steelIndex, rotationNext, wareIds, prices, randomPrice, currencyId, heldCurrency, canAfford, limit, state, tile, tiles, totals, currencies, sections, priceText,
-    wareKey, listEntry, shoppingList, canBuyNow, waresFor };
+    wareKey, listEntry, shoppingList, canBuyNow, waresFor, wikiName, wikiUrl, editDistance, fuzzyWords, searchIndex, findWares, categoryWares, findShops, hiddenKey, rotationAlerts, valence };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonShops = api;
 })(typeof window !== 'undefined' ? window : globalThis);
