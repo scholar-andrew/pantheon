@@ -21,5 +21,12 @@ try {
 $running = @(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -match 'helper\\Start-Pantheon\.ps1' }).Count
 if (-not $running) {
     $cmd = Join-Path (Split-Path -Parent $PSScriptRoot) 'Start-Pantheon.cmd'
+    # (s57) In an installed copy (<install root>\versions\<v>\Pantheon\helper) the install's own launcher starts the
+    # current version, so a task made before an update never starts the old one.
+    $versionDir = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+    $root = Split-Path -Parent (Split-Path -Parent $versionDir)
+    if ((Split-Path -Leaf (Split-Path -Parent $versionDir)) -eq 'versions' -and (Test-Path -LiteralPath (Join-Path $root 'current.txt')) -and (Test-Path -LiteralPath (Join-Path $root 'Start-Pantheon.cmd'))) {
+        $cmd = Join-Path $root 'Start-Pantheon.cmd'
+    }
     if (Test-Path -LiteralPath $cmd) { Start-Process -FilePath $cmd -WorkingDirectory (Split-Path -Parent $cmd) -WindowStyle Minimized }
 }

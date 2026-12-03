@@ -414,6 +414,7 @@ function Update-PantheonGameUpdater {
 # set (17:00 at first), so an update that comes late is still fetched that day. When that hour passes with no update
 # Pantheon stops waiting: nothing is planned for the days after (the owner's word, 2026-11-30).
 $script:WakeTaskName = 'Pantheon - wake for a Warframe update'
+$script:WakeTaskPathChecked = $false   # (s57) whether this start has looked at which folder the wake task runs from
 $script:WakeMinWindowMs = 3 * 3600000     # a window is waited for at least this long ("a few hours")
 $script:WakeMaxWindowMs = 5 * 3600000
 
@@ -651,6 +652,23 @@ function Set-PantheonWakeTask {
     } catch { return $_.Exception.Message }
 }
 
+function Test-PantheonWakeTaskStale {
+    # (s57) True when the wake task's arguments run a Wake-Pantheon.ps1 other than this copy's (made by a version
+    # before an update, or by another copy), with no side effect.
+    param([string]$Arguments, [string]$ScriptPath)
+    if (-not $Arguments) { return $false }
+    return ($Arguments.IndexOf('"' + $ScriptPath + '"', [System.StringComparison]::OrdinalIgnoreCase) -lt 0)
+}
+
+function Get-PantheonWakeTaskArguments {
+    # The standing wake task's arguments ('' when there is none).
+    try {
+        $t = Get-ScheduledTask -TaskName $script:WakeTaskName -ErrorAction SilentlyContinue
+        if ($t -and @($t.Actions).Count) { return [string]@($t.Actions)[0].Arguments }
+    } catch { }
+    return ''
+}
+
 function Get-PantheonWakeNote {
     # What the wake task wrote when it last ran: { at, wasAsleep }, or $null.
     param($Settings)
@@ -709,7 +727,14 @@ function Update-PantheonUpdateWake {
     $rec.wakeMissed = @()
     $rec.wakePlan = $plan
     $wantAt = Get-PantheonWakeTaskTime -Now $now -Plan $plan -TaskAt ([long]$rec.wakeTaskAt)
-    if ($wantAt -ne [long]$rec.wakeTaskAt) {
+    # (s57) Once a start: a task made by another version's folder (before an update) is made again from this one,
+    # unless it is about to run (a task remade in those seconds never runs).
+    $stale = $false
+    if (-not $script:WakeTaskPathChecked -and $wantAt -gt 0 -and $wantAt -eq [long]$rec.wakeTaskAt -and [math]::Abs($wantAt - $now) -gt 120000) {
+        $script:WakeTaskPathChecked = $true
+        $stale = Test-PantheonWakeTaskStale -Arguments (Get-PantheonWakeTaskArguments) -ScriptPath (Join-Path $PSScriptRoot 'Wake-Pantheon.ps1')
+    }
+    if ($wantAt -ne [long]$rec.wakeTaskAt -or $stale) {
         $why = Set-PantheonWakeTask -WakeAt $wantAt -DataRoot $Settings.DataRoot
         if ($why) { $rec.wakeProblem = $why } else { $rec.wakeTaskAt = $wantAt; $rec.wakeProblem = '' }
     }
@@ -720,4 +745,4 @@ function Update-PantheonUpdateWake {
 Export-ModuleMember -Function Get-PantheonWarframeLogDir, ConvertTo-PantheonBuildStamp, Get-PantheonInstalledBuild, Get-PantheonLauncherProgress, Get-PantheonDefragProgress,
     Select-PantheonOptimizeButton, Get-PantheonUpdaterStep, Get-PantheonWarframeProcesses, Start-PantheonWarframeLauncher, Get-PantheonLauncherDialogs, Invoke-PantheonLauncherButton,
     Test-PantheonLauncherPath, Stop-PantheonWarframeLauncher, Get-PantheonUpdaterRecord, Save-PantheonUpdaterRecord, Update-PantheonGameUpdater,
-    Test-PantheonWakeWindow, Get-PantheonWakePlan, Get-PantheonWakeStep, Get-PantheonWakeTaskTime, Get-PantheonSleepCountdown, Get-PantheonUpdaterPanel, Stop-PantheonUpdaterTask, ConvertTo-PantheonWakeTime, Set-PantheonWakeTask, Get-PantheonWakeNote, Update-PantheonUpdateWake, Set-PantheonKeepAwake, Get-PantheonLastInputMs
+    Test-PantheonWakeWindow, Get-PantheonWakePlan, Get-PantheonWakeStep, Get-PantheonWakeTaskTime, Test-PantheonWakeTaskStale, Get-PantheonSleepCountdown, Get-PantheonUpdaterPanel, Stop-PantheonUpdaterTask, ConvertTo-PantheonWakeTime, Set-PantheonWakeTask, Get-PantheonWakeNote, Update-PantheonUpdateWake, Set-PantheonKeepAwake, Get-PantheonLastInputMs

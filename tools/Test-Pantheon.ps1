@@ -3466,6 +3466,18 @@ info={
             (Get-PantheonWakeTaskTime -Now ($t - 30000) -Plan $plan -TaskAt 0) -eq 0 -and
             (Get-PantheonWakeTaskTime -Now $t -Plan $null -TaskAt 0) -eq 0
     }
+    Test-Check 'Pantheon updates: a wake task made by another version''s folder is seen as stale; this copy''s, or none, is not' {
+        $mine = 'C:\P\versions\0.0.7\Pantheon\helper\Wake-Pantheon.ps1'
+        $argsFor = { param($p) '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -DataRoot "D"' -f $p }
+        (Test-PantheonWakeTaskStale -Arguments (& $argsFor 'C:\P\versions\0.0.6\Pantheon\helper\Wake-Pantheon.ps1') -ScriptPath $mine) -and
+            -not (Test-PantheonWakeTaskStale -Arguments (& $argsFor $mine) -ScriptPath $mine) -and
+            -not (Test-PantheonWakeTaskStale -Arguments (& $argsFor $mine.ToUpper()) -ScriptPath $mine) -and
+            -not (Test-PantheonWakeTaskStale -Arguments '' -ScriptPath $mine)
+    }
+    Test-Check 'Pantheon updates: the wake script starts an installed copy through the install''s own launcher (it follows current.txt)' {
+        $w = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'helper\Wake-Pantheon.ps1'))
+        $w -match "-eq 'versions'" -and $w -match "current\.txt" -and $w -match "\`$cmd = Join-Path \`$root 'Start-Pantheon\.cmd'"
+    }
     Test-Check 'Plan 32: the wait for an expected update lasts until the hour of that same day the player set, at least three hours, so a late update is still fetched that day; a window that passed is not planned for a later day' {
         $H = 3600000L
         $local = New-Object DateTime 2026, 12, 9, 10, 0, 0, ([DateTimeKind]::Local)
