@@ -61,6 +61,7 @@ Converted from the wiki's Lua data modules by `tools/data/update_wiki_tables.py`
 | `weapon-rates.json` (`--rates`, s53) | `Module:Weapons/data/primary, secondary, archwing` | game id | the weapon maths: a charged shot's charge time, rounds used a shot; a burst's count and delay (kept, not used) |
 | `finishers.json` (by hand, s53) | the page `Finisher`, its three tables (page revision 2026-09-23) | the wiki's weapon class; three weapons by name | the weapon maths: finisher damage |
 | `weapon-slots.json` (`--slots`) | `Module:Weapons/data/*` | game id | Hephaestus |
+| `weapon-traits.json` (s57) | the game's Arsenal (Unique Trait text, read by hand on the upgrade screen) and the weapon pages' notes for weapons not read there | game id | Hephaestus: the Unique Trait box over the mod slots; a weapon read in the game with no trait has no entry |
 | `weapon-extras.json` (`--extras`) | `Module:Weapons/data/primary, secondary, melee` | game id | Omoikane build planner (Incarnon charges, melee form length, spread, class) |
 | `modular.json` (`--modular`) | `Module:Modular/data` | part name | Kitgun and Zaw numbers from their parts (app/js/engine/modular.js), worked out as the wiki's Module:Modular does |
 | `stances.json` (`--stances`) | `Module:Stances/data` | stance name | Omoikane build planner (stance combos) |
@@ -150,7 +151,4 @@ What players pay each other is in no data from DE. warframe.market publishes the
 - Community APIs for world state: not used; it comes straight from DE.
 
 ## Focus way icons and tree layouts
-`app/img/focus/` holds one icon per Focus way (75), cut from pictures of the game's own Focus screen on 2026-12-03:
-each node's gold kept and the rest made clear (a round cut, so a few waybound icons lose the tip of their top
-ornament). `app/js/focus-tree.js` holds where each way sits in each school's tree and the lines between them, read off
-the same pictures. A way the game adds or moves needs both read again from the game.
+`app/img/focus/` holds, from the WARFRAME Wiki (read 2026-12-03): one glyph per Focus way (75: the school pages' `Focus<Way>(xBlack).png`, made 128 px), the three node frames (`FocusNodeHex`, `FocusNodeRing`, `FocusNodeUlt`: `frame-hex.png` and the rest) and each school's tree background (`bg-<school>.jpg`: the wiki's `<School>FocusTree3.0.png` with the ways, lines and names taken out and filled in from the picture around them). The page colours the glyphs and frames itself. `app/js/focus-tree.js` holds two layouts a school: without the Tektolyst Artifact (`FOCUS_BASE`, read off the wiki's tree pictures) and with it (`FOCUS_TREES`, read off the game's Focus screen on 2026-12-03), and which five ways the artifact opens (the wiki's school pages: the Tauron Strike costs the artifact, and the four ways listed after it change the Tauron Strike). A way the game adds or moves needs the layouts read again, and its icon fetched from the wiki.

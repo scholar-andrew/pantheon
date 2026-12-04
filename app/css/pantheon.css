@@ -387,6 +387,14 @@ html[data-motion="reduced"] .mote { display: none; }
 .bench-table .bench-total td { font-weight: 600; border-bottom: 0; border-top: 1px solid var(--accent); }
 .bench-note { font-size: var(--fs-0); margin: 6px 0 0; }
 .bench-center { display: grid; gap: 8px; }
+/* (s57) A weapon's Unique Trait over its mod slots, as the game's upgrade screen shows it: an orange heading, its words. */
+.bench-trait { justify-self: stretch; width: 100%; max-width: 640px; box-sizing: border-box; border-left: 3px solid #e2531f; padding: 4px 10px; background: color-mix(in srgb, #e2531f 8%, transparent); border-radius: 0 var(--radius) var(--radius) 0; }
+.bench-trait-head { display: flex; align-items: center; gap: 8px; color: #f06a2a; font-weight: 700; letter-spacing: .06em; }
+.bench-trait-icon { width: 16px; height: 16px; flex: none; background: #f06a2a; clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%); }
+.bench-trait-title { margin: 2px 0 0 24px; color: #f06a2a; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; font-size: 12px; }
+.bench-trait-text { margin: 4px 0 2px; }
+ul.bench-trait-text { padding-left: 18px; }
+.bench-trait-src { margin: 0; font-size: 12px; }
 .bench-toprow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .bench-toprow > :first-child { grid-column: 2; }
 .bench-card { display: grid; gap: 6px; align-content: start; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; min-width: 0; overflow: hidden; }
@@ -1178,7 +1186,10 @@ li.reward-item { display: flex; align-items: center; gap: 6px; }
 
 /* (s57) The Tektolyst Artifact as each school's is laid out in the game: the five mod slots around the arcane on a
    board of the game screen's proportions (hephaestus-operator.js ARTIFACT_BOARDS), a line from the arcane to each. */
-.art-board-wrap { overflow-x: auto; margin: 6px 0 12px; }
+/* (s57, the owner: the hover cards were cut off by the board's border) The wrap scrolls sideways only on a screen too
+   narrow for the board: a scrolling box clips what sticks out above and below it, such as a mod's hover card. */
+.art-board-wrap { overflow: visible; margin: 6px 0 12px; }
+@media (max-width: 640px) { .art-board-wrap { overflow-x: auto; } }
 .art-board { position: relative; width: 100%; min-width: 560px; max-width: 720px; aspect-ratio: 560 / 340; margin: 0 auto; border: 1px solid var(--line); border-radius: calc(var(--radius) + 6px);
   background: radial-gradient(ellipse at 50% 52%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 62%), var(--panel); }
 .art-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -1194,21 +1205,31 @@ li.reward-item { display: flex; align-items: center; gap: 6px; }
    (cut from the game), rank marks and name; dimmed when not unlocked; the other schools' waybound ways beside it. */
 .ft-row { display: flex; gap: 12px; align-items: stretch; }
 .ft-scroll { flex: 1; min-width: 0; overflow-x: auto; }
+/* (s57) The tree on its school's own background (the wiki's tree picture with the ways taken out, focus-tree.js). */
 .ft-board { position: relative; min-width: 640px; max-width: 980px; margin: 6px auto; border: 1px solid var(--line); border-radius: calc(var(--radius) + 6px);
-  background: radial-gradient(ellipse at 50% 50%, rgba(80, 110, 150, .22), transparent 70%), var(--panel); }
+  background-color: #1d3640; background-size: cover; background-position: center; color: #eef3f4; overflow: hidden; }
 .ft-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ft-lines line { stroke: #e0a02a; stroke-width: 3; vector-effect: non-scaling-stroke; opacity: .9; }
-.ft-lines line.ft-off { opacity: .28; }
-.ft-node { position: absolute; transform: translate(-50%, -28%); display: grid; justify-items: center; gap: 1px; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; z-index: 1; width: 13%; }
+.ft-lines line { stroke: rgba(232, 238, 240, .62); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.ft-lines line.ft-on { stroke: #e9b53c; stroke-width: 3; }
+.ft-node { position: absolute; transform: translate(-50%, -28%); display: grid; justify-items: center; gap: 2px; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; z-index: 1; width: 13%; }
 .ft-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-.ft-node .ft-icon { width: clamp(28px, 4.6vw, 48px); height: auto; aspect-ratio: 1; filter: drop-shadow(0 0 4px rgba(0, 0, 0, .7));
-  /* (s57, the owner) A dark disc behind each way, so its icon stands clear of the lines that run to it. */
-  border-radius: 50%; background: radial-gradient(circle, #0b111c 0 66%, rgba(11, 17, 28, .85) 70%, transparent 74%); }
-.ft-node.ft-tauron .ft-icon { width: clamp(36px, 6vw, 62px); }
-.ft-node.ft-locked .ft-name { opacity: .4; }
-/* (Darkened rather than see-through, so its disc still hides the lines behind it.) */
-.ft-node.ft-locked .ft-icon { filter: brightness(.42) saturate(.6) drop-shadow(0 0 4px rgba(0, 0, 0, .7)); }
-.ft-node:hover .ft-icon { filter: drop-shadow(0 0 6px rgba(240, 180, 60, .8)); }
+/* A way's icon: the wiki's frame (hexagon, ring or the Tauron Strike's) and its glyph, both masks filled with the way's
+   colour, the glyph centred in the frame; a dark disc under them hides the lines that run to it. White as the game
+   draws a way with no account read; gold once unlocked; pale grey while not unlocked. */
+.ft-icon { --ft-c: #eef3f4; position: relative; display: block; width: clamp(30px, 4.6vw, 50px); aspect-ratio: 1; flex: none; filter: drop-shadow(0 0 3px rgba(0, 0, 0, .65)); }
+.ft-icon::before { content: ''; position: absolute; inset: 9%; border-radius: 50%; background: #13252d; }
+.ft-icon i { position: absolute; inset: 0; background: var(--ft-c); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; -webkit-mask-size: contain; mask-size: contain; }
+.ft-icon .ft-glyph { inset: 25%; -webkit-mask-image: var(--ft-glyph); mask-image: var(--ft-glyph); }
+.ft-frame-hex .ft-frame { -webkit-mask-image: url("/img/focus/frame-hex.png"); mask-image: url("/img/focus/frame-hex.png"); }
+.ft-frame-ring .ft-frame { -webkit-mask-image: url("/img/focus/frame-ring.png"); mask-image: url("/img/focus/frame-ring.png"); }
+.ft-frame-ult .ft-frame { -webkit-mask-image: url("/img/focus/frame-ult.png"); mask-image: url("/img/focus/frame-ult.png"); }
+.ft-frame-ult .ft-glyph { inset: 21%; }
+.ft-node.ft-tauron .ft-icon { width: clamp(38px, 6vw, 64px); }
+.ft-unlocked .ft-icon { --ft-c: #f0bf4a; }
+.ft-locked .ft-icon { --ft-c: #a9b8bd; }
+.ft-node.ft-locked .ft-icon i, .ft-side-way.ft-locked .ft-icon i { opacity: .7; }
+.ft-node.ft-locked .ft-name { opacity: .6; }
+.ft-node:hover .ft-icon { filter: drop-shadow(0 0 6px rgba(240, 180, 60, .85)); }
 .ft-marks { display: flex; gap: 3px; }
 .ft-marks i { width: 6px; height: 6px; border-radius: 50%; background: rgba(240, 190, 60, .25); }
 .ft-marks i.on { background: #f2c033; }
@@ -1217,8 +1238,8 @@ li.reward-item { display: flex; align-items: center; gap: 6px; }
 .ft-side { flex: 0 0 170px; border: 1px solid var(--line); border-radius: calc(var(--radius) + 6px); background: var(--panel); padding: 8px; display: grid; gap: 6px; align-content: start; margin: 6px 0; }
 .ft-side-head { font-weight: 700; letter-spacing: .08em; color: var(--accent); text-align: center; }
 .ft-side-way { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; }
-.ft-side-way .ft-icon { width: 28px; height: 28px; border-radius: 50%; background: radial-gradient(circle, #0b111c 0 66%, rgba(11, 17, 28, .85) 70%, transparent 74%); }
-.ft-side-way.ft-locked { opacity: .45; }
+.ft-side-way .ft-icon { width: 30px; }
+.ft-side-way.ft-locked { opacity: .55; }
 .ft-detail { margin: 6px 0; }
 .ft-ranks { margin: 4px 0 0 18px; padding: 0; }
 .ft-ranks li { color: var(--text-dim); }

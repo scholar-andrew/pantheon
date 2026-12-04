@@ -180,6 +180,30 @@ function forgeModularWeapons() {
   for (const a of (account && account.arsenal) || []) { const w = forgeModularWeapon(a.parts); if (w) out.push(w); }
   return out;
 }
+// (s57, the owner: "Display all weapon's unique traits in this position in their respective mod config screen") A
+// weapon's Unique Trait (wiki.weaponTraits, app/data/wiki/weapon-traits.json): { name, game (the game's own words, read
+// in the game's Arsenal), wiki (the wiki's lines about what it does of its own) } or null. By game id, else by name.
+let forgeTraitNames = null;
+function forgeTraitOf(w) {
+  const t = typeof wiki !== 'undefined' && wiki && wiki.weaponTraits ? wiki.weaponTraits : null;
+  if (!t || !w) return null;
+  let r = t[w.uniqueName] || null;
+  if (!r) {
+    if (!forgeTraitNames || forgeTraitNames.t !== t) forgeTraitNames = { t, map: new Map(Object.values(t).filter(x => x && x.name).map(x => [x.name, x])) };
+    r = forgeTraitNames.map.get(w.name) || null;
+  }
+  return r && (r.game || (Array.isArray(r.wiki) && r.wiki.length)) ? r : null;
+}
+// The trait as the game's upgrade screen shows it, over the mod slots: its heading, then its words.
+function forgeTraitBox(w) {
+  const r = forgeTraitOf(w);
+  if (!r) return null;
+  return el('div', { class: 'bench-trait', 'data-trait-from': r.game ? 'game' : 'wiki' },
+    el('div', { class: 'bench-trait-head' }, el('span', { class: 'bench-trait-icon', 'aria-hidden': 'true' }), 'UNIQUE TRAIT'),
+    r.title ? el('div', { class: 'bench-trait-title' }, r.title) : null,
+    r.game ? el('p', { class: 'bench-trait-text' }, r.game) : el('ul', { class: 'bench-trait-text' }, ...r.wiki.map(s => el('li', {}, s))),
+    el('p', { class: 'dim bench-trait-src' }, r.game ? 'In the game\'s own words.' : 'In the wiki\'s words: the game\'s own text for this weapon has not been read in the game yet.'));
+}
 // (s57) The bench record a piece of your arsenal stands for: a Kitgun or Zaw by its parts (the account keeps only the
 // game's generic item type, the bench's record is "/Pantheon/Modular/..."), anything else by its type.
 function forgeRecordId(a) {
@@ -1537,7 +1561,7 @@ function renderHephaestus() {
       el('button', { class: 'btn btn-secondary bench-save-btn', id: 'forgeSaveBtn', type: 'button', 'aria-expanded': String(forgeSaveOpen), title: 'Name this build, describe it and save it. Saved builds are on the "Saved builds" tab.',
         onclick: () => { forgeSaveOpen = !forgeSaveOpen; drawSlots(); if (forgeSaveOpen) nameBox.focus(); } }, forge.buildId ? 'Saved build: rename, describe' : 'Save build: name, describe'));
     // Your configs are centred over the mod grid, and stay there however many there are.
-    const center = el('div', { class: 'bench-center' }, tabs, benchCap, grid);
+    const center = el('div', { class: 'bench-center' }, tabs, benchCap, forgeTraitBox(w), grid);
     // The slot that is open is configured in an overlay: its card at full size and its pickers. It closes on Done, on
     // a click beside it or on Escape. (Only while this page is the one shown.)
     if (forgeSlotOpen && typeof current !== 'undefined' && current === 'hephaestus') slotOverlay.show(slotOverlayContent(slotName(forgeSlotOpen) + ' · ' + w.name, /^evo/.test(forgeSlotOpen) ? null : grid.openCard(forgeSlotOpen, 190), editors[forgeSlotOpen]()), () => { forgeSlotOpen = null; drawSlots(); });

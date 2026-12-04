@@ -695,7 +695,11 @@ async function loadWiki() {
     // (tools/data/compare_wiki_tables.py writes it after the wiki tables are read again); optional.
     let changes = null;
     try { changes = await get('changes.json'); } catch (e) { changes = null; }
-    wiki = { changes, weaponMelee, damage: damage.data, enemies: PantheonDrops.applyEnemyCorrections(enemies.data, corrections), weaponAttacks, weaponSlots, frameSlots, gear, modular, weaponExtras, stances, corrections, sources, abilities, incarnonIcons, acquisition };
+    // (s57) Each weapon's unique trait: the game's own words where they were read in the game, else the wiki's lines
+    // about what the weapon does of its own (tools: scratchpad wiki-traits.py; Hephaestus's mod screen); optional.
+    let weaponTraits = {};
+    try { weaponTraits = (await get('weapon-traits.json')).data || {}; } catch (e) { weaponTraits = {}; }
+    wiki = { changes, weaponMelee, weaponTraits, damage: damage.data, enemies: PantheonDrops.applyEnemyCorrections(enemies.data, corrections), weaponAttacks, weaponSlots, frameSlots, gear, modular, weaponExtras, stances, corrections, sources, abilities, incarnonIcons, acquisition };
   } catch (e) { wiki = { damage: {}, enemies: {}, sources: { sources: [], warnings: [] }, failed: true }; }
   // Weapons the wiki files under another internal name get their rows (hephaestus.js).
   try { if (typeof forgeWikiAlias === 'function') forgeWikiAlias(); } catch (e) { /* those few weapons go without */ }

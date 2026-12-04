@@ -35,6 +35,7 @@ const HERMES_TABLES = {
   'weapon-extras': ['Weapon spread and class', 'Each gun\'s spread and its class, for pellets in a crowd (Omoikane\'s weapon planner).'],
   'weapon-melee': ['Melee weapons', 'Each melee weapon\'s reach, heavy attack, slam and follow-through (Hephaestus, Omoikane).'],
   'weapon-rates': ['Charge times', 'How long a charged weapon takes to charge, and which attack charges (Hephaestus).'],
+  'weapon-traits': ['Weapon unique traits', 'What a weapon does of its own, shown as its Unique Trait on the mod screen: the game\'s words where they were read in the game, else the wiki\'s (Hephaestus).'],
   'modular': ['Kitgun and Zaw parts', 'What each Kitgun chamber, grip and loader and each Zaw strike, grip and link gives, so a Kitgun or Zaw of yours gets its numbers (Hephaestus).']
 };
 
