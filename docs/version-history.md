@@ -1,5 +1,12 @@
 # Version history
 
+## 0.1.8
+- Overframe: a build link from overframe.gg can be pasted into Hephaestus and its mods, arcanes, slot polarities, Helminth ability, Valence element, Incarnon evolutions and riven come in; any saved build can be turned into an Overframe link. A whole loadout link works too: every item in it comes in with its own build, and a loadout can be sent to Overframe the same way. Exalted weapons, Hounds and MOAs and beast claws are included.
+- Hephaestus, Railjack tab: your Railjack's own Shield Array, Engines and Plating, where each part's rolls fall in its range, and the guns in their seats with their innate bonus; the ship's hull, armour, shields, recharge, speed and boost with the Plexus counted, and each gun's damage a second and shots before it overheats.
+- Ganesha: the path, step by step, now has the quests and junctions on the way. A blueprint a quest gives comes after that quest, the quests before it you have not done and the junctions they ask; a resource that drops only on planets you have not reached asks you to reach one of them.
+- Athena: a switch counts each enemy as its Eximus, with its Overguard, from the wiki's scaling rules.
+- Cephalon: every page describes itself to the assistant, and asking for builds also finds the configs you made in the game.
+- Seshat: a How long column for each goal, and on the Selling tab the Endo your Ayatan treasures are worth, filled or not.
 ## 0.1.7
 - Focus: once you have a school's Tektolyst Artifact, its tree shows the game's own larger background, as the game does.
 - Focus: pointing at a way plays the game's hover: the way turns red-orange, its icon grows a little, and a pale smoke is painted on behind it in layers.
