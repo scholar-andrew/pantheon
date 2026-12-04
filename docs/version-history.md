@@ -1,5 +1,10 @@
 # Version history
 
+## 0.1.7
+- Focus: once you have a school's Tektolyst Artifact, its tree shows the game's own larger background, as the game does.
+- Focus: pointing at a way plays the game's hover: the way turns red-orange, its icon grows a little, and a pale smoke is painted on behind it in layers.
+- Fixed: the Focus tree backgrounds were missing from 0.1.6's download.
+
 ## 0.1.6
 - Hephaestus: a weapon's Unique Trait is shown over its mod slots, where the game's upgrade screen shows it, with the trait's name when it has one. Most are in the game's own words, read in the Arsenal; for the rest the box gives the wiki's notes and says so.
 - Focus: the ways' icons are updated.
