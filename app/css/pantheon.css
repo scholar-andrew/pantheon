@@ -1229,7 +1229,38 @@ li.reward-item { display: flex; align-items: center; gap: 6px; }
 .ft-locked .ft-icon { --ft-c: #a9b8bd; }
 .ft-node.ft-locked .ft-icon i, .ft-side-way.ft-locked .ft-icon i { opacity: .7; }
 .ft-node.ft-locked .ft-name { opacity: .6; }
-.ft-node:hover .ft-icon { filter: drop-shadow(0 0 6px rgba(240, 180, 60, .85)); }
+/* (s57) The game's hover on a way, read frame by frame off its Focus screen (78 frames a second, 2026-12-04): the
+   icon, its marks and its name turn red-orange at once and back at once; the icon grows about 10% from 50 to 150 ms
+   and, on leaving, shrinks back from 40 to 140 ms; a pale smoke is painted on in layers from about 77 ms to 390 ms
+   and on leaving fades in 260 ms without shrinking. hover-smoke.png holds the smoke as eight 280x250 layers, top to
+   bottom, each what the game adds between one moment and the next (95, 125, 155, 185, 220, 260, 310 and 390 ms),
+   taken from two ways' recordings laid over each other so neither's tooltip or label is left in it. Each layer
+   appears over the one before at its own time. */
+.ft-smoke { position: absolute; left: 50%; top: 50%; width: 610%; height: 545%; z-index: -1; pointer-events: none; transform: translate(-50%, -50%);
+  opacity: 0; transition: opacity .26s linear; }
+.ft-smoke b { position: absolute; inset: 0; background: url("/img/focus/hover-smoke.png") 0 0 / 100% 800% no-repeat; opacity: 0; transition: opacity 0s linear .26s; }
+.ft-smoke b:nth-child(2) { background-position-y: calc(100% / 7); }
+.ft-smoke b:nth-child(3) { background-position-y: calc(200% / 7); }
+.ft-smoke b:nth-child(4) { background-position-y: calc(300% / 7); }
+.ft-smoke b:nth-child(5) { background-position-y: calc(400% / 7); }
+.ft-smoke b:nth-child(6) { background-position-y: calc(500% / 7); }
+.ft-smoke b:nth-child(7) { background-position-y: calc(600% / 7); }
+.ft-smoke b:nth-child(8) { background-position-y: 100%; }
+.ft-node:hover .ft-smoke, .ft-node:focus-visible .ft-smoke { opacity: 1; transition: none; }
+.ft-node:hover .ft-smoke b, .ft-node:focus-visible .ft-smoke b { opacity: 1; transition: opacity .018s linear .077s; }
+.ft-node:hover .ft-smoke b:nth-child(2), .ft-node:focus-visible .ft-smoke b:nth-child(2) { transition-duration: .03s; transition-delay: .095s; }
+.ft-node:hover .ft-smoke b:nth-child(3), .ft-node:focus-visible .ft-smoke b:nth-child(3) { transition-duration: .03s; transition-delay: .125s; }
+.ft-node:hover .ft-smoke b:nth-child(4), .ft-node:focus-visible .ft-smoke b:nth-child(4) { transition-duration: .03s; transition-delay: .155s; }
+.ft-node:hover .ft-smoke b:nth-child(5), .ft-node:focus-visible .ft-smoke b:nth-child(5) { transition-duration: .035s; transition-delay: .185s; }
+.ft-node:hover .ft-smoke b:nth-child(6), .ft-node:focus-visible .ft-smoke b:nth-child(6) { transition-duration: .04s; transition-delay: .22s; }
+.ft-node:hover .ft-smoke b:nth-child(7), .ft-node:focus-visible .ft-smoke b:nth-child(7) { transition-duration: .05s; transition-delay: .26s; }
+.ft-node:hover .ft-smoke b:nth-child(8), .ft-node:focus-visible .ft-smoke b:nth-child(8) { transition-duration: .08s; transition-delay: .31s; }
+.ft-icon i { transition: transform .1s ease-in-out .04s; }
+.ft-node:hover .ft-icon i, .ft-node:focus-visible .ft-icon i { transform: scale(1.1); transition: transform .1s ease-out .05s; }
+.ft-node:hover .ft-icon, .ft-node:focus-visible .ft-icon { --ft-c: #ec3e12; }
+.ft-node:hover .ft-name, .ft-node:focus-visible .ft-name { color: #ec3e12; opacity: 1; }
+.ft-node:hover .ft-marks i.on, .ft-node:focus-visible .ft-marks i.on { background: #ec3e12; }
+@media (prefers-reduced-motion: reduce) { .ft-node:hover .ft-smoke b, .ft-node:focus-visible .ft-smoke b { transition: none !important; } .ft-icon i, .ft-node:hover .ft-icon i { transform: none; } }
 .ft-marks { display: flex; gap: 3px; }
 .ft-marks i { width: 6px; height: 6px; border-radius: 50%; background: rgba(240, 190, 60, .25); }
 .ft-marks i.on { background: #f2c033; }

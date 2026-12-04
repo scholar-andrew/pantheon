@@ -3743,6 +3743,11 @@ info={
         $odd = @($ship | Where-Object { $_ -match '\.(dll|txt|exe)$' } | Sort-Object)
         ($odd -join '|') -eq 'helper/webview2/LICENSE.txt|helper/webview2/Microsoft.Web.WebView2.Core.dll|helper/webview2/NOTICE.txt|helper/webview2/WebView2Loader.dll' -and $ship -contains 'helper/Pantheon.Window.psm1'
     }
+    Test-Check 'every file kept under app\ ships (the Focus tree backgrounds and other .jpg pictures included)' {
+        Import-Module (Join-Path $PSScriptRoot 'Pantheon.Release.psm1') -Force
+        $ship = @(Get-PantheonShippingFiles -RepoRoot $repoRoot)
+        @(Get-PantheonUnshippedFiles -RepoRoot $repoRoot).Count -eq 0 -and $ship -contains 'app/img/focus/bg-madurai.jpg'
+    }
     if ($null -ne $wsKeep) { [System.IO.File]::WriteAllText($wsCache, $wsKeep, (New-Object System.Text.UTF8Encoding($false))) } else { Remove-Item -LiteralPath $wsCache -Confirm:$false }
     Test-Check 'unknown polarity, nine slot polarities or a bad stance id refused' {
         (Invoke-TestRequest -Path '/api/builds/save' -Method 'POST' -Headers $auth -Body (& $buildJson 'badpol0000000000' 'A' ',"polarities":{"mods":["AP_NOPE"],"exilus":"","stance":""}')).Status -eq 400 -and

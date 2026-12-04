@@ -8,7 +8,7 @@ Set-StrictMode -Version 2.0
 $script:ShipFiles = @('Start-Pantheon.cmd', 'Start-Trainer.cmd', 'version.json', 'README.md', 'INSTALL.md',
     'docs/user-guide.md', 'docs/security.md', 'docs/troubleshooting.md', 'docs/version-history.md')
 $script:ShipFolders = @('helper', 'app', 'trainer')
-$script:ShipExtensions = @('.cmd', '.ps1', '.psm1', '.cs', '.html', '.css', '.js', '.json', '.md', '.svg', '.png', '.webp', '.ico')
+$script:ShipExtensions = @('.cmd', '.ps1', '.psm1', '.cs', '.html', '.css', '.js', '.json', '.md', '.svg', '.png', '.jpg', '.webp', '.ico')
 # Plan 25: the two Microsoft files Pantheon's own window needs, with their licence and notice. Named one by one, so no
 # other .dll or .txt can ever ship by accident.
 $script:ShipExact = @('helper/webview2/Microsoft.Web.WebView2.Core.dll', 'helper/webview2/WebView2Loader.dll', 'helper/webview2/LICENSE.txt', 'helper/webview2/NOTICE.txt')
@@ -29,6 +29,14 @@ function Get-PantheonShippingFiles {
     return @($list | Sort-Object -Unique)
 }
 
+function Get-PantheonUnshippedFiles {
+    # (s57) Files kept in git under app\ that would not ship (a type outside the list above): the page asks for them, a
+    # player's copy would not have them. 0.1.6 shipped without the Focus tree backgrounds this way (.jpg was missing).
+    param([string]$RepoRoot)
+    $tracked = @(& git -C $RepoRoot ls-files -- app 2>$null)
+    return @($tracked | Where-Object { $_ -and ($script:ShipExact -notcontains $_) -and ($script:ShipExtensions -notcontains [System.IO.Path]::GetExtension($_).ToLowerInvariant()) } | Sort-Object)
+}
+
 function Get-PantheonFileSha256 {
     param([string]$Path)
     $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -43,4 +51,4 @@ function Get-PantheonTreeHash {
     try { return (($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))) | ForEach-Object { $_.ToString('x2') }) -join '') } finally { $sha.Dispose() }
 }
 
-Export-ModuleMember -Function Get-PantheonShippingFiles, Get-PantheonFileSha256, Get-PantheonTreeHash
+Export-ModuleMember -Function Get-PantheonShippingFiles, Get-PantheonUnshippedFiles,Get-PantheonFileSha256, Get-PantheonTreeHash

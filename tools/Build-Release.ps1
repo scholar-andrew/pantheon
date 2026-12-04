@@ -3,7 +3,7 @@
 #
 # Packs only the shipping files (see tools\Pantheon.Release.psm1) into dist\Pantheon-<version>.zip with a
 # manifest.json inside (every file's size and SHA-256) and a .sha256.txt beside it for the player to check.
-# Refuses: files that differ from the last passing test run (run tools\Test-Pantheon.ps1 first), shipping
+# Refuses: a file kept under app\ whose type would not ship, files that differ from the last passing test run (run tools\Test-Pantheon.ps1 first), shipping
 # files containing private details (home paths, private addresses, tracker or notification links), and
 # overwriting an existing zip without -Force. Sends nothing anywhere.
 
@@ -27,6 +27,8 @@ if ($pass.version -ne $version) { throw "The last passing run was for version $(
 
 # 2. Privacy scan of every shipping file.
 $files = Get-PantheonShippingFiles -RepoRoot $repoRoot
+$left = @(Get-PantheonUnshippedFiles -RepoRoot $repoRoot)
+if ($left.Count) { throw ('These files under app\ would not ship (their type is not in tools\Pantheon.Release.psm1): ' + ($left -join ', ')) }
 $pattern = 'C:\\Users\\|C:/Users/|/home/|\b192\.168\.\d+\.\d+|\b100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|ntfy\.sh/[A-Za-z0-9]|claude\.ai/(code/)?artifact'
 $hits = @()
 foreach ($rel in $files) {

@@ -7,7 +7,9 @@
 // (the owner, later the same day: "Do not show the Tektolyst artifact ways until a player has the Tektolyst artifact".)
 // Icons: the wiki's way icons (Focus<Way>(xBlack).png, 128 px in app/img/focus/<name>.png) inside the wiki's node frames
 // (FocusNodeHex / Ring / Ult: frame-hex.png and the rest), both drawn through a CSS mask so the page colours them.
-// Backgrounds: the wiki's tree pictures with the ways, lines and names taken out (app/img/focus/bg-<school>.jpg).
+// Backgrounds: the wiki's tree pictures with the ways, lines and names taken out (app/img/focus/bg-<school>.jpg), and
+// with the artifact the game's own larger picture, from the owner's Focus screen screenshots of 2026-12-04 cropped to
+// FOCUS_TREES' frame, cleaned the same way (bg-<school>-artifact.jpg).
 // A node is [way name, x, y] or [way name, x, y, 1] for the school's Tauron Strike (drawn larger).
 'use strict';
 
@@ -62,9 +64,11 @@ const FOCUS_WAYBOUND = ['Inner Gaze', 'Eternal Gaze', 'Rejuvenating Tides', 'End
 const FOCUS_SCHOOL_OF_POLARITY = { AP_ATTACK: 'Madurai', AP_DEFENSE: 'Vazarin', AP_TACTIC: 'Naramon', AP_POWER: 'Zenurik', AP_WARD: 'Unairu' };
 function focusIconUrl(name) { return '/img/focus/' + String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png'; }
 function focusFrameOf(name) { return /Tauron Strike$/.test(name) ? 'ult' : FOCUS_HEX.includes(name) ? 'hex' : 'ring'; }
-// A way's icon: its frame and its glyph, each a mask the page colours (CSS: .ft-icon).
+// A way's icon: its frame and its glyph, each a mask the page colours (CSS: .ft-icon), and behind them the hover
+// smoke, eight layers the CSS paints one over another (.ft-smoke).
 function focusIcon(name) {
-  return el('span', { class: 'ft-icon ft-frame-' + focusFrameOf(name), 'aria-hidden': 'true' }, el('i', { class: 'ft-frame' }), el('i', { class: 'ft-glyph', style: '--ft-glyph:url("' + focusIconUrl(name) + '")' }));
+  const smoke = el('span', { class: 'ft-smoke' }); for (let k = 0; k < 8; k++) smoke.append(el('b'));
+  return el('span', { class: 'ft-icon ft-frame-' + focusFrameOf(name), 'aria-hidden': 'true' }, smoke, el('i', { class: 'ft-frame' }), el('i', { class: 'ft-glyph', style: '--ft-glyph:url("' + focusIconUrl(name) + '")' }));
 }
 
 // A school's ways from the game data with what the account has of each: Map name -> { rec, level (-1: not unlocked),
@@ -148,7 +152,7 @@ function focusTreeScreen(school, opts) {
       const tip = n + ' (' + sc + ')' + (w ? ': ' + words(w) : '') + (w && w.universal ? ' Made universal: counts in every school.' : got.account ? ' Not made universal: counts only in ' + sc + '.' : '');
       return el('div', { class: 'ft-side-way' + (got.account ? (w && w.universal ? ' ft-unlocked' : ' ft-locked') : ''), title: tip, 'aria-label': tip }, focusIcon(n), el('span', {}, n));
     }));
-  const board = el('div', { class: 'ft-board ft-' + school.toLowerCase() + (withArtifact ? ' ft-with-artifact' : ''), style: 'aspect-ratio:' + T.w + ' / ' + T.h + ';background-image:url("/img/focus/bg-' + school.toLowerCase() + '.jpg")',
+  const board = el('div', { class: 'ft-board ft-' + school.toLowerCase() + (withArtifact ? ' ft-with-artifact' : ''), style: 'aspect-ratio:' + T.w + ' / ' + T.h + ';background-image:url("/img/focus/bg-' + school.toLowerCase() + (withArtifact ? '-artifact' : '') + '.jpg")',
     role: 'group', 'aria-label': school + '\'s Focus ways as the game lays them out', 'data-focus-tree': school }, svg, ...nodes);
   const note = (got.account ? 'Gold: the ways you have unlocked, with a mark for each rank held. Pale: not unlocked yet.' : 'Read your account to see which ways you have unlocked.')
     + (withArtifact ? '' : ' ' + (FOCUS_ARTIFACT_WAYS[school] || [])[0] + ' and the four ways that change it show once you have the ' + FOCUS_ARTIFACT[school] + ' Tektolyst Artifact (from Marie).');
