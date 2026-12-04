@@ -1,5 +1,11 @@
 # Version history
 
+## 0.1.10
+- New things the game's own item lists do not name yet get a guessed name, worked out from how the game names the things it already knows, and marked "(guessed)" wherever they appear. Mimir's "After a game update" lists every such thing you hold, with its guess and how sure it is.
+- Mission types read as the game names them on every page: Spy missions no longer show as "Intel", and Interception, Hijack, Defection, Disruption, Exterminate and Legacyte Harvest are named right.
+- Sortie conditions, Sortie bosses and factions read as the game names them ("Enemy Elemental Enhancement: Heat", "General Sargas Ruk", "Infested", "The Murmur").
+- Simaris's daily target is named by the enemy's name.
+
 ## 0.1.9
 - Things your account holds that the game's own item lists leave out now show by name: the 25 Peely Pix from Temporal Archimedea, the Legendary Core, the Jordas Golem key, the Vay Hek Frequency Triangulator blueprint, the Kaithe, the Plexus and the old sentinel precepts (Swift Deth, Striker, Warrior).
 - The Helminth's ability blueprints are named after the ability each one gives, such as "Shuriken (Helminth ability)".
