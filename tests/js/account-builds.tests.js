@@ -221,6 +221,19 @@
       rows[0].entry.season === 'RadioLegionIntermission16Syndicate' && G.buildCatalogue({ ExportNightwave: {} }).length === 0;
   });
 
+  T('game data: things accounts hold that DE lists nowhere get a name: the 25 Peely Pix, the Legendary Core, old precepts; a Helminth ability recipe is named after its ability', () => {
+    const G = window.PantheonGameData, rows = G.buildCatalogue({ ExportUpgrades: { ExportUpgrades: [{ uniqueName: '/Lotus/Upgrades/Mods/Fusers/LegendaryModFuser', name: 'Legendary Core (DE)' }] } });
+    const by = id => rows.find(r => r.id === id) || {};
+    const pix = rows.filter(r => r.category === 'Peely Pix');
+    const inv = { Recipes: [{ ItemType: '/Lotus/Types/Recipes/AbilityOverrides/AshShurikenBlueprint', ItemCount: 1 }, { ItemType: '/Lotus/Types/Recipes/AbilityOverrides/NoSuchBlueprint', ItemCount: 1 }] };
+    const cat = [{ id: '/Lotus/Powersuits/Ash/Ash', name: 'Ash', category: 'Warframe', entry: { abilities: [{ abilityUniqueName: '/Lotus/Powersuits/Ninja/Abilities/GlaiveAbility', abilityName: 'Shuriken' }] } }];
+    const bps = A.buildAccount(inv, cat).blueprints;
+    return pix.length === 25 && by('/Lotus/Upgrades/Stickers/AllowNecramechSummonSticker').name === 'Vintage Tech' && by('/Lotus/Upgrades/Stickers/StickerEnemyRifle').name === 'Through My Heart'
+      && by('/Lotus/Upgrades/Mods/Fusers/LegendaryModFuser').name === 'Legendary Core (DE)' && by('/Lotus/Types/Sentinels/SentinelPrecepts/BoomStick').name === 'Striker'
+      && G.groupOf(by('/Lotus/Types/Keys/TestKeyErisBoss')) === 'quests'
+      && bps.find(b => /AshShuriken/.test(b.type)).name === 'Shuriken (Helminth ability)' && bps.find(b => /NoSuch/.test(b.type)).name === 'NoSuchBlueprint';
+  });
+
   // Session s31: the Railjack's reactors. Shape as in the owner's inventory (2026-11-25, looked at read-only): repaired
   // parts in CrewShipWeaponSkins with a riven-like fingerprint string, the fitted ones by id in CrewShips[0].Configs[0].Skins.
   T('account: the Railjack\'s fitted reactor and its rolls (Zekti = Zetki, C = Mk III; Value / 0x3FFFFFFF)', () => {

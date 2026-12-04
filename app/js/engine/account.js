@@ -62,6 +62,61 @@
     '/Lotus/Upgrades/Mods/Warframe/AvatarPowerToHealthOnDeathMod': 'Quick Thinking', '/Lotus/Weapons/Tenno/Melee/MeleeTrees/StaffCmbOneMeleeTree': 'Clashing Forest',
     '/Lotus/Types/Friendly/Pets/BeastWeapons/AdarzaPetWeapon': 'Claws (Adarza Kavat)', '/Lotus/Types/Friendly/Pets/BeastWeapons/SmeetaPetWeapon': 'Claws (Smeeta Kavat)', '/Lotus/Types/Friendly/Pets/BeastWeapons/VascaPetWeapon': 'Claws (Vasca Kavat)', '/Lotus/Types/Friendly/Pets/BeastWeapons/ChesaPetWeapon': 'Claws (Chesa Kubrow)', '/Lotus/Types/Friendly/Pets/BeastWeapons/HurasPetWeapon': 'Claws (Huras Kubrow)', '/Lotus/Types/Friendly/Pets/BeastWeapons/RaksaPetWeapon': 'Claws (Raksa Kubrow)', '/Lotus/Types/Friendly/Pets/BeastWeapons/SahasaPetWeapon': 'Claws (Sahasa Kubrow)', '/Lotus/Types/Friendly/Pets/BeastWeapons/SunikaPetWeapon': 'Claws (Sunika Kubrow)', '/Lotus/Types/Friendly/Pets/BeastWeapons/HelminthPetWeapon': 'Claws (Helminth Charger)', '/Lotus/Types/Friendly/Pets/BeastWeapons/CrescentVulpaphylaPetWeapon': 'Claws (Crescent Vulpaphyla)', '/Lotus/Types/Friendly/Pets/BeastWeapons/PanzerVulpaphylaPetWeapon': 'Claws (Panzer Vulpaphyla)', '/Lotus/Types/Friendly/Pets/BeastWeapons/SlyVulpaphylaPetWeapon': 'Claws (Sly Vulpaphyla)', '/Lotus/Types/Friendly/Pets/BeastWeapons/MedjayPredasitePetWeapon': 'Claws (Medjay Predasite)', '/Lotus/Types/Friendly/Pets/BeastWeapons/PharaohPredasitePetWeapon': 'Claws (Pharaoh Predasite)', '/Lotus/Types/Friendly/Pets/BeastWeapons/VizierPredasitePetWeapon': 'Claws (Vizier Predasite)', '/Lotus/Types/Friendly/Pets/BeastWeapons/VenariPetWeapon': 'Claws (Venari)', '/Lotus/Types/Friendly/Pets/BeastWeapons/VenariPrimePetWeapon': 'Claws (Venari Prime)'
   };
+  // (s57) Each Helminth ability recipe (AbilityOverrides/<key>Blueprint) and the ability it makes, under /Lotus/Powersuits/:
+  // Public Export Plus (calamity-inc/warframe-public-export-plus, MIT), ExportRecipes' resultType, read 2026-12-04;
+  // 79 recipes, every one an ability DE's ExportWarframes names.
+  const HELMINTH_RECIPES = new Map((
+    'AlchemistVial=Alchemist/Abilities/AlchemistVialAbility AshShuriken=Ninja/Abilities/GlaiveAbility ' +
+    'AtlasPetrify=Brawler/Abilities/BrawlerGazeAbility BansheeSilence=Banshee/Abilities/SilenceAbility ' +
+    'BaruukLull=Pacifist/Abilities/PacifistWaveAbility ChoirEyes=Choir/Abilities/ChoirEyesAbility ' +
+    'ChromaElementalWard=Dragon/Abilities/DragonLuckAbility ' +
+    'ConcretePillar=ConcreteFrame/Abilities/ConcretePillarAbility ' +
+    'DagathVolley=Dagath/Abilities/DagathVolleyAbility DemonFrameHeal=DemonFrame/Abilities/DemonFrameHealAbility ' +
+    'EmberFireBlast=Ember/Abilities/FireBlastAbility EquinoxRestAndRage=YinYang/Abilities/YinYangTargetAbility ' +
+    'ExcaliburRadialBlind=Excalibur/Abilities/RadialBlindAbility FrostIceWave=Frost/Abilities/IceSpikeAbility ' +
+    'FrumentariusCloak=Frumentarius/Abilities/FrumentariusCloakAbility ' +
+    'GaraSpectrorage=Glass/Abilities/GlassFragmentAbility GarudaBloodAltar=Garuda/Abilities/GarudaSiphonAbility ' +
+    'GaussThermalSunder=Runner/Abilities/RunnerTransferAbility GeodeShards=Geode/Abilities/GeodeShardsAbility ' +
+    'GrendelNourish=Devourer/Abilities/DevourerConsumeAbility GyreSphere=Gyre/Abilities/GyreSphereAbility ' +
+    'HarrowCondemn=Priest/Abilities/PriestCondemnAbility ' +
+    'HelminthAmmoEfficiency=PowersuitAbilities/HelminthEfficiencyAbility ' +
+    'HelminthCompanion=PowersuitAbilities/HelminthCompanionAbility ' +
+    'HelminthEnergyShare=PowersuitAbilities/HelminthEnergyShareAbility ' +
+    'HelminthHack=PowersuitAbilities/HelminthHackAbility ' +
+    'HelminthMaxStatus=PowersuitAbilities/HelminthMaxStatusAbility ' +
+    'HelminthProcBlock=PowersuitAbilities/HelminthProcBlockAbility ' +
+    'HelminthShieldArmor=PowersuitAbilities/HelminthShieldArmorAbility ' +
+    'HelminthShields=PowersuitAbilities/HelminthShieldsAbility ' +
+    'HelminthSpeed=PowersuitAbilities/HelminthSpeedAbility ' +
+    'HelminthStatus=PowersuitAbilities/HelminthStatusAbility ' +
+    'HelminthStrength=PowersuitAbilities/HelminthStrengthAbility ' +
+    'HelminthStun=PowersuitAbilities/HelminthStunAbility ' +
+    'HelminthTreasure=PowersuitAbilities/HelminthTreasureAbility ' +
+    'HildrynPillage=IronFrame/Abilities/IronFrameStripAbility HopliteBash=Hoplite/Abilities/HopliteBashAbility ' +
+    'HydroidTempestBarrage=Pirate/Abilities/CannonBarrageAbility ' +
+    'InarosDesiccation=Sandman/Abilities/SandmanBlastAbility InkClone=Inkblot/Abilities/InkCloneAbility ' +
+    'IvaraQuiver=Ranger/Abilities/RangerQuiverAbility KhoraEnsnare=Khora/Abilities/KhoraTwirlAbility ' +
+    'KoumeiBlock=Koumei/Abilities/KoumeiBlockAbility LimboBanish=Magician/Abilities/BanishAbility ' +
+    'LokiDecoy=Loki/Abilities/DecoyAbility MagPull=Mag/Abilities/PullAbility ' +
+    'MesaShootingGallery=Cowgirl/Abilities/RussianRouletteAbility MirageEclipse=Harlequin/Abilities/LightAbility ' +
+    'NekrosTerrify=Necro/Abilities/TerrorTotemAbility NezhaFireWalker=Nezha/Abilities/NezhaTrailAbility ' +
+    'NidusLarva=Infestation/Abilities/InfestTendrilsAbility ' +
+    'NokkoPowerShroom=Nokko/Abilities/NokkoPowerShroomAbility NovaNullStar=AntiMatter/Abilities/NullStarAbility ' +
+    'NyxMindControl=Jade/Abilities/MindControlAbility OberonSmite=Paladin/Abilities/SmiteAbility ' +
+    'OctaviaResonator=Bard/Abilities/BardCharmAbility OraxiaEntangle=Oraxia/Abilities/OraxiaEntangleAbility ' +
+    'OrionBuff=SiriusOrion/Abilities/OrionBuffAbility PagemasterDeath=Pagemaster/Abilities/PagemasterDeathAbility ' +
+    'PaxTeleport=PaxDuviricus/Abilities/PaxTeleportAbility ' +
+    'ProteaDispenser=Odalisk/Abilities/OdaliskDispensaryAbility ' +
+    'RevenantReave=Revenant/Abilities/RevenantAfflictionAbility RhinoRoar=Rhino/Abilities/RhinoRoarAbility ' +
+    'SarynMolt=Saryn/Abilities/ShedAbility SentientStomp=Sentient/Abilities/SentientStompAbility ' +
+    'SiriusBuff=SiriusOrion/Abilities/SiriusBuffAbility TempleShred=Temple/Abilities/TempleShredAbility ' +
+    'TitaniaSpellbind=Fairy/Abilities/FairyDustAbility TrinityWellOflife=Trinity/Abilities/WellOfLifeAbility ' +
+    'ValkyrWarcry=Berserker/Abilities/BerserkerScreamAbility VaubanTeslaNervos=Trapper/Abilities/ZapTrapAbility ' +
+    'VoltShock=Volt/Abilities/ShockAbility WerewolfLeap=Werewolf/Abilities/WerewolfLeapAbility ' +
+    'WispBreachSurge=Wisp/Abilities/WispHarnessAbility WraithGloom=Wraith/Abilities/WraithGloomAbility ' +
+    'WukongDefy=MonkeyKing/Abilities/MonkeyDeathNewAbility XakuVoidRot=BrokenFrame/Abilities/BrokenRotAbility ' +
+    'YareliDisks=Yareli/Abilities/YareliDisksAbility ZephyrAirburst=Tengu/Abilities/TenguBurstAbility '
+  ).trim().split(' ').map(p => p.split('=')));
   // Name lookups from the catalogue rows (gamedata.js) plus frame abilities nested in ExportWarframes.
   function buildNames(catalogue) {
     const byId = new Map();
@@ -76,8 +131,11 @@
       for (const a of e.abilities || []) abilities.set(a.abilityUniqueName, a.abilityName);
       if (row.category === 'Helminth ability') abilities.set(row.id, row.name);
     }
+    // (s57) The Helminth's ability recipes (/Lotus/Types/Recipes/AbilityOverrides/RhinoRoarBlueprint) are in no list:
+    // each is named after the ability it makes (HELMINTH_RECIPES), whose name ExportWarframes gives.
+    const helminthRecipe = id => { const m = /\/AbilityOverrides\/(.+)Blueprint$/.exec(String(id || '')); const a = m && HELMINTH_RECIPES.get(m[1]); const n = a && abilities.get('/Lotus/Powersuits/' + a); return n ? n + ' (Helminth ability)' : null; };
     return {
-      name: id => (byId.get(id) || byId.get(String(id).replace('/Lotus/StoreItems/', '/Lotus/')) || {}).name || EXTRA_NAMES[id] || null,
+      name: id => (byId.get(id) || byId.get(String(id).replace('/Lotus/StoreItems/', '/Lotus/')) || {}).name || EXTRA_NAMES[id] || helminthRecipe(id) || null,
       category: id => (byId.get(id) || {}).category || null,
       frameOfBase: base => byParent.get(base) || null,
       act: short => (acts.get(short) || {}).name || null,

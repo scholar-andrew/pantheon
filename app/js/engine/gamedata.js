@@ -68,9 +68,56 @@
         if (made) row.name = made + ' Blueprint';
       }
     }
+    // (s57) Things accounts hold that the Public Export does not list, so they showed under their internal names.
+    // Each was checked (pantheon-notes developer/unnamed-account-items.md): the Peely Pix by their icon file
+    // (StickerNN.png, the same file the wiki's Temporal Archimedea table shows) and their numbers, read from the
+    // game's package files (calamity-inc/warframe-packages-bin-data); the rest by the game's own text for their tags
+    // (Public Export Plus, SpaceNinjaServer's dictionary) or, for the old precepts, the wiki's list of them.
+    // (Only beside the game's own item lists: a catalogue of other files alone stays as it is.)
+    const have = new Set(rows.map(r => r.id));
+    for (const [id, name, category, note] of files.ExportUpgrades ? UNLISTED : []) {
+      if (!have.has(id)) rows.push({ id, name, category, file: 'Pantheon', list: 'unlisted', entry: { uniqueName: id, name, description: note || '' } });
+    }
     rows.sort((a, b) => a.name.localeCompare(b.name));
     return rows;
   }
+  const PIX = (code, name, what) => ['/Lotus/Upgrades/Stickers/' + code, name, 'Peely Pix', 'A Peely Pix (Temporal Archimedea): ' + what];
+  const UNLISTED = [
+    PIX('AllowNecramechSummonSticker', 'Vintage Tech', 'summon a Necramech.'),
+    PIX('StickerEnemySmg', 'Doktor\'s Orders', 'an EFV-8 Mars as your secondary weapon.'),
+    PIX('RemoveStatusesOnHeavyAttackSticker', 'Reverse-O', 'a heavy attack hit moves your status effects onto enemies near you.'),
+    PIX('CreateChasingAntiMatterDropSticker', 'It Sees You', 'an Anti-Matter Drop chases you; a Pix Chip on success.'),
+    PIX('NPCReviveSticker', 'Panic Call', 'Minerva or Velimir revive you.'),
+    PIX('FreezePlayerOverTimeSticker', 'Optimism', 'Cold builds up on you until you freeze; a Pix Chip on success.'),
+    PIX('EjectButtonSticker', 'Slippery Customer', 'the first time you are downed you are moved to safety and revived.'),
+    PIX('StickerSporePrimer', 'Catscratch Fever', 'Saryn\'s Spores on an enemy near you every so often.'),
+    PIX('ElementalAmmoChanceOnEximusKillSticker', 'Super Scavenger', 'Eximus kills may drop an Elemental Ammo Pack.'),
+    PIX('StickerEnemyMelee', 'Only Knives', 'Dual Viciss as your melee weapon.'),
+    PIX('DropSpecialItemChanceOnWeakpointKillSticker', 'Argon Combo #2', 'weak-point kills drop more orbs, ammo and pickups.'),
+    PIX('WeaponColdDamageSticker', 'XL Frosty', 'Cold damage on primary and secondary weapons.'),
+    PIX('ToxinProcOnDamageSticker', 'Old Pizza', 'a chance of Toxin on you when hit; a Pix Chip on success.'),
+    PIX('AllowThermianRpgSummonSticker', 'Wakeup Call', 'a Thermian RPG on the Gear Wheel.'),
+    PIX('DropHealingBurgerChanceSticker', 'Burgerfest', 'enemies may drop Argon Burger Boxes that heal.'),
+    PIX('NullStarOnWeakpointKillSticker', 'Spinnin\' Around', 'weak-point kills give Null Stars.'),
+    PIX('DeathPreventionOnKillsSticker', 'Hi-Score', 'points for kills buy bonus revives.'),
+    PIX('StickerEnemyShotgun', 'Resolutions', 'a Purgator 1 as your primary weapon.'),
+    PIX('CreateShieldOnHeavySlamSticker', 'Crushing Chills', 'heavy slams make Snow Globes.'),
+    PIX('DropEfervonGrenadeChanceSticker', 'Fly, Fly!', 'enemies may drop grenades that clear Hell-Scrubbers.'),
+    PIX('ToxinGasResistanceOnHealthOrbSticker', 'Breathless', 'resistance to Gas and Toxin, longer with Health Orbs.'),
+    PIX('StickerEnemyRifle', 'Through My Heart', 'an EFV-5 Jupiter as your primary weapon.'),
+    PIX('AvatarKnockdownResistanceSticker', 'Going Steady', 'chance to resist knockdown.'),
+    PIX('DecoyOnDamagedSticker', 'Too Hot', 'a Molt clone when you are hurt at low health.'),
+    PIX('SuperGlideParkourSticker', 'Walking on Air', 'longer aim glide and wall latch.'),
+    ['/Lotus/Upgrades/Mods/Fusers/LegendaryModFuser', 'Legendary Core', 'Resource', 'Raises a mod to its highest rank.'],
+    ['/Lotus/Types/Keys/TestKeyErisBoss', 'Jordas Golem Assassinate', 'Quest or key', 'The key to the Jordas Golem\'s assassination, from The Jordas Precept.'],
+    ['/Lotus/Types/Keys/VeyHekKeyBlueprint', 'Vay Hek Frequency Triangulator Blueprint', 'Blueprint', ''],
+    ['/Lotus/Types/NeutralCreatures/ErsatzHorse/ErsatzHorsePowerSuit', 'Kaithe', 'Special', 'The Drifter\'s steed in Duviri.'],
+    ['/Lotus/Types/Game/CrewShip/RailJack/DefaultHarness', 'Plexus', 'Special', 'The Railjack\'s Plexus.'],
+    ['/Lotus/Types/Sentinels/SentinelPrecepts/SwiftDeth', 'Swift Deth', 'Mod', 'Dethcube\'s old attack precept, replaced by Assault Mode in Update 24.0.'],
+    ['/Lotus/Types/Sentinels/SentinelPrecepts/BoomStick', 'Striker', 'Mod', 'Carrier\'s old attack precept, replaced by Assault Mode in Update 24.0.'],
+    ['/Lotus/Types/Sentinels/SentinelPrecepts/Warrior', 'Warrior', 'Mod', 'Wyrm\'s old attack precept, replaced by Assault Mode in Update 24.0.'],
+    ['/Lotus/Types/Sentinels/SentinelPrecepts/TnCrossAttack', 'Taxon\'s attack precept', 'Mod', 'Taxon\'s old attack precept (its name was not found).']
+  ];
 
   // The kinds a search can be narrowed to (Mimir's filter tabs, plan 22 step 3), in the order shown. Every catalogue
   // row belongs to exactly one (groupOf); 'all' is every row.
