@@ -49,7 +49,7 @@
     const here = by(W.tabs(world, NOW + 3 * DAY, opts), 'alerts');
     return ev.text === 'Ghoul Purge' && ev.detail === 'Sol Node228 · 68% left · Opticor' && ev.bar === 0.68 && ev.to === NOW + 19 * DAY &&
       q.map(r => r.text + '=' + r.detail).join(';') === 'Jade Shadows=started;The Waverider=not started' &&
-      al.length === 2 && al[1].text === 'Territory - Corpus' && al[1].detail === 'Hydra (Pluto) · 3 Exilus Adapter' && al[1].to === NOW + 2 * HOUR && al[1].done === null &&
+      al.length === 2 && al[1].text === 'Interception - Corpus' && al[1].detail === 'Hydra (Pluto) · 3 Exilus Adapter' && al[1].to === NOW + 2 * HOUR && al[1].done === null &&
       al[0].text === 'Baro Ki\'Teer' && al[0].detail === 'on his way to Earth HUB' && al[0].from === NOW + 2 * DAY && al[0].counted === false &&
       here.count === 1 && here.rows.length === 1 && here.rows[0].detail === 'Earth HUB · 1 things for sale' && here.rows[0].to === NOW + 4 * DAY &&
       !by(W.tabs(world, NOW, Object.assign({}, opts, { quests: null })), 'quests');
@@ -75,17 +75,17 @@
       sy.map(r => r.stance + (r.counted ? '+' : '-')).join() === 'friendly+,friendly+,hostile-' && by(t, 'syndicates').count === 2 &&
       all.count === 3 && all.rows[2].group === 'Red Veil' && all.rows[2].text === 'Sol Node7' && all.rows[2].stance === '' &&
       turned.rows.map(r => r.group).join() === 'Red Veil,Steel Meridian,Steel Meridian' && turned.count === 1 &&
-      fi.map(r => r.text + '|' + r.detail + '|' + r.hard).join(';') === 'Excavate - Corpus|Lith fissure · Hydra (Pluto)|false;Mobile Defense - Grineer|Lith fissure · Galatea (Neptune)|true;Defense - Grineer|Neo fissure · Rhea (Saturn)|false' &&
+      fi.map(r => r.text + '|' + r.detail + '|' + r.hard).join(';') === 'Excavation - Corpus|Lith fissure · Hydra (Pluto)|false;Mobile Defense - Grineer|Lith fissure · Galatea (Neptune)|true;Defense - Grineer|Neo fissure · Rhea (Saturn)|false' &&
       fi[0].to === NOW + 18 * MIN && old.count === 5 && old.rows[0].text === 'Lith fissures' && old.rows[1].hard === true;
   });
 
   T('the Sortie and the Archon Hunt list their three missions with levels and conditions, ticked as far as the account shows', () => {
     const t = W.tabs(world, NOW, opts), so = by(t, 'sortie'), ar = by(t, 'archon'), blind = by(W.tabs(world, NOW, {}), 'sortie');
     const missions = t0 => t0.rows.filter(r => !r.group);
-    return so.note === 'Ruk · 1 of 3 missions' && so.to === NOW + 8 * HOUR && missions(so).map(r => r.text + '|' + r.detail + '|' + r.done).join(';') ===
-        'Rescue (50-60)|Rhea (Saturn) · Conditions: Secondary Only|true;Sabotage (65-80)|Olympus (Mars) · Conditions: Elemental Buff|false;Defense (80-100)|Sol Node7|false' &&
-      ar.note === 'Archon Boreal · Azure Archon Shard · done' && missions(ar).length === 3 && missions(ar).every(r => r.done === true) && ar.rows[2].text === 'Archon Hunt: Assassination (145-150)' && ar.rows[0].text === 'Archon Hunt: Intel (130-135)' &&
-      blind.note === 'Ruk' && blind.rows.every(r => r.done === null) && so.count === 1 && !so.allDone && ar.count === 0 && ar.allDone === true && W.missionsDone({ done: true }) === 3 && W.missionsDone({ detail: '2 of 3 missions' }) === 2 && W.missionsDone(null) === null;
+    return so.note === 'General Sargas Ruk · 1 of 3 missions' && so.to === NOW + 8 * HOUR && missions(so).map(r => r.text + '|' + r.detail + '|' + r.done).join(';') ===
+        'Rescue (50-60)|Rhea (Saturn) · Conditions: Weapon Restriction: Pistol Only|true;Sabotage (65-80)|Olympus (Mars) · Conditions: Elemental Buff|false;Defense (80-100)|Sol Node7|false' &&
+      ar.note === 'Archon Boreal · Azure Archon Shard · done' && missions(ar).length === 3 && missions(ar).every(r => r.done === true) && ar.rows[2].text === 'Archon Hunt: Assassination (145-150)' && ar.rows[0].text === 'Archon Hunt: Spy (130-135)' &&
+      blind.note === 'General Sargas Ruk' && blind.rows.every(r => r.done === null) && so.count === 1 && !so.allDone && ar.count === 0 && ar.allDone === true && W.missionsDone({ done: true }) === 3 && W.missionsDone({ detail: '2 of 3 missions' }) === 2 && W.missionsDone(null) === null;
   });
 
   T('the reward pools sit under the missions: the Sortie\'s with the drop table\'s chances, the hunt\'s as the game lists it, what the account got ticked', () => {
@@ -119,7 +119,7 @@
     const off = W.tabs(w2, NOW, Object.assign({}, opts, { extras: Object.assign({}, extras, { setting: 'off' }) }));
     const late = W.tabs(w2, NOW, Object.assign({}, opts, { extras: Object.assign({}, extras, { bounties: Object.assign({}, extras.bounties, { to: NOW - MIN }) }) }));
     const zar = syn.rows.find(r => /^Zariman bounties/.test(r.group || '')), hex = syn.rows.find(r => /bounties \(the Hex\)$/.test(r.group || ''));
-    return /Missions: Capture, Territory for 3 .+; Exterminate, Defense for 3 /.test(inv.rows[0].detail) && /browse\.wf/.test(inv.note) &&
+    return /Missions: Capture, Interception for 3 .+; Exterminate, Defense for 3 /.test(inv.rows[0].detail) && /browse\.wf/.test(inv.note) &&
       !!zar && /Grineer on board$/.test(zar.group) && zar.text === 'Rhea (Saturn)' && zar.detail === 'Challenge: Find Melica Cache' && zar.to === NOW + HOUR &&
       !!hex && hex.text === 'Olympus (Mars)' && hex.detail === 'Challenge: Ability Kill \u00b7 with Aoi' && /browse\.wf/.test(syn.note) &&
       !/Missions:/.test(by(off, 'invasions').rows[0].detail) && !by(off, 'syndicates').rows.some(r => /bounties/.test(r.group || '')) && !by(off, 'invasions').note &&
@@ -172,7 +172,7 @@
     const three = t0 => t0.rows.filter(r => !r.group).map(r => r.done ? 'y' : 'n').join('');
     return al.count === 0 && al.allDone === true && al.rows[1].done === true && al.rows[1].counted === false &&
       by(plain, 'alerts').count === 1 && by(plain, 'alerts').rows[1].done === false && !by(plain, 'alerts').allDone &&
-      three(so) === 'yyn' && so.count === 1 && so.note === 'Ruk · 2 of 3 missions' && three(ar) === 'yyy' && ar.count === 0 && ar.allDone === true && /· done$/.test(ar.note) &&
+      three(so) === 'yyn' && so.count === 1 && so.note === 'General Sargas Ruk · 2 of 3 missions' && three(ar) === 'yyy' && ar.count === 0 && ar.allDone === true && /· done$/.test(ar.note) &&
       three(by(plain, 'sortie')) === 'nnn' && by(plain, 'archon').count === 1 &&
       sy.rows.map(r => r.done === true ? 'y' : '-').join('') === '-y-' && sy.count === 1 && by(plain, 'syndicates').count === 2 &&
       inv.count === 1 && inv.rows[0].done === true && inv.rows[0].counted === false && /^You: reward earned for the Grineer/.test(inv.rows[0].you) && inv.rows[1].done === false && inv.rows[1].you === 'You: 1 of 3 wins for the Corpus' &&
@@ -182,6 +182,19 @@
   T('the next change is the nearest end or start among the tabs and their rows', () => {
     const t = W.tabs(world, NOW, opts);
     return W.nextChange(t, NOW) === NOW + 18 * MIN && W.nextChange(W.tabs(world, NOW + 40 * MIN, opts), NOW + 40 * MIN) === NOW + 2 * HOUR && W.nextChange([], NOW) === 0;
+  });
+  T('mission types read as the game shows them: Spy (not "Intel"), Interception, Hijack, Defection, Disruption, Exterminate, Legacyte Harvest; a new code reads as written', () => {
+    const K = window.PantheonKairos, n = c => K.missionType(c);
+    return n('MT_INTEL') === 'Spy' && n('MT_TERRITORY') === 'Interception' && n('MT_RETRIEVAL') === 'Hijack' && n('MT_EVACUATION') === 'Defection' && n('MT_ARTIFACT') === 'Disruption'
+      && n('MT_EXTERMINATION') === 'Exterminate' && n('MT_ENDLESS_CAPTURE') === 'Legacyte Harvest' && n('MT_VOID_CASCADE') === 'Void Cascade' && n('MT_SURVIVAL') === 'Survival'
+      && n('MT_MOBILE_DEFENSE') === 'Mobile Defense' && n('MT_HELL_SCRUB') === 'Hell Scrub';
+  });
+  T('factions, Sortie bosses and Sortie conditions read as the game names them; FC_MITW is The Murmur (the owner); a new code reads as written', () => {
+    const K = window.PantheonKairos;
+    return K.factionName('FC_INFESTATION') === 'Infested' && K.factionName('FC_MITW') === 'The Murmur' && K.factionName('FC_GRINEER') === 'Grineer' && K.factionName('FC_TAU_HOST') === 'Tau Host'
+      && K.bossName('SORTIE_BOSS_HEK') === 'Councilor Vay Hek' && K.bossName('SORTIE_BOSS_INFALAD') === 'Mutalist Alad V' && K.bossName('SORTIE_BOSS_AMAR') === 'Archon Amar'
+      && K.sortieCondition('SORTIE_MODIFIER_FIRE') === 'Enemy Elemental Enhancement: Heat' && K.sortieCondition('SORTIE_MODIFIER_POISON') === 'Enemy Elemental Enhancement: Toxin'
+      && K.sortieCondition('SORTIE_MODIFIER_SECONDARY_ONLY') === 'Weapon Restriction: Pistol Only' && K.sortieCondition('SORTIE_MODIFIER_NEW_THING') === 'New Thing';
   });
   // (s57) Ready for the Tau update: a faction or kind of mission the lists do not know is named from the live world.
   T('names for unknown faction and mission numbers are learned from the world: a fissure or alert names its node\'s mission type, an invasion its node\'s faction; known numbers are left alone', () => {

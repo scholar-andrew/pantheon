@@ -29,7 +29,7 @@
     type: { label: 'Mission type', get: m => m.missionType || 'unknown', name: (v, c) => (c.typeLabel ? c.typeLabel(v) : '') || v },
     node: { label: 'Node', get: m => m.node || 'unknown', name: (v, c, m) => { const n = c.nodeOf && c.nodeOf({ node: v, name: m && m.name, planet: m && m.planet }); return n ? n.name + ' (' + n.planet + ')' : v; } },
     planet: { label: 'Planet', get: (m, c) => { const n = c.nodeOf && c.nodeOf(m); return (n && n.planet) || m.planet || 'unknown'; } },
-    faction: { label: 'Faction', get: m => m.faction ? titleCase(String(m.faction).replace(/^FC_/, '').replace(/_/g, ' ')) : 'unknown' },
+    faction: { label: 'Faction', get: m => m.faction ? ((typeof window !== 'undefined' && window.PantheonKairos ? window.PantheonKairos.factionName(m.faction) : '') || titleCase(String(m.faction).replace(/^FC_/, '').replace(/_/g, ' '))) : 'unknown' },
     mode: { label: 'Mode', get: modeOf },
     squad: { label: 'Squad', get: m => (m.squadMax || 1) <= 1 ? 'Solo' : 'Squad of ' + m.squadMax },
     // ctx.presetOf (optional): the recorded preset, else the saved preset matched by gear (R145).

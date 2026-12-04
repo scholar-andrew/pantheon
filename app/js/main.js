@@ -639,6 +639,12 @@ let dropIndex = null; // item name -> where it drops
 let auditIndex = null;     // P2.5: DE's own drop tables (DeDrops), indexed for the reward audit
 let communityDrops = null; // WFCD's copy (Drops), kept to compare with DE's tables
 let catalogueById = null;  // game-data row by unique name
+let namerModel = null;     // (s57) PantheonNamer's model of DE's naming, learned from the catalogue
+// A guessed name for a path the catalogue does not name, marked as a guess; null when there is none.
+function guessedName(id) {
+  const g = namerModel && id ? PantheonNamer.guess(namerModel, id) : null;
+  return g ? g.name + ' (guessed' + (g.kind ? ': ' + g.kind.toLowerCase() : '') + ')' : null;
+}
 
 async function loadWiki() {
   if (wiki) return wiki;
@@ -729,6 +735,8 @@ async function loadCatalogue() {
   auditIndex = deDrops ? PantheonAudit.buildDeIndex(deDrops) : null;
   communityDrops = drops;
   catalogueById = new Map(catalogue.map(r => [r.id, r]));
+  // (s57) DE's naming learned from the catalogue, for things it does not name yet (PantheonNamer).
+  namerModel = typeof PantheonNamer !== 'undefined' ? PantheonNamer.learn(catalogue) : null;
   // (s57) Varzia's relics, when her stock has been read already (kairos.js does it again whenever it is read).
   if (typeof kairosVarziaRelics === 'function') PantheonDrops.markOnSale(dropIndex, kairosVarziaRelics());
   gameFiles = files;
@@ -890,7 +898,7 @@ async function refreshAccounts() {
       try {
         const cat = await loadCatalogue();
         const inv = await api('/api/account/file?key=' + meta.key + '&name=inventory.json');
-        account = PantheonAccount.buildAccount(inv, cat);
+        account = PantheonAccount.buildAccount(inv, cat, { guess: guessedName });
         accountInventory = inv;
         accountProblem = '';
         accountHistory = (await api('/api/account/history?key=' + meta.key)).history || [];
@@ -1303,14 +1311,11 @@ function renderMuninn() {
 // ---------- Play log (S3, EE.log) ----------
 const KIND_LABEL = { orbiter: 'Orbiter', hub: 'Hub', dojo: 'Dojo', railjack: 'Railjack', 'open world': 'Open world', duviri: 'Duviri', quest: 'Quest', mission: 'Mission', other: 'Other' };
 const MISSION_KINDS = ['mission', 'open world', 'railjack', 'duviri', 'quest'];
-// DE's internal mission type names that differ from what the game shows (MT_ARTIFACT confirmed on the owner's
-// Disruption alert, 2026-11-23); the rest read as written.
-const MISSION_TYPE_NAMES = { MT_ARTIFACT: 'Disruption', MT_TERRITORY: 'Interception', MT_RETRIEVAL: 'Hijack', MT_EVACUATION: 'Defection',
-  MT_INTEL: 'Spy', MT_EXCAVATE: 'Excavation', MT_LANDSCAPE: 'Free roam', MT_ARENA: 'Rathuum', MT_RACE: 'Rush', MT_CORRUPTION: 'Void Flood', MT_ENDLESS_CAPTURE: 'Void Cascade' };
+// DE's internal mission type names as the game shows them: one list for every page (PantheonKairos.missionType, s57;
+// MT_ARTIFACT confirmed on the owner's Disruption alert, 2026-11-23).
 function missionTypeLabel(t) {
   if (!t || t === 'MT_PVP') return '';   // hubs report MT_PVP
-  if (MISSION_TYPE_NAMES[t]) return MISSION_TYPE_NAMES[t];
-  return String(t).replace(/^MT_/, '').toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  return PantheonKairos.missionType(t);
 }
 function placeLabel(a) {
   if (a.name) return a.name + (a.planet ? ' (' + a.planet + ')' : '');
@@ -1367,7 +1372,7 @@ function renderNorns() {
     const lineEl = l => el('li', { class: 'reward-item', title: l.before.toLocaleString() + (l.unit || '') + ' → ' + l.after.toLocaleString() + (l.unit || '') }, changePicture(l), (l.kind === 'invig' || l.kind === 'nwact') ? l.label : signed(l.change, l.unit) + ' ' + l.label.replace(/ \(%\)$/, ''));
     // Each read's lines, worked out once; the controls only choose among them.
     const reads = accountHistory.slice(0, 20).map(record => ({ at: record.at, first: !!record.first,
-      lines: record.first ? [] : PantheonAccount.describeChanges(record, catalogue, 0, { itemName }).filter(l => l.change !== 0) }));
+      lines: record.first ? [] : PantheonAccount.describeChanges(record, catalogue, 0, { itemName, guess: guessedName }).filter(l => l.change !== 0) }));
     const glanceWrap = el('ul', { class: 'plain tl-list tl-side no-names' }), cards = el('div', { class: 'norns-cards' });
     const draw = () => {
       const filtering = nornsView.show !== 'all' || nornsView.words.trim() !== '', cap = filtering ? 60 : 15;
@@ -1447,7 +1452,7 @@ function ruleSetTag(m) { return m.variant && m.variant !== 'normal' && !MODE_VAR
 // An item's name from its type path (catalogue row id = unique name), else the path's last part.
 function itemTypeName(t) {
   const row = catalogue ? catalogue.find(r => r.id === t) : null;
-  return row ? row.name : String(t || '').split('/').pop().replace(/([a-z])([A-Z])/g, '$1 $2');
+  return row ? row.name : (guessedName(t) || String(t || '').split('/').pop().replace(/([a-z])([A-Z])/g, '$1 $2'));
 }
 function fixedRewardText(m) {
   const list = items => (items || []).map(it => (it.count || 1).toLocaleString() + ' ' + itemTypeName(it.itemType)).join(', ');
@@ -1475,12 +1480,12 @@ function missionKindText(m, ledger) {
   const k = PantheonAudit.missionKind(m);
   return k ? k.label.charAt(0).toUpperCase() + k.label.slice(1) + (k.from === 'words' ? ' (going by its name)' : '') : '';
 }
-function factionLabel(f) { return f ? String(f).replace(/^FC_/, '').toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : '—'; }
+function factionLabel(f) { return f ? PantheonKairos.factionName(f) : '—'; }
 
 // P2: inventory changes across a mission (from the snapshots before and after it), named by describeChanges.
 function changeLines(changes, limit) {
   // (Per-item XP and invigoration times are not rewards: "What you used" has the XP, s38.)
-  let lines = PantheonAccount.describeChanges({ changes: changes || {} }, catalogue).filter(l => l.kind !== 'xp' && l.kind !== 'invig');
+  let lines = PantheonAccount.describeChanges({ changes: changes || {} }, catalogue, 0, { guess: guessedName }).filter(l => l.kind !== 'xp' && l.kind !== 'invig');
   // R147: Nightwave acts done in the window are named on the Nightwave standing line, not listed as +1s.
   const acts = lines.filter(l => l.kind === 'nwact' && l.change > 0).map(l => l.label.replace(/^Nightwave act done: /, ''));
   if (lines.some(l => l.kind === 'nwact')) {

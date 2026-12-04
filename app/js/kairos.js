@@ -75,7 +75,7 @@ function kairosRewardList(list) {
 }
 // A faction by its emblem and name (plan 22), or its name alone where the emblem helper is not loaded.
 function kairosFactionMark(code) { const n = kairosFaction(code); return typeof factionBadge === 'function' ? factionBadge(n, 's') : n; }
-function kairosFaction(code) { return code ? String(code).replace(/^FC_/, '').toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).replace(/^Infestation$/, 'Infested') : '?'; }
+function kairosFaction(code) { return code ? PantheonKairos.factionName(code) : '?'; }
 function kairosProgressSection(world, now) {
   const wantedIds = new Set(kairosWanted().map(w => String(w.id).replace('/Lotus/StoreItems/', '/Lotus/')));
   const p = PantheonKairos.progress(world, now, { isWanted: id => wantedIds.has(String(id).replace('/Lotus/StoreItems/', '/Lotus/')) });
@@ -118,7 +118,7 @@ function kairosProgressSection(world, now) {
   for (const a of p.alerts) {
     const place = kairosNode(a.node) || a.node || 'An alert';
     cards.push(el('div', { class: 'prog-card' }, el('h3', {}, 'Alert: ' + place),
-      el('div', { class: 'sides' }, el('span', {}, PantheonKairos.plainCode(a.type, /^MT_/)), el('span', {}, a.to ? 'ends ' + kairosIn(a.to, now) : '')),
+      el('div', { class: 'sides' }, el('span', {}, PantheonKairos.missionType(a.type)), el('span', {}, a.to ? 'ends ' + kairosIn(a.to, now) : '')),
       a.timeShare == null ? '' : kairosBar(a.timeShare, place + ': time gone'),
       el('p', {}, 'Reward: ', kairosRewardList(a.rewards)), el('p', { class: 'dim' }, 'The bar shows how much of its time has passed.')));
   }
@@ -164,7 +164,13 @@ function kairosGameLine(now) {
 // What the game shows done (plan 21): from the inventory's facts (buildAccount().kairos) and the world state.
 function kairosGame(world, now) {
   const facts = typeof account !== 'undefined' && account ? account.kairos : null;
-  return PantheonKairos.fromGame(facts, world, now);
+  return PantheonKairos.fromGame(facts, world, now, { enemyName: kairosEnemyName });   // (s57) Simaris's target by the enemy's name
+}
+// (s57) An enemy's name by its game path, from the wiki's enemy table (InternalName); null when it is not there.
+let kairosEnemyIndex = null;
+function kairosEnemyName(path) {
+  if (!kairosEnemyIndex && typeof wiki !== 'undefined' && wiki && wiki.enemies) { kairosEnemyIndex = new Map(); for (const [name, e] of Object.entries(wiki.enemies)) { const id = e && e.General && e.General.InternalName; if (id && !kairosEnemyIndex.has(id)) kairosEnemyIndex.set(id, name); } }
+  return kairosEnemyIndex ? kairosEnemyIndex.get(String(path || '').replace('/Lotus/StoreItems/', '/Lotus/')) || null : null;
 }
 // The Circuit's tiers as small marks: filled when reached, a diamond for an Incarnon adapter reward (named on hover).
 function kairosTiers(tiers) {
@@ -411,8 +417,8 @@ function renderKairos() {
     }));
     const chips = (label, words) => el('div', { class: 'world-chips' }, el('span', { class: 'figure-name' }, label), ...words.map(w => el('span', { class: 'world-task' }, w)));
     const extra = [];
-    if (world.sortie && (world.sortie.missions || []).length) extra.push(chips('Sortie', world.sortie.missions.map(m => K.plainCode(m.type, /^MT_/) + (kairosNode(m.node) ? ' at ' + kairosNode(m.node) : '') + (m.modifier ? ' (' + K.plainCode(m.modifier, /^SORTIE_MODIFIER_/) + ')' : ''))));
-    if (world.archon && (world.archon.missions || []).length) extra.push(chips('Archon Hunt', world.archon.missions.map(m => K.plainCode(m.type, /^MT_/) + (kairosNode(m.node) ? ' at ' + kairosNode(m.node) : ''))));
+    if (world.sortie && (world.sortie.missions || []).length) extra.push(chips('Sortie', world.sortie.missions.map(m => K.missionType(m.type) + (kairosNode(m.node) ? ' at ' + kairosNode(m.node) : '') + (m.modifier ? ' (' + K.sortieCondition(m.modifier) + ')' : ''))));
+    if (world.archon && (world.archon.missions || []).length) extra.push(chips('Archon Hunt', world.archon.missions.map(m => K.missionType(m.type) + (kairosNode(m.node) ? ' at ' + kairosNode(m.node) : ''))));
     if (world.deal) extra.push(chips('Darvo\'s deal', [kairosItemName(world.deal.item) + (world.deal.price ? ' for ' + world.deal.price + ' platinum' : '')]));
     const rewards = new Map();
     for (const inv of world.invasions || []) for (const r of inv.rewards || []) { const n = kairosItemName(r.item); rewards.set(n, (rewards.get(n) || 0) + 1); }

@@ -57,7 +57,7 @@
     const t = K.timeline(world, NOW), by = id => t.find(e => e.id === id);
     const away = K.timeline(Object.assign({}, world, { trader: { node: 'EarthHUB', from: NOW + 3 * DAY, to: NOW + 5 * DAY, items: [] } }), NOW).find(e => e.id === 'baro');
     return t.every((e, i) => i === 0 || (e.from || e.to) >= (t[i - 1].from || t[i - 1].to)) && t[0].id === 'deal' && by('daily').to === MONDAY + 3 * DAY && by('weekly').to === MONDAY + WEEK &&
-      by('sortie').detail === 'Alad' && /Archon Boreal \(Azure Archon Shard\)/.test(by('archon').detail) && /Garuda, Baruuk/.test(by('circuit').detail) && /Lex, Ceramic Dagger/.test(by('circuit').detail) &&
+      by('sortie').detail === 'Alad V' && /Archon Boreal \(Azure Archon Shard\)/.test(by('archon').detail) && /Garuda, Baruuk/.test(by('circuit').detail) && /Lex, Ceramic Dagger/.test(by('circuit').detail) &&
       by('baro').name === 'Baro Ki\'Teer leaves' && by('baro').to === NOW + DAY && by('booster0').name === 'Double resources picked up' && /20% off, 95 of 100 left/.test(by('deal').detail) &&
       away.name === 'Baro Ki\'Teer arrives' && away.from === NOW + 3 * DAY && away.to === 0 && K.timeline(null, NOW).map(e => e.id).join() === 'daily,weekly';
   });

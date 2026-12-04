@@ -77,13 +77,39 @@
   const BOSS = { SORTIE_BOSS_AMAR: 'Archon Amar', SORTIE_BOSS_NIRA: 'Archon Nira', SORTIE_BOSS_BOREAL: 'Archon Boreal' };
   const SHARD = { SORTIE_BOSS_AMAR: 'Crimson', SORTIE_BOSS_NIRA: 'Amber', SORTIE_BOSS_BOREAL: 'Azure' };
   const ARCHON_ORDER = ['SORTIE_BOSS_AMAR', 'SORTIE_BOSS_NIRA', 'SORTIE_BOSS_BOREAL'];
-  // "SORTIE_BOSS_ALAD" -> "Alad"; "MT_INTEL" -> "Intel"; "CeramicDagger" -> "Ceramic Dagger".
+  // "SORTIE_BOSS_ALAD" -> "Alad"; "MT_HELL_SCRUB" -> "Hell Scrub"; "CeramicDagger" -> "Ceramic Dagger".
   function plainCode(code, prefix) {
     const s = String(code || '').replace(prefix || /^$/, '');
     if (/^[A-Z0-9_]+$/.test(s)) return s.toLowerCase().split('_').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
     return s.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
   }
-  function bossName(code) { return BOSS[code] || plainCode(code, /^SORTIE_BOSS_/); }
+  // (s57) DE's mission type codes and the names the game shows: WFCD's warframe-worldstate-data (data/missionTypes.json,
+  // read 2026-12-04), except Exterminate, which the Star Chart says where that list has "Extermination". A code not here
+  // (a new mode) reads as written: "MT_HELL_SCRUB" -> "Hell Scrub". "MT_INTEL" was shown as "Intel" (the owner, s57).
+  const MISSION_TYPES = { MT_ARENA: 'Rathuum', MT_ARTIFACT: 'Disruption', MT_DISRUPTION: 'Disruption', MT_CORRUPTION: 'Void Flood', MT_EVACUATION: 'Defection',
+    MT_EXCAVATE: 'Excavation', MT_EXTERMINATION: 'Exterminate', MT_INTEL: 'Spy', MT_LANDSCAPE: 'Free Roam', MT_PURIFY: 'Infested Salvage', MT_PVP: 'Conclave',
+    MT_RETRIEVAL: 'Hijack', MT_SECTOR: 'Dark Sector', MT_TERRITORY: 'Interception', MT_VOID_CASCADE: 'Void Cascade', MT_ENDLESS_CAPTURE: 'Legacyte Harvest',
+    MT_RACE: 'Rush', MT_DEFAULT: '' };
+  function missionType(code) { const c = String(code || ''); return Object.prototype.hasOwnProperty.call(MISSION_TYPES, c) ? MISSION_TYPES[c] : plainCode(c, /^MT_/); }
+  // (s57) The game's names for the world state's other codes, from WFCD's warframe-worldstate-data (factionsData.json,
+  // sortieData.json, read 2026-12-04); the owner's word for FC_MITW ("The Murmur", as Pantheon names that faction
+  // everywhere else). A code not here reads as written.
+  const FACTIONS = { FC_INFESTATION: 'Infested', FC_MITW: 'The Murmur' };
+  function factionName(code) { const c = String(code || ''); return FACTIONS[c] || plainCode(c, /^FC_/); }
+  const SORTIE_BOSSES = { SORTIE_BOSS_HYENA: 'Hyena Pack', SORTIE_BOSS_KELA: 'Kela De Thaym', SORTIE_BOSS_VOR: 'Captain Vor', SORTIE_BOSS_RUK: 'General Sargas Ruk',
+    SORTIE_BOSS_HEK: 'Councilor Vay Hek', SORTIE_BOSS_KRIL: 'Lech Kril', SORTIE_BOSS_TYL: 'Tyl Regor', SORTIE_BOSS_JACKAL: 'Jackal', SORTIE_BOSS_ALAD: 'Alad V',
+    SORTIE_BOSS_AMBULAS: 'Ambulas', SORTIE_BOSS_NEF: 'Nef Anyo', SORTIE_BOSS_RAPTOR: 'Raptor', SORTIE_BOSS_PHORID: 'Phorid', SORTIE_BOSS_LEPHANTIS: 'Lephantis',
+    SORTIE_BOSS_INFALAD: 'Mutalist Alad V', SORTIE_BOSS_CORRUPTED_VOR: 'Corrupted Vor', SORTIE_BOSS_PAAZUL: 'Archon Paazul' };
+  const CONDITIONS = { LOW_ENERGY: 'Energy Reduction', IMPACT: 'Enemy Physical Enhancement: Impact', SLASH: 'Enemy Physical Enhancement: Slash', PUNCTURE: 'Enemy Physical Enhancement: Puncture',
+    EXIMUS: 'Eximus Stronghold', MAGNETIC: 'Enemy Elemental Enhancement: Magnetic', CORROSIVE: 'Enemy Elemental Enhancement: Corrosive', VIRAL: 'Enemy Elemental Enhancement: Viral',
+    ELECTRICITY: 'Enemy Elemental Enhancement: Electricity', RADIATION: 'Enemy Elemental Enhancement: Radiation', GAS: 'Enemy Elemental Enhancement: Gas',
+    FIRE: 'Enemy Elemental Enhancement: Heat', EXPLOSION: 'Enemy Elemental Enhancement: Blast', FREEZE: 'Enemy Elemental Enhancement: Cold', TOXIN: 'Enemy Elemental Enhancement: Toxin',
+    POISON: 'Enemy Elemental Enhancement: Toxin', HAZARD_RADIATION: 'Environmental Hazard: Radiation Pockets', HAZARD_MAGNETIC: 'Environmental Hazard: Electromagnetic Anomalies',
+    HAZARD_FOG: 'Environmental Hazard: Dense Fog', HAZARD_FIRE: 'Environmental Hazard: Fire', HAZARD_ICE: 'Environmental Effect: Cryogenic Leakage', HAZARD_COLD: 'Environmental Effect: Extreme Cold',
+    ARMOR: 'Augmented Enemy Armor', SHIELDS: 'Enhanced Enemy Shields', SECONDARY_ONLY: 'Weapon Restriction: Pistol Only', SHOTGUN_ONLY: 'Weapon Restriction: Shotgun Only',
+    SNIPER_ONLY: 'Weapon Restriction: Sniper Only', RIFLE_ONLY: 'Weapon Restriction: Assault Rifle Only', MELEE_ONLY: 'Weapon Restriction: Melee Only', BOW_ONLY: 'Weapon Restriction: Bow Only' };
+  function sortieCondition(code) { const c = String(code || '').replace(/^SORTIE_MODIFIER_/, ''); return CONDITIONS[c] || plainCode(c); }
+  function bossName(code) { return BOSS[code] || SORTIE_BOSSES[code] || plainCode(code, /^SORTIE_BOSS_/); }
   const BOOSTER = { GAMEPLAY_PICKUP_AMOUNT: 'resources picked up', GAMEPLAY_KILL_XP_AMOUNT: 'affinity', GAMEPLAY_MONEY_REWARD_AMOUNT: 'credits from missions', GAMEPLAY_MONEY_PICKUP_AMOUNT: 'credits picked up', GAMEPLAY_PICKUP_RATE: 'resource drop chance' };
   function boosterText(b) {
     const what = BOOSTER[b.type] || plainCode(b.type, /^GAMEPLAY_/).toLowerCase();
@@ -215,7 +241,7 @@
   // A reward of The Circuit that is an Incarnon Genesis adapter (game path under MiscItems/IncarnonAdapters).
   function isAdapter(path) { return /\/IncarnonAdapters\//.test(String(path || '')) || /IncarnonUnlocker$/.test(String(path || '')); }
   function tierText(c) { const n = c.tiers.filter(x => x.xp > 0 && c.earn >= x.xp).length; return 'tier ' + n + ' of ' + c.tiers.length; }
-  function fromGame(facts, world, now) {
+  function fromGame(facts, world, now, opts) {
     const f = facts, out = { tasks: {}, locked: [] };
     if (!f || !f.known) return out;
     const w = world || {}, day0 = dayStart(now), week0 = weekStart(now), weekEnd = periodEnd('week', now);
@@ -277,7 +303,7 @@
       set('calendar', n >= w.calendar.days, n + ' of ' + w.calendar.days + ' days done');
     }
     // Simaris: today's target only (whether it was handed in is not yet clear from the inventory).
-    if (today && f.simaris && f.simaris.scans) out.tasks.simaris = { done: false, detail: 'today: ' + f.simaris.scans + ' scans of ' + f.simaris.enemies.map(e => plainCode(String(e).split('/').pop())).join(' or '), info: true };
+    if (today && f.simaris && f.simaris.scans) out.tasks.simaris = { done: false, detail: 'today: ' + f.simaris.scans + ' scans of ' + f.simaris.enemies.map(e => (opts && typeof opts.enemyName === 'function' && opts.enemyName(e)) || plainCode(String(e).split('/').pop())).join(' or '), info: true };
     // Not unlocked yet.
     const has = tag => (f.syndicates || []).indexOf(tag) >= 0;
     const lock = (cond, ...ids) => { if (cond) out.locked.push(...ids); };
@@ -467,7 +493,7 @@
     return { invasions: invasions, alerts: alerts, goals: goals, projects: projects };
   }
 
-  const api = { dayStart, weekStart, periodStart, periodEnd, span, cycles, timeline, upcoming, checklist, nightwaveActs, fromGame, isAdapter, alerts, agenda, weekPlan, progress, bossName, boosterText, plainCode, TASKS, INCURSIONS_PER_DAY };
+  const api = { missionType, MISSION_TYPES, factionName, sortieCondition, dayStart, weekStart, periodStart, periodEnd, span, cycles, timeline, upcoming, checklist, nightwaveActs, fromGame, isAdapter, alerts, agenda, weekPlan, progress, bossName, boosterText, plainCode, TASKS, INCURSIONS_PER_DAY };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonKairos = api;
 })(typeof window !== 'undefined' ? window : globalThis);

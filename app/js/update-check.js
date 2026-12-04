@@ -136,6 +136,13 @@ function updateWork(o) {
 const updateJoin = (list, most) => list.slice(0, most).join(', ') + (list.length > most ? ' and ' + (list.length - most) + ' more' : '');
 const updateNumber = v => (Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en') : (Math.round(v * 100) / 100).toLocaleString('en'));
 
+// (s57) The account's things nothing names, with guesses (PantheonNamer); [] without an account or a catalogue.
+function updateUnnamed() {
+  if (typeof accountInventory === 'undefined' || !accountInventory || typeof namerModel === 'undefined' || !namerModel || typeof PantheonNamer === 'undefined') return [];
+  const names = PantheonAccount.buildNames(catalogue);
+  return PantheonNamer.unnamed(namerModel, accountInventory, id => !!names.name(id));
+}
+
 // The page nodes for updateWork's answer. versions: { previous, current } (the two game versions' names), or null.
 function updateDraw(r, versions) {
   const U = PantheonUpdate, out = [], haveBefore = r.haveBefore, kinds = r.kinds, dmg = r.damage, handled = r.handled, game = r.game, stale = r.stale, wikiList = r.wiki, moved = r.moved;
@@ -211,6 +218,17 @@ function updateDraw(r, versions) {
         for (const c of x.changes.slice(0, 6)) li.append(el('div', { class: 'dim' }, c));
         return li;
       }))));
+  }
+  // (s57) What the account holds that the game's lists do not name, with Pantheon's guess from DE's naming.
+  const unnamed = typeof updateUnnamed === 'function' ? updateUnnamed() : [];
+  if (unnamed.length) {
+    const sure = unnamed.filter(u => u.guess && u.guess.sure === 'likely').length;
+    out.push(el('h4', {}, 'In your account, not named in the game\'s lists'),
+      el('p', { 'data-update-unnamed': String(unnamed.length) }, unnamed.length + (unnamed.length === 1 ? ' thing you hold has' : ' things you hold have') + ' no name in the game\'s item lists, often because they are new. Pantheon guesses from how DE names things it already knows' + (sure ? ' (' + sure + ' likely right, the rest rough)' : '') + '; a guess is shown as one wherever the name appears.'),
+      el('details', { class: 'diff' }, el('summary', {}, 'The things (' + unnamed.length + ')'), el('ul', {}, ...unnamed.slice(0, 200).map(u => el('li', {},
+        el('b', {}, u.guess ? u.guess.name : u.id.split('/').pop()), ' ×' + u.count.toLocaleString('en'),
+        el('span', { class: 'dim' }, ' — ' + (u.guess && u.guess.kind ? u.guess.kind : 'kind not known') + ', ' + (u.guess ? (u.guess.sure === 'likely' ? 'likely' : 'rough guess') : 'no guess') + (u.guess && u.guess.from.length ? ' (' + u.guess.from.slice(0, 3).join('; ') + ')' : '')),
+        el('div', { class: 'dim' }, u.id))))));
   }
   // Builds that give other numbers.
   if (moved) {

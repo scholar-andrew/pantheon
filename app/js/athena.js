@@ -145,7 +145,7 @@ function athenaMissions() {
   const world = typeof boosterState !== 'undefined' && boosterState ? boosterState.world : null;
   const W = typeof PantheonWorldTabs !== 'undefined' ? PantheonWorldTabs : null;
   return PantheonAthena.missions(world, { sortie: W ? W.SORTIE_LEVELS : [], archon: W ? W.ARCHON_LEVELS : [] }, Date.now()).map(m => Object.assign(m, {
-    type: typeof PantheonKairos !== 'undefined' ? PantheonKairos.plainCode(m.type, /^MT_/) : m.type,
+    type: typeof PantheonKairos !== 'undefined' ? PantheonKairos.missionType(m.type) : m.type,
     place: (typeof kairosNode === 'function' && kairosNode(m.node)) || m.node, faction: typeof worldTabsFaction === 'function' ? worldTabsFaction(m.node) : '' }));
 }
 function athenaBriefRun(idx, list, missions, key) {
@@ -186,7 +186,7 @@ function athenaBriefSection(idx, list) {
   if (athenaBrief.running) return el('section', { class: 'section' }, el('h2', {}, 'This week\'s missions'), el('p', { class: 'dim', role: 'status' }, 'Working out your best build for each mission\u2026'));
   const table = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Mission'), el('th', {}, 'Where'), el('th', {}, 'Enemies'), el('th', {}, 'Your best build'), el('th', {}, '')));
   for (const r of athenaBrief.rows || []) {
-    const mod = r.modifier && typeof PantheonKairos !== 'undefined' ? PantheonKairos.plainCode(r.modifier, /^SORTIE_MODIFIER_/) : '';
+    const mod = r.modifier && typeof PantheonKairos !== 'undefined' ? PantheonKairos.sortieCondition(r.modifier) : '';
     const best = !r.enemy ? el('span', { class: 'dim' }, r.faction ? 'Athena has no ' + r.faction + ' enemy to measure against yet' : 'The faction here is not known')
       : r.best ? el('span', {}, el('b', {}, r.best.label), ': kills a level ' + r.top + ' ' + r.enemy + ' in ' + athenaTime(r.seconds))
       : el('span', { class: 'dim' }, r.only ? 'You have no build that fits "' + r.only + '"' : 'None of your builds could be measured');
@@ -196,7 +196,7 @@ function athenaBriefSection(idx, list) {
   }
   // (Redesign, s57) A card per mission: what and where, its enemies and condition as chips, your best build and time.
   const cards = el('div', { class: 'cov-cards' }, ...(athenaBrief.rows || []).map(r => {
-    const mod = r.modifier && typeof PantheonKairos !== 'undefined' ? PantheonKairos.plainCode(r.modifier, /^SORTIE_MODIFIER_/) : '';
+    const mod = r.modifier && typeof PantheonKairos !== 'undefined' ? PantheonKairos.sortieCondition(r.modifier) : '';
     return el('section', { class: 'figure cov-card' + (r.best && r.seconds > ATHENA_GAP_SECONDS ? ' cov-gap' : '') },
       el('div', { class: 'figure-name' }, r.title + ' ' + r.n + ': ' + (r.type || 'mission')),
       el('div', { class: 'figure-note' }, r.place),

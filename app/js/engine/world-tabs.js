@@ -67,12 +67,21 @@
     { id: 'fissures', name: 'Void fissures' }, { id: 'sortie', name: 'Sortie' }, { id: 'archon', name: 'Archon Hunt' }
   ];
 
-  // "SORTIE_BOSS_ALAD" -> "Alad"; "MT_INTEL" -> "Intel"; "CeramicDagger" -> "Ceramic Dagger".
+  // "SORTIE_BOSS_ALAD" -> "Alad"; "MT_HELL_SCRUB" -> "Hell Scrub"; "CeramicDagger" -> "Ceramic Dagger".
   function plain(code, prefix) {
     const s = String(code || '').replace(prefix || /^$/, '');
     if (/^[A-Z0-9_]+$/.test(s)) return s.toLowerCase().split('_').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
     return s.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
   }
+  // A mission type's name as the game shows it (PantheonKairos.missionType: "MT_INTEL" is Spy), else the code in words.
+  function missionType(code) { const K = typeof window !== 'undefined' ? window.PantheonKairos : null; return K && K.missionType ? K.missionType(code) : plain(code, /^MT_/); }
+  // A mission type given as the code's word ("Territory", "Intel"): the game's name for it, else the word.
+  // A faction, a Sortie condition and a boss as the game names them (PantheonKairos), else the code in words.
+  const K_ = () => (typeof window !== 'undefined' ? window.PantheonKairos : null);
+  function factionName(code) { const K = K_(); return K && K.factionName ? K.factionName(code) : plain(code, /^FC_/); }
+  function conditionName(code) { const K = K_(); return K && K.sortieCondition ? K.sortieCondition(code) : plain(code, /^SORTIE_MODIFIER_/); }
+  function bossOf(code) { const K = K_(); return K && K.bossName ? K.bossName(code) : plain(code, /^SORTIE_BOSS_/); }
+  function missionWord(word) { const K = typeof window !== 'undefined' ? window.PantheonKairos : null, key = 'MT_' + String(word || '').trim().toUpperCase().replace(/\s+/g, '_'); return K && K.MISSION_TYPES && K.MISSION_TYPES[key] ? K.MISSION_TYPES[key] : word; }
   function running(from, to, now) { return !(Number(from) > now) && !(Number(to) > 0 && Number(to) <= now); }
   function clamp01(x) { return x > 1 ? 1 : x < 0 ? 0 : x; }
   function pct(share) { return (Math.round(share * 1000) / 10) + '%'; }
@@ -148,7 +157,7 @@
     const isAlert = m => !!m.alert || /alert/i.test(String(m.mode || ''));
     for (const a of (w.alerts || []).filter(a => a && running(a.from, a.to, now))) {
       const won = wonAt(a.node, a.from, a.to, isAlert);
-      out.alerts.push(row([plain(a.type, /^MT_/), faction(a.node)].filter(Boolean).join(' - ') || 'Alert', [node(a.node), rewards(a.rewards) || 'no reward listed'].filter(Boolean).join(' · '),
+      out.alerts.push(row([missionType(a.type), faction(a.node)].filter(Boolean).join(' - ') || 'Alert', [node(a.node), rewards(a.rewards) || 'no reward listed'].filter(Boolean).join(' · '),
         { to: Number(a.to) || 0, done: history ? won : null, counted: !won }));
     }
 
@@ -201,7 +210,8 @@
       const rows = (extras.invasions || []).filter(r => r && r.id === String(v.id || '').toLowerCase());
       const first = (list || [])[0];
       const hit = (first && rows.find(r => (r.pay || []).some(p => sameItem(p.item, first.item)))) || rows.find(r => r.ally === code) || null;
-      return hit && (hit.missions || []).length ? hit.missions.join(', ') : '';
+      // (browse.wf gives the code's own word, "Territory" for Interception: the game's name is shown.)
+      return hit && (hit.missions || []).length ? hit.missions.map(missionWord).join(', ') : '';
     };
     let invasionMissions = false;
     // Invasions with both sides' share and rewards, then the two construction projects.
@@ -210,7 +220,7 @@
     // The Infestation is named "Infested", the faction's own name, so it wears its emblem like the others.
     // o.invasionMine(id) -> { runs, needed, earned, side } from the mission history (PantheonAudit.invasionLedger):
     // an invasion whose reward you have earned is ticked and no longer counted.
-    const side = code => { const n = plain(code, /^FC_/); return n === 'Infestation' ? 'Infested' : n; };
+    const side = code => factionName(code);
     out.invasions = (w.invasions || []).filter(Boolean).map(v => {
       const goal = Number(v.goal) || 0, count = Number(v.count) || 0, infested = v.attacker === 'FC_INFESTATION';
       const att = side(v.attacker), def = side(v.defender);
@@ -259,7 +269,7 @@
       const words = p => tailOf(p).replace(/^(Zariman|EntratiLab|Vania)/, '').replace(/Challenge$/, '').replace(/(Very)?(Easy|Medium|Hard)$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim();
       const HEADS = { ZarimanSyndicate: 'Zariman bounties (the Holdfasts)', EntratiLabSyndicate: 'Sanctum Anatomica bounties (the Cavia)', HexSyndicate: 'H\u00f6llvania bounties (the Hex)' };
       for (const [tag, head] of Object.entries(HEADS)) {
-        const group = head + (tag === 'ZarimanSyndicate' && B.zarimanFaction ? ' \u00b7 ' + plain(B.zarimanFaction, /^FC_/) + ' on board' : '');
+        const group = head + (tag === 'ZarimanSyndicate' && B.zarimanFaction ? ' \u00b7 ' + factionName(B.zarimanFaction) + ' on board' : '');
         for (const b of B.bounties[tag] || []) {
           if (!b || !b.node) continue;
           const ally = b.ally ? tailOf(b.ally).replace(/AllyAgent$/, '').replace(/([a-z])([A-Z])/g, '$1 $2') : '';
@@ -273,7 +283,7 @@
     // Void fissures one by one, Lith to Omnia, the ordinary ones and the Steel Path ones apart.
     out.fissures = (w.fissureList || []).filter(f => f && running(f.from, f.to, now)).slice()
       .sort((a, b) => String(a.tier).localeCompare(String(b.tier)) || (Number(a.to) || 0) - (Number(b.to) || 0))
-      .map(f => row([plain(f.type, /^MT_/) || 'Mission', faction(f.node)].filter(Boolean).join(' - '), [(TIERS[f.tier] || f.tier) + ' fissure', node(f.node)].filter(Boolean).join(' · '), { to: Number(f.to) || 0, hard: !!f.hard, tier: f.tier }));
+      .map(f => row([missionType(f.type) || 'Mission', faction(f.node)].filter(Boolean).join(' - '), [(TIERS[f.tier] || f.tier) + ' fissure', node(f.node)].filter(Boolean).join(' · '), { to: Number(f.to) || 0, hard: !!f.hard, tier: f.tier }));
     if (!out.fissures.length) {   // a helper from before the list: the counts per tier only
       out.fissures = Object.keys(w.fissures || {}).sort().filter(k => Number(w.fissures[k]) > 0).map(k => {
         const hard = /Hard$/.test(k), t = k.replace(/Hard$/, ''), n = Number(w.fissures[k]);
@@ -295,8 +305,8 @@
     const state = (n, task) => n == null ? '' : n >= 3 ? 'done' : (task && !task.done && missionsDone(task) === n ? task.detail : n + ' of 3 missions');
     const three = (s, levels, n, label) => {
       return (s.missions || []).slice(0, 3).map((m, i) => row(
-        (label ? label + ': ' : '') + (plain(m.type, /^MT_/) || 'Mission') + (levels[i] ? ' (' + levels[i] + ')' : ''),
-        [node(m.node), m.modifier ? 'Conditions: ' + plain(m.modifier, /^SORTIE_MODIFIER_/) : ''].filter(Boolean).join(' · '), { done: n == null ? null : i < n, counted: false }));
+        (label ? label + ': ' : '') + (missionType(m.type) || 'Mission') + (levels[i] ? ' (' + levels[i] + ')' : ''),
+        [node(m.node), m.modifier ? 'Conditions: ' + conditionName(m.modifier) : ''].filter(Boolean).join(' · '), { done: n == null ? null : i < n, counted: false }));
     };
     // The reward pool under the missions: one of these is paid for finishing all three. The one the account got from
     // this very Sortie or hunt (o.received: { sortie, archon }, the store id of the item) is ticked.
@@ -309,7 +319,7 @@
       out.sortie = three(w.sortie, SORTIE_LEVELS, n, '');
       if (!out.sortie.length) out.sortie.push(row('Sortie', '', { done: n == null ? null : n >= 3, counted: false }));
       out.sortie = out.sortie.concat(poolRows(sortiePool(o.sortieRewards), received.sortie));
-      notes.sortie = plain(w.sortie.boss, /^SORTIE_BOSS_/) + (state(n, tasks.sortie) ? ' · ' + state(n, tasks.sortie) : '');
+      notes.sortie = bossOf(w.sortie.boss) + (state(n, tasks.sortie) ? ' · ' + state(n, tasks.sortie) : '');
       ends.sortie = Number(w.sortie.to) || 0;
       ends.sortieDone = n != null && n >= 3;
     }
@@ -321,7 +331,7 @@
       const shard = SHARD[w.archon.boss];
       out.archon = out.archon.concat(poolRows(ARCHON_POOL, received.archon,
         [row((shard ? shard + ' Archon Shard' : 'The Archon\'s shard'), 'always, on top of the pool item', { group: 'Guaranteed reward', counted: false, done: n != null && n >= 3 ? true : null })]));
-      notes.archon = (BOSS[w.archon.boss] || plain(w.archon.boss, /^SORTIE_BOSS_/)) + (SHARD[w.archon.boss] ? ' · ' + SHARD[w.archon.boss] + ' Archon Shard' : '') + (state(n, tasks.archon) ? ' · ' + state(n, tasks.archon) : '');
+      notes.archon = (BOSS[w.archon.boss] || bossOf(w.archon.boss)) + (SHARD[w.archon.boss] ? ' · ' + SHARD[w.archon.boss] + ' Archon Shard' : '') + (state(n, tasks.archon) ? ' · ' + state(n, tasks.archon) : '');
       ends.archon = Number(w.archon.to) || 0;
       ends.archonDone = n != null && n >= 3;
     }
@@ -358,7 +368,7 @@
     if (typeof regionOf !== 'function') return out;
     const knownOf = (map, n) => map && Object.prototype.hasOwnProperty.call(map, String(n));
     const mission = (node, type) => {
-      const r = node ? regionOf(node) : null, n = r ? r.missionIndex : null, name = plain(type, /^MT_/);
+      const r = node ? regionOf(node) : null, n = r ? r.missionIndex : null, name = missionType(type);
       if (n == null || !name || knownOf(k.missions, n) || knownOf(out.missions, n)) return;
       out.missions[String(n)] = name;
     };
@@ -368,7 +378,7 @@
     for (const m of (w.archon && w.archon.missions) || []) if (m) mission(m.node, m.type);
     for (const inv of w.invasions || []) {
       if (!inv || !inv.node || !inv.defender) continue;
-      const r = regionOf(inv.node), n = r ? r.factionIndex : null, name = plain(inv.defender, /^FC_/);
+      const r = regionOf(inv.node), n = r ? r.factionIndex : null, name = factionName(inv.defender);
       if (n == null || !name || knownOf(k.factions, n) || knownOf(out.factions, n)) continue;
       out.factions[String(n)] = name;
     }

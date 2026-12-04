@@ -118,7 +118,8 @@
     'YareliDisks=Yareli/Abilities/YareliDisksAbility ZephyrAirburst=Tengu/Abilities/TenguBurstAbility '
   ).trim().split(' ').map(p => p.split('=')));
   // Name lookups from the catalogue rows (gamedata.js) plus frame abilities nested in ExportWarframes.
-  function buildNames(catalogue) {
+  // guess (optional, s57): a name for a path the catalogue does not have (PantheonNamer), shown as a guess.
+  function buildNames(catalogue, guess) {
     const byId = new Map();
     const byParent = new Map();
     const abilities = new Map();
@@ -140,7 +141,9 @@
       frameOfBase: base => byParent.get(base) || null,
       act: short => (acts.get(short) || {}).name || null,
       actRequired: short => Number(((acts.get(short) || {}).entry || {}).required) || null,
-      ability: id => abilities.get(id) || tail(id).replace(/Ability$/, '')
+      ability: id => abilities.get(id) || tail(id).replace(/Ability$/, ''),
+      // A name to show: the game's, else a guess marked as one, else the path's last part.
+      label: id => { const n = (byId.get(id) || byId.get(String(id).replace('/Lotus/StoreItems/', '/Lotus/')) || {}).name || EXTRA_NAMES[id] || helminthRecipe(id); if (n) return n; const g = typeof guess === 'function' ? guess(id) : null; return g || tail(id); }
     };
   }
 
@@ -386,10 +389,10 @@
   function ayatans(inv, names) {
     const bits = v => { let n = 0, x = Number(v) >>> 0; while (x) { n += x & 1; x >>>= 1; } return n; };
     return (Array.isArray(inv.FusionTreasures) ? inv.FusionTreasures : []).filter(e => e && typeof e.ItemType === 'string')
-      .map(e => ({ type: e.ItemType, name: names.name(e.ItemType) || tail(e.ItemType), count: Number(e.ItemCount) || 0, filled: bits(e.Sockets) }));
+      .map(e => ({ type: e.ItemType, name: names.label(e.ItemType), count: Number(e.ItemCount) || 0, filled: bits(e.Sockets) }));
   }
   function countsFrom(list, names) {
-    return (list || []).filter(e => e && e.ItemType).map(e => ({ type: e.ItemType, name: names.name(e.ItemType) || tail(e.ItemType), count: Number(e.ItemCount) || 0 }));
+    return (list || []).filter(e => e && e.ItemType).map(e => ({ type: e.ItemType, name: names.label(e.ItemType), count: Number(e.ItemCount) || 0 }));
   }
 
   function upgrades(inv, names) {
@@ -397,7 +400,7 @@
     const rivens = [];
     const add = (type, rank, count) => {
       const isArcane = /\/CosmeticEnhancers\/(?!Peculiars\/)/.test(type);
-      if (!mods.has(type)) mods.set(type, { type, name: names.name(type) || tail(type), kind: isArcane ? 'Arcane' : 'Mod', ranks: {} });
+      if (!mods.has(type)) mods.set(type, { type, name: names.label(type), kind: isArcane ? 'Arcane' : 'Mod', ranks: {} });
       const m = mods.get(type);
       m.ranks[rank] = (m.ranks[rank] || 0) + count;
     };
@@ -407,7 +410,7 @@
       if (/\/Randomized\//.test(u.ItemType)) {
         rivens.push({
           type: tail(u.ItemType).replace(/RandomModRare$/, '').replace(/^Lotus|^Player/, ''),
-          weapon: fp.compat ? (names.name(fp.compat) || tail(fp.compat)) : null,
+          weapon: fp.compat ? names.label(fp.compat) : null,
           compat: fp.compat || null, itemType: u.ItemType, id: (u.ItemId && (u.ItemId.$oid || u.ItemId.$id)) || null,
           veiled: !!fp.challenge,
           challenge: fp.challenge ? { progress: fp.challenge.Progress, required: fp.challenge.Required } : null,
@@ -583,9 +586,10 @@
     return out;
   }
   function tidy(inv) { return tidyValue(inv && typeof inv === 'object' && !Array.isArray(inv) ? inv : {}); }
-  function buildAccount(inventory, catalogue) {
+  // opts (optional): { guess(id) } a guessed name for what the catalogue does not name (PantheonNamer, s57).
+  function buildAccount(inventory, catalogue, opts) {
     const inv = tidy(inventory);
-    const names = buildNames(catalogue);
+    const names = buildNames(catalogue, opts && opts.guess);
     const ups = upgrades(inv, names);
     return {
       summary: summary(inv, names),
@@ -765,7 +769,7 @@
   // History records hold "kind|uniqueName": [old, new]; this turns them into readable lines.
   // opts.itemName(id): a gear item's name by its inventory id, for the per-item XP keys (s38).
   function describeChanges(record, catalogue, limit, opts) {
-    const names = buildNames(catalogue);
+    const names = buildNames(catalogue, opts && opts.guess);
     const out = [];
     for (const [key, pair] of Object.entries((record && record.changes) || {})) {
       const [kind, id] = key.includes('|') ? key.split('|') : [key, null];
@@ -776,7 +780,7 @@
       // named through opts.itemName.
       if (key === 'nwact-v2') continue;
       if (kind === 'invig') {
-        if (after > before) out.push({ key, kind, label: 'Invigorated: ' + (names.name(id) || tail(id)), before: 0, after: 1, change: 1 });
+        if (after > before) out.push({ key, kind, label: 'Invigorated: ' + names.label(id), before: 0, after: 1, change: 1 });
         continue;
       }
       if (kind === 'xp') {
@@ -785,7 +789,7 @@
         continue;
       }
       // An item the game data does not name: its path's last part with spaces ("PolymerBundle" -> "Polymer Bundle").
-      let label = id ? (names.name(id) || tail(id).replace(/([a-z])([A-Z])/g, '$1 $2')) : key;
+      let label = id ? (names.name(id) || (opts && typeof opts.guess === 'function' && opts.guess(id)) || tail(id).replace(/([a-z])([A-Z])/g, '$1 $2')) : key;
       if (kind === 'standing') label = (nightwaveSeason(id) ? 'Nightwave standing (' + nightwaveSeason(id) + ')' : syndicateName(id) + ' standing');
       // Nightwave acts (session 15.5): the value is the act's progress (the helper records acts the game handed out,
       // with their progress). A line only when progress crosses the target (DE's export; 1 without it), as change 1.
