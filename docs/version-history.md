@@ -1,5 +1,12 @@
 # Version history
 
+## 0.1.5
+- Companion tab: every companion's weapon is modded right under its own mods. A Sentinel or a MOA picks from the Sentinel and MOA weapons, which both carry (a Verglas on a Carrier or a MOA alike); the Deconstructor is the Helios's own, and a Helios carries the others too; a Hound picks from the Hound weapons. A beast's weapon is its claws, with eight slots for the Claws mods. The weapon and its mods are saved with the companion's build, and a loadout's companion, companion weapon or Claws slot opens it there. Companion weapons left the Weapon tab.
+- A robot's weapon can be saved on its own as a weapon build, apart from any companion: it is on the Saved builds tab, can be shared as a code, and any companion that can carry it offers it.
+- Kitguns and Zaws are known as yours everywhere: the Weapon tab shows your configs, the weapon planner, Omoikane's upgrade ladder and Seshat's config list take them. A saved build or share code of one opens on an account without those parts.
+- Focus: only the ways you have unlocked count; with none unlocked, or no list of them, nothing is counted.
+- Operator tab: Unairu's artifact (Cogron) was checked in the game: its slots are in the order Pantheon draws them.
+
 ## 0.1.4
 - Hephaestus: Kitguns and Zaws checked against the game's Arsenal. A beam Kitgun fires 12 times a second, Rattleguts holds what the game shows, and a Zaw takes its heavy, slide and slam attacks from its class.
 - Beast claws: a Kubrow's, Kavat's or Helminth Charger's claws are on the Weapon tab with their own mod screen (claw mods only, no stance).
