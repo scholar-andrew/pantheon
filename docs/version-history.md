@@ -1,5 +1,9 @@
 # Version history
 
+## 0.1.9
+- Things your account holds that the game's own item lists leave out now show by name: the 25 Peely Pix from Temporal Archimedea, the Legendary Core, the Jordas Golem key, the Vay Hek Frequency Triangulator blueprint, the Kaithe, the Plexus and the old sentinel precepts (Swift Deth, Striker, Warrior).
+- The Helminth's ability blueprints are named after the ability each one gives, such as "Shuriken (Helminth ability)".
+
 ## 0.1.8
 - Overframe: a build link from overframe.gg can be pasted into Hephaestus and its mods, arcanes, slot polarities, Helminth ability, Valence element, Incarnon evolutions and riven come in; any saved build can be turned into an Overframe link. A whole loadout link works too: every item in it comes in with its own build, and a loadout can be sent to Overframe the same way. Exalted weapons, Hounds and MOAs and beast claws are included.
 - Hephaestus, Railjack tab: your Railjack's own Shield Array, Engines and Plating, where each part's rolls fall in its range, and the guns in their seats with their innate bonus; the ship's hull, armour, shields, recharge, speed and boost with the Plexus counted, and each gun's damage a second and shots before it overheats.
