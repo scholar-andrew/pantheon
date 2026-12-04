@@ -323,6 +323,13 @@
     return out.sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
   }
 
+  // (s57) Ayatan sculptures and stars (FusionTreasures): each kind with its count and the sockets filled (Sockets, a
+  // bit for each socket; which bits are Amber and which Cyan is not known, so only how many are filled is kept).
+  function ayatans(inv, names) {
+    const bits = v => { let n = 0, x = Number(v) >>> 0; while (x) { n += x & 1; x >>>= 1; } return n; };
+    return (Array.isArray(inv.FusionTreasures) ? inv.FusionTreasures : []).filter(e => e && typeof e.ItemType === 'string')
+      .map(e => ({ type: e.ItemType, name: names.name(e.ItemType) || tail(e.ItemType), count: Number(e.ItemCount) || 0, filled: bits(e.Sockets) }));
+  }
   function countsFrom(list, names) {
     return (list || []).filter(e => e && e.ItemType).map(e => ({ type: e.ItemType, name: names.name(e.ItemType) || tail(e.ItemType), count: Number(e.ItemCount) || 0 }));
   }
@@ -392,7 +399,37 @@
     const ship = (inv.CrewShips || [])[0];
     const fittedIds = new Set(((ship && ship.Configs && ship.Configs[0] && ship.Configs[0].Skins) || []).map(oid).filter(Boolean));
     const fitted = reactors.find(r => r.id && fittedIds.has(r.id)) || null;
-    return { hasShip: !!ship, reactors: reactors.map(r => Object.assign({}, r, { fitted: r === fitted })), fitted };
+    // (s57) The other parts the same way: Shield Array (ShieldMax, ShieldRegenDelay, ShieldRegenRate), Engines
+    // (EngineSpeed, BoostSpeed) and Plating, "HullMaterials" in DE's names (Hull, Armour); each roll a fraction of its
+    // range, as the reactor's. The fitted one of each kind is among the ship's Skins.
+    const PART = { ShieldArray: 'shield', Engines: 'engines', HullMaterials: 'plating' }, parts = [];
+    for (const e of inv.CrewShipWeaponSkins || []) {
+      const m = /\/(ShieldArray|Engines|HullMaterials)([A-Za-z]+?)([ABC])?$/.exec(String(e.ItemType || ''));
+      if (!m) continue;
+      let fp = e.UpgradeFingerprint;
+      if (typeof fp === 'string') { try { fp = JSON.parse(fp); } catch (err) { fp = null; } }
+      const rolls = {};
+      for (const b of (fp && fp.buffs) || []) if (b && typeof b.Tag === 'string' && Number.isFinite(Number(b.Value))) rolls[b.Tag] = Math.max(0, Math.min(1, Number(b.Value) / ROLL_MAX));
+      const id = oid(e.ItemId) || null;
+      parts.push({ id, part: PART[m[1]], itemType: e.ItemType, house: REACTOR_HOUSE[m[2]] || m[2], mark: m[3] ? REACTOR_MARK[m[3]] : 'starter', rolls, fitted: !!(id && fittedIds.has(id)) });
+    }
+    // Its guns (CrewShipWeapons): each with its innate bonus (InnateDamage or InnateFireRate, a roll like the parts'),
+    // and the seat each is fitted in (the ship's Weapon: PILOT PRIMARY_A the pilot's gun, SECONDARY_A the ordnance,
+    // PORT_GUNS and STARBOARD_GUNS PRIMARY_A the two turrets).
+    const guns = [];
+    for (const g of inv.CrewShipWeapons || []) {
+      let fp = g.UpgradeFingerprint;
+      if (typeof fp === 'string') { try { fp = JSON.parse(fp); } catch (err) { fp = null; } }
+      const b = ((fp && fp.buffs) || []).find(x => x && typeof x.Tag === 'string' && Number.isFinite(Number(x.Value)));
+      guns.push({ id: oid(g.ItemId) || null, type: String(g.ItemType || ''), innate: b ? { tag: b.Tag, roll: Math.max(0, Math.min(1, Number(b.Value) / ROLL_MAX)) } : null });
+    }
+    const seats = {};
+    const W = (ship && ship.Weapon) || {};
+    for (const [group, seat] of [['PILOT', 'PRIMARY_A'], ['PILOT', 'SECONDARY_A'], ['PORT_GUNS', 'PRIMARY_A'], ['STARBOARD_GUNS', 'PRIMARY_A']]) {
+      const s = W[group] && W[group][seat];
+      if (s) seats[group === 'PILOT' ? (seat === 'PRIMARY_A' ? 'pilot' : 'ordnance') : group === 'PORT_GUNS' ? 'port' : 'starboard'] = { id: oid(s.ItemId) || null, type: String(s.ItemType || '') };
+    }
+    return { hasShip: !!ship, reactors: reactors.map(r => Object.assign({}, r, { fitted: r === fitted })), fitted, parts, guns, seats };
   }
 
   // (s54) What the Operator has fitted, for the Operator tab:
@@ -497,6 +534,7 @@
       arsenal: arsenal(inv, names),
       resources: countsFrom(inv.MiscItems, names).sort((a, b) => a.name.localeCompare(b.name)),
       blueprints: countsFrom(inv.Recipes, names).sort((a, b) => a.name.localeCompare(b.name)),
+      ayatans: ayatans(inv, names),
       presets: presets(inv),
       vehicles: vehicles(inv),
       parazon: parazon(inv, names),

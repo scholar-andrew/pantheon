@@ -33,6 +33,7 @@ $script:KeptFields = @(
     # Drifter's loadouts are the ones in use. The Operator's and Drifter's own loadouts are kept trimmed to their
     # arcanes (see Get-PantheonOperatorLoadouts): their looks and colours are left behind.
     'Antiques', 'FocusLoadouts', 'UseAdultOperatorLoadout',
+    'FusionTreasures',   # (s57) Ayatan sculptures and stars, with the sockets filled: the Endo they sell for (Seshat)
     'SeasonChallengeHistory', 'ChallengeProgress',   # R147: Nightwave acts done and progress on them
     'CrewShips', 'CrewShipWeaponSkins',   # s31: the Railjack's fitted parts and the repaired ones' rolls (reactor battle stats)
     # s39 (plan 21): what the game shows done for the Kairos checklist. Sortie and Archon Hunt missions and rewards

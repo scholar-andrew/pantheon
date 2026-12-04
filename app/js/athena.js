@@ -3,12 +3,12 @@
 // one enemy of each faction (the weapon planner's targets) at the level and mode chosen here: how long it takes
 // to kill it with direct hits (Hephaestus's own number: ledgerTools(w).evaluate). The page says which build is best
 // against each, names the gaps, and lists every build with its time against each. Nothing is stored. Not here yet: the
-// briefing for this week's missions (C1), Eximus and Overguard, weekly modifiers, status effects, Warframe builds.
+// briefing for this week's missions (C1), weekly modifiers (Eximus and Overguard: s57, the Eximus switch), status effects, Warframe builds.
 // Uses main.js (el, account, wiki, loadWiki, gameDataWaiting, plainDetails, swapMain), hephaestus.js, ledger-ui.js,
 // omoikane.js (omoikaneBuildList, omoikaneEquippedSaved), planner-ui.js (PLANNER_TARGETS) and thoth.js (thothOpen).
 'use strict';
 
-const athenaState = { key: '', rows: null, running: null, level: 200, steelPath: true, status: true, sort: 0, filter: '', wikiAsked: false, asked: false, mods: [] };
+const athenaState = { key: '', rows: null, running: null, level: 200, steelPath: true, status: true, eximus: false, sort: 0, filter: '', wikiAsked: false, asked: false, mods: [] };
 // (s52) What the picked Netracell and Deep Archimedea modifiers do to a time to kill (PantheonAthena.modifiers).
 function athenaModFactor() { return typeof PantheonAthena !== 'undefined' && PantheonAthena.modifiers ? PantheonAthena.modifiers(athenaState.mods).factor : 1; }
 // The pick-list: every keyglyph, deviation and risk variable the wiki lists, each with what it does; the ones that
@@ -41,6 +41,24 @@ function athenaTime(s) {
   return 'over 10 min';
 }
 
+// The seconds a build takes to kill one enemy at a level, in the mode set (null: could not be worked out). With
+// Eximus on (s57): the enemy is its Eximus, with the Eximus's larger health and shields, and its Overguard is broken
+// first by the weapon's raw damage a second (PantheonAthena: no armour, every type neutral but Void). The damage a
+// second against the health and shields is the one against the plain enemy, as the Eximus has the same armour.
+function athenaKill(build, tools, name, level) {
+  const ev = tools.evaluate(build, { name, level, steelPath: athenaState.steelPath, status: athenaState.status });
+  if (!ev || !(ev.dps > 0)) return null;
+  const rec = wiki.enemies[name], A = PantheonAthena;
+  const e = PantheonWeapon.scaleEnemy(athenaState.eximus ? A.eximusRecord(rec, level) : rec, level, athenaState.steelPath), hp = (Number(e.health) || 0) + (Number(e.shield) || 0);
+  if (!(hp > 0)) return null;
+  let s = hp / ev.dps;
+  if (athenaState.eximus) {
+    const raw = tools.evaluate(build, null), og = A.overguardSeconds(A.eximusOverguard(level), raw && raw.dps, A.voidShare(raw && raw.result));
+    if (og == null) return null;
+    s += og;
+  }
+  return s * athenaModFactor();
+}
 // One build against every target: { entry, label, weapon, times: [seconds | null] } (null: could not be worked out).
 function athenaMeasure(idx, entry, targets) {
   const row = { entry, label: entry.label, weapon: entry.weapon, times: [] };
@@ -48,13 +66,7 @@ function athenaMeasure(idx, entry, targets) {
   try { build = ledgerEngineBuild(idx, entry.weapon, entry.saved || omoikaneEquippedSaved(idx, entry)); tools = ledgerTools(entry.weapon); } catch (e) { build = null; }
   for (const t of targets) {
     let seconds = null;
-    try {
-      if (build) {
-        const ev = tools.evaluate(build, { name: t.name, level: athenaState.level, steelPath: athenaState.steelPath, status: athenaState.status });
-        const e = PantheonWeapon.scaleEnemy(wiki.enemies[t.name], athenaState.level, athenaState.steelPath), hp = (Number(e.health) || 0) + (Number(e.shield) || 0);
-        seconds = ev && ev.dps > 0 && hp > 0 ? hp / ev.dps * athenaModFactor() : null;
-      }
-    } catch (e) { seconds = null; }
+    try { if (build) seconds = athenaKill(build, tools, t.name, athenaState.level); } catch (e) { seconds = null; }
     row.times.push(seconds);
   }
   return row;
@@ -67,11 +79,7 @@ function athenaReach(idx, entry, name) {
   let build = null, tools = null;
   try { build = ledgerEngineBuild(idx, entry.weapon, entry.saved || omoikaneEquippedSaved(idx, entry)); tools = ledgerTools(entry.weapon); } catch (e) { return null; }
   const fast = level => {
-    try {
-      const ev = tools.evaluate(build, { name, level, steelPath: athenaState.steelPath, status: athenaState.status });
-      const e = PantheonWeapon.scaleEnemy(wiki.enemies[name], level, athenaState.steelPath), hp = (Number(e.health) || 0) + (Number(e.shield) || 0);
-      return !!(ev && ev.dps > 0 && hp > 0 && hp / ev.dps * athenaModFactor() <= ATHENA_GAP_SECONDS);
-    } catch (e) { return false; }
+    try { const s = athenaKill(build, tools, name, level); return s != null && s <= ATHENA_GAP_SECONDS; } catch (e) { return false; }
   };
   return PantheonAthena.reach(fast, ATHENA_TOP);
 }
@@ -97,7 +105,7 @@ function athenaRun(idx, list, targets, key) {
   athenaState.key = key; athenaState.rows = []; athenaState.running = { done: 0, total: list.length, kept: 0 };
   // Saved builds first: they are the ones a player made on purpose.
   const todo = list.slice().sort((a, b) => (a.saved ? 0 : 1) - (b.saved ? 0 : 1));
-  const settings = [ATHENA_MEMO_VERSION, typeof lastStatus !== 'undefined' && lastStatus ? lastStatus.version : '', catalogueBuild, athenaState.level, athenaState.steelPath ? 'sp' : '', athenaState.status ? 'st' : '',
+  const settings = [ATHENA_MEMO_VERSION, typeof lastStatus !== 'undefined' && lastStatus ? lastStatus.version : '', catalogueBuild, athenaState.level, athenaState.steelPath ? 'sp' : '', athenaState.status ? 'st' : '', athenaState.eximus ? 'ex' : '',
     athenaState.mods.slice().sort().join('+'), targets.map(t => t.name).join('+')].join('|');
   const memo = athenaMemoFor(settings);
   const one = e => {
@@ -298,7 +306,11 @@ function renderAthena() {
   sp.addEventListener('change', () => { athenaState.steelPath = sp.checked; athenaRedraw(); });
   const stat = el('input', { type: 'checkbox' }); stat.checked = athenaState.status;
   stat.addEventListener('change', () => { athenaState.status = stat.checked; athenaRedraw(); });
-  parts.push(el('p', {}, 'Enemies at level ', lvl, ' ', el('label', {}, sp, ' Steel Path'), ' ', el('label', {}, stat, ' Count status effects (bleeds, burns, Viral and the rest)')));
+  const exi = el('input', { type: 'checkbox', 'data-athena-eximus': '' }); exi.checked = athenaState.eximus;
+  exi.addEventListener('change', () => { athenaState.eximus = exi.checked; athenaRedraw(); });
+  parts.push(el('p', {}, 'Enemies at level ', lvl, ' ', el('label', {}, sp, ' Steel Path'), ' ', el('label', {}, stat, ' Count status effects (bleeds, burns, Viral and the rest)'), ' ', el('label', {}, exi, ' Eximus (with Overguard)')));
+  if (athenaState.eximus && typeof PantheonAthena !== 'undefined') parts.push(el('p', { class: 'dim', 'data-athena-overguard': String(Math.round(PantheonAthena.eximusOverguard(athenaState.level))) },
+    'Each enemy is its Eximus: larger health and shields, and ' + Math.round(PantheonAthena.eximusOverguard(athenaState.level)).toLocaleString('en-US') + ' Overguard at level ' + athenaState.level + ' (the same for every Eximus; the Steel Path does not raise it). The Overguard goes first, worn down by the weapon\'s damage without armour or type modifiers, Void doing half again as much (WARFRAME Wiki, Overguard and Enemy Level Scaling). Not counted: Magnetic\'s extra damage to Overguard and damage over time on it.'));
 
   if (!list.length) {
     parts.push(el('p', { role: 'status' }, account ? 'No builds to measure yet. Save a build in Hephaestus, or fit mods on a weapon in the game.' : 'No builds to measure yet. Save a build in Hephaestus, or load your account in Muninn: the configs on your own weapons are measured here.'));
@@ -306,7 +318,7 @@ function renderAthena() {
   }
   const modBox = athenaModifierSection();
   if (modBox) parts.push(modBox);
-  const key = [catalogueBuild, athenaState.level, athenaState.steelPath ? 'sp' : '', athenaState.status ? 'st' : '', athenaState.mods.slice().sort().join('+'), account ? account.mods.length + '/' + account.arsenal.length : 'none', list.map(e => e.key).join(',')].join('|');
+  const key = [catalogueBuild, athenaState.level, athenaState.steelPath ? 'sp' : '', athenaState.status ? 'st' : '', athenaState.eximus ? 'ex' : '', athenaState.mods.slice().sort().join('+'), account ? account.mods.length + '/' + account.arsenal.length : 'none', list.map(e => e.key).join(',')].join('|');
   if (athenaState.key !== key) athenaRun(idx, list, targets, key);
   if (athenaState.running) { parts.push(el('p', { id: 'athena-progress', role: 'status' }, 'Measuring your builds: ' + athenaState.running.done + ' of ' + athenaState.running.total + '…')); return parts; }
   const rows = athenaState.rows || [];
@@ -381,7 +393,7 @@ function renderAthena() {
     el('p', { class: 'dim' }, '"Under ' + ATHENA_GAP_SECONDS + ' seconds up to level N": the highest level, in the mode you set, at which that build still kills that enemy within ' + ATHENA_GAP_SECONDS + ' seconds.'),
     el('p', { class: 'dim' }, 'This week\'s missions: the Sortie and Archon Hunt from the game\'s live info; a mission\'s faction is its place\'s in the game data (an Archon Hunt\'s Narmer troops are measured as that faction), its level the top of the game\'s range for that mission, and a "one kind of weapon only" condition narrows the builds. Other conditions (enemy armour, elemental boosts, energy drain) are named, not counted.'),
     el('p', { class: 'dim' }, 'Netracell and Deep Archimedea modifiers: three are counted (Bolstered Belligerents, Bold Venture, Sealed Armor), each as a plain multiple of the time to kill; the rest are listed in their own words. The weekly briefing above is not changed by them.'),
-    el('p', { class: 'dim' }, 'Not here yet: Eximus units and Overguard of their own, the enemies those two modes really send (the Murmur and the rest are measured as the factions above), and a mission you pick yourself. Warframe configs are scored by role (survival, ability damage and the rest), not against one enemy.')));
+    el('p', { class: 'dim' }, 'Not here yet: the enemies those two modes really send (the Murmur and the rest are measured as the factions above), and a mission you pick yourself. Warframe configs are scored by role (survival, ability damage and the rest), not against one enemy.')));
   return parts;
 }
 

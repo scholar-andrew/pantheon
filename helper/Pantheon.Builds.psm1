@@ -135,7 +135,10 @@ function ConvertTo-PantheonBuild {
             if ($null -ne $roll -and -not (Test-PantheonNumber $roll 0 1)) { return (& $fail 'Riven roll is 0 to 1') }
             $cleanStats += [ordered]@{ tag = $tag; value = [double]$v; curse = [bool]$curse; roll = $(if ($null -eq $roll) { $null } else { [double]$roll }) }
         }
-        $cleanRiven = [ordered]@{ rank = [int]$rRank; stats = $cleanStats }
+        # (s57) Its own polarity (DE's AP_ name, or none), for its drain and for an Overframe link.
+        $rPol = [string](Get-PantheonProperty $riven 'polarity')
+        if ($rPol -ne '' -and $rPol -notmatch '^AP_[A-Z]{3,10}$') { return (& $fail 'Bad riven polarity') }
+        $cleanRiven = [ordered]@{ rank = [int]$rRank; stats = $cleanStats; polarity = $rPol }
     }
     # Warframe arcanes: two slots, each { id, rank, active } or nothing. residual (optional): for Theorem Demulcent,
     # the element of the Residual arcane whose zone is meant (Heat, Cold, Electricity or Toxin).

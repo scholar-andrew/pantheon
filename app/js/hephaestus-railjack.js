@@ -1,7 +1,7 @@
 // Hephaestus's Railjack tab (session s52, the large gaps): the Plexus. Pick the Railjack's mods slot by slot and
 // read what they add up to. The working out is PantheonPlexus (app/js/engine/plexus.js) over DE's own list of
-// Railjack mods (ExportUpgrades.ExportAvionics). A first version: mods only. The ship's parts and guns are in no
-// data Pantheon has, so there are no hull, speed or damage numbers. The build is kept in this browser.
+// Railjack mods (ExportUpgrades.ExportAvionics). (s57) Under it, the ship itself: its Shield Array, Engines, Plating and
+// guns from the wiki (railjack.json, PantheonRailship), as the account has them or picked. The build is kept in this browser.
 'use strict';
 
 const RAILJACK_KEY = 'pantheon.railjack';
@@ -86,12 +86,64 @@ function renderRailjackForge() {
     parts.push(plainDetails('railjack.lines', 'Every mod in its own words (' + r.lines.length + (r.lines.length === 1 ? ' line)' : ' lines)'), el('ul', { class: 'lo-extra' }, ...r.lines.map(l => el('li', {}, el('b', {}, l.mod + ': '), l.text)))));
     parts.push(el('p', { class: 'dim' }, 'The mods take ' + r.drain + ' capacity before slot polarities' + (r.auraGives ? ', and the aura gives ' + r.auraGives + ' back (twice that on a matching slot)' : '') + '. Pantheon does not know your Plexus\'s polarities, so it does not say whether they fit.'));
   } else parts.push(el('p', { class: 'dim' }, 'Click a slot to choose a mod for it.'));
+  try { const shipBox = railjackShipSection(fitted ? r.lines.filter(l => l.group === 'integrated' || l.group === 'aura').map(l => l.text) : []); if (shipBox) parts.push(shipBox); } catch (e) { parts.push(el('p', { class: 'dim' }, 'The ship\'s numbers could not be worked out (' + ((e && e.message) || e) + ').')); }
   parts.push(plainDetails('railjack.how', 'How we worked it out',
     el('p', { class: 'dim' }, 'The mods are the game\'s own list of Railjack mods. A Battle mod goes in a Battle slot, a Tactical mod in a Tactical slot, a mod named "... Matrix" in the aura slot and the rest in the Integrated slots. The number of slots (one, eight, three, three) is the game\'s layout as the WARFRAME Wiki describes it; it is not in the game data.'),
     el('p', { class: 'dim' }, 'The cards add up lines of the same wording ("+N% Turret Damage") across the Integrated mods and the aura. Lines worded otherwise, and every Battle and Tactical mod, stay in their own words.'),
-    el('p', { class: 'dim' }, 'Not here: the Railjack\'s shields, engines and reactor and its guns (their houses and ranks are in no data Pantheon has), so there are no hull, speed or damage numbers; crew; Intrinsics. Mímir\'s ability view works out the Battle abilities with your reactor. The build is kept with your saved builds.')));
+    el('p', { class: 'dim' }, 'Your Railjack (under the Plexus) adds the ship\'s own parts and guns from the WARFRAME Wiki\'s tables, with your account\'s rolls. Not here: crew, Intrinsics, the Mk III parts\' unique traits (in words on the wiki), heat and status effects in the guns\' numbers. Mímir\'s ability view works out the Battle abilities with your reactor. The Plexus build is kept with your saved builds.')));
   return wrap(parts);
 }
+// ---- (s57) The ship itself: its parts and guns -----------------------------------------------------------------------
+// Each part and gun seat starts as your ship has it (the account: the fitted parts with their rolls, the guns in their
+// seats with their innate bonus) and can be set to any House and Mk (taken at the top of its range). The numbers are
+// PantheonRailship's over the wiki's tables (app/data/wiki/railjack.json), with the Plexus above counted.
+const railjackShip = { pick: {} };   // part or seat -> '' (yours) | 'House|Mk' (a part) | DE path (a gun)
+const RAILJACK_PARTS = [['shield', 'Shield Array'], ['engines', 'Engines'], ['plating', 'Plating']];
+const RAILJACK_SEATS = [['pilot', 'Pilot\'s gun', 'turret'], ['ordnance', 'Ordnance', 'ordnance'], ['port', 'Port turret', 'turret'], ['starboard', 'Starboard turret', 'turret']];
+function railjackShipSection(plexusLines) {
+  const T = typeof wiki !== 'undefined' && wiki ? wiki.railjack : null, R = typeof PantheonRailship !== 'undefined' ? PantheonRailship : null;
+  if (!T || !R) return null;
+  const mine = account && account.summary ? account.summary.railjack : null, S = railjackShip.pick;
+  const n0 = v => Math.round(v).toLocaleString('en-US'), n1 = v => (Math.round(v * 10) / 10).toLocaleString('en-US');
+  const parts = {}, guns = {}, rows = [];
+  // Parts.
+  const partChoice = kind => {
+    const own = mine && (mine.parts || []).find(p => p.part === kind && p.fitted);
+    const sel = el('select', { class: 'field field-small', 'aria-label': 'The Railjack\'s ' + kind, 'data-rj-part': kind });
+    sel.append(el('option', { value: '' }, own ? 'Yours: ' + own.house + ' ' + own.mark : mine && mine.hasShip ? 'Yours: none fitted (the bare ship)' : 'The bare ship (Sigma)'));
+    for (const mark of ['Mk III', 'Mk II', 'Mk I']) for (const house of ['Zetki', 'Vidar', 'Lavan', 'Sigma']) if (((T.parts[kind] || {})[mark] || {})[house]) sel.append(el('option', { value: house + '|' + mark }, house + ' ' + mark + ' (at its most)'));
+    sel.value = S[kind] || '';
+    sel.addEventListener('change', () => { S[kind] = sel.value; railjackForgeRedraw(); });
+    if (S[kind]) { const [house, mark] = S[kind].split('|'); parts[kind] = { house, mark, rolls: {} }; } else if (own) parts[kind] = own;
+    return sel;
+  };
+  // Guns.
+  const gunChoice = (seat, kind) => {
+    const fittedSeat = mine && mine.seats ? mine.seats[seat] : null, ownGun = fittedSeat ? (mine.guns || []).find(g => g.id && g.id === fittedSeat.id) || { type: fittedSeat.type, innate: null } : null;
+    const rec = ownGun && T.guns[ownGun.type];
+    const sel = el('select', { class: 'field field-small', 'aria-label': 'Gun: ' + seat, 'data-rj-seat': seat });
+    sel.append(el('option', { value: '' }, ownGun ? 'Yours: ' + (rec ? rec.name : ownGun.type.split('/').pop()) : 'None'));
+    Object.entries(T.guns).filter(([, g]) => g.kind === kind).sort((a, b) => a[1].name.localeCompare(b[1].name)).forEach(([path, g]) => sel.append(el('option', { value: path }, g.name)));
+    sel.value = S[seat] || '';
+    sel.addEventListener('change', () => { S[seat] = sel.value; railjackForgeRedraw(); });
+    if (S[seat]) guns[seat] = { type: S[seat], innate: null }; else if (ownGun) guns[seat] = ownGun;
+    return sel;
+  };
+  const partSels = RAILJACK_PARTS.map(([k, label]) => el('label', { class: 'rj-pick' }, el('span', { class: 'dim' }, label + ' '), partChoice(k)));
+  const gunSels = RAILJACK_SEATS.map(([k, label, kind]) => el('label', { class: 'rj-pick' }, el('span', { class: 'dim' }, label + ' '), gunChoice(k, kind)));
+  const s = R.ship({ table: T, parts, plexusLines, guns });
+  const card = (name, value, note) => el('div', { class: 'card' }, el('h2', {}, name), el('div', { class: 'value' }, value), note ? el('div', { class: 'dim' }, note) : null);
+  for (const [seat, label] of RAILJACK_SEATS) { const g = s.guns[seat]; if (g) rows.push(el('tr', {}, el('td', {}, label), el('td', {}, g.name + (g.bonus ? ' (' + g.bonus + ')' : '')), el('td', {}, n0(g.perShot)), el('td', {}, Math.round(g.critChance * 1000) / 10 + '% x' + (Math.round(g.critMult * 100) / 100)), el('td', {}, n1(g.fireRate)), el('td', { 'data-rj-dps': seat }, n0(g.dps)), el('td', {}, g.heatShots == null ? '—' : String(g.heatShots)))); }
+  const counted = Object.entries(s.counted).map(([k, v]) => '+' + Math.round(v * 1000) / 10 + '% ' + ({ hull: 'hull', armor: 'armour', shield: 'shields', recharge: 'shield recharge', speed: 'speed', boost: 'boost', turretDamage: 'turret damage', turretCrit: 'turret critical chance', turretCritDamage: 'turret critical damage', ordnanceDamage: 'ordnance damage' }[k] || k));
+  return el('section', { class: 'section', 'data-railjack-ship': '' }, el('h2', {}, 'Your Railjack'),
+    el('p', { class: 'dim' }, mine && mine.hasShip ? 'As your ship has it, from your account (the parts\' and guns\' own rolls). Change a part or a gun to see another.' : 'No Railjack read from an account: the bare ship. Pick parts and guns to see what they make.'),
+    el('div', { class: 'row-actions rj-picks' }, ...partSels), el('div', { class: 'comp-cards', 'data-rj-hull': String(Math.round(s.hull)) },
+      card('Hull', n0(s.hull)), card('Armour', n0(s.armor)), card('Shields', n0(s.shield), n1(s.recharge) + '% a second after ' + n1(s.delay) + ' s'), card('Speed', n0(s.speed) + ' m/s', 'x' + (Math.round(s.boost * 100) / 100) + ' boost: ' + n0(s.boostSpeed) + ' m/s')),
+    el('h3', {}, 'Guns'), el('div', { class: 'row-actions rj-picks' }, ...gunSels),
+    rows.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Seat'), el('th', {}, 'Gun'), el('th', {}, 'Damage a shot'), el('th', {}, 'Critical'), el('th', {}, 'Shots a second'), el('th', {}, 'Damage a second'), el('th', {}, 'Shots before it overheats')), ...rows)) : el('p', { class: 'dim' }, 'No guns fitted.'),
+    el('p', { class: 'dim' }, (counted.length ? 'Counted from the Plexus: ' + counted.join(', ') + '. ' : '') + 'Damage a second averages critical hits and leaves out status effects, heat and enemies\' armour and shields. Hull, armour and shields are the part\'s value (its roll within the wiki\'s range for its House and Mk) with the Plexus on top; speed is (150 + the Engines\' bonus) x the Plexus, as the wiki\'s Engines page gives it. A gun recovered at Mk II or above carries an innate bonus of 30-60% to damage or fire rate, placed by its roll. Numbers from the WARFRAME Wiki\'s Shield Array, Engines and Plating pages and its Railjack weapons table.'));
+}
+
 if (typeof clearPlace === 'function') clearPlace({
   id: 'heph-railjack', page: 'hephaestus', label: 'Hephaestus: the mods on the Railjack tab',
   picked: () => !!(railjackForge.build && PantheonPlexus.LAYOUT.some(g => railjackForge.build[g.id].some(Boolean))),

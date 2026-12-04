@@ -21,7 +21,7 @@
 //   items: [{ name, kind, entry (DE's export record) }], shops: [{ shop, ware, cost, currency, rank }],
 //   whereFrom(name) -> a sentence or '', events: [{ name, detail, when }], cycles: [{ name, state, next, changes }],
 //   page: { name, job, tab, picked: [{ what, value }], text, says: [sentence] }, has: { account, world },
-//   dropsFor(name) -> [{ kind, where, rotation, chance, vaulted }], builds: [{ item, name, from, mods: [name] }],
+//   dropsFor(name) -> [{ kind, where, rotation, chance, vaulted }], builds: [{ item, name, from ('saved' | 'game': a config on\n//   the player's own gear, s57), mods: [name] }],
 //   goalNeeds: [{ goal, state, missing: [{ name, count }], creditsShort }] }
 'use strict';
 
@@ -42,7 +42,7 @@
     fn('get_page', 'What the player is looking at in Pantheon right now: which page and tab, what is picked on it, and the text it shows. Use it when the question says "this page", "here", "this weapon", "this build" or "what am I looking at".'),
     fn('get_drops', 'Where one named item drops: the missions, relics, enemies and bounties that give it, each with its chance, from the drop tables. Use it for "where do I farm", "where does X drop" and "which relic has X".',
       { name: { type: 'string', description: 'the item\'s name, for example "Braton Prime Barrel" or "Neurodes"' } }, ['name']),
-    fn('get_builds', 'The builds the player has saved in Pantheon: with a name, the saved builds for that weapon or Warframe and the mods in each; with no name, which items have saved builds.',
+    fn('get_builds', 'The player\'s builds: those saved in Pantheon and the configs (A, B, C) on their own Warframes and weapons in the game. With a name, the builds for that weapon or Warframe and the mods in each; with no name, which items have builds.',
       { name: { type: 'string', description: 'a weapon\'s or Warframe\'s name; leave out for the whole list' } }),
     fn('get_goal_needs', 'What each of the player\'s goals in Pantheon still needs: whether it can be built now, what is missing and how many, and the credits it is short of. Use it for "what do I still need" and "what am I missing".'),
     fn('search_items', 'Search the game\'s item names when the exact name is not known. Returns names and kinds; then use "get_item" for the facts.',
@@ -224,19 +224,19 @@
   // The player's saved builds: for one item, or which items have any.
   function builds(ctx, args) {
     const all = (ctx && ctx.builds) || [], name = String((args && args.name) || '').trim();
-    if (!all.length) return { found: false, inWords: ['You have no builds saved in Pantheon. Builds are saved on the Hephaestus page.'], source: 'Pantheon\'s saved builds' };
+    if (!all.length) return { found: false, inWords: ['You have no builds saved in Pantheon and no configs with mods on your own gear that Pantheon knows of. Builds are saved on the Hephaestus page.'], source: 'Pantheon\'s saved builds and your account' };
     if (!name) {
       const by = new Map();
       for (const b of all) by.set(b.item, (by.get(b.item) || 0) + 1);
       const rows = [...by].sort((a, b) => a[0].localeCompare(b[0]));
-      return { found: true, items: rows.map(([item, n]) => ({ item, builds: n })), inWords: ['You have ' + all.length + ' saved ' + (all.length === 1 ? 'build' : 'builds') + ' in Pantheon: ' + rows.slice(0, 30).map(([item, n]) => item + ' (' + n + ')').join(', ') + (rows.length > 30 ? ', and more' : '') + '.'], source: 'Pantheon\'s saved builds' };
+      return { found: true, items: rows.map(([item, n]) => ({ item, builds: n })), inWords: ['You have ' + all.length + ' ' + (all.length === 1 ? 'build' : 'builds') + ' (saved in Pantheon, or configs on your own gear in the game): ' + rows.slice(0, 30).map(([item, n]) => item + ' (' + n + ')').join(', ') + (rows.length > 30 ? ', and more' : '') + '.'], source: 'Pantheon\'s saved builds and your account' };
     }
     const want = plainName(name), mine = all.filter(b => plainName(b.item) === want);
     if (!mine.length) { const near = all.filter(b => family(b.item) === family(name)).map(b => b.item).filter((n, i, a) => a.indexOf(n) === i);
       return { found: false, name, inWords: ['You have no saved build for ' + name + ' in Pantheon.' + (near.length ? ' You do have builds for ' + near.join(' and ') + '.' : '')], source: 'Pantheon\'s saved builds' }; }
-    const words = mine.slice(0, 5).map(b => 'Your build "' + b.name + '" for ' + b.item + ' has ' + (b.mods.length ? 'these mods: ' + b.mods.join(', ') : 'no mods') + '.');
+    const words = mine.slice(0, 5).map(b => (b.from === 'game' ? 'In the game, ' + b.name + ' on your ' + b.item : 'Your build "' + b.name + '" saved in Pantheon for ' + b.item) + ' has ' + (b.mods.length ? 'these mods: ' + b.mods.join(', ') : 'no mods') + '.');
     if (mine.length > 5) words.push('And ' + (mine.length - 5) + ' more builds for it.');
-    return { found: true, name: mine[0].item, builds: mine.slice(0, 5).map(b => ({ name: b.name, mods: b.mods.slice() })), inWords: words, source: 'Pantheon\'s saved builds' };
+    return { found: true, name: mine[0].item, builds: mine.slice(0, 5).map(b => ({ name: b.name, where: b.from === 'game' ? 'on your gear in the game' : 'saved in Pantheon', mods: b.mods.slice() })), inWords: words, source: 'Pantheon\'s saved builds' };
   }
   // What each goal still needs.
   function goalNeeds(ctx) {

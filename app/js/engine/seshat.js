@@ -179,7 +179,49 @@
     return { rows: out, total: Math.round(total), priced, unasked };
   }
 
-  const api = { costs, earmarks, flows, movers, daysToCover, tradeParts, tradeWorth, plainId, CURRENCIES };
+  // ---- Endo from Ayatan treasures (s57, plan 27 item 6: an income engine with no prices) ----
+  // WARFRAME Wiki, Ayatan Treasures (read 2026-12-04): a sculpture sells to Maroo for
+  //   Endo = (B + 50C + 100A) x (1 + M x (C + A) / S)
+  // B its base, C and A the Cyan and Amber Stars in it, S its sockets, M 0.5 for Anasa, 3 for Chattraka, Hemakara,
+  // Kitha and Zambuka, 2 for the rest. A loose Cyan Star sells for 50, an Amber Star for 100.
+  const AYATAN = {
+    Anasa: { base: 2000, amber: 2, cyan: 2, m: 0.5 }, Kitha: { base: 450, amber: 1, cyan: 4, m: 3 }, Hemakara: { base: 450, amber: 1, cyan: 2, m: 3 },
+    Zambuka: { base: 450, amber: 1, cyan: 2, m: 3 }, Chattraka: { base: 450, amber: 1, cyan: 2, m: 3 }, Orta: { base: 650, amber: 1, cyan: 3, m: 2 },
+    Vaya: { base: 400, amber: 1, cyan: 2, m: 2 }, Piv: { base: 375, amber: 1, cyan: 2, m: 2 }, Valana: { base: 325, amber: 1, cyan: 2, m: 2 },
+    Sah: { base: 300, amber: 1, cyan: 2, m: 2 }, Ayr: { base: 325, amber: 0, cyan: 3, m: 2 }
+  };
+  const STAR_ENDO = { cyan: 50, amber: 100 };
+  function ayatanKind(name) { const k = Object.keys(AYATAN).find(n => new RegExp('\\b' + n + '\\b', 'i').test(String(name || ''))); return k || null; }
+  function ayatanEndo(kind, cyan, amber) {
+    const s = AYATAN[kind];
+    if (!s) return null;
+    const C = Math.max(0, Math.min(s.cyan, Number(cyan) || 0)), A = Math.max(0, Math.min(s.amber, Number(amber) || 0)), S = s.amber + s.cyan;
+    return Math.round((s.base + 50 * C + 100 * A) * (1 + s.m * (C + A) / S));
+  }
+  // What a list of Ayatan treasures sells for. list: [{ name, count, filled }] (filled: sockets with a star; which
+  // colour is not known, so a partly filled sculpture is given as the range from the fewest Amber Stars to the most).
+  // Returns { rows: [{ name, kind ('sculpture' | 'star'), count, filled, sockets, low, high }], low, high, unknown: [names] }.
+  function ayatanWorth(list) {
+    const rows = [], unknown = [];
+    let low = 0, high = 0;
+    for (const it of list || []) {
+      const count = Math.max(0, Number(it && it.count) || 0);
+      if (!it || !count) continue;
+      const star = /amber star/i.test(it.name) ? 'amber' : /cyan star/i.test(it.name) ? 'cyan' : '';
+      if (star) { const v = STAR_ENDO[star] * count; rows.push({ name: it.name, kind: 'star', count, filled: 0, sockets: 0, low: v, high: v }); low += v; high += v; continue; }
+      const kind = ayatanKind(it.name);
+      if (!kind) { unknown.push(it.name); continue; }
+      const s = AYATAN[kind], S = s.amber + s.cyan, f = Math.max(0, Math.min(S, Number(it.filled) || 0));
+      const fewA = Math.max(0, f - s.cyan), manyA = Math.min(s.amber, f);
+      const a = ayatanEndo(kind, f - fewA, fewA) * count, b = ayatanEndo(kind, f - manyA, manyA) * count;
+      rows.push({ name: it.name, kind: 'sculpture', count, filled: f, sockets: S, low: Math.min(a, b), high: Math.max(a, b) });
+      low += Math.min(a, b); high += Math.max(a, b);
+    }
+    rows.sort((x, y) => y.high - x.high || x.name.localeCompare(y.name));
+    return { rows, low, high, unknown };
+  }
+
+  const api = { costs, earmarks, flows, movers, daysToCover, tradeParts, tradeWorth, plainId, CURRENCIES, AYATAN, STAR_ENDO, ayatanKind, ayatanEndo, ayatanWorth };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonSeshat = api;
 })(typeof window !== 'undefined' ? window : globalThis);

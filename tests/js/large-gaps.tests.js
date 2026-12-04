@@ -157,6 +157,26 @@
     return kinds === 'mastery:here credits:now build/h:now get/cbp:now get/ferrite:now build/c:later wait/s:later build/frame:later' && p.here === 0 && p.steps[4].count === 500 && p.steps[3].blueprint
       && G.path({ tree, done: true }).steps.length === 0 && G.path(null).here === -1 && G.path({ tree: helmet, done: false, mastery: { short: false }, creditsShort: 0 }).steps[0].state === 'here';
   });
+  T('the guided path with its locks: a blueprint a quest gives comes after the quests before it not done, the junctions they ask and the quest; a resource found only on planets not reached asks for one of them; without an account no lock', () => {
+    const G = window.PantheonGoals, leaf = (id, missing, more) => Object.assign({ id, need: missing, have: 0, building: 0, missing, blueprint: false, recipe: null, children: [], ready: missing === 0 }, more || {});
+    const unlocks = { quests: {
+      'Stolen Dreams': { key: '/K/Stolen', quests: [], junctions: ['Phobos'], mr: 0, gives: ['Ether Daggers'] },
+      'The New Strange': { key: '/K/Strange', quests: ['Stolen Dreams'], junctions: ['Europa'], mr: 0, gives: ['Chroma'] },
+      'The Teacher': { key: '', quests: [], junctions: [], mr: 0, gives: ['Nothing'] } },
+      regionResources: { Earth: ['Ferrite'], Europa: ['Control Module'], Neptune: ['Control Module'], Void: ['Argon Crystal'], Jupiter: ['Hexenon'] } };
+    const names = { '/cbp': 'Chroma Neuroptics Blueprint', '/cm': 'Control Module', '/fe': 'Ferrite', '/ar': 'Argon Crystal', '/hx': 'Hexenon' };
+    const tree = { id: '/chroma', need: 1, have: 0, building: 0, missing: 1, recipe: { crafts: 1, credits: 25000, seconds: 259200 }, ready: false,
+      children: [leaf('/cbp', 1, { blueprint: true }), leaf('/cm', 2), leaf('/fe', 100), leaf('/ar', 1), leaf('/hx', 5)] };
+    const account = { progress: { quests: [{ type: '/K/Stolen', done: false }], nodes: [{ tag: 'EarthToMarsJunction' }, { tag: 'MarsToPhobosJunction' }, { tag: 'SolNode1' }] } };
+    const g = { goal: {}, tree, done: false, mastery: { short: false }, creditsShort: 0 };
+    const p = G.path(g, { unlocks, account, nameOf: id => names[id] || id, masteryRank: 3 });
+    const kinds = p.steps.map(s => s.kind + ':' + (s.name || (s.planets || []).join('+') || s.id || '') + ':' + s.state).join(' ');
+    const doneAll = G.path(g, { unlocks, account: { progress: { quests: [{ type: '/K/Stolen', done: true }, { type: '/K/Strange', done: true }], nodes: [{ tag: 'JupiterToEuropaJunction' }, { tag: 'MarsToJupiterJunction' }] } }, nameOf: id => names[id] || id });
+    return kinds === 'quest:Stolen Dreams:here junction:Europa:now quest:The New Strange:later get:/cbp:later junction:Europa+Neptune:now get:/cm:later get:/fe:now get:/ar:now junction:Jupiter:now get:/hx:later build:/chroma:later'
+      && p.steps[2].gives === 'Chroma' && p.here === 0
+      && doneAll.steps.map(s => s.kind).join() === 'get,get,get,get,get,build' && doneAll.steps[0].state === 'here'
+      && G.path(g).steps.length === 6 && G.path(g, { unlocks, account: null }).steps.length === 6;
+  });
   T('the Plexus: a Railjack mod goes in its own group of slots by its path and name; like-worded percent lines add up across Integrated mods and the aura; Battle and Tactical mods stay in words; a mod fitted twice is named', () => {
     const P = window.PantheonPlexus, mod = (path, name, drain, stats) => ({ uniqueName: '/Lotus/Upgrades/Mods/Railjack/' + path, name, baseDrain: drain, levelStats: stats.map(s => ({ stats: [s] })) });
     const turret = mod('Gunnery/A', 'Predator', 6, ['+10% Turret Damage', '<b>+60%</b> Turret Damage']), crit = mod('Gunnery/B', 'Section Density', 4, ['+20% Turret Damage / +5% Turret Critical Chance']);

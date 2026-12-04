@@ -55,6 +55,20 @@
 
 (function (T) {
   const A = window.PantheonAthena;
+  T('athena: an Eximus (wiki, Enemy Level Scaling and Overguard): health max(B x 1.1, 0.25 or 0.375 x (B + 900) x the level step), shields max(B x 1.1, B x the step), Overguard broken by raw damage with Void at x1.5', () => {
+    const rec = { General: { Faction: 'Grineer' }, Stats: { Health: 300, Shield: 0, Armor: 500, BaseLevel: 1 } }, x = A.eximusRecord(rec, 30);
+    const og = A.eximusOverguard(1), og60 = A.eximusOverguard(60);
+    return Math.abs(A.eximusStep(30) - 1.875) < 1e-9 && A.eximusStep(10) === 1 && A.eximusStep(500) === 6 && Math.abs(A.eximusStep(40) - (2.5 + 5 * 2 / 15)) < 1e-9
+      && Math.abs(A.eximusHealth(300, 30, true) - 562.5) < 1e-9 && Math.abs(A.eximusHealth(300, 10, true) - 330) < 1e-9 && Math.abs(A.eximusHealth(100, 60, false) - 1800) < 1e-9
+      && Math.abs(A.eximusShield(150, 120) - 900) < 1e-9 && Math.abs(A.eximusShield(150, 10) - 165) < 1e-9
+      && Math.abs(x.Stats.Health - 562.5) < 1e-9 && x.Stats.Armor === 500 && rec.Stats.Health === 300
+      && Math.abs(og - 12) < 1e-9 && og60 > 100000 && A.overguardSeconds(1000, 100, 0.5) === 8 && A.overguardSeconds(0, 0, 0) === 0 && A.overguardSeconds(10, 0, 0) === null
+      && A.voidShare({ perType: { Void: 30, Heat: 90 } }) === 0.25 && A.voidShare(null) === 0;
+  });
+})(window.PantheonTest);
+
+(function (T) {
+  const A = window.PantheonAthena;
   T('athena: Warframe builds by role: the best build a role and its score; under the floor of 6 or with no build it is a gap; with no floor nothing is a gap', () => {
     const rows = [{ label: 'Rhino A', scores: { survival: 8.2, support: 3, utility: null } }, { label: 'Wisp B', scores: { survival: 5, support: 5.9, utility: null } }];
     const c = A.roleCoverage(rows, ['survival', 'support', 'utility'], 6), ranked = A.roleCoverage(rows, ['support'], null);

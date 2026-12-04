@@ -260,10 +260,64 @@
   // next part, and the goal itself last. Steps: { kind: 'mastery' (needed, have) | 'credits' (count) | 'get' (id,
   // count, blueprint) | 'wait' (id, count: it is in the Foundry) | 'build' (id, count, credits, seconds, ready),
   // state: 'here' | 'now' (can also be done now) | 'later' }. `here` is the first step that can be acted on; -1 for
-  // a goal already held. What Pantheon does not know is not in the path: quests, standing ranks and other locks.
-  function path(g) {
+  // a goal already held.
+  // (s57, the owner: "Guided path") ctx (optional): { unlocks (app/data/wiki/unlocks.json's data: quests by name with
+  // their key, the quests and junctions they ask, Mastery Rank and the blueprints they give; regionResources: planet ->
+  // resources), account (PantheonAccount.buildAccount's result: progress.quests [{ type, done }], progress.nodes
+  // [{ tag }]), nameOf(id), masteryRank }. With them the path also has the locks on the way:
+  //   - a blueprint a quest gives, with the quest not done: the quests before it not done, the junctions they ask that
+  //     are not open ('junction': planet, quest) and a Mastery Rank above the player's ('mastery'), then 'quest' (name,
+  //     gives), before the blueprint's step;
+  //   - a resource that drops only on planets the player has not reached: 'junction' (planets, resource) before it.
+  // A planet is reached when the account has done the junction into it ("EarthToMarsJunction"); Earth is where everyone
+  // starts. Only the planets a junction opens are judged: a resource that also drops on Lua, Deimos, the Void, the
+  // Zariman or the like gets no lock (they open by quests, not junctions). Without an account no lock is shown, and a
+  // quest without DE's key on the wiki counts as done (it cannot be checked).
+  // Standing ranks and other locks are still not in the path.
+  const JUNCTION_PLANETS = ['Mercury', 'Venus', 'Mars', 'Phobos', 'Ceres', 'Jupiter', 'Europa', 'Saturn', 'Uranus', 'Neptune', 'Pluto', 'Sedna', 'Eris'];
+  function locksFor(ctx) {
+    const U = ctx && ctx.unlocks, A = ctx && ctx.account, P = A && A.progress;
+    if (!U || !U.quests || !P) return null;
+    const doneKeys = new Set((P.quests || []).filter(q => q.done).map(q => q.type));
+    const reached = new Set(['Earth']);
+    for (const n of P.nodes || []) { const m = /To([A-Za-z]+)Junction$/.exec(n.tag); if (m) reached.add(m[1]); }
+    const questDone = name => { const q = U.quests[name]; return !q || !q.key || doneKeys.has(q.key); };
+    const nameOf = id => String((ctx.nameOf && ctx.nameOf(id)) || '').replace(/\s+Blueprint$/i, '').trim();
+    // The quest that gives a blueprint (by the blueprint's own name or the thing it is a part of: "Chroma Neuroptics").
+    const questFor = id => {
+      const n = nameOf(id);
+      if (!n) return null;
+      for (const [qn, q] of Object.entries(U.quests)) if ((q.gives || []).some(gv => n === gv || n.startsWith(gv + ' '))) return { name: qn, give: (q.gives || []).find(gv => n === gv || n.startsWith(gv + ' ')) };
+      return null;
+    };
+    const lockPlanets = id => {
+      if (!(P.nodes || []).length || !U.regionResources) return null;
+      const n = nameOf(id), where = Object.keys(U.regionResources).filter(pl => (U.regionResources[pl] || []).includes(n));
+      if (!where.length || where.some(pl => reached.has(pl) || !JUNCTION_PLANETS.includes(pl))) return null;
+      return where;
+    };
+    return { questDone, questFor, lockPlanets, reached, quest: name => U.quests[name], mr: ctx.masteryRank };
+  }
+
+  function path(g, ctx) {
     const steps = [];
     if (!g || !g.tree || g.done) return { steps, here: -1 };
+    const L = locksFor(ctx), placed = new Set();
+    // The steps a quest needs first, then the quest; returns true when anything before it is still to do.
+    const questSteps = (name, gives, depth) => {
+      if (!L || depth > 12 || L.questDone(name) || placed.has('q|' + name)) return false;
+      placed.add('q|' + name);
+      const q = L.quest(name) || {};
+      let before = false;
+      for (const p of q.quests || []) if (questSteps(p, '', depth + 1)) before = true; else if (!L.questDone(p)) before = true;
+      for (const pl of q.junctions || []) {
+        if (L.reached.has(pl) || placed.has('j|' + pl)) continue;
+        placed.add('j|' + pl); steps.push({ kind: 'junction', planets: [pl], quest: name }); before = true;
+      }
+      if (q.mr > 0 && L.mr != null && L.mr < q.mr && !placed.has('m|' + q.mr)) { placed.add('m|' + q.mr); steps.push({ kind: 'mastery', needed: q.mr, have: L.mr, quest: name }); before = true; }
+      steps.push({ kind: 'quest', name, gives: gives || '', blocked: before });
+      return true;
+    };
     if (g.mastery && g.mastery.short) steps.push({ kind: 'mastery', needed: g.mastery.needed, have: g.mastery.have });
     if (g.creditsShort > 0) steps.push({ kind: 'credits', count: g.creditsShort });
     const got = new Map();
@@ -272,7 +326,15 @@
       if (n.missing <= 0) { if (n.building > 0) steps.push({ kind: 'wait', id: n.id, count: n.building }); return; }
       if (!n.recipe) {
         const seen = got.get(n.id);
-        if (seen) seen.count += n.missing; else { const s = { kind: 'get', id: n.id, count: n.missing, blueprint: !!n.blueprint }; got.set(n.id, s); steps.push(s); }
+        if (seen) { seen.count += n.missing; return; }
+        let blocked = false;
+        if (L && n.blueprint) { const q = L.questFor(n.id); if (q && questSteps(q.name, q.give, 0)) blocked = true; }
+        else if (L) {
+          const where = L.lockPlanets(n.id);
+          if (where && !placed.has('r|' + where.join())) { placed.add('r|' + where.join()); steps.push({ kind: 'junction', planets: where, resource: n.id }); blocked = true; }
+        }
+        const s = { kind: 'get', id: n.id, count: n.missing, blueprint: !!n.blueprint, blocked };
+        got.set(n.id, s); steps.push(s);
         return;
       }
       for (const c of n.children || []) walk(c);
@@ -281,7 +343,7 @@
     walk(g.tree);
     let here = -1;
     steps.forEach((s, i) => {
-      const can = s.kind === 'get' || s.kind === 'mastery' || s.kind === 'credits' || (s.kind === 'build' && s.ready);
+      const can = ((s.kind === 'get' || s.kind === 'quest') && !s.blocked) || s.kind === 'mastery' || s.kind === 'credits' || s.kind === 'junction' || (s.kind === 'build' && s.ready);
       s.state = can ? (here < 0 ? 'here' : 'now') : 'later';
       if (can && here < 0) here = i;
     });

@@ -103,3 +103,16 @@
       && w2.total === 20 && w2.unasked === 1 && w2.rows[0].worth === 20 && !w2.rows[1].asked;
   });
 })(window.PantheonTest);
+
+(function (T) {
+  const S = window.PantheonSeshat;
+  T('seshat: Ayatan treasures for Endo (wiki formula): Anasa 2,000 empty and 3,450 full, Kitha 3,000 full, Ayr 1,425 full; loose stars 50 and 100; a part-filled sculpture is a range; unknown names are listed', () => {
+    const w = S.ayatanWorth([{ name: 'Ayatan Anasa Sculpture', count: 2, filled: 0 }, { name: 'Ayatan Kitha Sculpture', count: 1, filled: 5 }, { name: 'Ayatan Valana Sculpture', count: 1, filled: 1 },
+      { name: 'Ayatan Amber Star', count: 3 }, { name: 'Ayatan Cyan Star', count: 2 }, { name: 'Ayatan Mystery Sculpture', count: 1, filled: 0 }, { name: 'Ayatan Sah Sculpture', count: 0, filled: 0 }]);
+    const val = w.rows.find(r => /Valana/.test(r.name));
+    return S.ayatanEndo('Anasa', 0, 0) === 2000 && S.ayatanEndo('Anasa', 2, 2) === 3450 && S.ayatanEndo('Kitha', 4, 1) === 3000 && S.ayatanEndo('Ayr', 3, 0) === 1425 && S.ayatanEndo('Orta', 3, 1) === 2700
+      && S.ayatanEndo('Nothing', 1, 1) === null && S.ayatanKind('Ayatan Zambuka Sculpture') === 'Zambuka'
+      && val.low === Math.round((325 + 50) * (1 + 2 / 3)) && val.high === Math.round((325 + 100) * (1 + 2 / 3))
+      && w.rows.length === 5 && w.unknown.join() === 'Ayatan Mystery Sculpture' && w.low === 4000 + 3000 + val.low + 300 + 100 && w.high === 4000 + 3000 + val.high + 400;
+  });
+})(window.PantheonTest);

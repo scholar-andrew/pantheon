@@ -49,6 +49,33 @@ cephalonDescribe('hephaestus', () => {
 });
 cephalonDescribe('ganesha', () => { const g = (typeof ganeshaGoals !== 'undefined' && ganeshaGoals) || []; return ['Ganesha lists your goals: ' + g.filter(x => !x.done).length + ' open, ' + g.filter(x => x.done).length + ' finished. The "get_goal_needs" lookup says what each still needs.']; });
 cephalonDescribe('seshat', () => ['Seshat shows what your goals cost, what is set aside for them, what you earned and spent, and what your spare Prime parts would sell for. Trade prices are only on this page: no lookup holds them.']);
+// (s57) Every other page too: what it is for, what is set on it now, and which lookup holds its facts.
+cephalonDescribe('athena', () => {
+  if (typeof athenaState === 'undefined') return [];
+  const s = athenaState, out = ['Athena measures how many seconds each of your builds takes to kill one enemy of each faction, at level ' + s.level + (s.steelPath ? ' on the Steel Path' : '') + (s.eximus ? ', each enemy as its Eximus with Overguard' : '') + (s.status ? ', status effects counted' : ', direct hits only') + '. Under ' + ATHENA_GAP_SECONDS + ' seconds is good enough; slower than that for every build is a gap.'];
+  const t = typeof athenaTargets === 'function' ? athenaTargets() : [], rows = s.rows || [];
+  if (t.length && rows.length) {
+    const best = t.map((x, i) => { const b = rows.filter(r => r.times[i] != null).sort((p, q) => p.times[i] - q.times[i])[0]; return x.name + ': ' + (b ? b.label + ', ' + athenaTime(b.times[i]) : 'no build'); });
+    out.push('Your fastest build against each: ' + best.join('; ') + '.');
+  }
+  return out;
+});
+cephalonDescribe('thoth', () => (typeof thothState === 'undefined' ? [] : ['Thoth checks each of your builds for faults (wasted slots, mods that do nothing, a better mod you own) and grades them against a ' + thothState.target + '.']));
+cephalonDescribe('omoikane', () => ['Omoikane gives counsel on what to do next and why, and holds the weapon and Warframe planners that suggest builds. Its advice is worked out from your account and goals: "get_goal_needs" and "get_account" hold the facts behind it.']);
+cephalonDescribe('kairos', () => ['Kairos shows what is on in the game now: resets, the Sortie, the Archon Hunt, fissures, Baro Ki\'Teer, events and the open-world cycles. The "get_world" lookup holds the same facts.']);
+cephalonDescribe('ebisu', () => ['Ebisu lists the shops and syndicates, what each sells, the standing you have with each and what you can trade in for standing. The "get_item" lookup says which shops sell an item and whether your rank there is high enough; "get_account" holds your standing.']);
+cephalonDescribe('huginn', () => (typeof huginnFilter === 'undefined' ? [] : ['Huginn lists the game\'s news and update notes, each checked against the game files where it can be.' + (huginnFilter.q ? ' It is filtered to "' + huginnFilter.q + '".' : '') + ' No lookup holds the news: only the page text.']));
+cephalonDescribe('muninn', () => [account ? 'Muninn shows what your account owns, read from AlecaFrame. The "get_account" and "do_i_own" lookups hold the same facts.' : 'Muninn is where an account is loaded; none is loaded now, so no lookup knows what you own.']);
+cephalonDescribe('lugh', () => ['Lugh shows Mastery Rank progress: what you have mastered, what is left, and your quests, star chart and syndicate ranks. "get_account" holds your Mastery Rank and syndicate ranks.']);
+cephalonDescribe('lachesis', () => ['Lachesis lists your recent missions and what each gave you. No lookup holds them: only the page text.']);
+cephalonDescribe('norns', () => ['Norns shows what changed in your account between one reading and the next. No lookup holds it: only the page text.']);
+cephalonDescribe('mimir', () => {
+  const o = typeof mimirState !== 'undefined' && mimirState.open, name = o && (o.name || o.title);
+  return ['Mímir looks up any item in the game data: stats, drops, the enemies and abilities.' + (name ? ' The item open now is ' + name + '; "get_item" and "get_drops" hold its facts.' : (typeof mimirState !== 'undefined' && mimirState.query ? ' The search box holds "' + mimirState.query + '".' : ''))];
+});
+cephalonDescribe('hermes', () => ['Hermes lists where Pantheon\'s data comes from (DE\'s game data, the WARFRAME Wiki, AlecaFrame) and how old each part is.']);
+cephalonDescribe('settings', () => ['Settings holds the themes, the switches, updates and the local AI\'s own set-up.']);
+cephalonDescribe('home', () => ['The home page shows today at a glance: what is done, what is next, your account in short and the last mission.']);
 // The page the player is on, for the get_page lookup: its name and job, the open sub-tab, what is picked in its
 // boxes, and the start of the text it shows (the panel's own text left out).
 function cephalonPage() {
@@ -74,6 +101,12 @@ async function cephalonBuilds() {
     const names = b => (b.mods || []).concat([b.exilus, b.aura, b.stance]).filter(s => s && s.id).map(s => (idx.modById.get(s.id) || idx.auraById.get(s.id) || idx.stanceById.get(s.id) || {}).name || (/\/Randomized\//.test(s.id) ? 'a Riven' : '')).filter(Boolean);
     for (const b of (typeof forgeBuilds !== 'undefined' && forgeBuilds) || []) { const w = idx.byId.get(b.weapon); if (w) out.push({ item: w.name, name: b.name || 'Build', from: 'saved', mods: names(b) }); }
     for (const b of (typeof frameBuilds !== 'undefined' && frameBuilds) || []) { const f = frames.find(x => x.id === b.frame); if (f) out.push({ item: f.name, name: b.name || 'Build', from: 'saved', mods: names(b) }); }
+    // (s57) The configs on your own Warframes and weapons in the game (A, B, C), read from the account.
+    const typed = s => (s && s.type ? Object.assign({ id: s.type }, s) : null);
+    for (const a of (account && account.arsenal) || []) for (const c of a.builds || []) {
+      const mods = names({ mods: (c.mods || []).map(typed), exilus: typed(c.exilus), aura: typed(c.aura), stance: typed(c.stance) });
+      if (mods.length) out.push({ item: a.name, name: c.name || 'config ' + 'ABCDEFGH'.charAt(Number(c.config) || 0), from: 'game', mods });
+    }
   } catch (e) { /* no builds to tell of */ }
   return out;
 }

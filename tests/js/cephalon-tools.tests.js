@@ -102,11 +102,11 @@
       && /^\[2026-11-2\d \d\d:\d\d UTC\] m7 . on Athena \/ Now . marked wrong . marked wrong, sent back\nQ: Do I own Rhino\?\nA: No\.\nNote: I do own it\n  do_i_own \{"name":"Rhino"\} -> No: you do not own Rhino\.$/.test(text)
       && C.trailSummary([]).total === 0 && C.trailText([]) === '';
   });
-  window.PantheonTest('cephalon tools (s52): where an item drops, with vaulted relics said; the saved builds for one item or all; what each goal still needs; a page that describes itself', () => {
+  window.PantheonTest('cephalon tools (s52): where an item drops, with vaulted relics said; the saved builds and (s57) the configs on your own gear, for one item or all; what each goal still needs; a page that describes itself', () => {
     const said = r => (r.inWords || []).join(' ');
     const ctx = { has: { account: true }, items: [{ name: 'Braton Prime Barrel', kind: 'Component', entry: {} }, { name: 'Paris Prime Grip', kind: 'Component', entry: {} }],
       dropsFor: n => n === 'Braton Prime Barrel' ? [{ kind: 'Relic', where: 'Lith A1 (Intact)', chance: 25.33 }, { kind: 'Relic', where: 'Axi Z9 (Intact, vaulted)', chance: 11, vaulted: true }] : n === 'Paris Prime Grip' ? [{ kind: 'Relic', where: 'Axi Z9 (Intact, vaulted)', chance: 11, vaulted: true }] : [],
-      builds: [{ item: 'Braton Prime', name: 'Crit', from: 'saved', mods: ['Serration', 'Split Chamber'] }, { item: 'Rhino', name: 'Tank', from: 'saved', mods: [] }],
+      builds: [{ item: 'Braton Prime', name: 'Crit', from: 'saved', mods: ['Serration', 'Split Chamber'] }, { item: 'Rhino', name: 'Tank', from: 'saved', mods: [] }, { item: 'Braton Prime', name: 'config B', from: 'game', mods: ['Serration'] }],
       goalNeeds: [{ goal: 'Rhino Prime', state: 'short', creditsShort: 5000, missing: [{ name: 'Neurodes', count: 3 }] }, { goal: 'Braton', state: 'ready', creditsShort: 0, missing: [] }],
       page: { name: 'Hephaestus', says: ['The weapon on the bench is Braton Prime.', ''] } };
     const d = C.run('get_drops', { name: 'braton prime barrel' }, ctx), v = C.run('get_drops', { name: 'Paris Prime Grip' }, ctx), none = C.run('get_drops', { name: 'Nothing' }, ctx);
@@ -114,7 +114,7 @@
     const g = C.run('get_goal_needs', {}, ctx), noAcc = C.run('get_goal_needs', {}, { has: {} }), noGoals = C.run('get_goal_needs', {}, { has: { account: true } });
     return d.found && d.places.length === 1 && d.places[0].chancePercent === 25.33 && /Lith A1 \(Intact\), 25.33% chance/.test(said(d)) && d.morePlaces === 1
       && v.found && v.places[0].vaulted && /vaulted: no mission gives those relics now/.test(said(v)) && !none.found && /nothing for "Nothing"/.test(said(none))
-      && all.found && /2 saved builds/.test(said(all)) && one.found && /"Crit" for Braton Prime has these mods: Serration, Split Chamber/.test(said(one)) && !other.found && /You do have builds for Braton Prime/.test(said(other)) && !empty.found
+      && all.found && /3 builds \(saved in Pantheon, or configs on your own gear/.test(said(all)) && one.found && /"Crit" saved in Pantheon for Braton Prime has these mods: Serration, Split Chamber/.test(said(one)) && /In the game, config B on your Braton Prime has these mods: Serration\./.test(said(one)) && one.builds[1].where === 'on your gear in the game' && !other.found && /You do have builds for Braton Prime/.test(said(other)) && !empty.found
       && g.found && /Rhino Prime: things are still missing\. Still missing: 3 Neurodes\. It is 5,000 credits short\./.test(said(g)) && /Braton: it can be built now\./.test(said(g)) && !noAcc.found && !noGoals.found
       && /The page says about itself: The weapon on the bench is Braton Prime\./.test(said(C.run('get_page', {}, ctx)));
   });

@@ -837,7 +837,7 @@ def main_table(name, builder, minimum):
         raise SystemExit("%s: only %d entries; nothing changed" % (name, len(rows)))
     note = "WARFRAME Wiki (wiki.warframe.com), CC BY-NC-SA 3.0. Converted from Lua data modules; see sources.json."
     count = len(rows.get("names", rows))
-    if "names" in rows and "companions" in rows:
+    if "names" in rows and ("companions" in rows or "guns" in rows or "quests" in rows):
         rows = {k: v for k, v in rows.items() if k != "names"}  # (gear: the companions are counted, the file has them once)
     with open(os.path.join(OUT, name + ".json"), "w", encoding="utf-8") as f:
         json.dump({"_licence": note, "readAt": now_ms, "data": rows}, f, ensure_ascii=False, separators=(",", ":"))
@@ -1392,6 +1392,134 @@ def reactor_table():
     if not m:
         raise SystemExit("Railjack/Intrinsics/Tactical: Tactical Efficiency not found as expected; nothing changed")
     return {"reactors": out, "tacticalEfficiency": {"rank": int(m.group(1)), "costCut": int(m.group(2))}}, pages["Reactor"]
+
+
+RJ_STAT = {"Shield Capacity": "shield", "Shield Recharge Delay Reduction": "delayCut", "Shield Recharge per second": "recharge",
+           "Engine Speed": "speed", "Engine Boost": "boost", "Hull (Health)": "hull", "Armor": "armor"}
+
+
+def railjack_table():
+    """(s57) The Railjack's own parts and its guns. Parts: the Shield Array, Engines and Plating pages' tier tables, per
+    Mk (tab) and House (column), each stat as [least, most] (Shield Array and Plating give the Railjack's totals,
+    the starter Sigma ones being its base; Engines give the part's own bonus, its "Item Stats"). Guns:
+    Module:Weapons/data/railjack, every turret and ordnance by DE's path with its first attack."""
+    now_ms = int(time.time() * 1000)
+    sources = []
+    pages, missing = fetch_pages(["Shield Array", "Engines", "Plating"])
+    if missing:
+        raise SystemExit("Railjack part pages missing (%s); nothing changed" % ", ".join(missing))
+    parts = {}
+    for page, key in (("Shield Array", "shield"), ("Engines", "engines"), ("Plating", "plating")):
+        text = pages[page]["content"]
+        tiers = {}
+        for m in re.finditer(r"\|-\|(%s(?: Mk [IV]+)?)=\s*\{\|(.*?)\n\|\}" % re.escape(page), text, re.S):
+            tier = m.group(1).replace(page, "").strip() or "starter"
+            body = m.group(2).split("Equipped Stats")[0]
+            houses = re.findall(r"\]\]\s*(Sigma|Lavan|Vidar|Zetki)", body)
+            rows = {}
+            for r in re.finditer(r"(?m)^!\s*[^|\n]*\|\s*([^\n|]+?)\s*\n\|\s*(.+)$", body):
+                stat = RJ_STAT.get(plain(r.group(1)))
+                if not stat:
+                    continue
+                vals = []
+                for c in r.group(2).split("||"):
+                    n = numbers_of(plain(c).replace(",", "").replace(" - ", " "))
+                    vals.append([n[0], n[-1]] if n else [0.0, 0.0])
+                rows[stat] = vals
+            if not houses or not rows or any(len(v) != len(houses) for v in rows.values()):
+                raise SystemExit("%s page: the %s table is not as the reader expects; nothing changed" % (page, tier))
+            tiers[tier] = {h: {s: rows[s][i] for s in rows} for i, h in enumerate(houses)}
+        if len(tiers) < 4:
+            raise SystemExit("%s page: only %d tiers read; nothing changed" % (page, len(tiers)))
+        parts[key] = tiers
+        sources.append({"table": "railjack", "page": page, "url": "https://wiki.warframe.com/w/" + page.replace(" ", "_"), "readAt": now_ms,
+                        "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "entries": len(tiers)})
+    time.sleep(1)
+    url, text = fetch("Weapons/data/railjack")
+    table = read_table(text, "return", "Module:Weapons/data/railjack")
+    guns = {}
+    for name, w in table.items():
+        path = w.get("InternalName")
+        if not path or not w.get("Attacks"):
+            continue
+        a = w["Attacks"][0]
+        mk = re.search(r"Mk (I{1,3}|IV)$", name)
+        house = re.match(r"(Lavan|Vidar|Zetki|Sigma) ", name)
+        guns[path] = {"name": name, "family": w.get("Family") or name, "kind": "ordnance" if "Ordnance" in str(w.get("Slot")) else "turret",
+                      "house": house.group(1) if house else "Sigma", "mk": "Mk " + mk.group(1) if mk else "",
+                      "damage": a.get("Damage") or {}, "crit": a.get("CritChance") or 0, "critMult": a.get("CritMultiplier") or 1,
+                      "status": a.get("StatusChance") or 0, "fireRate": a.get("FireRate") or 0, "multishot": a.get("Multishot") or 1,
+                      "heatPerShot": a.get("AmmoCost") or 0, "heatCap": w.get("Magazine") or 0}
+    if len(guns) < 100:
+        raise SystemExit("Weapons/data/railjack: only %d guns; nothing changed" % len(guns))
+    sources.append({"table": "railjack", "module": "Module:Weapons/data/railjack", "url": url, "readAt": now_ms,
+                    "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "entries": len(guns)})
+    # The Railjack with nothing fitted (the Railjack page's infobox, read 2026-12-04; Sigma parts give the same).
+    base = {"hull": 1050, "armor": 650, "shield": 1000, "recharge": 5.0, "delay": 5.0, "speed": 150, "boost": 1.25}
+    return {"base": base, "parts": parts, "guns": guns, "names": guns}, sources, now_ms
+
+
+def unlock_table():
+    """(s57) What unlocks what, for Ganesha's guided path. Quests: every quest the wiki's Quest page lists, each from its
+    own page's QuestInfobox: the quests and junctions its `requirement` names, a Mastery Rank it asks, DE's key
+    (`internalname`), the quest before it, and what it gives (`reward`; the Warframes and weapons whose blueprint it
+    gives, by name). Planets: Module:Missions/data's RegionResources (the resources each planet's missions drop)."""
+    now_ms = int(time.time() * 1000)
+    sources = []
+    pages, missing = fetch_pages(["Quest"])
+    if missing:
+        raise SystemExit("Quest page missing; nothing changed")
+    qtext = pages["Quest"]["content"]
+    titles = []
+    for m in re.finditer(r"\{\{QuestBox\|[^|}]*\|([^|}]+)(?:\|[^|}]*)*\}\}", qtext):
+        t = m.group(1).strip()
+        if t not in titles:
+            titles.append(t)
+    if len(titles) < 30:
+        raise SystemExit("Quest page: only %d quests listed; nothing changed" % len(titles))
+    sources.append({"table": "unlocks", "page": "Quest", "url": "https://wiki.warframe.com/w/Quest", "readAt": now_ms,
+                    "sha256": hashlib.sha256(qtext.encode("utf-8")).hexdigest(), "entries": len(titles)})
+    time.sleep(1)
+    qpages, qmissing = fetch_pages(titles)
+    quests = {}
+    for t in titles:
+        if t not in qpages:
+            WARNINGS.append("unlocks: no page for quest %s" % t)
+            continue
+        box = template_params(qpages[t]["content"], "QuestInfobox") or {}
+        name = re.sub(r"\s*\(Quest\)$", "", plain(box.get("name") or t) or t)
+        req = box.get("requirement") or ""
+        # The requirement in the wiki's words: "Completed [[The Second Dream]]<br>[[Junction|Pluto Junction]]",
+        # "[[Mars]] [[Junction]]", "Earth to Mars [[Junction]]". A junction is kept by the planet it opens.
+        needs = [re.sub(r"\s*\(Quest\)$", "", x.strip()) for x in re.findall(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]", req)]
+        flat = plain(re.sub(r"<[^>]+>", " ", req))
+        junctions = sorted(set(m.group(1) for m in re.finditer(r"([A-Z][a-z]+)\s+Junction", flat)))
+        mr = re.search(r"(?:Mastery Rank|MR)\s*(\d+)", flat)
+        reward = box.get("reward") or ""
+        lines = [plain(r) for r in re.split(r"<br\s*/?>|\n\*", reward) if plain(r)]
+        gives = sorted(set(m.group(1).strip() for m in (re.match(r"^(.+?)\s+(?:[Bb]lueprint|Neuroptics|Systems?|Chassis)\b", l) for l in lines) if m))
+        quests[name] = {"key": (box.get("internalname") or "").strip(), "page": t, "quests": needs,
+                        "junctions": junctions, "mr": int(mr.group(1)) if mr else 0, "requirement": flat.strip(),
+                        "previous": re.sub(r"\s*\(Quest\)$", "", plain(box.get("previousquest") or "")), "gives": gives,
+                        "reward": lines}
+        sources.append({"table": "unlocks", "page": t, "url": "https://wiki.warframe.com/w/" + t.replace(" ", "_"), "readAt": now_ms,
+                        "sha256": hashlib.sha256(qpages[t]["content"].encode("utf-8")).hexdigest(), "entries": 1})
+    names = set(quests)
+    for q in quests.values():   # keep only names that are quests (the requirement also links places and systems)
+        q["quests"] = [n for n in q["quests"] if n in names]
+        for n in sorted(names):   # named without a link ("Complete both The Hex & The Old Peace")
+            if n not in q["quests"] and re.search(r"(?<![\w'])" + re.escape(n) + r"(?![\w'])", q["requirement"]):
+                q["quests"].append(n)
+        if q["previous"] and q["previous"] not in names:
+            q["previous"] = ""
+    time.sleep(1)
+    url, text = fetch("Missions/data")
+    regions = read_table(text, '["RegionResources"]', "Module:Missions/data") or {}
+    sources.append({"table": "unlocks", "module": "Module:Missions/data", "url": url, "readAt": now_ms,
+                    "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "entries": len(regions)})
+    if len(quests) < 30 or len(regions) < 10:
+        raise SystemExit("unlocks: %d quests, %d planets; nothing changed" % (len(quests), len(regions)))
+    return {"quests": quests, "regionResources": regions, "names": quests}, sources, now_ms
 
 
 def operator_gear():
@@ -2091,6 +2219,12 @@ if __name__ == "__main__":
             sys.exit(0)
         if "--gear" in sys.argv[1:]:
             main_table("gear", gear_table, 30)
+            sys.exit(0)
+        if "--unlocks" in sys.argv[1:]:
+            main_table("unlocks", unlock_table, 30)
+            sys.exit(0)
+        if "--railjack" in sys.argv[1:]:
+            main_table("railjack", railjack_table, 100)
             sys.exit(0)
         if "--modular" in sys.argv[1:]:
             main_table("modular", modular_table, 5)

@@ -699,7 +699,13 @@ async function loadWiki() {
     // about what the weapon does of its own (tools: scratchpad wiki-traits.py; Hephaestus's mod screen); optional.
     let weaponTraits = {};
     try { weaponTraits = (await get('weapon-traits.json')).data || {}; } catch (e) { weaponTraits = {}; }
-    wiki = { changes, weaponMelee, weaponTraits, damage: damage.data, enemies: PantheonDrops.applyEnemyCorrections(enemies.data, corrections), weaponAttacks, weaponSlots, frameSlots, gear, modular, weaponExtras, stances, corrections, sources, abilities, incarnonIcons, acquisition };
+    // (s57) The Railjack's parts and guns (tools/data/update_wiki_tables.py --railjack); optional.
+    let railjack = null;
+    try { railjack = (await get('railjack.json')).data || null; } catch (e) { railjack = null; }
+    // (s57) The quests and what they ask and give, and each planet's resources (--unlocks): Ganesha's path; optional.
+    let unlocks = null;
+    try { unlocks = (await get('unlocks.json')).data || null; } catch (e) { unlocks = null; }
+    wiki = { changes, weaponMelee, weaponTraits, railjack, unlocks, damage: damage.data, enemies: PantheonDrops.applyEnemyCorrections(enemies.data, corrections), weaponAttacks, weaponSlots, frameSlots, gear, modular, weaponExtras, stances, corrections, sources, abilities, incarnonIcons, acquisition };
   } catch (e) { wiki = { damage: {}, enemies: {}, sources: { sources: [], warnings: [] }, failed: true }; }
   // Weapons the wiki files under another internal name get their rows (hephaestus.js).
   try { if (typeof forgeWikiAlias === 'function') forgeWikiAlias(); } catch (e) { /* those few weapons go without */ }

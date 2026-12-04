@@ -881,7 +881,7 @@ if (typeof clearPlace === 'function') clearPlace({
 });
 // Share codes (plan 27 item 1, s50): a saved build as a line of text for a friend, and a friend's code as a saved
 // build here (PantheonShare; the helper checks every field of what is pasted, as for any saved build).
-const forgeShare = { pick: '', code: '', paste: '', note: '', busy: false, text: '', read: null, textNote: '' };
+const forgeShare = { pick: '', code: '', paste: '', note: '', busy: false, text: '', read: null, textNote: '', ofText: '', ofRead: null, ofNote: '', ofLink: '' };
 // A build read out of pasted text (s52; PantheonImportText): the first weapon or Warframe named is the item, every
 // mod named is put where it fits at its top rank. Build sites refuse to be read by a program, so the text is pasted.
 function forgeTextRead(idx) {
@@ -972,14 +972,108 @@ function forgeShareSection(idx, onAdded) {
       forgeShare.code ? out : null,
       el('h3', {}, 'Add a build from a code'),
       paste, el('div', { class: 'row-actions' }, add), note,
-      ...(typeof PantheonImportText !== 'undefined' ? forgeTextSection(idx, draw, onAdded) : [])].filter(Boolean));   // replaceChildren writes the word "null" for a null
+      ...(typeof PantheonImportText !== 'undefined' ? forgeTextSection(idx, draw, onAdded) : []),
+      ...(typeof PantheonOverframe !== 'undefined' ? forgeOverframeSection(idx, draw, onAdded, all) : [])].filter(Boolean));   // replaceChildren writes the word "null" for a null
   };
   forgeShare.redraw = draw;
   if (typeof loadFrameBuilds === 'function' && !forgeShare.asked) { forgeShare.asked = true; loadFrameBuilds().then(draw); if (typeof loadGearBuilds === 'function') loadGearBuilds().then(draw); }
   draw();
   return box;
 }
-function forgeTextSection(idx, draw, onAdded) {
+// (s57, plan 34) overframe.gg build links: one pasted in becomes a saved build, and a saved build becomes one. The link
+// holds the whole build (PantheonOverframe); only Overframe's item numbers need its list, kept in
+// app/data/overframe/ids.json. Nothing is asked of overframe.gg.
+let forgeOverframeIds = null, forgeOverframeAsked = false;
+function forgeOverframeTable(then) {
+  if (forgeOverframeIds || forgeOverframeAsked) return forgeOverframeIds;
+  forgeOverframeAsked = true;
+  fetch('/data/overframe/ids.json').then(r => r.json()).then(d => { forgeOverframeIds = PantheonOverframe.table(d); if (then) then(); }).catch(() => { forgeOverframeIds = PantheonOverframe.table(null); if (then) then(); });
+  return null;
+}
+function forgeOverframeCtx(idx) {
+  const frames = typeof framePlannerFrames === 'function' ? framePlannerFrames() : [];
+  const modOf = id => idx.modById.get(id) || (idx.auraById && idx.auraById.get(id)) || (idx.stanceById && idx.stanceById.get(id));
+  return {
+    kindOf: path => { if (frames.some(f => f.id === path)) return 'F'; const w = idx.byId.get(path); return w ? (w.productCategory === 'Melee' ? 'M' : 'G') : null; },
+    nameOf: path => { const f = frames.find(x => x.id === path); if (f) return f.name; const w = idx.byId.get(path) || modOf(path) || (idx.arcaneById && idx.arcaneById.get(path)); if (w) return w.name;
+      // (companions, Archwings and Necramechs: DE's own lists)
+      for (const file of ['ExportSentinels', 'ExportWarframes', 'ExportWeapons']) { const x = forgeList(file).find(y => y && y.uniqueName === path); if (x && x.name) return String(x.name).replace(/^<ARCHWING> /, '').replace(/^(\w+)PetWeapon$/, (m, b) => b.replace(/([a-z])([A-Z])/g, '$1 $2') + ' Claws'); }
+      // (A beast's claws have no name in DE's lists: "HurasPetWeapon" reads "Huras Claws".)
+      const claws = /\/BeastWeapons\/(\w+?)PetWeapon$/.exec(path);
+      return claws ? claws[1].replace(/([a-z])([A-Z])/g, '$1 $2') + ' Claws' : ''; },
+    isAura: path => !!(idx.auraById && idx.auraById.get(path)),
+    isArcane: path => !!(idx.arcaneById && idx.arcaneById.get(path)),
+    topRank: path => { const m = modOf(path) || (idx.arcaneById && idx.arcaneById.get(path)); return m ? Math.max(0, (m.levelStats || []).length - 1) : NaN; },
+    // (s57) An Incarnon weapon's evolution tiers, each its perk ids in order (forgePerkTiers); [] for any other weapon.
+    perkTiers: path => { const w = idx.byId.get(path); try { return w ? forgePerkTiers(w).map(t => t.map(c => c.id)) : []; } catch (e) { return []; } },
+    // (s57) A riven stat by its short tag on a riven type: its full tag and value at a rank for a roll; and back, the roll
+    // a value typed by hand stands for (PantheonRiven, with the riven type's own figures from DE's data).
+    rivenStat: (type, short, rank, buffs, curses, isCurse, roll) => {
+      const r = idx.rivenById && idx.rivenById.get(type), e = r && (r.upgradeEntries || []).find(x => PantheonOverframe.rivenShort(x.tag) === short);
+      const base = e && e.upgradeValues && e.upgradeValues[0] ? e.upgradeValues[0].value : null;
+      const v = base == null ? null : PantheonRiven.statValue(base, rank, Math.max(2, Math.min(3, buffs)), Math.min(1, curses), isCurse, roll);
+      return v == null ? null : { tag: e.tag, value: v };
+    },
+    rivenRoll: (type, tag, rank, buffs, curses, isCurse, value) => {
+      const r = idx.rivenById && idx.rivenById.get(type), e = r && (r.upgradeEntries || []).find(x => x.tag === tag);
+      const base = e && e.upgradeValues && e.upgradeValues[0] ? e.upgradeValues[0].value : null;
+      if (base == null) return null;
+      const lo = PantheonRiven.statValue(base, rank, Math.max(2, Math.min(3, buffs)), Math.min(1, curses), isCurse, 0), hi = PantheonRiven.statValue(base, rank, Math.max(2, Math.min(3, buffs)), Math.min(1, curses), isCurse, 1);
+      return lo == null || hi === lo ? null : Math.max(0, Math.min(1, (Number(value) - lo) / (hi - lo)));
+    },
+    // An exalted weapon's kind on Overframe's page: 'M' a melee one, 'G' a gun; null when the path is none (the wiki's list).
+    exaltedKind: path => { const A = typeof PantheonAbilities !== 'undefined' ? PantheonAbilities : null, x = A && A.exaltedList && wiki && wiki.abilities ? A.exaltedList(wiki.abilities).find(e => e.id === path) : null; return x ? (x.slot === 'Melee' ? 'M' : 'G') : null; },
+    newId: PantheonShare.newId()
+  };
+}
+function forgeOverframeSection(idx, draw, onAdded, all) {
+  const O = PantheonOverframe, tbl = forgeOverframeTable(draw), ctx = forgeOverframeCtx(idx);
+  const out = [el('h3', {}, 'Overframe links')];
+  if (!tbl) { out.push(el('p', { class: 'dim' }, 'Reading the list of Overframe\'s items…')); return out; }
+  // Out: the build picked above as a link.
+  const picked = (all || []).find(x => x.key === forgeShare.pick);
+  if (picked && picked.kind !== 'G') {
+    const w = picked.kind === 'W' ? idx.byId.get(picked.build.weapon) : null;
+    const r = O.toLink(picked.kind, picked.build, tbl, w && w.productCategory === 'Melee' ? 'M' : 'G', { slug: ctx.nameOf(picked.kind === 'F' ? picked.build.frame : picked.build.weapon), perkTiers: ctx.perkTiers, rivenRoll: ctx.rivenRoll });
+    const box = el('input', { class: 'field', type: 'text', readonly: 'readonly', 'aria-label': 'Overframe link', 'data-overframe-link': '' });
+    box.value = r.ok ? r.url : '';
+    out.push(r.ok ? el('div', { class: 'row-actions' }, box, el('button', { class: 'btn btn-secondary', type: 'button', onclick: async () => { box.focus(); box.select(); try { await navigator.clipboard.writeText(r.url); forgeShare.ofNote = 'Copied the Overframe link.'; } catch (e) { forgeShare.ofNote = 'The link is selected: press Ctrl+C to copy it.'; } note.textContent = forgeShare.ofNote; } }, 'Copy the Overframe link'))
+      : el('p', { class: 'dim' }, 'No Overframe link for this build: ' + r.error));
+    if (r.ok && r.missing.length) out.push(el('p', { class: 'dim' }, 'Left out of the link, as Overframe\'s list (as Pantheon holds it) lacks them: ' + r.missing.map(ctx.nameOf).filter(Boolean).join(', ') + '.'));
+    out.push(el('p', { class: 'dim' }, 'The link opens the build on Overframe\'s build page, at rank 30 with its Reactor or Catalyst. It holds the mods, ranks, slot polarities and arcanes; not Archon shards, Helminth or a weapon\'s Valence bonus, which an Overframe link has no place for.'));
+  } else out.push(el('p', { class: 'dim' }, 'Pick a saved Warframe or weapon build above to get it as an Overframe link.'));
+  // In: a pasted link.
+  const area = el('textarea', { class: 'field forge-notes', rows: '2', placeholder: 'Paste an Overframe build link (overframe.gg/build/new/…?bs=…)', 'aria-label': 'An Overframe build link' });
+  area.value = forgeShare.ofText;
+  area.addEventListener('input', () => { forgeShare.ofText = area.value; });
+  const read = el('button', { class: 'btn btn-secondary', type: 'button', 'data-overframe-read': '', onclick: () => {
+    const r = O.toBuild(O.parseLink(forgeShare.ofText), tbl, forgeOverframeCtx(idx));
+    forgeShare.ofRead = r.ok ? r : null; forgeShare.ofNote = r.ok ? '' : r.error; draw();
+  } }, 'Read the link');
+  const r = forgeShare.ofRead;
+  const save = r ? el('button', { class: 'btn btn-main', type: 'button', 'data-overframe-add': '', onclick: async () => {
+    if (forgeShare.busy) return;
+    forgeShare.busy = true;
+    try {
+      const kept = (await postJson(r.kind === 'W' ? '/api/builds/save' : '/api/framebuilds/save', r.build)).build;
+      if (r.kind === 'W') await loadForgeBuilds(); else if (typeof loadFrameBuilds === 'function') await loadFrameBuilds();
+      forgeShare.ofNote = 'Added "' + kept.name + '" to your saved builds.'; forgeShare.ofRead = null; forgeShare.ofText = '';
+      forgeShare.busy = false;
+      if (onAdded) { onAdded(); return; }
+    } catch (e) { forgeShare.ofNote = 'That build was not added: Pantheon\'s helper refused it (' + e.message + ').'; }
+    forgeShare.busy = false;
+    draw();
+  } }, 'Add this build') : null;
+  const names = list => list.map(p => ctx.nameOf(p) || p.split('/').pop()).join(', ');
+  out.push(el('p', { class: 'dim' }, 'A link Overframe\'s build page shows while you make or edit a build carries the whole build in it, so Pantheon reads it here without asking Overframe anything.'),
+    area, el('div', { class: 'row-actions' }, read, save),
+    r ? el('p', { role: 'status', 'data-overframe-read-result': String(r.placed.length) }, 'Read: ' + (ctx.nameOf(r.item) || 'the item') + ' with ' + names(r.placed) + '.'
+      + (r.unknown.length ? ' Not in Pantheon\'s list of Overframe\'s numbers (newer than the list): ' + r.unknown.length + (r.unknown.length === 1 ? ' slot' : ' slots') + ', left empty.' : '')
+      + (r.left.length ? ' Left out, as they do not fit where the link puts them: ' + names(r.left) + '.' : '')) : null);
+  const note = el('p', { class: 'dim', role: 'status' }, forgeShare.ofNote);
+  out.push(note);
+  return out;
+}function forgeTextSection(idx, draw, onAdded) {
   const area = el('textarea', { class: 'field forge-notes', rows: '5', placeholder: 'Paste the text of a build here: the weapon or Warframe, and its mods', 'aria-label': 'The text of a build' });
   area.value = forgeShare.text;
   area.addEventListener('input', () => { forgeShare.text = area.value; });
@@ -1004,7 +1098,7 @@ function forgeTextSection(idx, draw, onAdded) {
     draw();
   } }, 'Add this build') : null;
   return [el('h3', {}, 'Add a build from text'),
-    el('p', { class: 'dim' }, 'For a build from a website or a friend\'s message. Select the build on the page, copy it, and paste it here; or type the names. Pantheon takes the first weapon or Warframe named and every mod named, at its top rank unless a rank is written right after it ("Serration R8", "Rank 8", "(8)", "8/10"). A polarity named on a mod\'s line ("Madurai Serration") goes on its slot. Arcanes named go on too, and on a Warframe its Archon shards ("Tauforged Crimson: Ability Strength") and its exalted weapon with the mods that fit it. Build sites such as Overframe do not let a program read their pages, so Pantheon cannot fetch a link for you.'),
+    el('p', { class: 'dim' }, 'For a build from a website or a friend\'s message. Select the build on the page, copy it, and paste it here; or type the names. Pantheon takes the first weapon or Warframe named and every mod named, at its top rank unless a rank is written right after it ("Serration R8", "Rank 8", "(8)", "8/10"). A polarity named on a mod\'s line ("Madurai Serration") goes on its slot. Arcanes named go on too, and on a Warframe its Archon shards ("Tauforged Crimson: Ability Strength") and its exalted weapon with the mods that fit it. Build sites such as Overframe do not let a program read their pages, so Pantheon cannot fetch a link for you; an Overframe build link with the build in it can be pasted under Overframe links below.'),
     area, el('div', { class: 'row-actions' }, read, save),
     r ? el('p', { role: 'status' }, 'Read: ' + r.item.name + ' with ' + r.placed.length + (r.placed.length === 1 ? ' mod' : ' mods') + ' (' + r.placed.join(', ') + ').'
       + (r.left.length ? ' Left out, because they do not fit it or there was no slot left: ' + r.left.join(', ') + '.' : '')
@@ -1023,7 +1117,7 @@ function forgeToSaved() {
     frameArcanes: forge.frameArcanes.map(a => a ? Object.assign({ id: a.id, rank: a.rank, active: a.active !== false }, a.residual ? { residual: a.residual } : {}) : null),
     perks: (forge.perks || []).slice(0, 6).map(x => x || null),
     shards: Array.from({ length: 5 }, (_, i) => { const x = (forge.shards || [])[i]; return x ? { colour: x.colour, stat: x.stat, tauforged: !!x.tauforged } : null; }),
-    riven: forge.riven && forge.mods.some(m => m && m.riven) ? { rank: forge.riven.rank, stats: forge.riven.stats.map(s => ({ tag: s.tag, value: s.value, curse: !!s.curse, roll: s.roll == null ? null : s.roll })) } : null,
+    riven: forge.riven && forge.mods.some(m => m && m.riven) ? { rank: forge.riven.rank, polarity: forge.riven.polarity || '', stats: forge.riven.stats.map(s => ({ tag: s.tag, value: s.value, curse: !!s.curse, roll: s.roll == null ? null : s.roll })) } : null,
     conditions: forge.conditions, target: forge.target
   };
 }
@@ -1048,7 +1142,7 @@ function forgeFromSaved(b) {
   forge.frameArcanes = [0, 1].map(i => { const a = b.frameArcanes && b.frameArcanes[i]; return a ? Object.assign({ id: a.id, rank: a.rank, active: a.active !== false }, a.residual ? { residual: a.residual } : {}) : null; });
   forge.shards = Array.from({ length: 5 }, (_, i) => { const x = Array.isArray(b.shards) ? b.shards[i] : null; return x && x.colour ? { colour: x.colour, stat: x.stat, tauforged: !!x.tauforged } : null; });
   forge.perks = Array.isArray(b.perks) ? b.perks.map(x => (typeof x === 'string' ? x : null)) : [];
-  forge.riven = b.riven ? { rank: b.riven.rank, stats: (b.riven.stats || []).map(s => Object.assign({}, s)) } : null;
+  forge.riven = b.riven ? { rank: b.riven.rank, polarity: b.riven.polarity || '', stats: (b.riven.stats || []).map(s => Object.assign({}, s)) } : null;
   forge.conditions = Object.assign({ galvanizedStacks: 0, statusTypes: 0, arcaneStacks: 0, comboMultiplier: 1, setPieces: {}, aiming: false, weakPoint: false, triggered: false, weakPointShare: 0, weakPointMultiplier: 3, weakPointHead: true }, b.conditions);
   forge.conditions.setPieces = Object.assign({}, forge.conditions.setPieces);
   forge.target = Object.assign({ name: '', level: 1, steelPath: false, strip: 0 }, b.target);

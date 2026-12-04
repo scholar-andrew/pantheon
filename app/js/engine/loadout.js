@@ -144,12 +144,59 @@
     return out;
   }
 
+  // (s57) A slot may carry its own build (a loadout read from an Overframe link): the saved-build shape of its kind,
+  // kept as it is but checked field by field: game paths, ranks 0-30, polarities by DE's AP_ names. null when unusable.
+  const PATH = /^\/Lotus\/[A-Za-z0-9_/]{1,200}$/, POL = /^(AP_[A-Z]{3,10})?$/;
+  function cleanRef(r) { return r && typeof r === 'object' && typeof r.id === 'string' && PATH.test(r.id) ? { id: r.id, rank: Math.max(0, Math.min(30, Math.floor(Number(r.rank) || 0))) } : null; }
+  function cleanList(a, n) { const out = []; for (let i = 0; i < n; i++) out.push(cleanRef(Array.isArray(a) ? a[i] : null)); return out; }
+  function cleanPol(p) { return typeof p === 'string' && POL.test(p) ? p : ''; }
+  function cleanBuild(b) {
+    if (!b || typeof b !== 'object') return null;
+    const name = typeof b.name === 'string' ? b.name.replace(/[<>\u0000-\u001f]/g, ' ').slice(0, 60) : '';
+    const pol = b.polarities && typeof b.polarities === 'object' ? b.polarities : {};
+    const pols = keys => { const o = { mods: Array.from({ length: 8 }, (_, i) => cleanPol((pol.mods || [])[i])) }; for (const k of keys) o[k] = cleanPol(pol[k]); return o; };
+    if (typeof b.frame === 'string' && PATH.test(b.frame)) {
+      const f = { name, frame: b.frame, mods: cleanList(b.mods, 8), aura: cleanRef(b.aura), exilus: cleanRef(b.exilus), arcanes: cleanList(b.arcanes, 2), polarities: pols(['aura', 'exilus']) };
+      // (s57) Its Helminth ability (a name and its ability slot) and its exalted weapons' mods (the Warframe bench's extras).
+      if (b.helminth && typeof b.helminth.ability === 'string' && /^[\w :'.,&()-]{1,60}$/.test(b.helminth.ability)) f.helminth = { ability: b.helminth.ability, slot: Math.max(1, Math.min(4, Math.floor(Number(b.helminth.slot) || 1))) };
+      if (Array.isArray(b.extras)) f.extras = b.extras.slice(0, 3).filter(x => x && typeof x.item === 'string' && PATH.test(x.item)).map(x => {
+        const xp = x.polarities && typeof x.polarities === 'object' ? x.polarities : {};
+        return { item: x.item, mods: cleanList(x.mods, 8), aura: null, exilus: cleanRef(x.exilus), stance: cleanRef(x.stance), arcane: cleanRef(x.arcane),
+          polarities: { mods: Array.from({ length: 8 }, (_, i) => cleanPol((xp.mods || [])[i])), aura: '', exilus: cleanPol(xp.exilus), stance: cleanPol(xp.stance) } };
+      });
+      return f;
+    }
+    if (typeof b.weapon === 'string' && PATH.test(b.weapon)) {
+      const w = { name, weapon: b.weapon, mods: cleanList(b.mods, 8), exilus: cleanRef(b.exilus), stance: cleanRef(b.stance), arcane: cleanRef(b.arcane), valence: b.valence && ['Heat', 'Cold', 'Electricity', 'Toxin', 'Impact', 'Magnetic', 'Radiation', 'Puncture', 'Slash'].indexOf(b.valence.element) >= 0 ? { element: b.valence.element, percent: Math.max(0, Math.min(60, Number(b.valence.percent) || 0)) } : { element: '', percent: 0 }, polarities: pols(['exilus', 'stance']) };
+      // An Incarnon weapon's chosen evolutions (perk ids, one a tier) and whether its Incarnon form is on.
+      if (Array.isArray(b.perks)) w.perks = b.perks.slice(0, 6).map(x => (typeof x === 'string' && x.length < 80 && /^[\w :'.,&()-]+$/.test(x) ? x : null));
+      if (b.use && b.use.evo === true) w.use = { evo: true, frame: null, shards: null };
+      // A riven: rank, polarity and up to four stats { tag, value, curse, roll }.
+      if (b.riven && typeof b.riven === 'object') w.riven = { rank: Math.max(0, Math.min(8, Math.floor(Number(b.riven.rank) || 0))), polarity: cleanPol(b.riven.polarity),
+        stats: (Array.isArray(b.riven.stats) ? b.riven.stats : []).slice(0, 4).filter(s => s && typeof s.tag === 'string' && /^[A-Za-z]{1,80}$/.test(s.tag) && isFinite(Number(s.value)))
+          .map(s => ({ tag: s.tag, value: Number(s.value), curse: !!s.curse, roll: s.roll == null ? null : Math.max(0, Math.min(1, Number(s.roll))) })) };
+      return w;
+    }
+    if ((b.kind === 'companion' || b.kind === 'vehicle') && typeof b.item === 'string' && PATH.test(b.item)) return { name, kind: b.kind, item: b.item, mods: cleanList(b.mods, 12), polarities: { mods: Array.from({ length: 12 }, (_, i) => cleanPol((pol.mods || [])[i])) } };
+    return null;
+  }
+  // A build as the config shape the account gives an item's configs (PantheonAccount: mods by game path), so the
+  // loadout screen lists, counts and opens it as it does one of yours.
+  function configOf(b) {
+    const c = cleanBuild(b);
+    if (!c) return null;
+    const t = r => (r ? { type: r.id, rank: r.rank, riven: null } : null);
+    const mods = (c.mods || []).map(t);
+    return { config: null, name: 'from the link', fromLink: true, mods: mods.slice(0, 8), extra: mods.slice(8).filter(Boolean), exilus: t(c.exilus), stance: t(c.stance), aura: t(c.aura),
+      arcanes: (c.arcanes || [c.arcane]).filter(Boolean).map(t), missing: 0 };
+  }
   // What is kept in the browser between visits, and read back checked (ids and game paths only).
   function toSaved(lo, view) {
     const slots = {};
     for (const slot of ALL_SLOTS) {
       const s = lo && lo.slots && lo.slots[slot];
-      if (s) slots[slot] = { itemId: s.itemId || '', type: s.type || '', config: Number.isInteger(s.config) ? s.config : null, configFrom: s.configFrom || '', at: Number(s.at) || 0, older: !!s.older, assumed: !!s.assumed, shared: !!s.shared };
+      if (s) { slots[slot] = { itemId: s.itemId || '', type: s.type || '', config: Number.isInteger(s.config) ? s.config : null, configFrom: s.configFrom || '', at: Number(s.at) || 0, older: !!s.older, assumed: !!s.assumed, shared: !!s.shared };
+        const kb = s.build ? cleanBuild(s.build) : null; if (kb) slots[slot].build = kb; }
     }
     return { v: 1, source: (lo && lo.source) || '', name: (lo && lo.name) || '', presetId: (lo && lo.presetId) || '', at: (lo && Number(lo.at)) || 0, slots: slots,
       focus: (lo && lo.focus) || '', restFrom: (lo && lo.restFrom) || '',
@@ -171,6 +218,7 @@
       if (!itemId && !type) continue;
       lo.slots[slot] = { itemId: itemId, type: type, config: Number.isInteger(s.config) && s.config >= 0 && s.config < 12 ? s.config : null,
         configFrom: typeof s.configFrom === 'string' ? s.configFrom.slice(0, 80) : '', at: Number(s.at) > 0 ? Number(s.at) : 0, older: !!s.older, assumed: !!s.assumed, shared: !!s.shared };
+      const kb = s.build ? cleanBuild(s.build) : null; if (kb) lo.slots[slot].build = kb;
     }
     lo.focus = ['Madurai', 'Vazarin', 'Naramon', 'Zenurik', 'Unairu'].indexOf(raw.focus) >= 0 ? raw.focus : '';
     lo.restFrom = typeof raw.restFrom === 'string' ? raw.restFrom.slice(0, 80) : '';
@@ -322,7 +370,7 @@
     return list.slice().sort(byName);
   }
 
-  const api = { PICK_SORTS: PICK_SORTS, pickOrder: pickOrder, SET_SLOTS: SET_SLOTS, setPieces: setPieces, abilityBuffs: abilityBuffs, buffSum: buffSum, BUFF_RULES: BUFF_RULES, GIVEN: GIVEN, MORE_SLOTS: MORE_SLOTS, VEHICLE_SLOTS: VEHICLE_SLOTS, TABS: TABS, SLOT_LABEL: SLOT_LABEL, ITEM_SLOTS: ITEM_SLOTS, LOG_SLOT: LOG_SLOT, EXALTED: EXALTED, ALL_SLOTS: ALL_SLOTS, empty: empty, filled: filled, tabOf: tabOf,
+  const api = { cleanBuild: cleanBuild, configOf: configOf, PICK_SORTS: PICK_SORTS, pickOrder: pickOrder, SET_SLOTS: SET_SLOTS, setPieces: setPieces, abilityBuffs: abilityBuffs, buffSum: buffSum, BUFF_RULES: BUFF_RULES, GIVEN: GIVEN, MORE_SLOTS: MORE_SLOTS, VEHICLE_SLOTS: VEHICLE_SLOTS, TABS: TABS, SLOT_LABEL: SLOT_LABEL, ITEM_SLOTS: ITEM_SLOTS, LOG_SLOT: LOG_SLOT, EXALTED: EXALTED, ALL_SLOTS: ALL_SLOTS, empty: empty, filled: filled, tabOf: tabOf,
     fromPreset: fromPreset, configFor: configFor, bestPreset: bestPreset, lastUsed: lastUsed, put: put, toSaved: toSaved, fromSaved: fromSaved };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PantheonLoadout = api;

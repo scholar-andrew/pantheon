@@ -82,16 +82,23 @@ function renderSeshat() {
   if (!active.length) {
     tabsOf.costs.push(el('section', { class: 'section' }, el('h2', {}, 'What your goals cost'), el('p', { class: 'dim' }, 'You have no goals yet. Set one in Ganesha and its costs appear here.')));
   } else {
-    const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Goal'), el('th', {}, 'Where it stands'), el('th', {}, 'Credits'), el('th', {}, 'Builds'), el('th', {}, 'Build time'), el('th', {}, 'Platinum to rush'), el('th', {}, 'Still to get')));
+    const t = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Goal'), el('th', {}, 'Where it stands'), el('th', {}, 'Credits'), el('th', {}, 'Builds'), el('th', {}, 'Build time'), el('th', {}, 'Platinum to rush'), el('th', {}, 'Still to get'), el('th', {}, 'How long')));
+    // (s57, plan 27 item 2: comparing plans) How long each goal takes, as far as Pantheon can say: its build time, after
+    // the days to earn the credits it is short at last week's pace. What is still to be farmed has no time (no run times
+    // are known), so a goal that needs farming says so instead of a time.
+    const howLong = r => { if (r.state === 'have') return 'done'; if (r.state === 'coming') return 'building now'; const d = S.daysToCover(r.creditsShort || 0, pace('credits')); const earn = r.creditsShort ? (d == null ? null : d * 86400) : 0;
+      if (r.missingKinds) return 'after farming ' + r.missingKinds + (r.missingKinds === 1 ? ' thing' : ' things') + (r.seconds ? ', then ' + PantheonGoals.duration(r.seconds) + ' to build' : '');
+      if (earn == null) return 'when the credits are earned' + (r.seconds ? ', then ' + PantheonGoals.duration(r.seconds) : '');
+      const s = earn + (Number(r.seconds) || 0); return s ? PantheonGoals.duration(s) + (earn ? ' (' + seshatDays(d) + ' to earn the credits)' : '') : 'now'; };
     costs.rows.forEach((r, i) => t.append(el('tr', {}, el('td', {}, pic(r.goal.item), ' ' + (i + 1) + '. ' + seshatGoalName(r.goal)),
       el('td', {}, SESHAT_STATE[r.state] + (r.masteryShort ? ' · Mastery Rank too low' : '')),
       el('td', {}, ganeshaNumber(r.credits) + (r.creditsShort ? ' (' + ganeshaNumber(r.creditsShort) + ' short)' : '')), el('td', {}, String(r.crafts)),
       el('td', {}, r.seconds ? PantheonGoals.duration(r.seconds) : '—'), el('td', {}, r.rushPlat ? ganeshaNumber(r.rushPlat) + ' platinum' : '—'),
-      el('td', {}, r.missingKinds ? r.missingKinds + (r.missingKinds === 1 ? ' thing' : ' things') + (r.missingUnits > r.missingKinds ? ' (' + ganeshaNumber(r.missingUnits) + ' in all)' : '') : 'nothing'))));
+      el('td', {}, r.missingKinds ? r.missingKinds + (r.missingKinds === 1 ? ' thing' : ' things') + (r.missingUnits > r.missingKinds ? ' (' + ganeshaNumber(r.missingUnits) + ' in all)' : '') : 'nothing'), el('td', { 'data-seshat-how-long': '' }, howLong(r)))));
     const tot = costs.totals;
     t.append(el('tr', {}, el('th', {}, costs.rows.length === 1 ? 'Total' : 'All ' + costs.rows.length + ' goals'), el('th', {}, ''), el('th', {}, ganeshaNumber(tot.credits)), el('th', {}, String(tot.crafts)),
       el('th', {}, tot.seconds ? PantheonGoals.duration(tot.seconds) : '—'), el('th', {}, tot.rushPlat ? ganeshaNumber(tot.rushPlat) + ' platinum' : '—'),
-      el('th', {}, tot.missingKinds ? tot.missingKinds + (tot.missingKinds === 1 ? ' thing' : ' things') : 'nothing')));
+      el('th', {}, tot.missingKinds ? tot.missingKinds + (tot.missingKinds === 1 ? ' thing' : ' things') : 'nothing'), el('th', {}, '')));
     const wait = S.daysToCover(tot.creditsShort, pace('credits'));
     // (Redesign, s57) The totals as a hero (a ring of the credits you hold against what the goals need), the rest as
     // figures, each goal's credits as a bar; the table under a box.
@@ -209,6 +216,23 @@ function renderSeshat() {
     sellParts.push(el('p', { class: 'dim' }, 'Prices are what players paid each other on warframe.market over the last week, the middle price of each day weighted by how many sold. Pressing "Get prices" asks that site about each part by name, one at a time; nothing about you is sent. A price is kept for six hours.'));
   }
   tabsOf.sell = [el('section', { class: 'section' }, ...sellParts)];
+  // (s57, plan 27 item 6) Endo from Ayatan treasures: what Maroo gives for the sculptures and loose stars you hold
+  // (the wiki's formula; no price asked anywhere).
+  const ayaList = ((account && account.ayatans) || []).concat(((account && account.resources) || []).filter(r => /Ayatan (Amber|Cyan) Star/i.test(r.name)));
+  const aya = S.ayatanWorth(ayaList);
+  const endoParts = [el('h2', {}, 'Endo from Ayatan treasures')];
+  if (!account) endoParts.push(el('p', { class: 'dim' }, 'Load your account in Muninn to see what your Ayatan sculptures and stars are worth in Endo.'));
+  else if (!account.ayatans) endoParts.push(el('p', { class: 'dim' }, 'The account copy was read before Pantheon kept Ayatan sculptures. Read AlecaFrame again (Muninn) to see them.'));
+  else if (!aya.rows.length) endoParts.push(el('p', { class: 'dim' }, 'You hold no Ayatan sculptures or stars.'));
+  else {
+    const endo = (lo, hi) => ganeshaNumber(lo) + (hi > lo ? ' to ' + ganeshaNumber(hi) : '') + ' Endo';
+    endoParts.push(el('p', { role: 'status', 'data-seshat-ayatan': String(aya.high) }, el('b', {}, endo(aya.low, aya.high)), ' if you sell them all to Maroo in Maroo\'s Bazaar.'),
+      el('div', { class: 'table-wrap' }, el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Treasure'), el('th', {}, 'You have'), el('th', {}, 'Stars in it'), el('th', {}, 'Endo')),
+        ...aya.rows.map(r => el('tr', {}, el('td', {}, r.name), el('td', {}, String(r.count)), el('td', {}, r.kind === 'star' ? '—' : r.filled + ' of ' + r.sockets), el('td', {}, endo(r.low, r.high)))))),
+      el('p', { class: 'dim' }, 'Endo = (base + 50 for each Cyan Star + 100 for each Amber Star) x (1 + the sculpture\'s multiplier x stars in it / its sockets), from the WARFRAME Wiki (Ayatan Treasures). A loose Cyan Star sells for 50 and an Amber Star for 100; set in a sculpture they are worth more. The account says how many sockets are filled but not with which colour, so a part-filled sculpture shows a range.'
+        + (aya.unknown.length ? ' Not known to Pantheon: ' + aya.unknown.join(', ') + '.' : '')));
+  }
+  tabsOf.sell.push(el('section', { class: 'section', 'data-seshat-endo': '' }, ...endoParts));
   const list3 = [
     { id: 'costs', label: 'Costs', count: active.length || null, draw: () => tabsOf.costs },
     { id: 'aside', label: 'Set aside', draw: () => tabsOf.aside },

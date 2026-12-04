@@ -58,6 +58,7 @@ function ganeshaRedraw() { if (typeof current !== 'undefined' && current === 'ga
 const ganeshaShopAsked = { shops: false, list: '' };   // (s53) Ebisu's shop table and shopping list, asked for once from here
 function ganeshaNewId() { let s = ''; for (let i = 0; i < 16; i++) s += 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]; return s; }
 function ganeshaNumber(n) { return Math.round(Number(n) || 0).toLocaleString('en-US'); }
+function ganeshaOr(list) { const a = (list || []).slice(); return a.length > 1 ? a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1] : a.join(''); }
 function ganeshaName(id) {
   const row = catalogueById && (catalogueById.get(id) || catalogueById.get(String(id).replace('/Lotus/', '/Lotus/StoreItems/')));
   return row ? row.name : String(id).split('/').pop().replace(/([a-z])([A-Z])/g, '$1 $2');
@@ -195,7 +196,11 @@ function renderGanesha() {
     // (s52) The guided path: the goal as numbered steps, with where you are.
     let pathBox = null;
     if (g.tree && !g.done && PantheonGoals.path) {
-      const p = PantheonGoals.path(g), words = s => (s.kind === 'mastery' ? 'Reach Mastery Rank ' + s.needed + (s.have != null ? ' (you are ' + s.have + ')' : '')
+      const lockCtx = { unlocks: wiki && wiki.unlocks, account, nameOf: ganeshaName, masteryRank: account && account.summary ? Number(account.summary.mr) : null };
+      const p = PantheonGoals.path(g, lockCtx), words = s => (s.kind === 'mastery' ? 'Reach Mastery Rank ' + s.needed + (s.have != null ? ' (you are ' + s.have + ')' : '') + (s.quest ? ', which ' + s.quest + ' asks' : '')
+        : s.kind === 'quest' ? 'Do the quest ' + s.name + (s.gives ? ': it gives the ' + s.gives + ' blueprint' : ' (it comes before the next quest)')
+        : s.kind === 'junction' ? (s.resource ? 'Reach ' + ganeshaOr(s.planets) + ' on the Star Chart: ' + ganeshaName(s.resource) + ' drops only on planets you have not reached'
+          : 'Open the ' + s.planets[0] + ' Junction on the Star Chart' + (s.quest ? ' (' + s.quest + ' asks it)' : ''))
         : s.kind === 'credits' ? 'Earn ' + ganeshaNumber(s.count) + ' more credits'
         : s.kind === 'wait' ? 'Wait for ' + ganeshaName(s.id) + ': it is in the Foundry'
         : s.kind === 'get' ? 'Get ' + (s.count > 1 ? ganeshaNumber(s.count) + ' \u00d7 ' : '') + ganeshaName(s.id) + (s.blueprint && !/blueprint/i.test(ganeshaName(s.id)) ? ' (blueprint)' : '')
@@ -205,7 +210,7 @@ function renderGanesha() {
         el('ol', { class: 'goal-path', 'data-goal-path': String(p.steps.length) }, ...p.steps.map((s, k) => el('li', { class: s.state === 'here' ? 'goal-path-here' : s.state === 'later' ? 'dim' : '' },
           s.id ? pic(s.id, 's', '') : null, ' ' + words(s) + (s.state === 'here' ? ' ' : ''), s.state === 'here' ? el('span', { class: 'badge' }, 'You are here') : null,
           s.state === 'now' && s.kind === 'build' ? el('span', { class: 'dim' }, ' (can be built now)') : null, from(s) ? el('div', { class: 'dim' }, from(s)) : null))),
-        el('p', { class: 'dim' }, 'Each part comes after what goes into it. Greyed steps wait for the steps above them. Pantheon does not know quests, syndicate ranks or other locks on the way, so the path does not show them.'));
+        el('p', { class: 'dim' }, 'Each part comes after what goes into it. Greyed steps wait for the steps above them. ' + (wiki && wiki.unlocks && account ? 'Quests and junctions on the way come from the wiki and your account; syndicate ranks and other locks are not shown.' : 'Without an account Pantheon cannot tell which quests and junctions you have done, so the path leaves them out.')));
     }
     // How far along: of the things under the goal (blueprints, parts, resources), how many are already in hand.
     const under = g.tree ? PantheonGoals.rows(g.tree).filter(r => r.depth > 0) : [];

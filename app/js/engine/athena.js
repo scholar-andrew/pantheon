@@ -36,7 +36,7 @@
   };
   // A condition Athena names but cannot put into a kill time, with why.
   const UNCOUNTED = {
-    SORTIE_MODIFIER_EXIMUS: 'more Eximus units: Athena does not measure Eximus units or Overguard',
+    SORTIE_MODIFIER_EXIMUS: 'more Eximus units: tick Eximus at the top of the page to measure against them, Overguard and all',
     SORTIE_MODIFIER_LOW_ENERGY: 'your Warframe\'s energy is cut to a quarter: weapons are measured the same',
     SORTIE_MODIFIER_HAZARD_RADIATION: 'a hazard of the place: weapons are measured the same', SORTIE_MODIFIER_HAZARD_MAGNETIC: 'a hazard of the place: weapons are measured the same',
     SORTIE_MODIFIER_HAZARD_FOG: 'a hazard of the place: weapons are measured the same', SORTIE_MODIFIER_HAZARD_FIRE: 'a hazard of the place: weapons are measured the same',
@@ -128,7 +128,56 @@
     return { factor: health / taken, counted, uncounted };
   }
 
-  const api = { ENEMY, ONLY, CONDITION, UNCOUNTED, allows, missions, reach, conditionTarget, conditionPerType, roleCoverage, MODIFIER_RULES, modifiers };
+  // ---- Eximus units and their Overguard (s57, the owner gave the two wiki pages, read 2026-12-04) ----
+  // WARFRAME Wiki, Enemy Level Scaling: an Eximus scales like its faction, from a larger base that depends on its level
+  // x. With B the Codex value: health max(B x 1.1, k x (B + 900) x m(x)), k 0.25 for an enemy with shields or armour and
+  // 0.375 for one with neither; shields max(B x 1.1, B x m(x)) (B x 1.1 up to level 15); m(x) as below. Its Overguard
+  // is 12 x the level curve (PantheonOverguard.eximusOverguard), the same for every Eximus, and is not raised by the
+  // Steel Path. WARFRAME Wiki, Overguard: every damage type is neutral to it but Void (+50%); armour does not reduce
+  // it; damage vulnerability applies; it goes first, before shields and health.
+  function eximusStep(x) {
+    const l = Number(x) || 1;
+    if (l <= 15) return 1;
+    if (l <= 25) return 1 + 0.025 * (l - 15);
+    if (l <= 35) return 1.25 + 0.125 * (l - 25);
+    if (l <= 50) return 2.5 + (2 / 15) * (l - 35);
+    if (l <= 100) return 4.5 + 0.03 * (l - 50);
+    return 6;
+  }
+  function eximusHealth(base, level, armoured) {
+    const B = Number(base) || 0, l = Number(level) || 1;
+    return Math.max(B * 1.1, (armoured ? 0.25 : 0.375) * (B + 900) * eximusStep(l));
+  }
+  function eximusShield(base, level) {
+    const B = Number(base) || 0, l = Number(level) || 1;
+    return l <= 15 ? B * 1.1 : Math.max(B * 1.1, B * eximusStep(l));
+  }
+  // The wiki record of an enemy as its Eximus: the same record with the larger base health and shields, for
+  // PantheonWeapon.scaleEnemy to scale as usual.
+  function eximusRecord(rec, level) {
+    if (!rec || !rec.Stats) return rec;
+    const st = rec.Stats, armoured = (Number(st.Shield) || 0) > 0 || (Number(st.Armor) || 0) > 0;
+    return Object.assign({}, rec, { Stats: Object.assign({}, st, { Health: eximusHealth(st.Health, level, armoured), Shield: eximusShield(st.Shield, level) }) });
+  }
+  function eximusOverguard(level) {
+    const O = global.PantheonOverguard;
+    return O && O.eximusOverguard ? O.eximusOverguard(level) : 0;
+  }
+  // The seconds to break an Overguard of `og` with a weapon's raw damage a second (no armour, no type modifiers),
+  // `voidShare` of it Void (x1.5). null when there is no damage.
+  function overguardSeconds(og, rawDps, voidShare) {
+    const d = (Number(rawDps) || 0) * (1 + 0.5 * Math.max(0, Math.min(1, Number(voidShare) || 0)));
+    if (!(Number(og) > 0)) return 0;
+    return d > 0 ? og / d : null;
+  }
+  // The share of a weapon result's damage that is Void (its perType, the engine's damage by type).
+  function voidShare(result) {
+    const p = (result && result.perType) || {}, all = Object.values(p).reduce((s, v) => s + (Number(v) || 0), 0);
+    return all > 0 ? (Number(p.Void) || 0) / all : 0;
+  }
+
+  const api = { ENEMY, ONLY, CONDITION, UNCOUNTED, allows, missions, reach, conditionTarget, conditionPerType, roleCoverage, MODIFIER_RULES, modifiers,
+    eximusStep, eximusHealth, eximusShield, eximusRecord, eximusOverguard, overguardSeconds, voidShare };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonAthena = api;
 })(typeof window !== 'undefined' ? window : globalThis);
