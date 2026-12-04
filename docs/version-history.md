@@ -1,5 +1,9 @@
 # Version history
 
+## 0.1.6
+- Hephaestus: a weapon's Unique Trait is shown over its mod slots, where the game's upgrade screen shows it, with the trait's name when it has one. Most are in the game's own words, read in the Arsenal; for the rest the box gives the wiki's notes and says so.
+- Focus: the ways' icons are updated.
+
 ## 0.1.5
 - Companion tab: every companion's weapon is modded right under its own mods. A Sentinel or a MOA picks from the Sentinel and MOA weapons, which both carry (a Verglas on a Carrier or a MOA alike); the Deconstructor is the Helios's own, and a Helios carries the others too; a Hound picks from the Hound weapons. A beast's weapon is its claws, with eight slots for the Claws mods. The weapon and its mods are saved with the companion's build, and a loadout's companion, companion weapon or Claws slot opens it there. Companion weapons left the Weapon tab.
 - A robot's weapon can be saved on its own as a weapon build, apart from any companion: it is on the Saved builds tab, can be shared as a code, and any companion that can carry it offers it.
