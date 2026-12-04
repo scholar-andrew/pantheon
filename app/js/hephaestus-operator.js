@@ -191,8 +191,9 @@ function operatorArtifactScreen(S, A, antiques, gearAcc, set, school) {
 // (s57, the owner: "give each Tektolyst artifact screen its own layout as it is in the arsenal") Where each school's
 // artifact puts its five mod slots around the arcane, read off the game's upgrade screen 2026-12-03 (the owner's
 // artifacts; which slot is which from the order the account lists their mods). x, y: the card's centre in percent of
-// the board, which keeps the game screen's proportions (560 x 340). Unairu's (Cogron) was seen empty, so its order is
-// taken to go clockwise from the top like the other four's.
+// the board, which keeps the game screen's proportions (560 x 340). Unairu's (Cogron) was checked in the game the same
+// day with five different mods fitted and a relay visited: the account lists them clockwise from the top (top,
+// upper right, lower right, lower left, upper left), as placed here.
 const ARTIFACT_BOARDS = {
   Vazarin: { name: 'Nidri', slots: [[64.5, 16.8], [84.8, 45.6], [80.4, 73.5], [48.8, 86.2], [16.4, 87.1]], arcane: [49.8, 52.9] },
   Naramon: { name: 'Vexoric', slots: [[32.3, 12.6], [70, 25.3], [84.3, 69.4], [48.8, 83.8], [17, 48.5]], arcane: [49.8, 52.4] },

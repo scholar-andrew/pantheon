@@ -16,6 +16,12 @@
       M.identify(t, ['Catchmoon', 'Gibber']) === null && M.identify(t, []) === null && M.identify(null, ['Balla']) === null;
   });
 
+  T('Modular: a record is made again from its own id (a saved build or share code on another account); other ids give null', () => {
+    const t = table(), ids = [['Catchmoon', 'Gibber', 'Splat'], ['Catchmoon', 'Brash', 'Splat'], ['Cyath', 'Shtung', 'Vargeet Ruhang II']].map(p => M.weapon(t, p));
+    return ids.every(w => { const b = M.fromId(t, w.uniqueName); return b && b.uniqueName === w.uniqueName && b.totalDamage === w.totalDamage; }) &&
+      M.fromId(t, '/Pantheon/Modular/Nope/Gibber/Splat') === null && M.fromId(t, '/Lotus/Weapons/Tenno/Rifle/BratonPrime') === null && M.fromId(t, null) === null;
+  });
+
   T('Modular: a Kitgun takes its damage and fire rate from the chamber for its grip, critical and status from chamber plus loader, the magazine by the loader\'s size', () => {
     const t = table(), c = t.kitgunSecondary.chamber.Catchmoon, l = t.kitgunSecondary.loader.Splat;
     const w = M.weapon(t, ['Catchmoon', 'Gibber', 'Splat']);
@@ -90,5 +96,16 @@
     return rec.name === 'Smeeta Kavat claws' && rec.uniqueName === '/t/Smeeta#claws' && W.modFits(mod('Claws'), rec) && W.modFits(mod('Kavat Claws'), rec) && !W.modFits(mod('Kubrow Claws'), rec) &&
       !W.modFits(mod('Melee'), rec) && !W.modFits(mod('Claws', 'STANCE'), rec) && !W.arcaneFits({ name: 'Melee Influence', levelStats: [{ stats: ['x'] }] }, rec) && W.hasCombo(rec) === false &&
       window.PantheonCompanion.clawsRecord(gear, { uniqueName: '/t/Smeeta', name: 'Helminth Charger' }, window.PantheonDamage.SLOTS).claws.compats.join() === 'Claws,Kubrow Claws,Helminth Claws';
+  });
+  T('Companion weapons: Sentinels and MOAs share theirs, the Deconstructor is the Helios\'s own, Hounds carry the Hound weapons only, beasts none', () => {
+    const P = window.PantheonCompanion, w = (name, path) => ({ name, uniqueName: '/Lotus/' + path, productCategory: 'SentinelWeapons' });
+    const verglas = w('Verglas', 'Types/Sentinels/SentinelWeapons/SentinelFreezeRayRifle'), vulcax = w('Vulcax', 'Types/Friendly/Pets/MoaPets/MoaPetComponents/ThermocorMoaWeapon');
+    const decon = w('Deconstructor', 'Types/Sentinels/SentinelWeapons/SentGlaiveWeapon'), deconP = w('Deconstructor Prime', 'Types/Sentinels/SentinelWeapons/DeconstructorPrime/PrimeHeliosGlaiveWeapon');
+    const akaten = w('Akaten', 'Types/Friendly/Pets/ZanukaPets/ZanukaPetMeleeWeaponPS'), rifle = { name: 'Braton', uniqueName: '/Lotus/Weapons/Tenno/Rifle/Braton', productCategory: 'LongGuns' };
+    const carrier = { name: 'Carrier', productCategory: 'Sentinels' }, helios = { name: 'Helios Prime', productCategory: 'Sentinels' }, moa = { name: 'Para Moa', productCategory: 'MoaPets', robot: 'moa' };
+    const hound = { name: 'Dorma Hound', productCategory: 'MoaPets', robot: 'hound' }, kavat = { name: 'Smeeta Kavat', productCategory: 'KubrowPets' };
+    const all = [verglas, vulcax, decon, deconP, akaten, rifle], names = c => P.weaponsFor(c, all).map(x => x.name).join();
+    return names(carrier) === 'Verglas,Vulcax' && names(moa) === 'Verglas,Vulcax' && names(helios) === 'Deconstructor,Deconstructor Prime,Verglas,Vulcax' &&
+      names(hound) === 'Akaten' && names(kavat) === '' && !P.weaponFits(carrier, rifle);
   });
 })(window.PantheonTest);

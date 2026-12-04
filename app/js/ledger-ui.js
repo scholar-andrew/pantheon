@@ -131,11 +131,11 @@ function drawLedger(wrap, idx, w) {
     ledgerBusy = true;
     const keep = JSON.stringify(forge);
     try {
-      const items = account.arsenal.filter(a => /^(LongGuns|Pistols|Melee)$/.test(a.source) && a.builds && a.builds.length && a.id && idx.byId.get(a.type));
+      const items = account.arsenal.filter(a => /^(LongGuns|Pistols|Melee)$/.test(a.source) && a.builds && a.builds.length && a.id && idx.byId.get(forgeRecordId(a)));
       const batch = [];
       let done = 0, total = items.reduce((n, a) => n + a.builds.length, 0);
       for (const a of items) {
-        const wpn = idx.byId.get(a.type);
+        const wpn = idx.byId.get(forgeRecordId(a));
         for (const cfg of a.builds) {
           // Each equipped config is measured on its own: nothing from the build on screen carries over.
           forge.frameArcanes = [null, null];

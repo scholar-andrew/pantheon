@@ -235,7 +235,26 @@
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  const api = { slotsOf, vehicle, SLOTS, STATS, LABEL, kindOf, compats, modFits, modGives, evaluate, robots, moaStats, houndStats, fitCapacity, attacksOf, clawsRecord, precepts };
+  // (s57, the owner: "compatible weapons being interchangeable, like the Verglas for sentinels and MOAs, and the
+  // different hound weapons between hounds; the Deconstructor exclusive to the Helios, which can equip other sentinel
+  // weapons") Which robotic weapons (ExportWeapons, productCategory SentinelWeapons) a companion can carry:
+  //   - a Hound: the Hound weapons only (Akaten, Batoten, Lacerten: their game ids are under /ZanukaPets/);
+  //   - a Sentinel or a MOA: every other one, except the Deconstructor and Deconstructor Prime, which only a Helios
+  //     (Helios or Helios Prime) carries;
+  //   - a beast: none (its claws are its weapon: clawsRecord).
+  const isHoundWeapon = w => /\/ZanukaPets\//.test(String((w && w.uniqueName) || ''));
+  const isDeconstructor = w => /\/(SentGlaiveWeapon|[A-Za-z]*HeliosGlaiveWeapon)$/.test(String((w && w.uniqueName) || '')) || /^Deconstructor\b/.test(String((w && w.name) || ''));
+  function weaponFits(c, w) {
+    if (!c || !w || w.productCategory !== 'SentinelWeapons') return false;
+    const k = kindOf(c);
+    if (k === 'hound') return isHoundWeapon(w);
+    if (k !== 'sentinel' && k !== 'moa') return false;
+    if (isHoundWeapon(w)) return false;
+    return !isDeconstructor(w) || (k === 'sentinel' && /^Helios\b/.test(String(c.name || '')));
+  }
+  function weaponsFor(c, weapons) { return (weapons || []).filter(w => weaponFits(c, w)).sort((a, b) => String(a.name).localeCompare(String(b.name))); }
+
+  const api = { slotsOf, vehicle, SLOTS, STATS, LABEL, kindOf, compats, modFits, modGives, evaluate, robots, moaStats, houndStats, fitCapacity, attacksOf, clawsRecord, precepts, weaponFits, weaponsFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonCompanion = api;
 })(typeof window !== 'undefined' ? window : globalThis);

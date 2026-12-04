@@ -546,8 +546,31 @@ function ConvertTo-PantheonGearBuild {
             $parts[$k] = $n
         }
     }
+    # (s57) The companion's weapon, kept with its build: { id (a Sentinel, MOA or Hound weapon's game id; '' for a beast's
+    # claws), mods (its slots: ids with ranks) }, or none.
+    $cleanWeapon = $null
+    $givenWeapon = Get-PantheonProperty $Value 'weapon'
+    if ($null -ne $givenWeapon) {
+        $wId = [string](Get-PantheonProperty $givenWeapon 'id')
+        if ($wId -ne '' -and $wId -notmatch $idPattern) { return (& $fail 'Bad weapon id') }
+        $cleanWMods = @()
+        $givenWMods = Get-PantheonProperty $givenWeapon 'mods'
+        if ($null -ne $givenWMods) {
+            $wList = @($givenWMods)
+            if ($wList.Count -gt $script:GearSlots) { return (& $fail "At most $($script:GearSlots) weapon mods") }
+            foreach ($m in $wList) {
+                if ($null -eq $m) { $cleanWMods += $null; continue }
+                $mId = [string](Get-PantheonProperty $m 'id')
+                $mRank = Get-PantheonProperty $m 'rank'
+                if ($mId -notmatch $idPattern) { return (& $fail 'Bad mod id') }
+                if (-not (Test-PantheonNumber $mRank 0 30)) { return (& $fail 'Ranks are 0 to 30') }
+                $cleanWMods += [ordered]@{ id = $mId; rank = [int]$mRank }
+            }
+        }
+        $cleanWeapon = [ordered]@{ id = $wId; mods = @($cleanWMods) }
+    }
     $savedAt = Get-PantheonProperty $Value 'savedAt'
-    return [ordered]@{ id = $id; name = $name; kind = $kind; item = $item; mods = @($cleanMods); frame = $frame; parts = $parts
+    return [ordered]@{ id = $id; name = $name; kind = $kind; item = $item; mods = @($cleanMods); weapon = $cleanWeapon; frame = $frame; parts = $parts
         savedAt = $(if (Test-PantheonNumber $savedAt 0 9999999999999) { [long]$savedAt } else { [long]0 }) }
 }
 

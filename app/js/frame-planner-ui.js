@@ -191,8 +191,8 @@ function framePlannerCtx(f) {
 function framePlannerScoreCtx(f) { return Object.assign(framePlannerCtx(f), { focusOn: !!framePlanner.focusOn }); }
 // (s57, the owner: "account for what each focus school provides a loadout") The Focus school counted on a Warframe and
 // its weapons: 'auto' (the loadout's own school when one is open, else the account's active one), 'none', or a school.
-// Kept in this browser. What it gives is PantheonAmp.focusForWarframe: the account's unlocked ways at their ranks, or
-// every way of the school at its top rank with no account. None of it shows in the game's Arsenal, so it counts in
+// Kept in this browser. What it gives is PantheonAmp.focusForWarframe: the account's unlocked ways at their ranks;
+// nothing with none unlocked or no account read. None of it shows in the game's Arsenal, so it counts in
 // "All on" (and a weapon's Focus buffs while ticked).
 let frameFocusChoice = (() => { try { return localStorage.getItem('pantheon.frameFocus') || 'auto'; } catch (e) { return 'auto'; } })();
 const frameFocusKept = { key: '', value: null };
@@ -207,9 +207,12 @@ function frameFocusSchool() {
 function frameFocus() {
   const A = typeof PantheonAmp !== 'undefined' ? PantheonAmp : null, school = frameFocusSchool();
   const table = typeof gameFiles !== 'undefined' && gameFiles && gameFiles.ExportUpgrades ? gameFiles.ExportUpgrades.ExportFocusUpgrades || [] : [];
-  const ways = typeof account !== 'undefined' && account && account.summary && account.summary.focus && Array.isArray(account.summary.focus.ways) && account.summary.focus.ways.length ? account.summary.focus.ways : null;
-  const key = school + '|' + table.length + '|' + (ways ? ways.length + ':' + ways.reduce((n, w) => n + (Number(w.level) || 0), 0) : 'top');
-  if (frameFocusKept.key !== key) { frameFocusKept.key = key; frameFocusKept.value = A && school && table.length ? Object.assign(A.focusForWarframe(table, ways, school), { fromAccount: !!ways }) : { school: '', effects: [], words: [], fromAccount: false }; }
+  // (s57, the owner: "Focus with nothing unlocked should not count") Only the ways the account has unlocked count, at
+  // their ranks. No way unlocked, or no account read (no Focus list known), counts nothing.
+  const known = typeof account !== 'undefined' && account && account.summary && account.summary.focus && Array.isArray(account.summary.focus.ways) ? account.summary.focus.ways : null;
+  const ways = known || [];
+  const key = school + '|' + table.length + '|' + (known ? ways.length + ':' + ways.reduce((n, w) => n + (Number(w.level) || 0), 0) : 'none');
+  if (frameFocusKept.key !== key) { frameFocusKept.key = key; frameFocusKept.value = A && school && table.length ? Object.assign(A.focusForWarframe(table, ways, school), { fromAccount: !!known }) : { school: '', effects: [], words: [], fromAccount: false }; }
   return frameFocusKept.value;
 }
 function frameFocusPick(v) {
@@ -244,9 +247,9 @@ function frameFocusBox(redraw) {
   pick.addEventListener('change', () => { frameFocusPick(pick.value); redraw(); });
   const lines = fx.effects.map(e => el('li', {}, frameFocusLine(e)));
   return el('div', { class: 'bench-note focus-box', 'data-focus-school': school || 'none' }, el('div', { class: 'bench-heading' }, 'FOCUS SCHOOL'), el('div', { class: 'row-actions' }, pick),
-    school ? (lines.length ? el('ul', { class: 'lo-extra' }, ...lines) : el('p', { class: 'dim' }, 'None of ' + school + '\'s ways ' + (fx.fromAccount ? 'you have unlocked ' : '') + 'changes these numbers.')) : null,
+    school ? (lines.length ? el('ul', { class: 'lo-extra' }, ...lines) : el('p', { class: 'dim' }, (fx.fromAccount ? 'None of ' + school + '\'s ways you have unlocked changes these numbers.' : 'Nothing is counted: no unlocked way is known.'))) : null,
     school && fx.words.length ? el('details', { class: 'dim' }, el('summary', {}, 'Also from ' + school + ', not in the numbers (' + fx.words.length + ')'), el('ul', { class: 'lo-extra' }, ...fx.words.map(w => el('li', {}, el('b', {}, w.name + ': '), w.text)))) : null,
-    school ? el('p', { class: 'dim' }, 'Counted in "All on", not in "Arsenal": the game\'s upgrade screen shows no Focus way. ' + (fx.fromAccount ? 'At the ranks you have unlocked.' : 'At each way\'s top rank (no account read).')) : null);
+    school ? el('p', { class: 'dim' }, 'Counted in "All on", not in "Arsenal": the game\'s upgrade screen shows no Focus way. ' + (fx.fromAccount ? 'Only the ways you have unlocked, at their ranks.' : 'Pantheon has no list of your unlocked ways (the account read has none), so nothing is counted.')) : null);
 }
 // The search options for one frame. kind: 'best' (one spoke's own climb), 'pick' (a quick fit) or 'wide'.
 function framePlannerOpts(idx, f, ownedOnly, extra) {

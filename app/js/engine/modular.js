@@ -114,7 +114,15 @@
     return id.kind === 'zaw' ? zaw(table, id) : kitgun(table, id);
   }
 
-  const api = { identify, weapon, PRIMARY_SHOTGUNS };
+  // (s57) The record again from its own id ("/Pantheon/Modular/[Shotgun/|Zaw/]a/b/c", the part names), so a saved build or
+  // a share code of a Kitgun or Zaw opens on an account that does not hold those parts. null for any other id.
+  function fromId(table, id) {
+    const m = /^\/Pantheon\/Modular\/(?:(?:Shotgun|Zaw)\/)?([^/]+)\/([^/]+)\/([^/]+)$/.exec(String(id || ''));
+    const w = m ? weapon(table, [m[1], m[2], m[3]]) : null;
+    return w && w.uniqueName === id ? w : null;
+  }
+
+  const api = { identify, weapon, fromId, PRIMARY_SHOTGUNS };
   global.PantheonModular = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

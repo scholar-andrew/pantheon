@@ -316,7 +316,7 @@ function forgeLoadoutFocusGives() {
   if (!school) return el('p', { class: 'dim' }, 'No Focus school is counted on the Warframe tab (its Focus box says "No Focus school").');
   return el('div', { 'data-lo-focus-gives': school },
     el('p', {}, el('b', {}, 'What ' + school + ' gives this loadout'), el('span', { class: 'dim' }, ' (counted in "All on" on the Warframe tab; a weapon\'s buffs to tick on its mod screen)')),
-    fx.effects.length ? el('ul', { class: 'lo-extra' }, ...fx.effects.map(e => el('li', {}, frameFocusLine(e)))) : el('p', { class: 'dim' }, 'None of its ways ' + (fx.fromAccount ? 'you have unlocked ' : '') + 'changes the Warframe\'s or a weapon\'s numbers.'),
+    fx.effects.length ? el('ul', { class: 'lo-extra' }, ...fx.effects.map(e => el('li', {}, frameFocusLine(e)))) : el('p', { class: 'dim' }, (fx.fromAccount ? 'None of the ways you have unlocked changes the Warframe\'s or a weapon\'s numbers.' : 'Nothing is counted: no unlocked way is known.')),
     fx.words.length ? el('p', { class: 'dim' }, 'Not in the numbers: ' + fx.words.map(w => w.name + ' (' + w.text + ')').join('; ') + '.') : null);
 }
 // (s57) What the loadout's Focus school gives its weapons (Naramon's Killer's Rush and Void Stalker: melee critical
@@ -366,6 +366,9 @@ function forgeLoadoutSummary(idx) {
 
 async function forgeLoadoutOpen(slot) {
   const E = PantheonLoadout;
+  // (s57) A companion's weapon (a beast's claws, a robot's weapon) is worked out on the Companion tab, under the
+  // companion's own mods.
+  if ((slot === 'companionClaws' || slot === 'companionWeapon') && forgeLoadout.lo && forgeLoadout.lo.slots.companion) slot = 'companion';
   if (typeof wiki === 'undefined' || !wiki) { try { await loadWiki(); } catch (e) { /* the screens say what is missing */ } }
   const idx = buildForgeIndex();
   // (A second brother opens the Warframe tab with him on the bench: 'brother' when the loadout holds no item for him.)
@@ -379,7 +382,10 @@ async function forgeLoadoutOpen(slot) {
       const comp = typeof companionForgeList === 'function' ? companionForgeList().find(c => c.uniqueName === thing.type) : null;
       if (!comp) { forgeLoadout.message = 'Pantheon has no mod screen for ' + thing.name + ' yet.'; forgeLoadoutRedraw(); return; }
       const cfg = forgeLoadoutCfgOf(thing);
-      const left = companionForgeFromConfig(idx, comp, cfg, 'From ' + (forgeLoadout.lo.name ? 'the loadout “' + forgeLoadout.lo.name + '”' : 'the loadout') + (cfg ? ', config ' + (CONFIG_LETTERS[cfg.config] || cfg.config + 1) : '') + '.');
+      // Its weapon: the beast's claws (the Claws slot), else the robot's weapon (the companion weapon slot), with its config.
+      const wt = forgeLoadoutThing(PantheonCompanion.kindOf(comp) === 'beast' ? 'companionClaws' : 'companionWeapon');
+      const weaponOn = wt ? { type: wt.own ? wt.own.type : wt.type, cfg: wt.own ? forgeLoadoutCfgOf(wt) : null } : null;
+      const left = companionForgeFromConfig(idx, comp, cfg, 'From ' + (forgeLoadout.lo.name ? 'the loadout “' + forgeLoadout.lo.name + '”' : 'the loadout') + (cfg ? ', config ' + (CONFIG_LETTERS[cfg.config] || cfg.config + 1) : '') + '.', weaponOn);
       if (left.length) companionForge.from += ' Left out, since Pantheon does not place them on a companion: ' + left.join(', ') + '.';
       forgeLoadoutAbilityBuffs(idx);   // works the Warframe out, which also keeps its health, shields and armour
       const hasFrame = !!(forgeLoadoutThing('frame') || {}).own;

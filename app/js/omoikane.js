@@ -24,7 +24,7 @@ function omoikaneBuildList(idx) {
   if (account) {
     for (const a of account.arsenal || []) {
       if (!/^(LongGuns|Pistols|Melee)$/.test(a.source) || !a.builds || !a.builds.length || !a.id) continue;
-      const w = idx.byId.get(a.type);
+      const w = idx.byId.get(forgeRecordId(a));
       if (!w) continue;
       for (const cfg of a.builds) out.push({ key: 'e|' + a.id + '|' + cfg.config, label: w.name + ' (your config ' + CONFIG_LETTERS[cfg.config] + (cfg.name ? ', ' + cfg.name : '') + ')', weapon: w, owned: a, cfg });
     }
@@ -48,7 +48,7 @@ function omoikaneEquippedSaved(idx, entry) {
 // Returns { room(build), about: { rank, doubled, owned } }.
 function omoikaneRoom(idx, entry, saved) {
   const C = PantheonCapacity, w = entry.weapon;
-  const owned = entry.owned || (account && account.arsenal.find(a => a.type === w.uniqueName)) || null;
+  const owned = entry.owned || (account && forgeOwnedFor(w)) || null;
   const rivenType = forgeRivenType(idx, w);
   const pol = saved.polarities || { mods: [], exilus: '', stance: '' };
   const doubled = owned ? (owned.features || []).includes('Catalyst/Reactor') : true;

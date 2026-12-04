@@ -28,7 +28,8 @@
     const f = A.buildAccount({ FocusAbility: '/Lotus/Upgrades/Focus/Attack/AttackFocusAbility', FocusUpgrades: [{ ItemType: '/Lotus/Upgrades/Focus/Attack/AttackFocusAbility' },
       { ItemType: '/Lotus/Upgrades/Focus/Attack/Residual/PhysicalDamageFocusUpgrade', Level: 3 }, { ItemType: '/Lotus/Upgrades/Focus/Attack/Stats/MoreAmmoFocusUpgrade', Level: 2, IsUniversal: true }, { Level: 1 }] }, []).summary.focus;
     return f.active === 'Madurai' && f.waysUnlocked === 4 && f.ways.length === 3 && f.ways[0].level === 0 && f.ways[0].universal === false && f.ways[1].level === 3 && f.ways[2].universal === true && f.ways[2].level === 2
-      && A.buildAccount({}, []).summary.focus.ways.length === 0;
+      // (s57) no Focus list in the read: not known (null); an empty one: nothing unlocked
+      && A.buildAccount({}, []).summary.focus.ways === null && A.buildAccount({ FocusUpgrades: [] }, []).summary.focus.ways.length === 0;
   });
   T('account: what the Operator has fitted: each Tektolyst Artifact\'s configs (five mods with their ranks and one arcane), which config a school uses, the arcanes of the loadout in use (the Drifter\'s when it is the one in use), and an Amp\'s own arcanes', () => {
     const up = (id, type, lvl) => ({ ItemId: { $oid: id }, ItemType: type, UpgradeFingerprint: JSON.stringify({ lvl }) });

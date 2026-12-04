@@ -129,8 +129,6 @@ function buildForgeIndex() {
   // (s57) The account's Kitguns and Zaws, each worked out from its parts (PantheonModular, the wiki's part table):
   // one record for each set of parts, which the game does not list as a weapon of its own.
   for (const w of forgeModularWeapons()) if (!weapons.some(x => x.uniqueName === w.uniqueName)) weapons.push(w);
-  // (s57) Each beast's claws (PantheonCompanion.clawsRecord: its first attack from the wiki), so they have a mod screen.
-  for (const w of forgeClawsWeapons()) if (!weapons.some(x => x.uniqueName === w.uniqueName)) weapons.push(w);
   weapons.sort((a, b) => a.name.localeCompare(b.name));
   // (s54) With the mods the game data leaves out (PantheonGameData.MISSING_MODS: Quick Thinking).
   let mods = (typeof PantheonGameData !== 'undefined' && PantheonGameData.withMissingMods ? PantheonGameData.withMissingMods(forgeList('ExportUpgrades')) : forgeList('ExportUpgrades')).filter(m => m.compatName && Array.isArray(m.levelStats) && !/\/Randomized\//.test(m.uniqueName || ''));
@@ -144,7 +142,25 @@ function buildForgeIndex() {
   const arcanes = forgeList('ExportRelicArcane').filter(a => Array.isArray(a.levelStats) && a.name).sort((a, b) => a.name.localeCompare(b.name));
   const stances = forgeList('ExportUpgrades').filter(m => m.type === 'STANCE' && m.name).sort((a, b) => a.name.localeCompare(b.name));
   const auras = forgeList('ExportUpgrades').filter(m => m.type === 'AURA' && m.name && Array.isArray(m.levelStats) && m.levelStats.length).sort((a, b) => a.name.localeCompare(b.name));
-  forgeIndex = { build: indexKey, weapons, byId: new Map(weapons.map(w => [w.uniqueName, w])), mods, modById: new Map(mods.map(m => [m.uniqueName, m])),
+  // (s57) Kitguns and Zaws named by a saved build but not held (the build came from another account or the parts went):
+  // their records again from the id, so the build still opens and shows in the weapon list.
+  for (const b of (typeof forgeBuilds !== 'undefined' && forgeBuilds) || []) {
+    const w = b && !weapons.some(x => x.uniqueName === b.weapon) ? forgeModularFromId(b.weapon) : null;
+    if (w) weapons.push(w);
+  }
+  weapons.sort((a, b) => a.name.localeCompare(b.name));
+  const byId = new Map(weapons.map(w => [w.uniqueName, w]));
+  // (s57) Each beast's claws (PantheonCompanion.clawsRecord: its first attack from the wiki): found by id for the Companion
+  // tab, which works them out under the beast's mods, and the loadout's Claws slot; not in the weapon list.
+  for (const w of forgeClawsWeapons()) if (!byId.has(w.uniqueName)) byId.set(w.uniqueName, w);
+  // ...and any other such id asked for (a share code): made on first ask and kept.
+  const plainGet = byId.get.bind(byId);
+  byId.get = id => { let w = plainGet(id); if (!w && (w = forgeModularFromId(id))) byId.set(id, w); return w; };
+  // (s57, the owner: "all companions' weapons should be handled under their mod screen") The robotic weapons (Sentinel,
+  // MOA and Hound weapons) are modded on the Companion tab under the companion that carries them, so they leave the
+  // Weapon tab's list; they stay findable by id (saved builds, share codes, loadout slots).
+  const companionWeapons = weapons.filter(w => w.productCategory === 'SentinelWeapons');
+  forgeIndex = { build: indexKey, weapons: weapons.filter(w => w.productCategory !== 'SentinelWeapons'), companionWeapons, byId, mods, modById: new Map(mods.map(m => [m.uniqueName, m])),
     rivenById: new Map(rivenTypes.map(r => [r.uniqueName, r])), stances, stanceById: new Map(stances.map(s => [s.uniqueName, s])), auras, auraById: new Map(auras.map(s => [s.uniqueName, s])), arcanes, arcaneById: new Map(arcanes.map(a => [a.uniqueName, a])),
     modSets: ((gameFiles && gameFiles.ExportUpgrades && gameFiles.ExportUpgrades.ExportModSet) || []) };
   return forgeIndex;
@@ -155,10 +171,30 @@ function forgeModularWeapon(parts) {
   const t = typeof wiki !== 'undefined' && wiki ? wiki.modular : null;
   return t && typeof PantheonModular !== 'undefined' && Array.isArray(parts) && parts.length >= 3 ? PantheonModular.weapon(t, parts) : null;
 }
+function forgeModularFromId(id) {
+  const t = typeof wiki !== 'undefined' && wiki ? wiki.modular : null;
+  return t && typeof PantheonModular !== 'undefined' && PantheonModular.fromId && /^\/Pantheon\/Modular\//.test(String(id || '')) ? PantheonModular.fromId(t, id) : null;
+}
 function forgeModularWeapons() {
   const out = [];
   for (const a of (account && account.arsenal) || []) { const w = forgeModularWeapon(a.parts); if (w) out.push(w); }
   return out;
+}
+// (s57) The bench record a piece of your arsenal stands for: a Kitgun or Zaw by its parts (the account keeps only the
+// game's generic item type, the bench's record is "/Pantheon/Modular/..."), anything else by its type.
+function forgeRecordId(a) {
+  const m = a && Array.isArray(a.parts) && a.parts.length >= 3 && /^(LongGuns|Pistols|Melee)$/.test(a.source || '') ? forgeModularWeapon(a.parts) : null;
+  return m ? m.uniqueName : a ? a.type : '';
+}
+// (s57) Your copy of a bench weapon (the one with the most affinity when you have several), or null.
+function forgeOwnedFor(w) {
+  if (!w || typeof account === 'undefined' || !account || !Array.isArray(account.arsenal)) return null;
+  const mine = account.arsenal.filter(a => w.modular ? forgeRecordId(a) === w.uniqueName : a.type === w.uniqueName);
+  return mine.length > 1 ? mine.slice().sort((x, y) => (y.xp || 0) - (x.xp || 0))[0] : mine[0] || null;
+}
+// (s57) The bench ids of everything in your arsenal, Kitguns and Zaws by their parts.
+function forgeOwnedIds() {
+  return new Set(typeof account !== 'undefined' && account && Array.isArray(account.arsenal) ? account.arsenal.map(forgeRecordId) : []);
 }
 // (s57) The claws of every beast in DE's list (Kubrows, Kavats, Predasites, Vulpaphylas, the Helminth Charger), as
 // weapon records keyed "<beast id>#claws". A beast the wiki gives no attack for has none.
@@ -431,7 +467,7 @@ function weaponSlotPolarities(w, modPols) {
   const saved = savedSlotPolarities(w.uniqueName);
   if (saved) return { mods: Array.from({ length: FORGE_SLOTS }, (_, i) => saved.mods[i] || ''), exilus: saved.exilus || '', stance: saved.stance || '', from: 'saved' };
   const own = forgeOwnSlots(w);
-  const owned = typeof account !== 'undefined' && account && account.arsenal ? account.arsenal.find(a => a.type === w.uniqueName) : null;
+  const owned = typeof account !== 'undefined' && account && account.arsenal ? forgeOwnedFor(w) : null;
   const sp = owned ? C.slotPolarities(owned.polarity, owned.source) : null;
   const r = C.placeOwn(sp ? sp.mods : new Array(FORGE_SLOTS).fill(null), own.mods || [], modPols);
   return { mods: r.mods.map(shown), exilus: sp && sp.exilus !== null ? shown(sp.exilus) : (own.exilus || ''), stance: sp && sp.stance !== null ? shown(sp.stance) : (own.stance || ''),
@@ -1082,7 +1118,10 @@ function renderHephaestus() {
         await loadForgeBuilds(); drawLibrary();
       };
       rows.push(el('tr', {},
-        el('td', {}, el('button', { class: 'btn btn-quiet', type: 'button', title: 'Open this build on the Weapon tab', onclick: () => { forgeFromSaved(b); forgeOpenTab = 'build'; redrawForge(); } }, b.name)),
+        // (s57) A Sentinel, MOA or Hound weapon's build opens on the Companion tab, on a companion that can carry it.
+        el('td', {}, (w && w.productCategory === 'SentinelWeapons' && typeof companionBench !== 'undefined')
+          ? el('button', { class: 'btn btn-quiet', type: 'button', title: 'Open this weapon build on the Companion tab, on a companion that can carry it', onclick: () => { if (companionBench.openWeaponBuild(b)) { forgeOpenTab = 'companion'; redrawForge(); } } }, b.name)
+          : el('button', { class: 'btn btn-quiet', type: 'button', title: 'Open this build on the Weapon tab', onclick: () => { forgeFromSaved(b); forgeOpenTab = 'build'; redrawForge(); } }, b.name)),
         el('td', { class: 'dim' }, b.notes ? String(b.notes).slice(0, 120) + (String(b.notes).length > 120 ? '…' : '') : ''),
         el('td', {}, w ? w.name : 'Unknown weapon (not in this game data)'),
         el('td', {}, mods + ' mods'),
@@ -1153,7 +1192,7 @@ function renderHephaestus() {
     forge.polarities = forgePlaceOwn(idx, w, rivenType); forge.configTab = null; forge.frameFrom = null;
     forge.abilityBuffs = []; forge.loadoutGave = null;   // another weapon is no longer the loadout's slot
     // An owned Kuva/Tenet/Coda weapon brings its own element and bonus.
-    const owned = account && account.arsenal.find(a => a.type === w.uniqueName);
+    const owned = account && forgeOwnedFor(w);
     if (owned && owned.valence) forge.valence = { element: owned.valence.element, percent: owned.valence.percent };
     else if (!owned || !owned.valence) forge.valence = { element: '', percent: 0 };
     // A weapon of yours that is in a saved loadout: the Warframe sections are filled from that loadout's Warframe.
@@ -1164,7 +1203,7 @@ function renderHephaestus() {
   const valenceWrap = el('div', { class: 'row-actions' });
   function drawValence() {
     const w = forge.weaponId && idx.byId.get(forge.weaponId);
-    const owned = w && account && account.arsenal.find(a => a.type === w.uniqueName);
+    const owned = w && account && forgeOwnedFor(w);
     accountNote.textContent = owned ? 'In your arsenal: rank ' + owned.rank + ', ' + owned.forma + ' Forma' + (owned.valence ? ', ' + owned.valence.element + ' ' + owned.valence.percent + '% (filled in below)' : '') + '.' : (w && w.claws ? 'A beast\'s own weapon: it comes with the beast and takes the Claws mods. Open it from a loadout\'s Claws slot for the mods your account has on it.' : w && account ? 'Not in your arsenal.' : '');
     const el1 = el('select', { class: 'field field-small', 'aria-label': 'Bonus element' }, el('option', { value: '' }, 'No bonus element'), ...VALENCE_ELEMENTS.map(e => el('option', { value: e }, e)));
     el1.value = forge.valence.element;
@@ -1191,7 +1230,7 @@ function renderHephaestus() {
   let forgeTabs = null;
   function drawBench(w, build, split, formBuild, alt) {
     const C = PantheonCapacity;
-    const owned = account && account.arsenal.find(a => a.type === w.uniqueName);
+    const owned = account && forgeOwnedFor(w);
     const rivenType = forgeRivenType(idx, w);
     const slots = forge.mods.map((s, i) => !s ? null : s.riven
       ? { mod: { baseDrain: rivenType && typeof rivenType.baseDrain === 'number' ? rivenType.baseDrain : 10, polarity: (forge.riven && forge.riven.polarity) || '' }, rank: forge.riven ? forge.riven.rank : 0, polarity: forge.polarities.mods[i] }
@@ -1291,7 +1330,7 @@ function renderHephaestus() {
     if (!w) { slotsWrap.replaceChildren(el('p', { class: 'dim' }, 'Pick a weapon to see the mods that fit it.')); return; }
     const C = PantheonCapacity;
     const melee = w.productCategory === 'Melee';
-    const owned = account && account.arsenal.find(a => a.type === w.uniqueName);
+    const owned = account && forgeOwnedFor(w);
     const fits = idx.mods.filter(m => PantheonWeapon.modFits(m, w)).sort((a, b) => a.name.localeCompare(b.name) || a.uniqueName.localeCompare(b.uniqueName));
     const rivenType = forgeRivenType(idx, w);
     const rivenAt = forge.mods.findIndex(s => s && s.riven);
@@ -1620,7 +1659,7 @@ function renderHephaestus() {
       from.choices.length > 1 ? (() => {
         const sel = el('select', { class: 'field', 'aria-label': 'Which loadout\u2019s Warframe to take' }, ...from.choices.map(c => el('option', { value: c.id }, c.name)));
         sel.value = from.presetId;
-        sel.addEventListener('change', () => { forgeFromLoadout(idx, w, account && account.arsenal.find(a => a.type === w.uniqueName), forge.configTab, sel.value); redrawForge(); });
+        sel.addEventListener('change', () => { forgeFromLoadout(idx, w, account && forgeOwnedFor(w), forge.configTab, sel.value); redrawForge(); });
         return el('label', {}, 'This weapon is in ' + from.choices.length + ' loadouts: ', sel);
       })() : null);
     if (!frames.length) return fromRow || el('span');
@@ -1816,7 +1855,7 @@ function renderHephaestus() {
       try {
         const checkId = newBuildId();
         const src = kataSource[w.uniqueName] || null;
-        const ownedNow = account && account.arsenal.find(a => a.type === w.uniqueName);
+        const ownedNow = account && forgeOwnedFor(w);
         const cfgNow = ownedNow && forge.configTab != null ? (ownedNow.builds || []).find(c => c.config === forge.configTab) : null;
         const configText = forge.configTab == null ? '' : (CONFIG_LETTERS[forge.configTab] + (cfgNow && cfgNow.name ? ' (' + cfgNow.name + ')' : '')).replace(/[^\w .,'()&+/-]/g, ' ').slice(0, 60);
         const frameText = (kataFrame || '').replace(/[^\w .,'()&+/-]/g, ' ').trim().slice(0, 60);

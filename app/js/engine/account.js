@@ -453,7 +453,8 @@
         waysUnlocked: (inv.FocusUpgrades || []).length,
         // (s54) Each unlocked way: its game id, its rank (0 is the first) and whether it is a waybound made
         // universal, which then counts under every school (PantheonAmp.focusWays).
-        ways: (inv.FocusUpgrades || []).filter(u => u && typeof u.ItemType === 'string').map(u => ({ id: u.ItemType, level: Number(u.Level) || 0, universal: u.IsUniversal === true }))
+        // (s57) null when the read has no Focus list at all (not known), [] when it has one with nothing unlocked
+        ways: !Array.isArray(inv.FocusUpgrades) ? null : inv.FocusUpgrades.filter(u => u && typeof u.ItemType === 'string').map(u => ({ id: u.ItemType, level: Number(u.Level) || 0, universal: u.IsUniversal === true }))
       },
       operator: operatorGear(inv),
       railjack: railjack(inv),

@@ -93,7 +93,7 @@ function plannerRadar(sliders, game, accountScores, size) {
 
 // The account's mastery rank, or null with no account.
 function plannerMr() { return account && account.summary && account.summary.mr != null ? Number(account.summary.mr) : null; }
-function plannerOwnedWeapon(w) { return w && account && Array.isArray(account.arsenal) ? account.arsenal.find(a => a.type === w.uniqueName) || null : null; }
+function plannerOwnedWeapon(w) { return w && account && Array.isArray(account.arsenal) ? forgeOwnedFor(w) || null : null; }
 // Whether the planner may suggest a weapon (beyond being a Warframe's: PantheonPlanner.forWarframes): with "within my
 // mastery rank", one the account may use (its mastery rank reaches the weapon's, or it owns it).
 function plannerMayUse(w) { return PantheonPlanner.masteryAllows(w, planner.mrOnly ? plannerMr() : null, plannerOwnedWeapon(w)); }
@@ -309,7 +309,7 @@ function plannerCandidates(idx, w, ownedOnly) {
 // slot takes one Forma. Returns { room(build), forma(build), from } (from: where the polarities came from).
 function plannerRoom(w) {
   const C = PantheonCapacity;
-  const owned = account && account.arsenal ? account.arsenal.find(a => a.type === w.uniqueName) : null;
+  const owned = account && account.arsenal ? forgeOwnedFor(w) : null;
   const rank = owned ? owned.rank : 30, doubled = owned ? (owned.features || []).includes('Catalyst/Reactor') : true;
   const mr = account && account.summary ? account.summary.mr : 0;
   const wp = typeof weaponSlotPolarities === 'function' ? weaponSlotPolarities(w, null) : { mods: [], exilus: '', from: 'none' };
@@ -796,8 +796,8 @@ function plannerRun() {
   if (!wiki || !wiki.enemies || !wiki.enemies[planner.target]) { planner.message = 'The enemy table does not list ' + planner.target + '.'; plannerRedraw(); return; }
   // Every weapon of the slot a Warframe can carry (the bests: what 10 means in the whole game). Suggestions come from
   // those the account may use (mastery rank) unless one is held fixed.
-  const all = idx.weapons.filter(w => w.productCategory === planner.slot && P.forWarframes(w));
-  const mine = new Set(account && account.arsenal ? account.arsenal.map(a => a.type) : []);
+  const all = idx.weapons.filter(w => w.productCategory === planner.slot && !w.claws && P.forWarframes(w));
+  const mine = new Set(account && account.arsenal ? account.arsenal.map(forgeRecordId) : []);
   // (A held exalted weapon is not one of `all`: it is searched and scored against the slot's bests, and never raises them.)
   const heldW = planner.weaponId ? plannerWeaponById(idx, planner.weaponId) : null;
   const anchored = planner.weaponId ? (heldW ? [heldW] : []) : null;
@@ -1027,7 +1027,7 @@ async function plannerSave(r) {
 
 function plannerMissingGoals(r) {
   const miss = PantheonPlanner.missing(r.build, plannerOwnedRank).filter(m => m.have == null);
-  const ownsWeapon = account && account.arsenal && account.arsenal.some(a => a.type === r.weapon.uniqueName);
+  const ownsWeapon = account && account.arsenal && !!forgeOwnedFor(r.weapon);
   const items = (ownsWeapon ? [] : [r.weapon]).concat(miss.map(m => m.mod));
   return items;
 }
@@ -1101,8 +1101,8 @@ function plannerSection() {
   const slotSel = el('select', { class: 'field', 'aria-label': 'Weapon slot' }, ...Object.entries(PLANNER_SLOTS).map(([k, v]) => el('option', { value: k }, v)));
   slotSel.value = planner.slot;
   slotSel.addEventListener('change', () => { planner.slot = slotSel.value; planner.weaponId = ''; planner.anchorMods = []; planner.anchorArcane = ''; planner.start = null; planner.results = null; plannerRedraw(); });
-  const weapons = idx.weapons.filter(w => w.productCategory === planner.slot && P.forWarframes(w));
-  const mine = new Set(account && account.arsenal ? account.arsenal.map(a => a.type) : []);
+  const weapons = idx.weapons.filter(w => w.productCategory === planner.slot && !w.claws && P.forWarframes(w));
+  const mine = new Set(account && account.arsenal ? account.arsenal.map(forgeRecordId) : []);
   const mr = plannerMr();
   const wSel = el('select', { class: 'field', 'aria-label': 'Weapon to build around' }, el('option', { value: '' }, 'Any weapon (Pantheon picks)'),
     ...weapons.filter(w => (!planner.owned || mine.has(w.uniqueName)) && (plannerMayUse(w) || w.uniqueName === planner.weaponId))
