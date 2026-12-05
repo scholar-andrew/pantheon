@@ -1,6 +1,6 @@
 # Version history
 
-## 0.1.16 (not released yet)
+## 0.1.16
 - Muninn's game screens, checked again in the running game:
   - **Archon Shards:**
     - The stats panel uses the config the Warframe has on in the loadout you have on, not its first saved config.
