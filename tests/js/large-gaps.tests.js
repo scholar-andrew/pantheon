@@ -187,6 +187,13 @@
       && P.maxRank(turret) === 1 && P.linesAt(turret, 9)[0] === '+60% Turret Damage' && t('Turret Damage') === 100 && t('Turret Critical Chance') === 10 && t('Boarding Party damage') === 25
       && r.drain === 7 + 4 + 4 && r.auraGives === 2 && r.lines.length === 5 && r.doubles.join() === 'Section Density' && P.LAYOUT.reduce((n, g) => n + g.count, 0) === 15 && P.evaluate(null).drain === 0;
   });
+  T('the Plexus (s57): each Battle and Tactical slot takes its own type, Defensive, Offensive, Super, in that order; other groups take any of theirs', () => {
+    const P = window.PantheonPlexus, mod = (path, name) => ({ uniqueName: '/Lotus/Upgrades/Mods/Railjack/' + path, name, levelStats: [] });
+    const pulse = mod('Abilities/A', 'Blackout Pulse'), ram = mod('Abilities/B', 'Particle Ram'), volley = mod('Abilities/C', 'Seeker Volley'), formUp = mod('Tactical/D', 'Form Up'), cloak = mod('Tactical/E', 'Void Cloak'), turret = mod('Gunnery/F', 'Predator');
+    return P.kindOf(pulse) === 'defensive' && P.kindOf(ram) === 'offensive' && P.kindOf(volley) === 'super' && P.kindOf(turret) === '' &&
+      P.slotFits(pulse, 'battle', 0) && !P.slotFits(pulse, 'battle', 2) && P.slotFits(volley, 'battle', 2) && !P.slotFits(volley, 'battle', 0) && P.slotFits(ram, 'battle', 1) &&
+      P.slotFits(formUp, 'tactical', 0) && P.slotFits(cloak, 'tactical', 2) && !P.slotFits(cloak, 'battle', 2) && P.slotFits(turret, 'integrated', 5) && !P.slotFits(turret, 'battle', 0);
+  });
   T('Arcane Impetus: its bonus is for one kind of status and is counted once for each kind the kit can inflict: every ability\'s damage types, all parts of a multi-part ability, the Helminth ability, an exalted weapon\'s own, and what the page adds for a modded one', () => {
     const Ab = window.PantheonAbilities;
     const table = { frames: { Test: { abilities: ['Burn', 'Verse', 'Gun'] }, Plain: { abilities: ['Shout'] } },

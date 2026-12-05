@@ -1,5 +1,25 @@
 # Version history
 
+## 0.1.14 (not released yet)
+- The 1999 calendar's Pom-2 has its Settings, as in the game: the tools in its taskbar open POM-2 Settings, where you pick one of the game's four desktop backgrounds (the grassy hill, the ship's wheel, the Hex mascot, the keyboard). Pantheon remembers your pick; the game keeps its own where Pantheon cannot read it.
+- Hephaestus's upgrade screens look and behave more like the game's Arsenal:
+  - The mods under a build are the game's collection: their cards in two rows that scroll sideways (the mouse wheel scrolls them too), with arcanes after the mods.
+  - A card you point at, in a slot or in the collection, grows into its full card in place, as in the game.
+  - While you drag a mod, the slots whose polarity it does not match show that polarity in red, and the slot under the pointer shows what the mod would cost there (green when the polarity matches, red when it does not). What you drag is the mod's picture with its drain.
+  - Empty slots are panes of frosted glass with their polarity in the corner.
+  - The capacity bar shows what is left, as in the game: full on an empty build, shorter with every mod.
+  - The same on the other parts of a loadout: the Companion (and its weapon or claws), Archwing and Necramech, the Operator's Tektolyst artifact (its mods and arcanes) and the Railjack's Plexus show their mods as cards in the same collection, with glass slots and cards that grow when pointed at. The Railjack's Plexus now takes mods by drag and drop too, each into a slot of its own kind (an aura only in the aura slot, a Battle mod only in a Battle slot); clicking a slot still opens it for its rank. The mods shown for each config on the Loadout tab grow when pointed at too.
+  - Each kind of gear has the game's own layout, checked against the running game: an Archwing's eight slots in two rows of four, a Necramech's twelve in three rows of four, a companion's ten in two rows of five. A beast's claws have the game's posture slot over their eight (the postures are in their tray; a posture is saved with the build and does not change the numbers). A companion's weapon's mods are in two rows of four.
+  - An Arch-gun has no Exilus slot and the game's two arcane slots, Primary and Secondary, each taking its own kind of arcane; the second one is counted in the numbers and kept with saved builds. An Arch-melee has its eight mod slots only.
+  - The Railjack's Plexus has the game's three tabs: Integrated (the aura slot on the left of the eight Integrated slots), Battle and Tactical (three slots each), each showing how many of its slots are filled; the tray shows the open tab's mods.
+  - On the Operator tab the Operator's arcanes come before the Amp's, as in the game, and both are tiles with the arcane's picture, filled from a tray of arcane cards by drag and drop or a click (the lists they replace are gone).
+  - The Plexus's Battle and Tactical slots each take one type, as in the game: Defensive, Offensive, Super, in that order, each slot and each card wearing its type's mark.
+  - An Arch-gun's PRIMARY and SECONDARY arcane slots take what the game's own lists offer (13 and 17 arcanes; no Primary Plated Round or Akimbo arcanes). A share code carries both arcanes.
+  - A Helminth Charger's claws show their UNIQUE TRAIT, Toxic Injection, in the game's words (the other beasts' traits are in neither the game data nor the wiki, so they are not shown yet).
+  - A changed stat reads as the game writes it: "370 ▸ 740", the number with nothing fitted, an arrow, the number now (Warframe and weapon tables).
+  - The config in use is red-orange in the config tabs, as in the game.
+  - Every mod screen has the game's REMOVE ALL, which asks first in the game's own question box (gold lines out to both sides, OK and CANCEL). It takes off the mods, aura, Exilus mod and stance; arcanes and shards stay.
+
 ## 0.1.13
 - The 1999 calendar uses Roboto, bundled with Pantheon, so its text matches the game's exactly.
 - Its prizes carry the game's names, pictures and tooltips: the calendar's own packs (Arcane Enhancements, Arcane Enhancements: Double Pack, 2000 x Kuva, 6,000 Endo) no longer show guessed names or broken pictures. A prize tile turns yellow when pointed at, and its tooltip gives the item's words, as in the game.

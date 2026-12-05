@@ -113,6 +113,15 @@
     W.arcaneFits(merciless, braton) && !W.arcaneFits(merciless, lex) && W.arcaneFits({ name: 'Secondary Merciless', levelStats: [] }, lex) &&
     W.arcaneFits({ name: 'Shotgun Vendetta', levelStats: [] }, hek) && !W.arcaneFits({ name: 'Shotgun Vendetta', levelStats: [] }, braton) &&
     !W.arcaneFits(fury, braton));
+  T('arcane: an Arch-gun has a Primary and a Secondary arcane slot; an Arch-melee none (s57, the game\'s Arsenal)', () => {
+    const archgun = { name: 'Velocitus', productCategory: 'SpaceGuns' }, archmelee = { name: 'Prisma Veritux', productCategory: 'SpaceMelee' };
+    const secondary = { name: 'Secondary Enervate', levelStats: [] };
+    return W.arcaneSlotCount(archgun) === 2 && W.arcaneSlotCount(archmelee) === 0 && W.arcaneSlotCount(braton) === 1 &&
+      W.arcaneSlotFits(merciless, archgun, 0) && !W.arcaneSlotFits(merciless, archgun, 1) && W.arcaneSlotFits(secondary, archgun, 1) && !W.arcaneSlotFits(secondary, archgun, 0) &&
+      !W.arcaneFits(merciless, archmelee) && W.arcaneSlotFits(merciless, braton, 0) && !W.arcaneSlotFits(merciless, braton, 1) &&
+      !W.arcaneSlotFits({ name: 'Akimbo Slip Shot', levelStats: [] }, archgun, 1) && !W.arcaneSlotFits({ name: 'Primary Plated Round', levelStats: [] }, archgun, 0) &&
+      W.arcaneSlotFits({ name: 'Cascadia Flare', levelStats: [] }, archgun, 1) && W.arcaneSlotFits({ name: 'Fractalized Reset', levelStats: [] }, archgun, 0);
+  });
   // The arcane audit (2026-11-26): what gear an arcane goes on is its type, not its path or only its first word.
   T('arcane: the type by name, whatever folder DE keeps it in; never-released ones have none', () => {
     const P = '/Lotus/Upgrades/CosmeticEnhancers/', t = (name, path) => W.arcaneType({ name, uniqueName: P + path, levelStats: [] });

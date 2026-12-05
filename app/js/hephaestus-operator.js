@@ -122,17 +122,43 @@ function renderOperatorForge() {
     if (O.words.length) parts.push(plainDetails('operator.words', 'On, but not in the numbers (' + O.words.length + ')', el('p', { class: 'dim' }, 'These wait on something in a mission, or act on something that has no number here.'), lineList(O.words)));
   }
   // The arcanes: two on the Amp, two on the Operator. Their words at the top rank.
+  // (s57) As the game's Drifter Equipment screen shows them: two arcane tiles for each, filled from a tray of the
+  // arcanes that fit by drag and drop or a click, moved or swapped between the two, dragged back to the tray (or
+  // clicked) to come off. Their words at the top rank under each.
+  const idxA = typeof buildForgeIndex === 'function' ? buildForgeIndex() : null;
   const arcBox = (kind, key, title) => {
     const list = A.arcanes(arcTable, kind);
     if (!list.length) return null;
-    const rows = [0, 1].map(i => {
-      const cur = list.find(x => x.name === S[key][i]) || null;
-      const pick = sel(title + ' arcane ' + (i + 1), list.map(x => x.name).filter(n => n === S[key][i] || !S[key].includes(n)), S[key][i], v => set({ [key]: S[key].map((x, j) => (j === i ? v : x)) }), '— ' + title.toLowerCase() + ' arcane ' + (i + 1) + ' —');
-      return el('div', { class: 'lo-own-row' }, pick, cur ? el('span', { class: 'dim' }, (cur.maxRank != null ? 'At rank ' + cur.maxRank + ': ' : '') + cur.description) : null);
+    // DE's own arcane when the game data has it (its card, its rarity), else one from the table's words.
+    const recOf = x => (x && idxA && idxA.arcaneById.get(x.id)) || (x ? { name: x.name, uniqueName: x.id || '', rarity: 'RARE', levelStats: [{ stats: [x.description || ''] }] } : null);
+    const top = x => { const r = recOf(x); return r && Array.isArray(r.levelStats) ? Math.max(0, r.levelStats.length - 1) : 0; };
+    const byName = new Map(list.map(x => [x.name, x])), slotKey = i => key + i;
+    const putAt = (i, name) => set({ [key]: S[key].map((x, j) => (j === i ? name : x === name ? '' : x)) });
+    const drop = (i, what) => {
+      if (what.slot != null && what.slot.indexOf(key) === 0) { const f = Number(what.slot.slice(key.length)); if (f !== i) { const v = S[key].slice(); const t = v[f]; v[f] = v[i]; v[i] = t; set({ [key]: v }); } return; }
+      if (what.item != null && byName.has(what.item)) putAt(i, what.item);
+    };
+    const tiles = [0, 1].map(i => {
+      const cur = byName.get(S[key][i]) || null, rec = recOf(cur);
+      let face;
+      try { face = cur ? arcaneCard(rec, top(cur), { compact: true }) : el('div', { class: 'bg-hole bg-hole-arcane' }, title + ' ' + (i + 1)); } catch (e) { face = el('span', {}, cur ? cur.name : ''); }
+      const tile = el('button', { class: 'op-arc-tile' + (cur ? '' : ' op-arc-empty'), type: 'button', 'data-op-arcane': slotKey(i), 'aria-label': title + ' arcane ' + (i + 1) + (cur ? ': ' + cur.name : ', empty'),
+        title: cur ? '' : 'Drag an arcane here, or click one in the tray', onclick: () => { if (cur) putAt(i, ''); } }, face);
+      if (cur) {
+        face.removeAttribute && face.removeAttribute('title');
+        cardFloat.attach(tile, () => arcaneCard(recOf(cur), top(cur), {}));
+        dragSource(tile, () => ({ slot: slotKey(i), name: cur.name }));
+      }
+      dropTarget(tile, { cls: 'bg-drop-ok', accept: what => (what.slot != null ? what.slot !== slotKey(i) && what.slot.indexOf(key) === 0 : what.item != null && byName.has(what.item)), drop: what => drop(i, what) });
+      return el('div', { class: 'op-arc-slot' }, tile, cur ? el('span', { class: 'dim op-arc-words' }, (cur.maxRank != null ? 'At rank ' + cur.maxRank + ': ' : '') + cur.description) : null);
     });
-    return el('div', {}, el('h3', {}, title + ' arcanes'), ...rows);
+    const tray = modTray({ label: title + ' arcanes', items: list.map(x => ({ id: x.name, name: x.name, item: recOf(x), rank: top(x), kind: 'arcane' })), taken: new Set(S[key].filter(Boolean)),
+      removable: k => k.indexOf(key) === 0, onPick: id => { const free = S[key].findIndex(n => !n); putAt(free >= 0 ? free : 0, id); },
+      onRemove: k => putAt(Number(k.slice(key.length)), '') });
+    return el('div', { class: 'op-arcanes', 'data-op-arcanes': kind }, el('h3', {}, title.toUpperCase()), el('div', { class: 'op-arc-row' }, ...tiles), tray);
   };
-  parts.push(arcBox('Amp', 'ampArcanes', 'Amp'), arcBox('Operator', 'opArcanes', 'Operator'));
+  // In the game's order (its Drifter Equipment screen, s57): the Operator's two, then the Amp's two.
+  parts.push(arcBox('Operator', 'opArcanes', 'Operator'), arcBox('Amp', 'ampArcanes', 'Amp'));
   parts.push(plainDetails('operator.how', 'How we worked it out',
     el('p', { class: 'dim' }, 'Each card is one attack of the part, as the WARFRAME Wiki lists it: its damage, times how many it fires at once, times one plus critical chance times (critical multiplier less one), times its fire rate. That is damage a second while it fires, against nothing in particular.'),
     el('p', { class: 'dim' }, 'The brace is counted: its energy and recharge on the Amp, and its critical and status chance on the attacks that are not an explosion, as the game lists them. Not counted: the arcanes you pick here (shown in their own words), Focus (Void Strike and the rest), the enemy\'s health and resistances, and the Amp running out of energy. An Amp takes no mods.'),
@@ -179,11 +205,12 @@ function operatorArtifactScreen(S, A, antiques, gearAcc, set, school) {
     onDrop: drop });
   grid.setAttribute('data-artifact-grid', String(mods.filter(Boolean).length));
   const board = operatorArtifactBoard(grid, school || S.school);
-  const modTrayBox = modTray({ label: 'Artifact mods', items: antiques.map(x => ({ id: x.name, name: x.name + ' (' + x.school + ')' })), taken: new Set(S.artifactMods.filter(Boolean)),
+  const modTrayBox = modTray({ label: 'Artifact mods', items: antiques.map(x => ({ id: x.name, name: x.name + ' (' + x.school + ')', item: x.record, rank: A.artifactRank(gearAcc, x) })), taken: new Set(S.artifactMods.filter(Boolean)),
     query: { get: () => S.trayQuery || '', set: v => { S.trayQuery = v; } }, removable: modKey,
     onPick: id => { const free = S.artifactMods.findIndex(n => !n); if (free >= 0) drop('mod' + free, { item: id }); },
-    onRemove: k => { if (modKey(k)) set({ artifactMods: S.artifactMods.map((n, j) => (j === idxOf(k) ? '' : n)) }); } });
-  const arcTrayBox = modTray({ label: 'Artifact arcanes', items: Object.keys(A.ARTIFACT_ARCANES).map(n => ({ id: n, name: n })), taken: new Set([S.artifactArcane].filter(Boolean)),
+    onRemove: k => { if (modKey(k)) set({ artifactMods: S.artifactMods.map((n, j) => (j === idxOf(k) ? '' : n)) }); },
+    onRemoveAll: () => set({ artifactMods: ['', '', '', '', ''] }) });
+  const arcTrayBox = modTray({ label: 'Artifact arcanes', items: Object.keys(A.ARTIFACT_ARCANES).map(n => ({ id: n, name: n, item: arcaneOf(n), rank: 5, kind: 'arcane' })), taken: new Set([S.artifactArcane].filter(Boolean)),
     removable: k => k === 'arcane0', onPick: id => drop('arcane0', { item: id }), onRemove: k => { if (k === 'arcane0') set({ artifactArcane: '' }); } });
   return el('div', { class: 'artifact-screen' }, board || grid, modTrayBox, arcTrayBox);
 }

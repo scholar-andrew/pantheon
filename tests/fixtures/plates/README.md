@@ -1,6 +1,6 @@
 # Enemy plate crops (Pantheon trainer, workshop R133)
 
-430x104 crops from the owner's first trainer recording (2026-11-21, a 2560x1080 Warframe window, Simulacrum).
+430x104 crops from the owner's first trainer recording (2026-11-21, a 1080-pixel-high Warframe window, Simulacrum).
 Tools/Test-Pantheon.ps1 reads them as parts of a 1080-pixel-high frame. What each shows (checked by eye):
 
 | File | Plate |

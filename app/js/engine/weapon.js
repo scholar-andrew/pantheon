@@ -546,6 +546,8 @@
     const slots = (build.mods || []).map((s, i) => s && s.mod ? { mod: s.mod, rank: s.rank, index: i, kind: 'mod' } : null);
     if (build.exilus && build.exilus.mod) slots.push({ mod: build.exilus.mod, rank: build.exilus.rank, index: 8, kind: 'mod' });
     if (build.arcane && build.arcane.mod) slots.push({ mod: build.arcane.mod, rank: build.arcane.rank, index: 9, kind: 'arcane' });
+    // (s57) An Arch-gun's second arcane (its Secondary slot).
+    if (build.arcane2 && build.arcane2.mod) slots.push({ mod: build.arcane2.mod, rank: build.arcane2.rank, index: 9.5, kind: 'arcane' });   // (element order: after the first, before the Warframe's)
     // Warframe arcanes that buff this weapon (the page lists only those whose text names this weapon type).
     // (residual: for Theorem Demulcent, the element of the Residual arcane whose zone you stand in.)
     (build.frameArcanes || []).forEach((a, i) => { if (a && a.mod) slots.push({ mod: a.mod, rank: a.rank, index: 10 + i, kind: 'frameArcane', active: a.active !== false, residual: a.residual }); });
@@ -1427,7 +1429,25 @@
     if (weapon.productCategory === 'LongGuns') return t === 'Primary' || (t === 'Shotgun' && weaponClass(weapon) === 'Shotgun') || (t === 'Bow' && weaponClass(weapon) === 'Bow');
     if (weapon.productCategory === 'Pistols') return t === 'Secondary';
     if (weapon.productCategory === 'Melee') return t === 'Melee';
+    // (s57, seen in the game's Arsenal) An Arch-gun has two arcane slots: a Primary arcane and a Secondary one
+    // (arcaneSlotFits says which slot takes which). An Arch-melee has none.
+    if (weapon.productCategory === 'SpaceGuns') return t === 'Primary' || t === 'Secondary';
     return false;
+  }
+  // Whether one of a weapon's arcane slots (0 or 1) takes an arcane: an Arch-gun's first takes the Primary arcanes,
+  // its second the Secondary ones (the game labels them PRIMARY and SECONDARY); any other weapon has one slot.
+  // The game's own lists for an Arch-gun (its Arsenal, 2026-12-04: 13 for PRIMARY, 17 for SECONDARY) leave out
+  // Primary Plated Round and the Akimbo arcanes (dual pistols only).
+  const ARCHGUN_REFUSES = /^(Primary Plated Round|Akimbo )/;
+  function arcaneSlotFits(arcane, weapon, slot) {
+    if (!arcaneFits(arcane, weapon)) return false;
+    if (weapon.productCategory !== 'SpaceGuns') return !slot;
+    return !ARCHGUN_REFUSES.test(String(arcane.name || '')) && arcaneType(arcane) === (slot ? 'Secondary' : 'Primary');
+  }
+  // How many arcane slots a weapon has: an Arch-gun two, an Arch-melee and a beast's claws none, any other one.
+  function arcaneSlotCount(weapon) {
+    if (!weapon || weapon.claws || weapon.productCategory === 'SpaceMelee') return 0;
+    return weapon.productCategory === 'SpaceGuns' ? 2 : 1;
   }
 
   // Warframe arcanes that buff a weapon, by the weapon type their own text names ("to Melee Weapons", "to Pistols",
@@ -1713,7 +1733,7 @@
     return { same: !onlyPicture.length && !onlyBuild.length, onlyPicture, onlyBuild, complete };
   }
 
-  const api = { TYPES, DT_TAG, SUM_ZERO, SHELL_RELOAD, WEAPON_SHARDS, gearGifts, giftSum, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, simulacrumSpawn, quantCritMultiplier, settings, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts, burstFacts };
+  const api = { TYPES, DT_TAG, SUM_ZERO, SHELL_RELOAD, WEAPON_SHARDS, gearGifts, giftSum, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, arcaneSlotFits, arcaneSlotCount, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, simulacrumSpawn, quantCritMultiplier, settings, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts, burstFacts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonWeapon = api;
 })(typeof window !== 'undefined' ? window : globalThis);

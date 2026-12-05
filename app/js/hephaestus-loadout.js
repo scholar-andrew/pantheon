@@ -494,7 +494,8 @@ function forgeLoadoutMods(idx, cfg) {
     if (slot.riven) return el('span', { class: 'lo-mod-text' }, 'Riven');
     const m = idx.modById.get(slot.type) || idx.stanceById.get(slot.type) || idx.auraById.get(slot.type);
     if (!m) return el('span', { class: 'lo-mod-text' }, String(slot.type).split('/').pop());
-    try { return modCard(m, Math.min(Number(slot.rank) || 0, PantheonBlocks.maxRank(m)), { compact: true, width: 118 }); } catch (e) { return el('span', { class: 'lo-mod-text' }, m.name); }
+    // Pointed at, it grows into its open card, as on the game's upgrade screen (s57).
+    try { const rank = Math.min(Number(slot.rank) || 0, PantheonBlocks.maxRank(m)); return modGrows(modCard(m, rank, { compact: true, width: 118 }), m, rank); } catch (e) { return el('span', { class: 'lo-mod-text' }, m.name); }
   };
   for (const s of cfg.mods || []) cards.push(card(s));
   // What sits past the eight mods on something whose layout Pantheon has not seen (a companion's ninth and tenth

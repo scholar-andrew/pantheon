@@ -41,7 +41,11 @@ function gearBench(def) {
     const w = state.weaponId ? idx.byId.get(state.weaponId) : null;
     return w && C().weaponFits(c, w) ? w : null;
   };
-  const noWeapon = () => ({ weaponId: '', wmods: new Array(8).fill(null), wbuildId: '', wname: '', wmsg: '' });
+  // wposture: a beast's claws' posture (the slot over its eight, as in the game's Arsenal, s57), kept as the ninth entry
+  // of the weapon's mods when saved.
+  const noWeapon = () => ({ weaponId: '', wmods: new Array(8).fill(null), wposture: null, wbuildId: '', wname: '', wmsg: '' });
+  // A beast's posture: a Claws stance (DE: type STANCE, compatName Claws).
+  const isPosture = m => !!m && m.type === 'STANCE' && m.compatName === 'Claws';
   const slotsFrom = list => Array.from({ length: 8 }, (_, i) => { const s = (list || [])[i]; return s && s.id ? { id: s.id, rank: Number(s.rank) || 0 } : null; });
   const redraw = () => { if (state.wrap && state.wrap.isConnected) state.wrap.replaceWith(render()); };
   const clear = () => { Object.assign(state, { id: '', mods: empty(null), open: null, query: '', from: '', buildId: '', name: '', saveMsg: '', core: '', gyro: '' }, noWeapon()); redraw(); };
@@ -55,7 +59,7 @@ function gearBench(def) {
     const w = weaponOf(c);
     try {
       const data = await postJson('/api/gearbuilds/save', { id, name: state.name.trim(), kind: def.id, item: c.uniqueName, mods: state.mods.map(s => (s ? { id: s.id, rank: s.rank } : null)),
-        weapon: w ? { id: isBeast(c) ? '' : w.uniqueName, mods: state.wmods.map(s => (s ? { id: s.id, rank: s.rank } : null)) } : null,
+        weapon: w ? { id: isBeast(c) ? '' : w.uniqueName, mods: state.wmods.map(s => (s ? { id: s.id, rank: s.rank } : null)).concat(isBeast(c) && state.wposture ? [{ id: state.wposture.id, rank: state.wposture.rank }] : []) } : null,
         frame: { health: Math.round(state.frame.health) || 0, shields: Math.round(state.frame.shields) || 0, armor: Math.round(state.frame.armor) || 0 }, parts: { core: state.core || '', gyro: state.gyro || '' } });
       state.buildId = id; state.saveMsg = 'Saved ' + formatLocal(data.build.savedAt) + '.';
       await loadGearBuilds();
@@ -68,7 +72,7 @@ function gearBench(def) {
     const w = b.weapon || null;
     Object.assign(state, { id: c.uniqueName, open: null, query: '', from: 'Your saved build “' + b.name + '”.', buildId: b.id, name: b.name, saveMsg: '', core: (b.parts && b.parts.core) || '', gyro: (b.parts && b.parts.gyro) || '',
       mods: Array.from({ length: C().slotsOf(c) }, (_, i) => { const s = (b.mods || [])[i]; return s && s.id ? { id: s.id, rank: Number(s.rank) || 0 } : null; }),
-      weaponId: w && w.id ? w.id : '', wmods: slotsFrom(w && w.mods), wbuildId: '', wname: '', wmsg: '' });
+      weaponId: w && w.id ? w.id : '', wmods: slotsFrom(w && w.mods), wposture: isBeast(c) && w && w.mods && w.mods[8] && w.mods[8].id ? { id: w.mods[8].id, rank: Number(w.mods[8].rank) || 0 } : null, wbuildId: '', wname: '', wmsg: '' });
     if (def.link && b.frame) state.frame = { name: '', health: Number(b.frame.health) || 0, shields: Number(b.frame.shields) || 0, armor: Number(b.frame.armor) || 0 };
     redraw();
   };
@@ -101,12 +105,14 @@ function gearBench(def) {
     if (def.link && isBeast(c)) rec = idx.byId.get(c.uniqueName + '#claws') || null;
     else if (def.link && weapon && weapon.type) { const w = idx.byId.get(weapon.type); if (w && C().weaponFits(c, w)) { rec = w; weaponId = w.uniqueName; } else if (w) left.push(w.name + ' (not a weapon ' + nameOf(c) + ' carries)'); }
     const wfit = [];
-    if (rec) for (const s of every(weapon && weapon.cfg)) {
+    let posture = null;
+    if (rec) for (const s of every(weapon && weapon.cfg).concat(weapon && weapon.cfg && weapon.cfg.stance ? [weapon.cfg.stance] : [])) {
       const m = idx.modById.get(s.type);
+      if (m && rec.claws && isPosture(m)) { if (!posture) posture = { id: m.uniqueName, rank: Math.min(Number(s.rank) || 0, PantheonBlocks.maxRank(m)) }; continue; }
       if (m && PantheonWeapon.modFits(m, rec)) wfit.push({ id: m.uniqueName, rank: Math.min(Number(s.rank) || 0, PantheonBlocks.maxRank(m)) }); else left.push((m ? m.name : String(s.type).split('/').pop()) + ' (' + rec.name + ')');
     }
     Object.assign(state, { id: c.uniqueName, open: null, from: from || '', buildId: '', name: '', saveMsg: '', mods: Array.from({ length: C().slotsOf(c) }, (_, i) => fitted[i] || null),
-      weaponId, wmods: Array.from({ length: 8 }, (_, i) => wfit[i] || null), wbuildId: '', wname: '', wmsg: '' });
+      weaponId, wmods: Array.from({ length: 8 }, (_, i) => wfit[i] || null), wposture: posture, wbuildId: '', wname: '', wmsg: '' });
     return left;
   };
 
@@ -186,26 +192,52 @@ function gearBench(def) {
     } else if (!rec) return [];
     else out.push(el('h3', { 'data-weapon-for': c.uniqueName, 'data-claws-for': rec.uniqueName }, 'Its claws: ' + rec.name));
     const fits = idx.mods.filter(m => W.modFits(m, rec)).sort((a, b) => a.name.localeCompare(b.name)), fitIds = new Set(fits.map(m => m.uniqueName));
-    const rule = { keys: state.wmods.map((_, i) => 'wpn' + i),
-      get: k => state.wmods[Number(k.slice(3))] || null,
-      set: (k, v) => { state.wmods = state.wmods.map((s, j) => (j === Number(k.slice(3)) ? v : s)); },
-      fits: (k, s) => { const m = idx.modById.get(s.id); return !!m && W.modFits(m, rec); },
-      make: id => { const m = fitIds.has(id) && idx.modById.get(id); return m ? { id: m.uniqueName, rank: PantheonBlocks.maxRank(m) } : null; } };
+    // A beast's claws: the posture slot over the eight, as in the game's Arsenal (s57), and the postures in the tray.
+    const postures = beast ? idx.mods.filter(isPosture).sort((a, b) => a.name.localeCompare(b.name)) : [], postureIds = new Set(postures.map(m => m.uniqueName));
+    const rule = { keys: state.wmods.map((_, i) => 'wpn' + i).concat(beast ? ['posture'] : []),
+      get: k => (k === 'posture' ? state.wposture : state.wmods[Number(k.slice(3))]) || null,
+      set: (k, v) => { if (k === 'posture') state.wposture = v; else state.wmods = state.wmods.map((s, j) => (j === Number(k.slice(3)) ? v : s)); },
+      fits: (k, s) => { const m = idx.modById.get(s.id); return !!m && (k === 'posture' ? isPosture(m) : W.modFits(m, rec)); },
+      make: id => { const m = (fitIds.has(id) || postureIds.has(id)) && idx.modById.get(id); return m ? { id: m.uniqueName, rank: PantheonBlocks.maxRank(m) } : null; } };
     const dropOn = (to, what) => { if (PantheonBlocks.dropIntoSlots(to, what, rule)) redraw(); };
+    // Whether a slot takes what is dragged onto it (it is marked only then).
+    const takes = (key, what) => { const v = what.slot != null ? rule.get(what.slot) : what.item != null ? rule.make(what.item) : null; return what.slot !== key && !!v && rule.fits(key, v); };
     const grid = el('div', { class: 'lo-mods comp-mods comp-weapon' + (beast ? ' comp-claws' : '') }, ...state.wmods.map((s, i) => {
       const m = s && idx.modById.get(s.id);
       let inner;
       try { inner = m ? modCard(m, s.rank, { compact: true, width: 118 }) : el('span', { class: 'lo-mod-hole' }); } catch (e) { inner = el('span', { class: 'lo-mod-text' }, m ? m.name : ''); }
       const slot = el('button', { class: 'comp-slot', type: 'button', 'data-weapon-slot': String(i), 'aria-label': (beast ? 'Claws' : rec.name) + ' slot ' + (i + 1) + (m ? ': ' + m.name : ', empty'),
         onclick: () => { if (m) { state.wmods = state.wmods.map((x, j) => (j === i ? null : x)); redraw(); } }, title: m ? 'Click or drag it back to the tray to take it off' : 'Drag a mod here, or click one in the tray' }, inner);
-      if (m) dragSource(slot, () => ({ slot: 'wpn' + i, name: m.name }));
-      dropTarget(slot, { cls: 'bg-drop-ok', accept: what => what.slot !== 'wpn' + i, drop: what => dropOn('wpn' + i, what) });
+      if (m) { modGrows(slot, m, s.rank); dragSource(slot, () => ({ slot: 'wpn' + i, name: m.name, mod: m, rank: s.rank })); }
+      dropTarget(slot, { cls: 'bg-drop-ok', accept: what => takes('wpn' + i, what), drop: what => dropOn('wpn' + i, what) });
       return slot;
     }));
-    const tray = modTray({ label: beast ? 'Claws mods' : rec.name + ' mods', items: fits.map(m => ({ id: m.uniqueName, name: m.name })), taken: new Set(state.wmods.filter(Boolean).map(s => s.id)),
+    // The posture slot, over the eight (the game's claws screen, s57). Postures change how the beast fights, not its
+    // numbers here.
+    let postureRow = null, traitBox = null;
+    // The claws' UNIQUE TRAIT, shown over their slots as in the game. Neither DE's data nor the wiki has it: each was
+    // read in the game's Arsenal (pointing at the trait gives its words). Helminth Charger: s57, 2026-12-04.
+    const CLAWS_TRAITS = { 'Helminth Charger': { title: 'Toxic Injection', game: 'Innate +25% Toxic Damage, independent from any other elemental damage types.' } };
+    const trait = beast ? CLAWS_TRAITS[nameOf(c)] || CLAWS_TRAITS[c.name] : null;
+    if (trait) traitBox = el('div', { class: 'bench-trait', 'data-trait-from': 'game' },
+      el('div', { class: 'bench-trait-head' }, el('span', { class: 'bench-trait-icon', 'aria-hidden': 'true' }), 'UNIQUE TRAIT'),
+      el('div', { class: 'bench-trait-title' }, trait.title), el('p', { class: 'bench-trait-text' }, trait.game),
+      el('p', { class: 'dim bench-trait-src' }, 'In the game\'s own words. Not in the numbers below.'));
+    if (beast) {
+      const s = state.wposture, m = s && idx.modById.get(s.id);
+      let inner;
+      try { inner = m ? modCard(m, s.rank, { compact: true, width: 118 }) : el('span', { class: 'lo-mod-hole' }); } catch (e) { inner = el('span', { class: 'lo-mod-text' }, m ? m.name : ''); }
+      const slot = el('button', { class: 'comp-slot comp-posture', type: 'button', 'data-weapon-slot': 'posture', 'aria-label': 'Posture' + (m ? ': ' + m.name : ', empty'),
+        onclick: () => { if (m) { state.wposture = null; redraw(); } } }, inner);
+      if (m) { modGrows(slot, m, s.rank); dragSource(slot, () => ({ slot: 'posture', name: m.name, mod: m, rank: s.rank })); }
+      dropTarget(slot, { cls: 'bg-drop-ok', accept: what => takes('posture', what), drop: what => dropOn('posture', what) });
+      postureRow = el('div', { class: 'comp-posture-row' }, slot, el('span', { class: 'dim comp-posture-label' }, 'Posture'));
+    }
+    const tray = modTray({ label: beast ? 'Claws mods and postures' : rec.name + ' mods', items: fits.concat(postures).map(m => ({ id: m.uniqueName, name: m.name, item: m })), taken: new Set(state.wmods.concat([state.wposture]).filter(Boolean).map(s => s.id)),
       query: { get: () => state.wmodsQuery || '', set: v => { state.wmodsQuery = v; } },
-      onPick: id => { const free = state.wmods.findIndex(s => !s); if (free >= 0) dropOn('wpn' + free, { item: id }); },
-      removable: k => /^wpn\d+$/.test(k), onRemove: k => dropOn(null, { remove: k }) });
+      onPick: id => { if (postureIds.has(id)) { dropOn('posture', { item: id }); return; } const free = state.wmods.findIndex(s => !s); if (free >= 0) dropOn('wpn' + free, { item: id }); },
+      removable: k => /^wpn\d+$/.test(k) || k === 'posture', onRemove: k => dropOn(null, { remove: k }),
+      onRemoveAll: () => { state.wmods = state.wmods.map(() => null); state.wposture = null; redraw(); } });
     const mods = state.wmods.map(s => { const m = s && idx.modById.get(s.id); return m ? { mod: m, rank: s.rank } : null; });
     let r = null;
     try { r = W.computeWeapon({ weapon: rec, mods, conditions: {} }); } catch (e) { r = null; }
@@ -229,9 +261,9 @@ function gearBench(def) {
         state.wbuildId ? el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => saveWeaponBuild(c, true) }, 'Save as new') : null,
         el('span', { class: 'dim', role: 'status' }, state.wmsg || ''));
     }
-    out.push(el('div', { class: 'comp-cards' }, ...cards), grid, tray, saveRow,
+    out.push(el('div', { class: 'comp-cards' }, ...cards), traitBox, postureRow, grid, tray, saveRow,
       el('p', { class: 'dim' }, beast
-        ? 'The claws are the beast\'s own weapon, with mod slots of their own (Claws mods and its kind\'s, no posture, no arcane). They are saved with this build. Worked out as a melee weapon from the wiki\'s first attack of this beast; how often it attacks is not in the data, so there is no damage a second.'
+        ? 'The claws are the beast\'s own weapon, with slots of their own as in the game: a posture over eight mod slots (Claws mods and its kind\'s; no arcane). The posture changes how the beast fights and is not in these numbers. They are saved with this build. Worked out as a melee weapon from the wiki\'s first attack of this beast; how often it attacks is not in the data, so there is no damage a second.'
         : 'The weapon and its mods are saved with this build. Its numbers are the weapon\'s own with these mods, as for any weapon; a Warframe\'s aura and arcanes are not counted on it.'));
     return out;
   }
@@ -327,20 +359,23 @@ function gearBench(def) {
       fits: (k, s) => { const m = idx.modById.get(s.id); return !!m && C().modFits(m, c); },
       make: id => { const m = fitIds.has(id) && idx.modById.get(id); return m ? { id: m.uniqueName, rank: PantheonBlocks.maxRank(m) } : null; } };
     const dropOn = (to, what) => { if (PantheonBlocks.dropIntoSlots(to, what, rule)) { state.open = null; redraw(); } };
-    const grid = el('div', { class: 'lo-mods comp-mods' }, ...state.mods.map((s, i) => {
+    // Laid out as the game's upgrade screen (s57): a companion's ten slots in two rows of five, an Archwing's eight in two
+    // rows of four, a Necramech's twelve in three rows of four.
+    const grid = el('div', { class: 'lo-mods comp-mods comp-kind-' + C().kindOf(c) }, ...state.mods.map((s, i) => {
       const m = s && idx.modById.get(s.id);
       let inner;
       try { inner = m ? modCard(m, s.rank, { compact: true, width: 118 }) : el('span', { class: 'lo-mod-hole' }); } catch (e) { inner = el('span', { class: 'lo-mod-text' }, m ? m.name : ''); }
       const slot = el('button', { class: 'comp-slot' + (state.open === i ? ' sel' : ''), type: 'button', 'data-comp-slot': String(i), 'aria-label': 'Slot ' + (i + 1) + (m ? ': ' + m.name : ', empty'),
         onclick: () => { state.open = state.open === i ? null : i; state.query = ''; redraw(); } }, inner);
-      if (m) dragSource(slot, () => ({ slot: 'slot' + i, name: m.name }));
+      if (m) { modGrows(slot, m, s.rank); dragSource(slot, () => ({ slot: 'slot' + i, name: m.name, mod: m, rank: s.rank })); }
       dropTarget(slot, { cls: 'bg-drop-ok', accept: what => what.slot !== 'slot' + i, drop: what => dropOn('slot' + i, what) });
       return slot;
     }));
-    const tray = modTray({ label: 'Mods', items: fitsHere.map(m => ({ id: m.uniqueName, name: m.name })), taken: new Set(state.mods.filter(Boolean).map(s => s.id)),
+    const tray = modTray({ label: 'Mods', items: fitsHere.map(m => ({ id: m.uniqueName, name: m.name, item: m })), taken: new Set(state.mods.filter(Boolean).map(s => s.id)),
       query: { get: () => state.trayQuery || '', set: v => { state.trayQuery = v; } },
       onPick: id => { const free = state.mods.findIndex(s => !s); if (free >= 0) dropOn('slot' + free, { item: id }); },
-      removable: k => /^slot\d+$/.test(k), onRemove: k => dropOn(null, { remove: k }) });
+      removable: k => /^slot\d+$/.test(k), onRemove: k => dropOn(null, { remove: k }),
+      onRemoveAll: () => { state.mods = state.mods.map(() => null); state.open = null; redraw(); } });
     const room = C().kindOf(c) === 'necramech' ? 'A Necramech at rank 40 with an Orokin Reactor has 80.' : 'At rank 30 with an Orokin Reactor it has 60.';
     // (s52) Capacity against its slot polarities: an Archwing's and a Necramech's from the wiki's Warframe table, a
     // companion's from the wiki's companion table. The wiki says which polarities, not which slots.

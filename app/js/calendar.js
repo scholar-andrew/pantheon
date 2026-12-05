@@ -9,7 +9,7 @@
 // calendar facts (account.kairos.calendar) and app/data/wiki/calendar.json (names). Uses dom.js's el() and pictures.js.
 'use strict';
 
-const calendarState = { names: null, asked: false, month: null, selected: undefined, showTaken: false, closed: false };   // closed: the window is shut, the Pom-2's desktop shows
+const calendarState = { names: null, asked: false, month: null, selected: undefined, showTaken: false, closed: false, settings: false };   // closed: the window is shut, the Pom-2's desktop shows
 const CAL_IMG = '/img/calendar/';
 
 function calendarLoadNames() {
@@ -135,6 +135,27 @@ function calendarOverrideCard(o) {
 }
 const CAL_HEAD = { todo: ['icon-todo', 'To Do'], prize: ['icon-prize', 'Big Prize!'], override: ['icon-override', 'Override'], birthday: ['icon-birthday', 'Birthday'] };
 
+// (s57, the owner) The Pom-2's four backgrounds, as POM-2 Settings > Background Selection offers them (each captured
+// on the game's desktop). The game keeps the player's choice where Pantheon cannot read it, so Pantheon has its own,
+// kept in this browser: 1 is the grassy hill the game starts with.
+const CAL_WALLPAPERS = ['wallpaper.jpg', 'wallpaper-2.jpg', 'wallpaper-3.jpg', 'wallpaper-4.jpg'];
+const CAL_WALLPAPER_KEY = 'pantheon.pomWallpaper';
+function calendarWallpaper() { let n = 1; try { n = Number(localStorage.getItem(CAL_WALLPAPER_KEY)) || 1; } catch (e) { n = 1; } return n >= 1 && n <= CAL_WALLPAPERS.length ? n : 1; }
+// The POM-2 Settings window, over the Calendar as in the game (its title bar green, the Calendar's olive behind it).
+// Only its Background Selection: its other three options are about the game's KIM chats, which Pantheon has not.
+function calendarSettings(redraw) {
+  const now = calendarWallpaper();
+  const pick = n => { try { localStorage.setItem(CAL_WALLPAPER_KEY, String(n)); } catch (e) { /* this visit only */ } redraw(); };
+  return el('div', { class: 'pom-settings', role: 'dialog', 'aria-label': 'POM-2 Settings' },
+    el('div', { class: 'pom-settings-bar' }, calendarImg('icon-settings'), el('span', {}, 'POM-2 Settings'),
+      el('button', { class: 'pom-close', type: 'button', title: 'Close the settings', 'aria-label': 'Close the settings', onclick: () => { calendarState.settings = false; redraw(); } })),
+    el('div', { class: 'pom-settings-body' },
+      el('b', {}, 'Background Selection'), el('div', {}, 'Choose from a variety of exciting background images!'),
+      el('div', { class: 'pom-thumbs', role: 'radiogroup', 'aria-label': 'Background' }, ...CAL_WALLPAPERS.map((file, i) => el('button', { class: 'pom-thumb', type: 'button', role: 'radio', 'aria-checked': String(now === i + 1), 'aria-label': 'Background ' + (i + 1), onclick: () => pick(i + 1) },
+        el('span', { class: 'pom-thumb-pic', style: 'background-image:url(' + CAL_IMG + file + ')' }),
+        now === i + 1 ? calendarImg('icon-tick', 'pom-tick') : el('span', { class: 'pom-box' }))))));
+}
+
 // Scales the 1440 px window to the space it has: its box (.pom-fit, never wider than the page) is watched, so the
 // window fits when its tab is first shown (it is drawn while hidden, with no width yet) and whenever the page resizes.
 function calendarFit(box) {
@@ -194,19 +215,21 @@ function calendarWindow(world, now) {
 
   const next = c.nextTodo;
   // (the owner) The Calendar is a window on the Pom-2's desktop: its × closes it and shows the desktop; the calendar in
-  // the taskbar opens it again where it was. The other apps in the taskbar are the game's and open nothing here.
+  // the taskbar opens it again where it was; the tools open the POM-2 Settings window over it (its background). The other
+  // apps in the taskbar are the game's and open nothing here.
   const toggle = closed => { calendarState.closed = closed; redraw(); };
   const app = (name, x, label, open) => open ? el('button', { class: 'cal-app', type: 'button', style: 'left:' + x + 'px', title: label, 'aria-label': label, onclick: open }, calendarImg('app-' + name))
     : el('span', { class: 'cal-app', style: 'left:' + x + 'px', 'aria-hidden': 'true' }, calendarImg('app-' + name));
   const stage = el('div', { class: 'pom-stage no-names' },   // the game's own words: Pantheon's name links stay out
-    el('div', { class: 'pom-desktop', 'aria-hidden': 'true' }),
+    el('div', { class: 'pom-desktop', 'aria-hidden': 'true', style: 'background-image:url(' + CAL_IMG + CAL_WALLPAPERS[calendarWallpaper() - 1] + ')' }),
     calendarState.closed ? null : el('div', { class: 'pom-titlebar' }, calendarImg('icon-window'), el('span', {}, 'Calendar'),
       el('button', { class: 'pom-close', type: 'button', title: 'Close the calendar', 'aria-label': 'Close the calendar', onclick: () => toggle(true) })),
     calendarState.closed ? null : el('div', { class: 'pom-body' }, head, gridbox, ...right),
+    calendarState.settings ? calendarSettings(redraw) : null,
     el('div', { class: 'pom-wall' }, el('b', { class: 'cal-wall-todo' }, 'TO DO:'), el('b', { class: 'cal-wall-date' }, c.todayLabel), calendarImg('icon-date', 'cal-date-pic')),
     el('div', { class: 'pom-taskbar' }, calendarImg('task-todo', 'cal-task-pic'),
       app('map', 589), app('calendar', 675, calendarState.closed ? 'Open the calendar' : 'Calendar', () => toggle(false)), app('chat', 757),
-      app('book', 1173), app('tools', 1255), app('power', 1335),
+      app('book', 1173), app('tools', 1255, 'POM-2 Settings', () => { calendarState.settings = !calendarState.settings; redraw(); }), app('power', 1335),
       next ? el('div', { class: 'cal-task-name' }, next.todo.name) : el('div', { class: 'cal-task-name' }, 'All done'),
       next ? calendarTaskLine(next.todo, next.current, 'cal-task-line') : el('div', { class: 'cal-task-line' }, 'Every To Do this season is done.')));
   const fit = el('div', { class: 'pom-fit' }, stage);

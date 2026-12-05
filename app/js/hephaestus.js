@@ -16,7 +16,7 @@ function forgeIsBenchWeapon(w) { return !!w && !!WEAPON_PRODUCTS[w.productCatego
 const forge = {
   buildId: null, name: '', notes: '',
   weaponId: null, mods: new Array(FORGE_SLOTS).fill(null), valence: { element: '', percent: 0 },
-  exilus: null, arcane: null, // { id, rank }
+  exilus: null, arcane: null, arcane2: null, // { id, rank } (arcane2: an Arch-gun's Secondary arcane, s57)
   stance: null, // melee: { id, rank }; it adds capacity (its combos are not worked out)
   aura: null, // the Warframe's aura when it buffs this weapon: { id, rank }
   aura2: null, twoAuras: false, // Jade carries two auras: the second one, and whether its slot is shown
@@ -63,7 +63,7 @@ let forgeRecompute = null; // the page's own recompute, once it is drawn
 // A ramp length picked on either view: kept, and the figures and the slot bars worked out again.
 function forgePickRamp(s) { forgeRampSeconds = PantheonLadder.rampLength(s); keepRampSeconds(forgeRampSeconds); if (forgeRecompute) forgeRecompute(); }
 // The build as far as the three main figures go: when it changes, the slot bars are worked out again.
-function forgeSig() { return JSON.stringify([forge.weaponId, forge.mods, forge.exilus, forge.arcane, forge.frameArcanes, forge.aura, forge.aura2, forge.riven, forge.shards, forge.perks, forge.use, forge.valence, forge.conditions, forge.target, forge.framePassive, forge.framePassiveActive, forge.stance, forgeMode, forgeRampSeconds]); }
+function forgeSig() { return JSON.stringify([forge.weaponId, forge.mods, forge.exilus, forge.arcane, forge.arcane2, forge.frameArcanes, forge.aura, forge.aura2, forge.riven, forge.shards, forge.perks, forge.use, forge.valence, forge.conditions, forge.target, forge.framePassive, forge.framePassiveActive, forge.stance, forgeMode, forgeRampSeconds]); }
 // A collapsed box whose open state is kept across redraws under key (the shared plainDetails in main.js, s38).
 function forgeDetails(key, summary, ...kids) { return plainDetails('forge.' + key, summary, ...kids); }
 
@@ -1111,7 +1111,7 @@ function forgeToSaved() {
     id: forge.buildId, name: forge.name, notes: forge.notes, weapon: forge.weaponId,
     mods: forge.mods.map(m => m ? { id: m.id, rank: m.rank } : null),
     valence: { element: forge.valence.element || '', percent: forge.valence.element ? forge.valence.percent : 0 },
-    exilus: forge.exilus, arcane: forge.arcane, stance: forge.stance, aura: forge.aura, aura2: forge.aura2 || null, twoAuras: !!forge.twoAuras,
+    exilus: forge.exilus, arcane: forge.arcane, arcane2: forge.arcane2 || null, stance: forge.stance, aura: forge.aura, aura2: forge.aura2 || null, twoAuras: !!forge.twoAuras,
     use: { evo: forge.use.evo, frame: forge.use.frame, shards: forge.use.shards }, framePassive: forge.framePassive || '', framePassiveActive: forge.framePassiveActive || 0,
     polarities: { mods: forge.polarities.mods.slice(0, FORGE_SLOTS), exilus: forge.polarities.exilus, stance: forge.polarities.stance },
     frameArcanes: forge.frameArcanes.map(a => a ? Object.assign({ id: a.id, rank: a.rank, active: a.active !== false }, a.residual ? { residual: a.residual } : {}) : null),
@@ -1129,6 +1129,7 @@ function forgeFromSaved(b) {
   forge.valence = { element: (b.valence && b.valence.element) || '', percent: (b.valence && b.valence.percent) || 0 };
   forge.exilus = b.exilus ? { id: b.exilus.id, rank: b.exilus.rank } : null;
   forge.arcane = b.arcane ? { id: b.arcane.id, rank: b.arcane.rank } : null;
+  forge.arcane2 = b.arcane2 ? { id: b.arcane2.id, rank: b.arcane2.rank } : null;
   forge.stance = b.stance ? { id: b.stance.id, rank: b.stance.rank } : null;
   forge.aura = b.aura ? { id: b.aura.id, rank: b.aura.rank } : null;
   forge.aura2 = b.aura2 ? { id: b.aura2.id, rank: b.aura2.rank } : null; forge.twoAuras = !!b.twoAuras;
@@ -1299,7 +1300,9 @@ function renderHephaestus() {
     forge.mods = forge.mods.map(s => fitsMod(s) ? s : null);
     if (!forge.mods.some(s => s && s.riven)) forge.riven = null;
     if (forge.exilus && !fitsMod(forge.exilus)) forge.exilus = null;
-    if (forge.arcane && !PantheonWeapon.arcaneFits(idx.arcaneById.get(forge.arcane.id), w)) forge.arcane = null;
+    if (w.productCategory === 'SpaceGuns' || w.productCategory === 'SpaceMelee') forge.exilus = null;   // (s57) no Exilus slot in the game
+    if (forge.arcane && !PantheonWeapon.arcaneSlotFits(idx.arcaneById.get(forge.arcane.id), w, 0)) forge.arcane = null;
+    if (forge.arcane2 && !PantheonWeapon.arcaneSlotFits(idx.arcaneById.get(forge.arcane2.id), w, 1)) forge.arcane2 = null;
     forge.frameArcanes = forge.frameArcanes.map(a => a && PantheonWeapon.frameArcaneFits(idx.arcaneById.get(a.id), w) ? a : null);
     if (w.productCategory !== 'Melee') forge.stance = null;
     forge.perks = forgePerkTiers(w).map((choices, i) => (choices.some(c => c.id === (forge.perks || [])[i]) ? forge.perks[i] : null));
@@ -1370,13 +1373,18 @@ function renderHephaestus() {
     const form = melee && typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.meleeFormOf(w.name) : null;
     const modes = PantheonAttacks.arsenalModes(PantheonWeapon, build, { split, formBuild, wikiEntry: wiki && wiki.weaponAttacks ? wiki.weaponAttacks[w.uniqueName] : null, meleeForm: form, formRecord: typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.formRecord : null });
     const shown = modes.find(m => m.index === forgeMode) || modes.slice().reverse().find(m => m.index <= forgeMode) || modes[0];
+    // (s57) The weapon with nothing fitted (no mods, arcanes, Warframe parts, shards or evolutions), for the game's "was ▸ now".
+    let bareModes = null;
+    try { const bare = Object.assign({}, build, { mods: (build.mods || []).map(() => null), exilus: null, arcane: null, arcane2: null, frameArcanes: [], aura: null, aura2: null, shards: [], perks: [] });
+      bareModes = PantheonAttacks.arsenalModes(PantheonWeapon, bare, { split, wikiEntry: wiki && wiki.weaponAttacks ? wiki.weaponAttacks[w.uniqueName] : null, meleeForm: form, formRecord: typeof PantheonIncarnon !== 'undefined' ? PantheonIncarnon.formRecord : null }); } catch (e) { bareModes = null; }
     const table = el('table', { class: 'bench-table' });
     // Every row has its info card, shown while it is pointed at (infocards.js).
     // Two numbers a row: what the arsenal shows (nothing triggered) and the same with every conditional of the build
     // on (stacks at their most, triggers met, Warframe arcanes up). The second is dimmed when nothing changes it.
-    const two = (v, f, text) => [el('td', {}, text(v)), el('td', { class: 'bench-full' + (f == null || Math.abs(f - v) < 5e-4 * Math.max(1, Math.abs(v)) ? ' bench-same' : '') }, f == null ? '\u2014' : text(f))];
+    // (s57) The Arsenal number as the game shows a changed stat: what it is with nothing fitted, an arrow, what it is now.
+    const two = (v, f, text, base) => [el('td', {}, wasNow(base, v, text)), el('td', { class: 'bench-full' + (f == null || Math.abs(f - v) < 5e-4 * Math.max(1, Math.abs(v)) ? ' bench-same' : '') }, f == null ? '\u2014' : text(f))];
     table.append(el('tr', { class: 'bench-cols' }, el('th', {}, ''), el('th', { title: 'What the game\'s arsenal shows: nothing triggered.' }, 'Arsenal'), el('th', { title: 'With every conditional of this build turned on.' }, 'All on')));
-    const line = (label, value, cls, info, full, text) => { const tr = el('tr', cls ? { class: cls } : {}, el('td', {}, label), ...two(value, full, text)); if (info) infoTip(tr, info); table.append(tr); };
+    const line = (label, value, cls, info, full, text, base) => { const tr = el('tr', cls ? { class: cls } : {}, el('td', {}, label), ...two(value, full, text, base)); if (info) infoTip(tr, info); table.append(tr); };
     const magRow = shown.stats.find(r => r.key === 'magazine') || {};
     // (A battery weapon's Magazine row lists the battery, as the game does; the cards keep the shots, `counts`.)
     const cardOf = a => { const c = (a && a.card) || {}; return Object.assign({}, c, { magazine: magRow.counts || magRow.value || c.magazine, full: c.full ? Object.assign({}, c.full, { magazine: magRow.counts ? c.full.magazine : (magRow.full || c.full.magazine) }) : null }); };
@@ -1399,7 +1407,8 @@ function renderHephaestus() {
       return list;
     };
     // A row with a note (a battery weapon's shots under its Magazine) says it under the row's name.
-    const stat = (row, a) => line(row.note ? el('span', {}, row.label, el('span', { class: 'dim bench-note' }, ' (' + row.note + ')')) : row.label, row.value, '', () => weaponStatInfo(row.key, row, { attack: cardOf(a || shown.attacks[0]), melee, sources: sourcesOf(a || shown.attacks[0], row.key) }), row.full, v => shownAs(v, row.unit === 'x' || row.key === 'fireRate' || row.key === 'chargeTime' ? 2 : 1) + unitText(row.unit));
+    const wasOf = (a, key) => { if (!bareModes) return null; try { const r = sameIn(bareModes, a || shown.attacks[0], key); return r ? r.value : null; } catch (e) { return null; } };
+    const stat = (row, a) => line(row.note ? el('span', {}, row.label, el('span', { class: 'dim bench-note' }, ' (' + row.note + ')')) : row.label, row.value, '', () => weaponStatInfo(row.key, row, { attack: cardOf(a || shown.attacks[0]), melee, sources: sourcesOf(a || shown.attacks[0], row.key) }), row.full, v => shownAs(v, row.unit === 'x' || row.key === 'fireRate' || row.key === 'chargeTime' ? 2 : 1) + unitText(row.unit), wasOf(a, row.key));
     // A gun's Incarnon form has no magazine or reload of its own: it runs on its charges (the game's screen lists
     // Punch Through and Max Charges there instead).
     const formGun = shown.incarnon && !melee;
@@ -1421,8 +1430,8 @@ function renderHephaestus() {
       a.own.forEach(r => stat(r, a));
       a.types.forEach((d, i) => line(damageChip(d.type), d.value, i || several ? 'bench-dmg' : 'bench-dmg bench-dmg-first', () => damageTypeInfo(d.type, { value: d.value, full: d.full, sources: sourcesOf(a, 'type:' + d.type) }), d.full,
         // (s54) A type the attack deals only with everything on (an arcane's element) has no Arsenal number: a dash, not "0".
-        v => (v === 0 && d.value === 0 && d.full > 0 ? '—' : shownAs(v, 1))));
-      line('Total damage', a.total, 'bench-total', () => weaponStatInfo('damage', { label: 'Total damage', value: a.total, full: a.totalFull }, { attack: cardOf(a), melee, sources: sourcesOf(a, 'damage'), evolutionBase: a.build && a.build.weapon ? Number(a.build.weapon.evolutionBaseDamage) || 0 : 0 }), a.totalFull, v => fmt(v, 1));
+        v => (v === 0 && d.value === 0 && d.full > 0 ? '—' : shownAs(v, 1)), wasOf(a, 'type:' + d.type)));
+      line('Total damage', a.total, 'bench-total', () => weaponStatInfo('damage', { label: 'Total damage', value: a.total, full: a.totalFull }, { attack: cardOf(a), melee, sources: sourcesOf(a, 'damage'), evolutionBase: a.build && a.build.weapon ? Number(a.build.weapon.evolutionBaseDamage) || 0 : 0 }), a.totalFull, v => fmt(v, 1), wasOf(a, 'damage'));
     }
     const picks = modes.length > 1 ? el('div', { class: 'bench-modes', role: 'group', 'aria-label': melee ? 'Attack mode' : 'Fire mode' },
       ...modes.map(m => el('button', { class: 'bench-mode', type: 'button', 'aria-pressed': String(m === shown), title: m.fromDe ? '' : (m.incarnon ? 'Incarnon form. ' : '') + 'These numbers come from the wiki only; they may be out of date.',
@@ -1460,7 +1469,7 @@ function renderHephaestus() {
       const slot = get(), opt = o || {};
       // (A starter mod has its full version's name in the game data: it is told apart here.)
       // What is already on this build is not offered for another slot (the game fits a mod once).
-      const taken = new Set(forge.mods.concat([forge.exilus, forge.stance, forge.arcane]).filter(x => x && x !== slot && !x.riven).map(x => x.id));
+      const taken = new Set(forge.mods.concat([forge.exilus, forge.stance, forge.arcane, forge.arcane2]).filter(x => x && x !== slot && !x.riven).map(x => x.id));
       const list = items.filter(m => !taken.has(m.uniqueName)).map(m => ({ id: m.uniqueName, item: m, name: /Beginner/.test(m.uniqueName) && !/^Flawed /.test(m.name) ? 'Flawed ' + m.name : undefined }));
       if (opt.riven) list.unshift({ id: 'riven', name: 'Riven mod (your stats)', rankless: true,
         card: modCard(Object.assign({}, rivenType, { riven: true, polarity: (forge.riven && forge.riven.polarity) || '' }), forge.riven ? forge.riven.rank : 8, { compact: true, width: 128, name: w.name + ' Riven' }) });
@@ -1485,20 +1494,25 @@ function renderHephaestus() {
     // four (workshop R127), the weapon's arcane under them, each as its real card. Clicking a slot opens it below the
     // grid, where the mod, its rank and the slot's polarity are picked (the boxes every slot used to show).
     const exilusFits = fits.filter(m => m.isUtility);
-    const arcanes = idx.arcanes.filter(a => PantheonWeapon.arcaneFits(a, w));
-    const editors = { exilus: () => slotPick(exilusFits, () => forge.exilus, v => { forge.exilus = v; }, idx.modById, 'the Exilus slot') };
+    // (s57, from the game's Arsenal) An Arch-gun: no Exilus slot, and two arcane slots, PRIMARY and SECONDARY. An
+    // Arch-melee: its eight mod slots only.
+    const archgun = w.productCategory === 'SpaceGuns', archmelee = w.productCategory === 'SpaceMelee';
+    const arcSlots = PantheonWeapon.arcaneSlotCount(w);
+    const arcanes = idx.arcanes.filter(a => PantheonWeapon.arcaneSlotFits(a, w, 0));
+    const editors = archgun || archmelee ? {} : { exilus: () => slotPick(exilusFits, () => forge.exilus, v => { forge.exilus = v; }, idx.modById, 'the Exilus slot') };
     for (let i = 0; i < FORGE_SLOTS; i++) {
       editors['mod' + i] = () => slotPick(fits, () => forge.mods[i], v => { forge.mods[i] = v; }, idx.modById, 'mod slot ' + (i + 1), { riven: !!rivenType && (rivenAt === -1 || rivenAt === i) });
     }
     if (melee) editors.stance = () => slotPick(idx.stances.slice().sort((a, b) => a.name.localeCompare(b.name)), () => forge.stance, v => { forge.stance = v; }, idx.stanceById, 'the stance slot');
-    editors.arcane0 = () => slotPick(arcanes, () => forge.arcane, v => {
-      forge.arcane = v;
-      // A newly picked arcane starts with its effect fully up (all stacks); change "Arcane stacks up" to test less.
+    // A newly picked arcane starts with its effect fully up (all stacks); change "Arcane stacks up" to test less.
+    const arcanePicked = v => {
       const a = v && idx.arcaneById.get(v.id);
       const most = a ? Math.max(0, ...PantheonWeapon.modEffects(a, v.rank).conditional.map(c => c.stacks)) : 0;
       forge.conditions = Object.assign({}, forge.conditions, { arcaneStacks: most });
       arcaneStacks.value = String(most);
-    }, idx.arcaneById, 'the arcane slot', { arcane: true });
+    };
+    if (arcSlots > 0) editors.arcane0 = () => slotPick(arcanes, () => forge.arcane, v => { forge.arcane = v; arcanePicked(v); }, idx.arcaneById, archgun ? 'the Primary arcane slot' : 'the arcane slot', { arcane: true });
+    if (arcSlots > 1) editors.arcane1 = () => slotPick(idx.arcanes.filter(a => PantheonWeapon.arcaneSlotFits(a, w, 1)), () => forge.arcane2, v => { forge.arcane2 = v; arcanePicked(v); }, idx.arcaneById, 'the Secondary arcane slot', { arcane: true });
     // From your Warframe: its aura, when one gives this weapon something (Rifle Amp, Steel Charge, Dead Eye...), and
     // two arcane slots with only the arcanes whose text names this weapon type (or Arcane Avenger); no duplicates
     // (codex 11.1). They are slots like the others: click one to fill it.
@@ -1617,19 +1631,21 @@ function renderHephaestus() {
       const m = byId.get(s.id);
       return m ? { mod: m, rank: s.rank, polarity: pol } : (pol ? { polarity: pol } : null);
     };
-    const arcaneItem = forge.arcane && idx.arcaneById.get(forge.arcane.id);
+    const arcaneItem = forge.arcane && idx.arcaneById.get(forge.arcane.id), arcane2Item = forge.arcane2 && idx.arcaneById.get(forge.arcane2.id);
     // What each fitted item needs, against this weapon's own damage and (when it is known) the loadout's Warframe.
     const warnings = forgeNeedsAudit(idx, w, frameOn).warnings;
-    const grid = buildGrid({ kind: melee ? 'melee' : 'gun', selected: forgeSlotOpen, width: 140, sets: idx.modSets, setPieces: forge.conditions.setPieces, warnings,   // 140: the mods and the column beside them fit the bench
+    const grid = buildGrid({ kind: melee ? 'melee' : archmelee ? 'plain' : 'gun', selected: forgeSlotOpen, width: 140, sets: idx.modSets, setPieces: forge.conditions.setPieces, warnings,   // 140: the mods and the column beside them fit the bench
       stance: melee ? gridSlot(forge.stance, forge.polarities.stance, idx.stanceById) : null,
-      exilus: gridSlot(forge.exilus, forge.polarities.exilus, idx.modById),
+      noExilus: archgun || archmelee,
+      exilus: archgun || archmelee ? null : gridSlot(forge.exilus, forge.polarities.exilus, idx.modById),
       mods: Array.from({ length: FORGE_SLOTS }, (_, i) => gridSlot(forge.mods[i], forge.polarities.mods[i], idx.modById)),
-      arcanes: [arcaneItem ? { arcane: arcaneItem, rank: forge.arcane.rank } : null],
+      arcanes: [arcaneItem ? { arcane: arcaneItem, rank: forge.arcane.rank } : null, arcane2Item ? { arcane: arcane2Item, rank: forge.arcane2.rank } : null].slice(0, arcSlots),
+      labels: archgun ? { arcane0: 'Primary', arcane1: 'Secondary' } : null,
       more: { label: 'From your Warframe', head: sectionHead('frame', 'From your Warframe', jade), slots: more }, under: evoRow,
       shards: shardFits.length && forgeUses('shards') ? forge.shards : [], shardsHead: shardFits.length ? sectionHead('shards', 'Archon shards from your Warframe') : null,
       onSlot: key => { forgeSlotOpen = key; drawSlots(); },
       // Drag and drop (redesign, s57): mods move between the eight slots and the Exilus slot, and come from the tray.
-      canDrag: key => /^(mod\d+|exilus)$/.test(key), canDrop: key => /^(mod\d+|exilus)$/.test(key),
+      canDrag: key => /^(mod\d+|exilus)$/.test(key) && (key !== 'exilus' || !(archgun || archmelee)), canDrop: key => /^(mod\d+|exilus)$/.test(key) && (key !== 'exilus' || !(archgun || archmelee)),
       accepts: (key, what) => { const r = forgeSlotRule(exilusFits, fits, topRank), v = what.slot != null ? r.get(what.slot) : what.item != null ? r.make(what.item) : null; return !!v && r.fits(key, v); },
       onDrop: (to, what) => { if (forgeDropMod(to, what, exilusFits, fits, topRank)) { drawSlots(); recompute(); } },
       // The polarity and name under a slot change that slot's polarity.
@@ -1714,10 +1730,12 @@ function renderHephaestus() {
   function forgeTray(fits, exilusFits, topRank) {
     const nameOf = m => (/Beginner/.test(m.uniqueName) && !/^Flawed /.test(m.name) ? 'Flawed ' + m.name : m.name);
     const again = () => { drawSlots(); recompute(); };
-    return modTray({ label: 'Mods', items: fits.map(m => ({ id: m.uniqueName, name: nameOf(m) })),
+    return modTray({ label: 'Mods', items: fits.map(m => ({ id: m.uniqueName, name: nameOf(m), item: m, rank: topRank(m) })),
       taken: new Set(forge.mods.concat([forge.exilus]).filter(x => x && !x.riven).map(x => x.id)),
       query: { get: () => forgeTrayQuery, set: v => { forgeTrayQuery = v; } },
       onPick: id => { const free = forge.mods.findIndex(s => !s); if (free >= 0 && forgeDropMod('mod' + free, { item: id }, exilusFits, fits, topRank)) again(); },
+      // (s57) The game's REMOVE ALL: the eight mods, the Exilus mod and the stance come off (arcanes stay).
+      onRemoveAll: () => { forge.mods = forge.mods.map(() => null); forge.exilus = null; forge.stance = null; forge.riven = null; forgeSlotOpen = null; again(); },
       removable: k => /^(mod\d+|exilus)$/.test(k),
       onRemove: k => { if (forgeDropMod(null, { remove: k }, exilusFits, fits, topRank)) again(); } });
   }
@@ -2209,6 +2227,7 @@ function renderHephaestus() {
       aura: frameOn && forge.aura && idx.auraById.get(forge.aura.id) ? { mod: idx.auraById.get(forge.aura.id), rank: forge.aura.rank } : null,
       aura2: frameOn && forge.twoAuras && forge.aura2 && idx.auraById.get(forge.aura2.id) ? { mod: idx.auraById.get(forge.aura2.id), rank: forge.aura2.rank } : null,
       arcane: forge.arcane ? { mod: idx.arcaneById.get(forge.arcane.id), rank: forge.arcane.rank } : null,
+      arcane2: forge.arcane2 ? { mod: idx.arcaneById.get(forge.arcane2.id), rank: forge.arcane2.rank } : null,
       frameArcanes: frameOn ? forge.frameArcanes.map(a => a ? { mod: idx.arcaneById.get(a.id), rank: a.rank, active: a.active !== false, residual: a.residual } : null) : [],
       modSets: idx.modSets,
       framePassive: forge.framePassive || '', framePassiveActive: forge.framePassiveActive || 0, weaponClassName: forgeOwnSlots(w).class || '', weaponPunchThrough: forgeOwnPunchThrough(w),
@@ -2535,7 +2554,7 @@ function forgeClear() {
 // The bench emptied without drawing the page (the loadout screen empties it before it puts a slot's item on it).
 function forgeReset() {
   Object.assign(forge, { buildId: null, name: '', notes: '', weaponId: null, mods: new Array(FORGE_SLOTS).fill(null), valence: { element: '', percent: 0 },
-    exilus: null, arcane: null, stance: null, aura: null, aura2: null, twoAuras: false, configTab: null, frameFrom: null, frameKit: null, framePassive: '', framePassiveActive: 0,
+    exilus: null, arcane: null, arcane2: null, stance: null, aura: null, aura2: null, twoAuras: false, configTab: null, frameFrom: null, frameKit: null, framePassive: '', framePassiveActive: 0,
     polarities: { mods: new Array(FORGE_SLOTS).fill(''), exilus: '', stance: '' }, use: { evo: null, frame: null, shards: null },
     frameArcanes: [null, null], perks: [], shards: [null, null, null, null, null], riven: null, sampleId: null, sampleSource: null, abilityBuffs: [], loadoutGave: null, frameStats: null, unmet: [],
     conditions: { galvanizedStacks: 0, statusTypes: 0, arcaneStacks: 0, comboMultiplier: 1, setPieces: {}, aiming: false, weakPoint: false, triggered: false, weakPointShare: 0, weakPointMultiplier: 3, weakPointHead: true } });

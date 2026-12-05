@@ -90,9 +90,9 @@ function ConvertTo-PantheonBuild {
     if ($script:ValenceElements -notcontains $element) { return (& $fail 'Unknown bonus element') }
     if ($null -eq $percent) { $percent = 0 }
     if (-not (Test-PantheonNumber $percent 0 100)) { return (& $fail 'Bonus percent is 0 to 100') }
-    # Exilus slot, arcane and (melee) stance: { id, rank } or nothing.
+    # Exilus slot, arcane, an Arch-gun's second (Secondary) arcane (s57) and (melee) stance: { id, rank } or nothing.
     $extra = [ordered]@{}
-    foreach ($slotName in 'exilus', 'arcane', 'stance', 'aura') {
+    foreach ($slotName in 'exilus', 'arcane', 'arcane2', 'stance', 'aura') {
         $s = Get-PantheonProperty $Value $slotName
         if ($null -eq $s) { $extra[$slotName] = $null; continue }
         $sId = [string](Get-PantheonProperty $s 'id')
@@ -232,7 +232,7 @@ function ConvertTo-PantheonBuild {
     return [pscustomobject][ordered]@{
         id = $id; name = $name; weapon = $weapon; mods = $cleanMods
         valence = [ordered]@{ element = $element; percent = [double]$percent }
-        exilus = $extra['exilus']; arcane = $extra['arcane']; stance = $extra['stance']; aura = $extra['aura']
+        exilus = $extra['exilus']; arcane = $extra['arcane']; arcane2 = $extra['arcane2']; stance = $extra['stance']; aura = $extra['aura']
         polarities = [ordered]@{ mods = $polMods; exilus = $polExtra['exilus']; stance = $polExtra['stance'] }
         framePassive = $framePassive; framePassiveActive = [int]$framePassiveActive; frameArcanes = $cleanFrame; perks = $cleanPerks; shards = $cleanWShards; riven = $cleanRiven
         conditions = [ordered]@{ galvanizedStacks = [int]$stacks; statusTypes = [int]$types; arcaneStacks = [int]$arcStacks; comboMultiplier = [int]$combo; setPieces = $cleanPieces; aiming = $flags.aiming; weakPoint = $flags.weakPoint; triggered = $flags.triggered; weakPointShare = [double]$wpShare; weakPointMultiplier = [double]$wpMult; weakPointHead = [bool]$wpHead }

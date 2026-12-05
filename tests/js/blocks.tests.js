@@ -226,6 +226,44 @@
       cap.querySelector('.cap-track i').style.width === '50%' && over.querySelector('.cap-track i').style.width === '100%' &&
       grid.querySelector('.bg-hole').style.getPropertyValue('--mc-s') !== '' && grid.querySelectorAll('.bg-slot').length === 10;
   });
+  T('Upgrade screen like the game (s57): the capacity bar is what is left; the tray draws cards for mods it is given; an empty slot shows its polarity', () => {
+    const left = capacityBar({ used: 15, total: 60, remaining: 45 }).querySelector('.cap-track i').style.width;
+    const serration = { name: 'Serration', uniqueName: '/Lotus/Upgrades/Mods/Rifle/WeaponDamageAmountMod', rarity: 'UNCOMMON', polarity: 'AP_ATTACK', baseDrain: 4, fusionLimit: 10 };
+    const cards = modTray({ label: 'Mods', items: [{ id: 'a', name: 'Serration', item: serration }], onPick: () => {}, onRemove: () => {} });
+    const pills = modTray({ label: 'Mods', items: [{ id: 'a', name: 'Serration' }], onPick: () => {}, onRemove: () => {} });
+    const grid = buildGrid({ kind: 'gun', mods: [{ polarity: 'AP_ATTACK' }], onDrop: () => {} });
+    const slot = grid.querySelector('.bg-slot[data-slot="mod0"]');
+    return left === '75%' && cards.querySelectorAll('.tray-cards .tray-card .modcard.mc-compact').length === 1 && !cards.querySelector('.tray-mod') &&
+      pills.querySelectorAll('.tray-mod').length === 1 && !pills.querySelector('.tray-card') &&
+      slot.getAttribute('data-pol') === 'AP_ATTACK' && !!slot.querySelector('.bg-hole .bg-hole-pol') && grid.querySelector('.bg-slot[data-slot="mod1"]').getAttribute('data-pol') === '';
+  });
+  T('Upgrade screen like the game (s57): a mod on the other benches grows into its open card while pointed at, and goes away after', () => {
+    const serration = { name: 'Serration', uniqueName: '/Lotus/Upgrades/Mods/Rifle/WeaponDamageAmountMod', rarity: 'UNCOMMON', polarity: 'AP_ATTACK', baseDrain: 4, fusionLimit: 10 };
+    const slot = modGrows(el('button', { title: 'old tip' }, modCard(serration, 10, { compact: true, width: 118 })), serration, 10);
+    document.body.append(slot);
+    slot.dispatchEvent(new MouseEvent('mouseenter'));
+    const open = !!document.querySelector('.card-float .modcard.mc-open');
+    slot.dispatchEvent(new MouseEvent('mouseleave'));
+    const gone = !document.querySelector('.card-float');
+    slot.remove();
+    return open && gone && !slot.hasAttribute('title') && !slot.querySelector('.modcard').hasAttribute('title');
+  });
+  T('Upgrade screen like the game (s57): a changed stat reads "was ▸ now"; an unchanged one is its value alone; REMOVE ALL asks first, in the game\'s words, and the question goes away on either answer', () => {
+    const t = v => String(v), changed = wasNow(370, 740, t), same = wasNow(370, 370, t), unknown = wasNow(null, 5, t), down = wasNow(100, 80, t);
+    const btn = removeAllButton(() => {});
+    document.body.append(btn);
+    btn.click();
+    const dlg = document.querySelector('.game-confirm'), text = dlg ? dlg.querySelector('.gc-text').textContent : '', hasOk = !!(dlg && dlg.querySelector('.gc-ok'));
+    if (dlg) [...dlg.querySelectorAll('.gc-btn')].find(b => b.textContent === 'CANCEL').click();
+    const goneAfterCancel = !document.querySelector('.game-confirm');
+    btn.click();
+    const dlg2 = document.querySelector('.game-confirm');
+    if (dlg2) dlg2.querySelector('.gc-ok').click();
+    const goneAfterOk = !!dlg2 && !document.querySelector('.game-confirm');
+    btn.remove();
+    return changed.textContent === '370▸740' && changed.querySelector('.stat-was').textContent === '370' && same === '370' && unknown === '5' && down.classList.contains('stat-down') &&
+      /remove all the installed mods in the current config\?$/.test(text) && hasOk && goneAfterCancel && goneAfterOk;
+  });
   T('Page rule: charts keep their colours and bar lengths under it', () => {
     const ring = K.scoreRing(5, 10, { label: 'x' }), arc = ring.querySelectorAll('circle')[1];
     const bars = K.bars([{ label: 'Heat', value: 3, colour: K.damageColour('Heat') }, { label: 'Cold', value: 1 }]), marks = bars.querySelectorAll('svg rect:nth-of-type(2)');

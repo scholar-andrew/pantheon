@@ -78,6 +78,33 @@
 .tray-mod:hover, .tray-mod:focus-visible { border-color: var(--accent); outline: none; }
 .tray-drop { border-style: dashed; border-color: var(--accent-hot); }
 
+/* The game's upgrade screen (s57, from the running game's Arsenal on 2026-12-04). */
+/* The tray's collection: compact cards in two rows that scroll sideways. */
+.tray-list.tray-cards { display: grid; grid-template-rows: repeat(2, auto); align-items: start; grid-auto-flow: column; grid-auto-columns: max-content; gap: 4px 8px; max-height: none; overflow-x: auto; overflow-y: hidden; padding: 2px 2px 8px; scrollbar-width: thin; }
+.tray-card { display: block; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 0; cursor: grab; touch-action: none; border-radius: 6px; }
+.tray-card:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 1px; }
+.tray-card.bg-dragging { opacity: .25; }
+.tray-card-arcane .arcane-card { box-sizing: border-box; width: 128px; height: 88px; padding: 2px 4px; line-height: 1.2; overflow: hidden; }
+.tray-card-arcane .arcane-name { font-size: 11px; }
+/* A card pointed at grows into its open card in place: from its middle, about a third of a second, starting a moment
+   after the pointer arrives, a little past its size and back. */
+@keyframes card-grow { from { opacity: 0; scale: .62; } 70% { opacity: 1; scale: 1.015; } to { opacity: 1; scale: 1; } }
+.card-float { position: fixed; z-index: 55; pointer-events: none; line-height: 0; filter: drop-shadow(0 10px 22px rgba(0, 0, 0, .65)); animation: card-grow 330ms cubic-bezier(.25, .8, .35, 1) 50ms both; }
+.card-float .arcane-card { line-height: 1.4; padding: 8px; border-radius: 8px; background: var(--panel-solid); border: 1px solid var(--line); }
+/* What is held: the mod's picture with its drain, as the game draws it while a mod is dragged. */
+.drag-ghost.drag-ghost-card { padding: 0; gap: 0; width: 64px; height: 88px; border-radius: 4px; overflow: hidden; border: 1px solid rgba(220, 235, 240, .8); background: #1b2a30; opacity: .95; transform: translate(-50%, -50%); }
+.drag-ghost.drag-ghost-card > img { width: 100%; height: 100%; object-fit: cover; }
+.drag-ghost-drain { position: absolute; top: 3px; right: 3px; display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 3px; background: rgba(10, 14, 18, .85); color: #fff; font-size: 11px; line-height: 16px; font-weight: 700; }
+.drag-ghost-drain .sym { width: 10px; height: 10px; }
+/* While a mod is held: a slot whose polarity it does not match has that polarity in red; the slot under the pointer
+   says what the mod would cost there (green when it matches, red when it does not). */
+.bg-slot.pol-miss .bg-under .sym.pol, .bg-slot.pol-miss .bg-hole-pol, .bg-slot.pol-miss .mc-drain-in { color: #ff5a4a; filter: drop-shadow(0 0 3px rgba(255, 70, 50, .7)); }
+.bg-slot.pol-miss .bg-hole { border-color: rgba(255, 110, 90, .55); }
+.bg-slot[data-would]::after { content: attr(data-would); position: absolute; top: 4px; right: 8px; z-index: 3; min-width: 22px; padding: 1px 5px; border-radius: 3px; background: rgba(12, 16, 20, .9); border: 1px solid rgba(230, 230, 230, .6); color: #fff; font-size: 12px; font-weight: 700; line-height: 16px; text-align: center; pointer-events: none; }
+.bg-slot.would-match::after { color: #6fe08a; border-color: #6fe08a; }
+.bg-slot.would-mismatch::after { color: #ff6a5a; border-color: #ff6a5a; }
+@media (prefers-reduced-motion: reduce) { .card-float { animation: none; } }
+
 /* Words for a screen reader only. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -334,3 +361,31 @@ body.has-app-update #menuButton::after, body.has-app-update .side-item[data-page
 .upd-body { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
 .upd-line { display: flex; align-items: center; gap: 8px; }
 .upd-notes { white-space: pre-wrap; max-height: 260px; overflow: auto; font-size: calc(12px * var(--scale)); }
+
+/* A changed stat as the game's upgrade screen shows it (s57): "370 ▸ 740", the value with nothing fitted in
+   orange-red, a small green arrow, the value now in green (red when it went down). */
+.stat-change { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; }
+.stat-was { color: #e8673c; }
+.stat-arrow { color: #6fd37f; font-size: .75em; }
+.stat-now { color: #6fe08a; font-weight: 600; }
+.stat-down .stat-arrow, .stat-down .stat-now { color: #ff6a5a; }
+
+/* The game's question before REMOVE ALL (s57): a dark slate box, thin gold lines braiding out to both sides of the
+   window, the words, OK and CANCEL in gold over a line (the one pointed at glows red-orange), the page dimmed. */
+.game-confirm { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100vh; max-height: none; margin: 0; padding: 0; border: 0; background: none; display: grid; place-items: center; overflow: hidden; }
+.game-confirm::backdrop { background: rgba(8, 12, 20, .62); }
+.gc-box { position: relative; z-index: 2; width: min(440px, 86vw); padding: 22px 28px 16px; background: rgba(24, 33, 42, .97); border: 1px solid rgba(214, 170, 74, .55); box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), 0 18px 48px rgba(0, 0, 0, .55); text-align: center; color: #f1f1f1; font-family: var(--font); }
+.gc-text { margin: 0 0 18px; line-height: 1.45; }
+.gc-buttons { display: flex; gap: 14px; }
+.gc-btn { flex: 1; padding: 6px 8px 5px; background: none; border: 0; border-bottom: 2px solid rgba(214, 170, 74, .8); color: #e8b84a; font: inherit; font-weight: 700; letter-spacing: .06em; cursor: pointer; }
+.gc-btn:hover, .gc-btn:focus-visible { outline: none; color: #ffd9c4; border-bottom-color: #f05a32; background: radial-gradient(ellipse at 50% 100%, rgba(240, 90, 50, .55), rgba(240, 90, 50, 0) 70%); }
+/* The braided lines: two pairs of thin gold lines that cross between the box and each edge of the window. */
+.gc-lines { position: absolute; top: 50%; width: calc(50vw - min(220px, 43vw)); height: 46px; translate: 0 -50%; z-index: 1; pointer-events: none;
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 1px), rgba(214, 170, 74, .8) 50%, transparent calc(50% + 1px)) 0 0 / 60px 100% repeat-x,
+    linear-gradient(to top right, transparent calc(50% - 1px), rgba(214, 170, 74, .8) 50%, transparent calc(50% + 1px)) 0 0 / 60px 100% repeat-x,
+    linear-gradient(rgba(214, 170, 74, .7), rgba(214, 170, 74, .7)) 0 4px / 100% 1px no-repeat,
+    linear-gradient(rgba(214, 170, 74, .7), rgba(214, 170, 74, .7)) 0 calc(100% - 4px) / 100% 1px no-repeat; }
+.gc-left { left: 0; } .gc-right { right: 0; }
+.tray-head .remove-all { margin-left: auto; letter-spacing: .06em; }
+@media (prefers-reduced-motion: no-preference) { .gc-box { animation: card-grow 220ms ease-out both; } }

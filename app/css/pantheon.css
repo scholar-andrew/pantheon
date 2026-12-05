@@ -182,7 +182,9 @@ details.booster-what[open] > summary::after { transform: rotate(90deg); }
 .lo-side-head { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; } .lo-side-head p { margin: 0; } .lo-side-head .pic { flex: none; object-fit: contain; }
 .lo-mods { display: grid; grid-template-columns: repeat(4, 118px); gap: 8px; margin: 10px 0; }
 @media (max-width: 1100px) { .lo-mods { grid-template-columns: repeat(2, 118px); } }
-.lo-mod-hole { display: block; width: 118px; height: 69px; border: 1px dashed var(--line); border-radius: 6px; }
+/* An empty mod slot on the companion, vehicle, Railjack and Loadout screens: frosted glass, as .bg-hole (the game's, s57). */
+.lo-mod-hole { display: block; width: 118px; height: 69px; border: 1px solid rgba(225, 232, 240, .32); border-radius: 3px; background: linear-gradient(160deg, rgba(235, 240, 248, .20), rgba(200, 210, 225, .07) 55%, rgba(235, 240, 248, .14)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 0 14px rgba(255, 255, 255, .06); backdrop-filter: blur(3px); clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px); }
+.comp-slot:hover .lo-mod-hole, .comp-slot.bg-drop-ok .lo-mod-hole { background: linear-gradient(160deg, rgba(245, 248, 252, .30), rgba(210, 220, 235, .12) 55%, rgba(245, 248, 252, .22)); border-color: rgba(240, 244, 250, .6); }
 .lo-mod-text { display: grid; place-items: center; width: 118px; height: 69px; padding: 4px; text-align: center; font-size: var(--fs-0); border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
 .lo-extra { margin: 6px 0; padding-left: 18px; }
 .lo-pick-list { display: grid; gap: 2px; max-height: 420px; overflow: auto; }
@@ -218,6 +220,45 @@ details.booster-what[open] > summary::after { transform: rotate(90deg); }
 /* Plan 28 step 4 (s52): the Companion tab: its number cards, the ten slots, the slot's editor. */
 .comp-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 10px 0; }
 .comp-mods { grid-template-columns: repeat(5, 118px); }
+/* As the game lays them out (s57): an Archwing's and a Necramech's slots and a companion's weapon's in rows of four;
+   a beast's posture slot over the middle of its claws' eight. */
+.comp-mods.comp-kind-archwing, .comp-mods.comp-kind-necramech, .comp-mods.comp-weapon { grid-template-columns: repeat(4, 118px); }
+.comp-posture-row { display: grid; justify-items: center; gap: 2px; width: calc(4 * 118px + 3 * 8px); margin: 10px 0 -4px; }
+.comp-posture-label { font-size: var(--fs-0); }
+/* The Railjack's Plexus as the game shows it (s57): three tabs over the slots (Integrated, Battle, Tactical, each with
+   its filled slots out of its total); Integrated is the aura slot on the left of two rows of four; Battle and
+   Tactical are three slots in a row. */
+.plexus-tabs { display: flex; justify-content: center; gap: 28px; margin: 8px 0 4px; }
+.plexus-tab { display: grid; justify-items: center; gap: 1px; padding: 4px 10px 5px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text-dim); font: inherit; cursor: pointer; }
+.plexus-tab b { font-weight: 600; letter-spacing: .04em; color: var(--accent); }
+.plexus-tab span { font-size: var(--fs-0); }
+.plexus-tab:hover b, .plexus-tab:focus-visible b { color: var(--accent-hot); }
+.plexus-tab.on { border-bottom-color: var(--accent-hot); color: var(--text); }
+.plexus-tab.on b { color: var(--accent-hot); }
+.plexus-integrated { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 10px 0; }
+.plexus-aura { display: grid; justify-items: center; gap: 2px; font-size: var(--fs-0); }
+.plexus-integrated .lo-mods { margin: 0; }
+.comp-mods.plexus-grid { grid-template-columns: repeat(4, 118px); }
+.comp-mods.plexus-row { grid-template-columns: repeat(3, 118px); justify-content: center; }
+/* A Battle or Tactical type's mark (the game's: a ringed burst for Defensive, a chevron for Offensive, a diamond for
+   Super), over a slot and on a card in the tray. */
+.plexus-slot { display: grid; justify-items: center; gap: 2px; }
+.plexus-kind { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: rgba(14, 18, 24, .85); border: 1px solid rgba(230, 230, 230, .55); color: #f2f2f2; font-size: 11px; line-height: 1; }
+.plexus-kind-defensive::before { content: "\229B"; font-size: 13px; }
+.plexus-kind-offensive::before { content: "\2228"; font-weight: 700; }
+.plexus-kind-super::before { content: "\25C6"; font-size: 10px; }
+.tray-card { position: relative; }
+/* The Operator's and the Amp's two arcanes as tiles, as on the game's Drifter Equipment screen (s57). */
+.op-arcanes { margin: 10px 0; }
+.op-arc-row { display: flex; gap: 18px; flex-wrap: wrap; margin: 6px 0 4px; }
+.op-arc-slot { display: grid; justify-items: center; gap: 4px; width: 180px; text-align: center; }
+.op-arc-tile { padding: 4px; background: none; border: 2px solid transparent; border-radius: 8px; color: inherit; font: inherit; line-height: 1.3; cursor: pointer; }
+.op-arc-tile:hover, .op-arc-tile:focus-visible { border-color: var(--accent-hot); outline: none; }
+.op-arc-tile.drag-source { cursor: grab; touch-action: none; }
+.op-arc-tile.bg-drop-ok { outline: 2px dashed var(--accent-hot); outline-offset: 2px; }
+.op-arc-tile.bg-dragging { opacity: .4; }
+.op-arc-words { font-size: var(--fs-0); }
+.tray-mark { position: absolute; top: 0; left: 50%; translate: -50% 0; z-index: 2; pointer-events: none; }
 @media (max-width: 1100px) { .comp-mods { grid-template-columns: repeat(2, 118px); } }
 .comp-slot { padding: 0; background: none; border: 2px solid transparent; border-radius: 8px; cursor: pointer; line-height: 0; }
 .comp-slot:hover, .comp-slot.sel { border-color: var(--accent-hot); }
@@ -379,7 +420,8 @@ html[data-motion="reduced"] .mote { display: none; }
 .bench-center > .bench-tabs { justify-content: center; justify-self: center; width: 100%; text-align: center; }
 .bench-tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--accent); font: inherit; letter-spacing: .06em; padding: 4px 2px; cursor: pointer; }
 .bench-tab:hover, .bench-tab:focus-visible { color: var(--accent-hot); }
-.bench-tab[aria-pressed="true"] { color: var(--accent-hot); border-bottom-color: var(--accent-hot); }
+/* The config in use is red-orange with its underline, the others gold, as on the game's upgrade screen (s57). */
+.bench-tab[aria-pressed="true"] { color: #f05a32; border-bottom-color: #f05a32; }
 .bench-body { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 12px; align-items: start; }
 .bench-stats { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; }
 .bench-capacity { display: flex; justify-content: space-between; font-weight: 600; letter-spacing: .08em; }
@@ -729,7 +771,11 @@ tr.has-info:focus-visible, .has-info:focus-visible { outline: 1px solid var(--ac
 .bg-under { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 1.3em; font-size: var(--fs-0); color: var(--text-dim); }
 .bg-under .sym.pol { color: var(--text); }
 .bg-nopol { width: .5em; height: .5em; border-radius: 50%; border: 1px solid var(--text-dim); opacity: .6; }
-.bg-hole { width: calc(256px * var(--mc-s)); height: calc(150px * var(--mc-s)); margin-top: calc(18px * var(--mc-s)); margin-bottom: calc(8px * var(--mc-s)); border: 1px dashed var(--line); border-radius: 6px; background: rgba(0, 0, 0, .18); display: grid; place-items: center; color: var(--text-dim); font-size: var(--fs-0); }
+/* An empty slot: a pane of frosted glass with bevelled corners and its polarity in its top corner (the game's, s57). */
+.bg-hole { position: relative; width: calc(256px * var(--mc-s)); height: calc(150px * var(--mc-s)); margin-top: calc(18px * var(--mc-s)); margin-bottom: calc(8px * var(--mc-s)); border: 1px solid rgba(225, 232, 240, .32); border-radius: 3px; background: linear-gradient(160deg, rgba(235, 240, 248, .20), rgba(200, 210, 225, .07) 55%, rgba(235, 240, 248, .14)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 0 14px rgba(255, 255, 255, .06); backdrop-filter: blur(3px); clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px); display: grid; place-items: center; color: var(--text-dim); font-size: var(--fs-0); }
+.bg-hole-pol { position: absolute; top: 4px; right: 6px; display: inline-flex; align-items: center; padding: 1px 5px; border-radius: 3px; background: rgba(10, 14, 20, .45); color: rgba(240, 244, 250, .9); line-height: 0; }
+.bg-hole-pol .sym { width: 12px; height: 12px; }
+.bg-slot:hover .bg-hole, .bg-drop-ok .bg-hole { background: linear-gradient(160deg, rgba(245, 248, 252, .30), rgba(210, 220, 235, .12) 55%, rgba(245, 248, 252, .22)); border-color: rgba(240, 244, 250, .6); }
 .bg-hole-arcane { width: 92px; height: 64px; margin-top: 0; }
 .bg-row-arcanes, .bg-row-shards { margin-top: 6px; }
 
@@ -819,8 +865,11 @@ html[data-theme="wash"] { --ch-1: #eda100; --ch-2: #2a78d6; --ch-3: #1baf7a; --c
 .bg-aside .bg-row { flex-direction: column; align-items: center; gap: 10px; margin-top: 0; }
 @media (max-width: 760px) { .bg-main .bg-row { grid-template-columns: repeat(2, calc(var(--bg-w) + 8px)); } .bg-main .bg-slot { grid-column: auto !important; } .bg-aside .bg-row { flex-direction: row; } }
 .bg-slot { position: relative; }
-.bg-pop { display: none; position: absolute; left: 50%; bottom: calc(100% - 6px); transform: translateX(-50%); z-index: 6; pointer-events: none; padding: 6px; border-radius: 8px; background: var(--panel-solid); border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(0, 0, 0, .6); line-height: 0; }
-.bg-pop.bg-pop-below { bottom: auto; top: calc(100% - 6px); }
+/* Pointed at, a slot's card grows into its open card in place, over the slot, from its middle (the game's way, s57:
+   card-grow in parts.css); near the top of the window it grows downwards from the slot's top instead. */
+.bg-pop { display: none; position: absolute; left: 50%; top: 50%; translate: -50% -50%; transform-origin: 50% 50%; z-index: 6; pointer-events: none; padding: 6px; border-radius: 8px; background: var(--panel-solid); border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(0, 0, 0, .6); line-height: 0; animation: card-grow 330ms cubic-bezier(.25, .8, .35, 1) 50ms both; }
+.bg-pop.bg-pop-below { top: -6px; translate: -50% 0; transform-origin: 50% 0; }
+@media (prefers-reduced-motion: reduce) { .bg-pop { animation: none; } }
 .bg-pop .arcane-card { line-height: 1.4; border: 0; background: none; }
 .bg-face:hover ~ .bg-pop, .bg-face:focus-visible ~ .bg-pop { display: block; }
 /* A set mod's card with its set's bonuses beside it (under it, the two would not fit over the grid). */
@@ -1447,4 +1496,17 @@ button.cal-app { cursor: pointer; } button.cal-app:focus-visible { outline: 3px 
 .cal-task-line { position: absolute; left: 78px; top: 36px; font-size: 21px; color: #efede4; text-shadow: 2px 2px 0 #4a4434; }
 .cal-task-line .cal-count { color: #dcbc6c; }
 .pom-note { margin: 6px 0 0; }
+/* (s57) POM-2 Settings, over the Calendar (measured on the game's: 770 px wide, a 36 px green title bar #7fa08f, body
+   #dddedd; four 171 x 113 thumbnails with a checkbox under each). Only its Background Selection here. */
+.pom-settings { position: absolute; left: 537px; top: 560px; width: 770px; z-index: 4; background: #dddedd; border: 3px solid; border-color: #f4f4f2 #7c7c7a #7c7c7a #f4f4f2; box-shadow: 2px 2px 0 #3a3a38; }
+.pom-settings-bar { position: relative; height: 36px; display: flex; align-items: center; gap: 6px; padding-left: 6px; background: #7fa08f; color: #eef3ef; font-size: 22px; text-shadow: 2px 2px 0 #3c4a40; }
+.pom-settings-bar img { width: 30px; height: 30px; }
+.pom-settings-body { padding: 12px 20px 18px; font-size: 21px; }
+.pom-settings-body b { display: block; font-size: 22px; margin-bottom: 4px; }
+.pom-thumbs { display: grid; grid-template-columns: repeat(4, 171px); gap: 12px; margin-top: 12px; }
+.pom-thumb { display: grid; justify-items: center; gap: 12px; padding: 0; border: 0; background: none; cursor: pointer; }
+.pom-thumb-pic { width: 171px; height: 113px; background: #333 center / cover; border: 3px solid; border-color: #8d8d8b #fbfbfa #fbfbfa #8d8d8b; }
+.pom-thumb:focus-visible { outline: 3px solid #1f2fb0; outline-offset: 2px; }
+.pom-box { width: 34px; height: 34px; background: #dcdddc; border: 2px solid; border-color: #9d9c9d #f4f4f2 #f4f4f2 #9d9c9d; }
+.pom-tick { width: 40px; height: 36px; }
 .pom-fit { width: 100%; min-width: 0; max-width: 1440px; overflow: hidden; contain: inline-size; }   /* never wider than the page: the window is scaled into it */

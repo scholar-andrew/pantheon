@@ -20,9 +20,12 @@ function railjackForgeLoad(given) {
   const b = PantheonPlexus.empty();
   try {
     const kept = given || JSON.parse(localStorage.getItem(RAILJACK_KEY) || 'null'), byId = new Map(railjackMods().map(m => [m.uniqueName, m]));
+    // (s57) A Battle or Tactical mod goes in its own type's slot (Defensive, Offensive, Super), wherever it was kept.
     if (kept && typeof kept === 'object') for (const g of PantheonPlexus.LAYOUT) (Array.isArray(kept[g.id]) ? kept[g.id] : []).slice(0, g.count).forEach((s, i) => {
       const m = s && typeof s.id === 'string' ? byId.get(s.id) : null;
-      if (m && PantheonPlexus.groupOf(m) === g.id) b[g.id][i] = { id: m.uniqueName, rank: Math.max(0, Math.min(PantheonPlexus.maxRank(m), Number(s.rank) || 0)) };
+      if (!m || PantheonPlexus.groupOf(m) !== g.id) return;
+      const at = PantheonPlexus.slotFits(m, g.id, i) && !b[g.id][i] ? i : b[g.id].findIndex((x, j) => !x && PantheonPlexus.slotFits(m, g.id, j));
+      if (at >= 0) b[g.id][at] = { id: m.uniqueName, rank: Math.max(0, Math.min(PantheonPlexus.maxRank(m), Number(s.rank) || 0)) };
     });
   } catch (e) { /* a fresh Plexus */ }
   return b;
@@ -54,38 +57,78 @@ function renderRailjackForge() {
   const r = P.evaluate(full), fitted = P.LAYOUT.reduce((n, g) => n + S.build[g.id].filter(Boolean).length, 0);
   parts.push(el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, fitted + ' of 15 slots filled.'), typeof clearSelection === 'function' ? clearSelection('heph-railjack') : null));
   const put = (gid, i, v) => { S.build[gid] = S.build[gid].map((s, j) => (j === i ? v : s)); if (!v) S.open = null; railjackForgeKeep(); railjackForgeRedraw(); };
-  for (const g of P.LAYOUT) {
-    parts.push(el('h3', {}, g.label + (g.count > 1 ? ' (' + g.count + ' slots)' : '')), el('div', { class: 'lo-mods comp-mods' }, ...S.build[g.id].map((s, i) => {
-      const m = s && byId.get(s.id), key = g.id + ':' + i;
-      let inner;
-      try { inner = m ? modCard(m, s.rank, { compact: true, width: 118 }) : el('span', { class: 'lo-mod-hole' }); } catch (e) { inner = el('span', { class: 'lo-mod-text' }, m ? m.name : ''); }
-      return el('button', { class: 'comp-slot' + (S.open === key ? ' sel' : ''), type: 'button', 'data-plexus-slot': key, 'aria-label': g.label + ' slot ' + (i + 1) + (m ? ': ' + m.name : ', empty'),
-        onclick: () => { S.open = S.open === key ? null : key; S.query = ''; railjackForgeRedraw(); } }, inner);
-    })));
-    if (S.open && S.open.split(':')[0] === g.id) {
-      const i = Number(S.open.split(':')[1]), cur = S.build[g.id][i], curMod = cur && byId.get(cur.id);
-      const used = new Set(P.LAYOUT.flatMap(x => S.build[x.id]).filter((s, j) => s && s !== cur).map(s => s.id));
-      const fits = all.filter(m => P.groupOf(m) === g.id && !used.has(m.uniqueName)).sort((a, b) => a.name.localeCompare(b.name));
-      const search = el('input', { class: 'field', type: 'search', placeholder: 'Type a mod name', 'aria-label': 'Find a mod for ' + g.label + ' slot ' + (i + 1), value: S.query });
-      const found = el('div', { class: 'lo-pick-list' });
-      const draw = () => { const q = search.value.trim().toLowerCase();
-        const rows = fits.filter(m => !q || m.name.toLowerCase().includes(q)).slice(0, 60).map(m => el('button', { class: 'lo-pick no-names', type: 'button', onclick: () => put(g.id, i, { id: m.uniqueName, rank: P.maxRank(m) }) },
-          itemPicture(m.uniqueName, 's', ''), el('span', {}, el('b', {}, m.name), el('span', { class: 'dim' }, ' ' + P.linesAt(m, P.maxRank(m)).join(' ').slice(0, 120)))));
-        found.replaceChildren(...(rows.length ? rows : [el('p', { class: 'dim' }, 'No ' + g.label.toLowerCase() + ' mod by that name.')])); };
-      search.addEventListener('input', () => { S.query = search.value; draw(); });
-      draw();
-      const rankBox = curMod ? el('input', { class: 'field field-small', type: 'number', min: '0', max: String(P.maxRank(curMod)), 'aria-label': 'Rank of ' + curMod.name, value: String(cur.rank) }) : null;
-      if (rankBox) rankBox.addEventListener('change', () => put(g.id, i, { id: cur.id, rank: Math.max(0, Math.min(P.maxRank(curMod), Number(rankBox.value) || 0)) }));
-      parts.push(el('div', { class: 'lo-side comp-editor' }, el('h3', {}, g.label + ' slot ' + (i + 1) + (curMod ? ': ' + curMod.name : '')),
-        curMod ? el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Rank'), rankBox, el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => put(g.id, i, null) }, 'Take it out')) : null,
-        el('div', { class: 'row-actions' }, search, el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { S.open = null; railjackForgeRedraw(); } }, 'Close')), found));
-    }
+  // Drag and drop as on the other benches (s57, the game's upgrade screen): a mod from the tray under the Plexus onto a
+  // slot of its own group, between slots of one group to move or swap, back onto the tray to come off. A click on a slot
+  // still opens it, for its rank.
+  const keys = P.LAYOUT.flatMap(g => S.build[g.id].map((_, i) => g.id + ':' + i));
+  const at = k => { const [gid, i] = k.split(':'); return { gid, i: Number(i) }; };
+  const rule = { keys,
+    get: k => { const p = at(k); return S.build[p.gid][p.i] || null; },
+    set: (k, v) => { const p = at(k); S.build[p.gid] = S.build[p.gid].map((s, j) => (j === p.i ? v : s)); },
+    fits: (k, s) => { const m = byId.get(s.id), p = at(k); return !!m && P.slotFits(m, p.gid, p.i); },
+    make: id => { const m = byId.get(id); return m ? { id: m.uniqueName, rank: P.maxRank(m) } : null; } };
+  const dropOn = (to, what) => { if (PantheonBlocks.dropIntoSlots(to, what, rule)) { S.open = null; S.touched = true; railjackForgeKeep(); railjackForgeRedraw(); } };
+  // Laid out as the game's Plexus screen (s57, seen in the running game): three tabs over the slots, Integrated (the
+  // aura slot on the left of the eight Integrated slots, in two rows of four), Battle and Tactical (three slots in a
+  // row each), each tab with its filled slots out of its total; the tray under them offers that tab's mods only.
+  const TABS = [{ id: 'integrated', label: 'Integrated', groups: ['aura', 'integrated'] }, { id: 'battle', label: 'Battle', groups: ['battle'] }, { id: 'tactical', label: 'Tactical', groups: ['tactical'] }];
+  const tab = TABS.find(x => x.id === S.tab) || TABS[0];
+  const groupOfId = id => P.LAYOUT.find(g => g.id === id);
+  const slotNode = (g, i) => {
+    const s = S.build[g.id][i], m = s && byId.get(s.id), key = g.id + ':' + i;
+    let inner;
+    try { inner = m ? modCard(m, s.rank, { compact: true, width: 118 }) : el('span', { class: 'lo-mod-hole' }); } catch (e) { inner = el('span', { class: 'lo-mod-text' }, m ? m.name : ''); }
+    const slot = el('button', { class: 'comp-slot' + (S.open === key ? ' sel' : ''), type: 'button', 'data-plexus-slot': key, 'aria-label': g.label + ' slot ' + (i + 1) + (m ? ': ' + m.name : ', empty'),
+      onclick: () => { S.open = S.open === key ? null : key; S.query = ''; railjackForgeRedraw(); } }, inner);
+    if (m) { modGrows(slot, m, s.rank); dragSource(slot, () => ({ slot: key, name: m.name, mod: m, rank: s.rank })); }
+    dropTarget(slot, { cls: 'bg-drop-ok', accept: what => { const v = what.slot != null ? rule.get(what.slot) : what.item != null ? rule.make(what.item) : null; return what.slot !== key && !!v && rule.fits(key, v); }, drop: what => dropOn(key, what) });
+    // A Battle or Tactical slot wears its type's mark over it, as in the game: Defensive, Offensive, Super.
+    const kind = (g.id === 'battle' || g.id === 'tactical') ? P.KINDS[i] : '';
+    if (kind) return el('div', { class: 'plexus-slot' }, el('span', { class: 'plexus-kind plexus-kind-' + kind, role: 'img', 'aria-label': kind, title: kind.charAt(0).toUpperCase() + kind.slice(1) + ' slot' }), slot);
+    return slot;
+  };
+  parts.push(el('div', { class: 'plexus-tabs', role: 'group', 'aria-label': 'Plexus slots' }, ...TABS.map(x => {
+    const n = x.groups.reduce((a, gid) => a + S.build[gid].filter(Boolean).length, 0), of = x.groups.reduce((a, gid) => a + groupOfId(gid).count, 0);
+    return el('button', { class: 'plexus-tab' + (x.id === tab.id ? ' on' : ''), type: 'button', 'aria-pressed': String(x.id === tab.id), 'data-plexus-tab': x.id,
+      onclick: () => { if (S.tab !== x.id) { S.tab = x.id; S.open = null; railjackForgeRedraw(); } } }, el('b', {}, x.label), el('span', {}, n + '/' + of));
+  })));
+  if (tab.id === 'integrated') {
+    const aura = groupOfId('aura'), integ = groupOfId('integrated');
+    parts.push(el('div', { class: 'plexus-integrated' }, el('div', { class: 'plexus-aura' }, slotNode(aura, 0), el('span', { class: 'dim' }, 'Aura')),
+      el('div', { class: 'lo-mods comp-mods plexus-grid' }, ...S.build.integrated.map((_, i) => slotNode(integ, i)))));
+  } else {
+    const g = groupOfId(tab.id);
+    parts.push(el('div', { class: 'lo-mods comp-mods plexus-row' }, ...S.build[g.id].map((_, i) => slotNode(g, i))));
   }
+  if (S.open && tab.groups.includes(S.open.split(':')[0])) {
+    const g = groupOfId(S.open.split(':')[0]), i = Number(S.open.split(':')[1]), cur = S.build[g.id][i], curMod = cur && byId.get(cur.id);
+    const used = new Set(P.LAYOUT.flatMap(x => S.build[x.id]).filter(s => s && s !== cur).map(s => s.id));
+    const fits = all.filter(m => P.slotFits(m, g.id, i) && !used.has(m.uniqueName)).sort((a, b) => a.name.localeCompare(b.name));
+    const search = el('input', { class: 'field', type: 'search', placeholder: 'Type a mod name', 'aria-label': 'Find a mod for ' + g.label + ' slot ' + (i + 1), value: S.query });
+    const found = el('div', { class: 'lo-pick-list' });
+    const draw = () => { const q = search.value.trim().toLowerCase();
+      const rows = fits.filter(m => !q || m.name.toLowerCase().includes(q)).slice(0, 60).map(m => el('button', { class: 'lo-pick no-names', type: 'button', onclick: () => put(g.id, i, { id: m.uniqueName, rank: P.maxRank(m) }) },
+        itemPicture(m.uniqueName, 's', ''), el('span', {}, el('b', {}, m.name), el('span', { class: 'dim' }, ' ' + P.linesAt(m, P.maxRank(m)).join(' ').slice(0, 120)))));
+      found.replaceChildren(...(rows.length ? rows : [el('p', { class: 'dim' }, 'No ' + g.label.toLowerCase() + ' mod by that name.')])); };
+    search.addEventListener('input', () => { S.query = search.value; draw(); });
+    draw();
+    const rankBox = curMod ? el('input', { class: 'field field-small', type: 'number', min: '0', max: String(P.maxRank(curMod)), 'aria-label': 'Rank of ' + curMod.name, value: String(cur.rank) }) : null;
+    if (rankBox) rankBox.addEventListener('change', () => put(g.id, i, { id: cur.id, rank: Math.max(0, Math.min(P.maxRank(curMod), Number(rankBox.value) || 0)) }));
+    parts.push(el('div', { class: 'lo-side comp-editor' }, el('h3', {}, g.label + ' slot ' + (i + 1) + (curMod ? ': ' + curMod.name : '')),
+      curMod ? el('div', { class: 'row-actions' }, el('span', { class: 'dim' }, 'Rank'), rankBox, el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => put(g.id, i, null) }, 'Take it out')) : null,
+      el('div', { class: 'row-actions' }, search, el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { S.open = null; railjackForgeRedraw(); } }, 'Close')), found));
+  }
+  const usedIds = new Set(P.LAYOUT.flatMap(g => S.build[g.id]).filter(Boolean).map(s => s.id));
+  parts.push(modTray({ label: tab.label + ' mods', items: all.filter(m => tab.groups.includes(P.groupOf(m))).sort((a, b) => a.name.localeCompare(b.name)).map(m => ({ id: m.uniqueName, name: m.name, item: m, rank: P.maxRank(m), mark: P.kindOf(m) ? 'plexus-kind plexus-kind-' + P.kindOf(m) : '', markText: P.kindOf(m) })), taken: usedIds,
+    query: { get: () => S.trayQuery || '', set: v => { S.trayQuery = v; } }, removable: k => keys.includes(k),
+    onPick: id => { const m = byId.get(id), k = m && keys.find(x => !rule.get(x) && P.slotFits(m, at(x).gid, at(x).i)); if (k) dropOn(k, { item: id }); },
+    onRemove: k => dropOn(null, { remove: k }),
+    onRemoveAll: () => { S.build = P.empty(); S.open = null; S.touched = true; railjackForgeKeep(); railjackForgeRedraw(); } }));
   if (fitted) {
     if (r.totals.length) parts.push(el('h3', {}, 'What the Integrated mods and the aura add up to'), el('div', { class: 'comp-cards', 'data-plexus-totals': String(r.totals.length) }, ...r.totals.map(t => el('div', { class: 'card' }, el('h2', {}, t.what), el('div', { class: 'value' }, (t.percent > 0 ? '+' : '') + t.percent + '%')))));
     parts.push(plainDetails('railjack.lines', 'Every mod in its own words (' + r.lines.length + (r.lines.length === 1 ? ' line)' : ' lines)'), el('ul', { class: 'lo-extra' }, ...r.lines.map(l => el('li', {}, el('b', {}, l.mod + ': '), l.text)))));
     parts.push(el('p', { class: 'dim' }, 'The mods take ' + r.drain + ' capacity before slot polarities' + (r.auraGives ? ', and the aura gives ' + r.auraGives + ' back (twice that on a matching slot)' : '') + '. Pantheon does not know your Plexus\'s polarities, so it does not say whether they fit.'));
-  } else parts.push(el('p', { class: 'dim' }, 'Click a slot to choose a mod for it.'));
+  } else parts.push(el('p', { class: 'dim' }, 'Drag a mod from the tray onto a slot of its kind, or click a slot to choose a mod for it.'));
   try { const shipBox = railjackShipSection(fitted ? r.lines.filter(l => l.group === 'integrated' || l.group === 'aura').map(l => l.text) : []); if (shipBox) parts.push(shipBox); } catch (e) { parts.push(el('p', { class: 'dim' }, 'The ship\'s numbers could not be worked out (' + ((e && e.message) || e) + ').')); }
   parts.push(plainDetails('railjack.how', 'How we worked it out',
     el('p', { class: 'dim' }, 'The mods are the game\'s own list of Railjack mods. A Battle mod goes in a Battle slot, a Tactical mod in a Tactical slot, a mod named "... Matrix" in the aura slot and the rest in the Integrated slots. The number of slots (one, eight, three, three) is the game\'s layout as the WARFRAME Wiki describes it; it is not in the game data.'),

@@ -20,6 +20,28 @@
     if (/\/Railjack\/Tactical\//.test(p)) return 'tactical';
     return / Matrix$/.test(String(mod.name || '')) ? 'aura' : 'integrated';
   }
+  // (s57) A Battle or Tactical mod's type: Defensive, Offensive or Super. Not in DE's data: the WARFRAME Wiki's Plexus
+  // Mods navbox (read 2026-12-04), which agrees with the game's Plexus screen, where the three Battle and the three
+  // Tactical slots hold one of each type, in that order (Blackout Pulse, Particle Ram, Seeker Volley; Form Up, Battle
+  // Stations, Void Cloak). '' for a mod not listed.
+  const KIND_OF = {
+    'Munitions Vortex': 'defensive', 'Blackout Pulse': 'defensive', 'Countermeasures': 'defensive',
+    'Particle Ram': 'offensive', 'Tether': 'offensive', 'Shatter Burst': 'offensive',
+    'Seeker Volley': 'super', 'Void Hole': 'super', 'Phoenix Blaze': 'super',
+    'Breach Quanta': 'defensive', 'Form Up': 'defensive', 'Squad Renew': 'defensive', 'Intruder Stasis': 'defensive',
+    'Battle Stations': 'offensive', 'Death Blossom': 'offensive',
+    'Flow Burn': 'super', 'Battle Forge': 'super', 'Fire Suppression': 'super', 'Void Cloak': 'super'
+  };
+  const KINDS = ['defensive', 'offensive', 'super'];
+  function kindOf(mod) { return (mod && KIND_OF[mod.name]) || ''; }
+  // Whether a mod may sit in a slot: the right group, and in a Battle or Tactical slot, that slot's type (slot 0
+  // Defensive, 1 Offensive, 2 Super). A Battle or Tactical mod of no known type fits any slot of its group.
+  function slotFits(mod, gid, i) {
+    if (groupOf(mod) !== gid) return false;
+    if (gid !== 'battle' && gid !== 'tactical') return true;
+    const k = kindOf(mod);
+    return !k || KINDS[i] === k;
+  }
   function maxRank(mod) { return Math.max(0, ((mod && mod.levelStats) || []).length - 1); }
   // A mod's lines at a rank, in DE's words.
   function linesAt(mod, rank) {
@@ -55,7 +77,7 @@
   // An empty build of the game's layout.
   function empty() { const out = {}; for (const g of LAYOUT) out[g.id] = new Array(g.count).fill(null); return out; }
 
-  const api = { LAYOUT, groupOf, maxRank, linesAt, evaluate, empty };
+  const api = { LAYOUT, KINDS, groupOf, kindOf, slotFits, maxRank, linesAt, evaluate, empty };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonPlexus = api;
 })(typeof window !== 'undefined' ? window : globalThis);

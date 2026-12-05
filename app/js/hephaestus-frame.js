@@ -469,10 +469,12 @@ function frameForgeDraw() {
     make: id => (rankIn.has(id) ? { id, rank: rankIn.get(id) } : null) };
   const frameDrop = (to, what) => { if (PantheonBlocks.dropIntoSlots(to, what, frameRule)) { frameForge.open = null; redraw(); } };
   const frameTray = modTray({ label: 'Mods, auras and arcanes',
-    items: [...rankIn.keys()].map(id => ({ id, name: (idx.modById.get(id) || idx.auraById.get(id) || idx.arcaneById.get(id) || { name: id }).name })).sort((a, b) => a.name.localeCompare(b.name)),
+    items: [...rankIn.keys()].map(id => { const item = idx.modById.get(id) || idx.auraById.get(id) || idx.arcaneById.get(id); return { id, name: (item || { name: id }).name, item, rank: rankIn.get(id), kind: idx.arcaneById.has(id) && !idx.modById.has(id) ? 'arcane' : 'mod' }; }).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'arcane' ? 1 : -1) || a.name.localeCompare(b.name)),   // mods and auras first, then the arcanes
     taken: used, query: { get: () => frameForge.trayQuery || '', set: v => { frameForge.trayQuery = v; } },
     onPick: id => { const v = frameRule.make(id), k = v && frameKeys.find(x => !frameRule.get(x) && frameRule.fits(x, v)); if (k) frameDrop(k, { item: id }); },
-    onRemove: k => frameDrop(null, { remove: k }) });
+    onRemove: k => frameDrop(null, { remove: k }),
+    // (s57) The game's REMOVE ALL: every mod, aura and Exilus mod comes off (arcanes and shards stay).
+    onRemoveAll: () => { frameForge.mods = frameForge.mods.map(() => null); frameForge.aura = null; frameForge.aurab = null; frameForge.exilus = null; frameForge.open = null; redraw(); } });
   const grid = buildGrid({ kind: 'warframe', capacity: cap, selected: frameForge.open, auras: second ? 2 : undefined, warnings, beforeTop: swapIcon,
     canDrag: k => frameKeys.includes(k), canDrop: k => frameKeys.includes(k), onDrop: frameDrop,
     accepts: (k, what) => { const v = what.slot != null ? frameRule.get(what.slot) : what.item != null ? frameRule.make(what.item) : null; return !!v && frameRule.fits(k, v); },
@@ -698,6 +700,10 @@ function frameForgeDraw() {
       tipCtx.castSpeed = [d0.abilityStats.castSpeed || 1, on ? on.abilityStats.castSpeed || 1 : null];
       tipCtx.sources = { frame: d0.frameStats.sources, frameOn: on ? on.frameStats.sources : d0.frameStats.sources, ability: d0.abilityStats.sources, abilityOn: on ? on.abilityStats.sources : d0.abilityStats.sources, base: d0.frameStats.base };
       const sprintText = v => String(Math.round((Number(v) || 0) * 100) / 100), none = v => (v ? n0(v) : 'none');
+      // (s57) A changed stat as the game shows it: its value with nothing fitted, an arrow, its value now (wasNow). The
+      // Warframe's own numbers at its rank, and 100% for the four ability stats.
+      const fb = (d0.frameStats && d0.frameStats.base) || {};
+      const wasOf = { health: fb.health, shield: fb.shield, armor: fb.armor, energy: fb.energy, sprint: fb.sprint, strength: 1, duration: 1, range: 1, efficiency: 1 };
       table.append(el('tr', { class: 'bench-cols' }, el('th', {}, ''), el('th', { title: 'What the game\'s arsenal shows: no conditional counted.' }, 'Arsenal'), el('th', { title: 'With every conditional of this build turned on.' }, 'All on')));
       for (const [key, label, v, w, text] of [['health', 'Health', s0.health, s1 && s1.health, n0], ['shield', 'Shields', s0.shield, s1 && s1.shield, none], ['armor', 'Armour', s0.armor, s1 && s1.armor, n0], ['energy', 'Energy', s0.energy, s1 && s1.energy, none],
         ['sprint', 'Sprint speed', s0.sprint, s1 && s1.sprint, sprintText], ['effective', 'Effective health', d0.survival.effectiveHealth, ehp1, n0],
@@ -705,7 +711,7 @@ function frameForgeDraw() {
         // (s57) Casting speed (not on the game's upgrade screen): mods such as Natural Talent, and the Focus school.
         ['castSpeed', 'Cast speed', d0.abilityStats.castSpeed || 1, on ? on.abilityStats.castSpeed || 1 : null, pc]]) {
         const same = w == null || Math.abs(Number(w) - Number(v)) < 5e-4 * Math.max(1, Math.abs(Number(v)));
-        table.append(infoTip(el('tr', key === 'strength' ? { class: 'bench-dmg-first' } : {}, el('td', {}, label), el('td', {}, text(v)), el('td', { class: 'bench-full' + (same ? ' bench-same' : '') }, w == null ? '\u2014' : text(w))), () => frameStatInfo(key, tipCtx)));
+        table.append(infoTip(el('tr', key === 'strength' ? { class: 'bench-dmg-first' } : {}, el('td', {}, label), el('td', {}, wasNow(wasOf[key], v, text)), el('td', { class: 'bench-full' + (same ? ' bench-same' : '') }, w == null ? '\u2014' : text(w))), () => frameStatInfo(key, tipCtx)));
       }
       const onNote = on && on.turnedOn.length ? ' "All on" counts: ' + on.turnedOn.join(', ') + '.' : ' Nothing on this build is conditional, so "All on" is the same.';
       // Rank bonuses, then the passive and the four abilities: each shows its card while pointed at. An ability's card

@@ -1,6 +1,6 @@
 {
-    "_licence":  "Game art (c) Digital Extremes. Captured from the game\u0027s own 1999 calendar (the Pom-2 in the Backroom) at 2560 x 1080 on 2026-12-04 (session s57) and cut out for Pantheon\u0027s calendar page; Pantheon is free and non-commercial.",
-    "source":  "Warframe, Pom-2 Calendar app and desktop, Summer 1999 (year 25)",
+    "_licence":  "Game art (c) Digital Extremes. Captured from the game\u0027s own 1999 calendar (the Pom-2 in the Backroom) on 2026-12-04 (session s57) and cut out for Pantheon\u0027s calendar page; Pantheon is free and non-commercial.",
+    "source":  "Warframe, Pom-2 Calendar app, desktop and Settings (its four backgrounds), Summer 1999 (year 25)",
     "files":  {
                   "app-book.png":  {
                                        "bytes":  13401,
@@ -158,6 +158,14 @@
                                          "bytes":  3092,
                                          "sha256":  "3843e5e26d5c4ed380c96b97ea510f4c183bc1e6298e7fe0a648d2bbc439a1da"
                                      },
+                  "icon-settings.png":  {
+                                            "bytes":  2056,
+                                            "sha256":  "fa860b268eb2014c2e50bbfa7653e39a9b428c00cae5da282b399b983f49b14f"
+                                        },
+                  "icon-tick.png":  {
+                                        "bytes":  1732,
+                                        "sha256":  "1bd21cfb4d0b91d0541a5e981dee68a12761b456a2bd4f803b8f635bac8997ff"
+                                    },
                   "icon-todo.png":  {
                                         "bytes":  2369,
                                         "sha256":  "8c235c2ab9631f0b76bf3deb555774df6b528040646058ff34dde8313636fe1d"
@@ -197,6 +205,18 @@
                   "wallpaper.jpg":  {
                                         "bytes":  277829,
                                         "sha256":  "b5610b2861ef9765551f79c86ae8562987bfe2bb49c1e29ef38300e3e4851c4b"
-                                    }
+                                    },
+                  "wallpaper-2.jpg":  {
+                                          "bytes":  176599,
+                                          "sha256":  "d031d74da8e0135b58029e8b2cf68506d213e55de4eb10e66268ee35a8193ddb"
+                                      },
+                  "wallpaper-3.jpg":  {
+                                          "bytes":  118824,
+                                          "sha256":  "e6bf780a3c0901e861a59dc27116689e4add848a3d5dbf328924d9ffd6ce3557"
+                                      },
+                  "wallpaper-4.jpg":  {
+                                          "bytes":  237506,
+                                          "sha256":  "7926de267b19c40ae5557412b2ced202b5d39e67b0637657d41c70eea2bc4a94"
+                                      }
               }
 }

@@ -19,6 +19,12 @@
     return back.ok && back.kind === 'F' && back.build.name === 'Tank (shared)' && back.build.frame === frame.frame
       && S.encode('W', { name: 'x' }) === '' && S.encode('F', weapon) === '' && S.encode('Q', weapon) === '' && S.encode('W', null) === '';
   });
+  T('share: an Arch-gun build carries both its arcanes, Primary and Secondary (s57)', () => {
+    const arch = { id: 'x1', name: 'Velocitus', weapon: '/Lotus/Weapons/Tenno/Archwing/Primary/ArchHeavyPistols/ArchHeavyPistols', mods: [],
+      arcane: { id: '/Lotus/Upgrades/CosmeticEnhancers/Offensive/PrimaryDamageOnKill', rank: 5 }, arcane2: { id: '/Lotus/Upgrades/CosmeticEnhancers/Offensive/SecondaryEnervate', rank: 5 } };
+    const back = S.decode(S.encode('W', arch));
+    return back.ok && back.build.arcane.rank === 5 && back.build.arcane2.id === arch.arcane2.id && back.build.arcane2.rank === 5;
+  });
   T('share: what is not a good code is refused with a plain reason: nothing pasted, other text, a code cut short, a code changed on the way, a code naming no weapon, a code far too long', () => {
     const code = S.encode('W', weapon), parts = code.split('.');
     const changed = [parts[0], parts[1], parts[2].slice(0, -2) + (parts[2].slice(-2) === 'AA' ? 'BB' : 'AA'), parts[3]].join('.');

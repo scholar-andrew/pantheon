@@ -186,13 +186,15 @@
     // counts.auras: 2 for a Warframe with two aura slots (Jade): the second is 'aurab'.
     // A gun has no top row: its Exilus slot is on the right of the mods, under the arcane ('side'). counts.stance:
     // false for a melee weapon with no stance slot (an exalted one).
-    const top = kind === 'warframe' ? (c.auras === 2 ? ['aura', 'aurab', 'exilus'] : ['aura', 'exilus']) : kind === 'melee' ? (c.stance === false ? ['exilus'] : ['stance', 'exilus']) : [];
+    // counts.exilus: false for gear with no Exilus slot (an Arch-gun or Arch-melee, s57).
+    const noEx = c.exilus === false;
+    const top = (kind === 'warframe' ? (c.auras === 2 ? ['aura', 'aurab', 'exilus'] : ['aura', 'exilus']) : kind === 'melee' ? (c.stance === false ? ['exilus'] : ['stance', 'exilus']) : []).filter(k => !(noEx && k === 'exilus'));
     if (top.length) rows.push({ row: 'top', keys: top });
     rows.push({ row: 'mods1', keys: Array.from({ length: half }, (_, i) => 'mod' + i) });
     if (mods > half) rows.push({ row: 'mods2', keys: Array.from({ length: mods - half }, (_, i) => 'mod' + (half + i)) });
     const arc = Math.max(0, Math.min(4, c.arcanes == null ? (kind === 'warframe' ? 2 : kind === 'plain' ? 0 : 1) : c.arcanes));
     if (arc) rows.push({ row: 'arcanes', keys: Array.from({ length: arc }, (_, i) => 'arcane' + i) });
-    if (kind === 'gun') rows.push({ row: 'side', keys: ['exilus'] });
+    if (kind === 'gun' && !noEx) rows.push({ row: 'side', keys: ['exilus'] });
     const sh = Math.max(0, Math.min(5, c.shards || 0));
     if (sh) rows.push({ row: 'shards', keys: Array.from({ length: sh }, (_, i) => 'shard' + i) });
     return rows;
@@ -627,7 +629,8 @@ function capacityBar(cap) {
   const c = PantheonBlocks.capacityModel(cap);
   return el('div', { class: 'cap-bar' + (c.over ? ' cap-over' : ''), role: 'img', 'aria-label': 'Capacity ' + c.text + (c.over ? ', over by ' + c.over : '') },
     el('div', { class: 'cap-line' }, el('span', {}, 'CAPACITY'), el('b', { title: 'Capacity left / total, as the game writes it. Mods use ' + c.used + '.' }, c.text)),
-    el('div', { class: 'cap-track' }, el('i', { style: 'width:' + (c.share * 100).toFixed(1) + '%' })),
+    // The bar is what is left, as in the game (s57): full on an empty build, shorter with every mod; full and red when over.
+    el('div', { class: 'cap-track' }, el('i', { style: 'width:' + (c.over ? 100 : (1 - c.share) * 100).toFixed(1) + '%' })),
     c.over ? el('div', { class: 'cap-note' }, 'Over capacity by ' + c.over + '.') : null);
 }
 
@@ -652,20 +655,48 @@ const pointerDrag = (() => {
   const targets = new WeakMap();
   let live = null; // { what, from, ghost, over, startX, startY, started, id }
   const targetAt = (x, y) => { let n = document.elementFromPoint(x, y); while (n && !targets.has(n)) n = n.parentElement; return n; };
-  const mark = n => { if (live.over === n) return; if (live.over) live.over.classList.remove(targets.get(live.over).cls); live.over = n; if (n) n.classList.add(targets.get(n).cls); };
+  // A mod over a slot that takes it: the slot shows what the mod would cost there (the game's way, s57), coloured by
+  // how it fits the slot's polarity (data-pol on the slot).
+  const C = () => (typeof PantheonCapacity !== 'undefined' ? PantheonCapacity : null);
+  const cost = n => {
+    const mod = live.what.mod, c = C();
+    if (!mod || !c || !n.hasAttribute('data-pol')) return null;
+    return c.drain(mod, live.what.rank, n.getAttribute('data-pol') || '');
+  };
+  const mark = n => {
+    if (live.over === n) return;
+    if (live.over) { live.over.classList.remove(targets.get(live.over).cls); live.over.removeAttribute('data-would'); live.over.classList.remove('would-match', 'would-mismatch'); }
+    live.over = n;
+    if (!n) return;
+    n.classList.add(targets.get(n).cls);
+    const d = cost(n);
+    if (d) { n.setAttribute('data-would', String(Math.abs(d.drain))); if (d.fit !== 'neutral') n.classList.add('would-' + d.fit); }
+  };
+  // While a mod is held, every slot it could go on whose polarity it does not match has its polarity marked red.
+  const tint = on => {
+    const mod = live && live.what.mod, c = C();
+    for (const n of document.querySelectorAll('.pol-miss')) n.classList.remove('pol-miss');
+    if (!on || !mod || !c) return;
+    for (const n of document.querySelectorAll('[data-pol]')) {
+      const t = targets.get(n);
+      if (t && t.accept(live.what) && c.fit(n.getAttribute('data-pol'), mod.polarity) === 'mismatch') n.classList.add('pol-miss');
+    }
+  };
   const end = (drop) => {
-    const d = live; live = null;
+    const d = live;
     if (!d) return;
+    const over = d.over;
+    if (d.started) { mark(null); tint(false); }
+    live = null;
     document.removeEventListener('pointermove', move, true); document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', cancel, true); document.removeEventListener('keydown', key, true);
     if (d.scroller) clearInterval(d.scroller);
     if (!d.started) return;
     if (d.ghost) d.ghost.remove();
     d.from.classList.remove('bg-dragging');
-    if (d.over) d.over.classList.remove(targets.get(d.over).cls);
     // The click that follows letting go is not a click on what was dragged.
     const eat = e => { e.stopPropagation(); e.preventDefault(); };
     document.addEventListener('click', eat, true); setTimeout(() => document.removeEventListener('click', eat, true), 0);
-    if (drop && d.over && d.over !== d.from) { const t = targets.get(d.over); if (t.accept(d.what)) t.drop(d.what); }
+    if (drop && over && over !== d.from) { const t = targets.get(over); if (t.accept(d.what)) t.drop(d.what); }
   };
   function move(e) {
     if (!live || e.pointerId !== live.id) return;
@@ -674,9 +705,14 @@ const pointerDrag = (() => {
       live.started = true;
       live.from.classList.add('bg-dragging');
       if (typeof infoCard !== 'undefined' && infoCard.hide) infoCard.hide();
-      const pic = live.from.querySelector('.mc-artimg, .arcane-sym');
-      live.ghost = el('div', { class: 'drag-ghost', 'aria-hidden': 'true' }, pic ? pic.cloneNode(false) : null, el('span', {}, live.what.name || ''));
+      if (typeof cardFloat !== 'undefined') cardFloat.hide();
+      // What is held: a mod as the game shows it, its picture with its drain (s57); else its picture and name.
+      const pic = live.from.querySelector('.mc-artimg, .arcane-sym'), drain = live.what.mod ? live.from.querySelector('.mc-drain-in') : null;
+      live.ghost = pic && live.what.mod
+        ? el('div', { class: 'drag-ghost drag-ghost-card', 'aria-hidden': 'true' }, pic.cloneNode(false), drain ? el('span', { class: 'drag-ghost-drain' }, ...[...drain.childNodes].map(c => c.cloneNode(true))) : null)
+        : el('div', { class: 'drag-ghost', 'aria-hidden': 'true' }, pic ? pic.cloneNode(false) : null, el('span', {}, live.what.name || ''));
       document.body.append(live.ghost);
+      tint(true);
     }
     e.preventDefault();
     live.ghost.style.left = e.clientX + 'px'; live.ghost.style.top = e.clientY + 'px';
@@ -712,24 +748,130 @@ function dropTarget(node, t) { pointerDrag.target(node, t); return node; }
 function trayMod(item, onPick) {
   return dragSource(el('button', { class: 'tray-mod', type: 'button', title: 'Drag onto a slot, or click to put it in the first empty slot that takes it', onclick: () => onPick(item.id) }, item.name), () => ({ item: item.id, name: item.name }));
 }
+// The open card of something pointed at, floating over the page (the game's way, s57, seen in its Arsenal: a compact
+// card grows into its full card in place, from its middle, in about a third of a second, a little past its size and
+// back). It floats over everything, so a card in a row that scrolls is not cut off. make: () => the open card.
+const cardFloat = (() => {
+  let box = null, owner = null;
+  const hide = () => { if (box) { box.remove(); box = null; owner = null; } };
+  const show = (node, make) => {
+    if (owner === node || (typeof pointerDrag !== 'undefined' && pointerDrag.dragging)) return;
+    hide();
+    const card = make();
+    if (!card) return;
+    owner = node;
+    box = el('div', { class: 'card-float', 'aria-hidden': 'true' }, card);
+    document.body.append(box);
+    const r = node.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, pad = 8;
+    const x = Math.max(pad, Math.min(window.innerWidth - w - pad, r.left + r.width / 2 - w / 2));
+    // In place, from the card's middle; a card in a bottom row grows upwards, one near the top downwards.
+    const y = Math.max(pad, Math.min(window.innerHeight - h - pad, r.top + r.height / 2 - h / 2));
+    box.style.left = x + 'px'; box.style.top = y + 'px';
+    box.style.transformOrigin = (r.left + r.width / 2 - x) + 'px ' + (r.top + r.height / 2 - y) + 'px';
+    if (card.scrollText) card.scrollText.start();
+  };
+  window.addEventListener('scroll', hide, true);
+  return {
+    attach(node, make) {
+      node.addEventListener('mouseenter', () => show(node, make));
+      node.addEventListener('focus', () => show(node, make));
+      node.addEventListener('mouseleave', () => { if (owner === node) hide(); });
+      node.addEventListener('blur', () => { if (owner === node) hide(); });
+      node.addEventListener('pointerdown', hide);
+    },
+    hide
+  };
+})();
+// A question as the game asks it before REMOVE ALL (s57, seen in its Arsenal): a dark box whose thin gold lines run
+// out to both sides of the window, the words, then OK and CANCEL in gold over a line, the rest of the page dimmed.
+// Escape or a click beside it is CANCEL. Returns a promise of true (OK) or false.
+function gameConfirm(message, okText) {
+  return new Promise(resolve => {
+    const dlg = el('dialog', { class: 'game-confirm', 'aria-label': message });
+    const done = v => { if (!dlg.isConnected) return; dlg.close(); dlg.remove(); resolve(v); };
+    const ok = el('button', { class: 'gc-btn gc-ok', type: 'button', onclick: () => done(true) }, okText || 'OK');
+    const no = el('button', { class: 'gc-btn', type: 'button', onclick: () => done(false) }, 'CANCEL');
+    dlg.append(el('div', { class: 'gc-lines gc-left', 'aria-hidden': 'true' }), el('div', { class: 'gc-lines gc-right', 'aria-hidden': 'true' }),
+      el('div', { class: 'gc-box' }, el('p', { class: 'gc-text' }, message), el('div', { class: 'gc-buttons' }, ok, no)));
+    dlg.addEventListener('cancel', e => { e.preventDefault(); done(false); });
+    dlg.addEventListener('mousedown', e => { if (e.target === dlg) done(false); });
+    document.body.append(dlg);
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    no.focus();
+  });
+}
+// The game's REMOVE ALL button (s57): asks first (gameConfirm), then calls onYes.
+function removeAllButton(onYes, what) {
+  return el('button', { class: 'btn btn-secondary btn-small remove-all', type: 'button', 'data-remove-all': '1', title: 'Take off ' + (what || 'every mod') + ' on this build',
+    onclick: () => gameConfirm('Are you sure you want to remove all the installed ' + (what || 'mods') + ' in the current config?').then(yes => { if (yes) onYes(); }) }, 'REMOVE ALL');
+}
+// A number as the game's upgrade screen shows a changed stat (s57): "370 ▸ 740", the value with nothing fitted in
+// orange-red, a small arrow, the value now in green. The value alone when it did not change (or base is unknown).
+function wasNow(base, now, text) {
+  const b = Number(base), n = Number(now);
+  if (base == null || !Number.isFinite(b) || !Number.isFinite(n) || Math.abs(b - n) < 5e-4 * Math.max(1, Math.abs(n))) return text(now);
+  return el('span', { class: 'stat-change' + (n < b ? ' stat-down' : ''), title: 'With nothing fitted: ' + text(base) },
+    el('span', { class: 'stat-was' }, text(base)), el('span', { class: 'stat-arrow', 'aria-hidden': 'true' }, '▸'), el('span', { class: 'stat-now' }, text(now)));
+}
+// A slot or card that shows a mod: it grows into the mod's open card while pointed at (cardFloat), and its own small
+// tooltip is left out. For the benches that draw their own slots (companion, vehicle, Railjack, the Loadout tab).
+function modGrows(node, mod, rank) {
+  if (!node || !mod) return node;
+  node.removeAttribute('title');
+  const card = node.querySelector('.modcard');
+  if (card) card.removeAttribute('title');
+  cardFloat.attach(node, () => modCard(mod, rank, { width: 200 }));
+  return node;
+}
+// A card in the tray's collection (the game's upgrade screen, s57): the compact card of a mod or an arcane, which grows
+// to its open card while pointed at, is dragged onto a slot, or is clicked (onPick). it: { id, name, item (DE's entry),
+// rank, kind ('mod' | 'arcane') }.
+function trayCard(it, onPick) {
+  const arcane = it.kind === 'arcane', B = PantheonBlocks;
+  const top = arcane ? B.arcaneModel(it.item, 0).maxRank : B.maxRank(it.item);
+  const rank = Math.max(0, Math.min(top, it.rank == null ? top : Number(it.rank) || 0));
+  const face = arcane ? arcaneCard(it.item, rank, { compact: true, width: 50 }) : modCard(it.item, rank, { compact: true, width: 128, name: it.name });
+  face.removeAttribute('title');
+  // it.mark: a small mark of the page's own over the card (a Plexus Battle or Tactical mod's type, as the game draws it).
+  const node = el('button', { class: 'tray-card' + (arcane ? ' tray-card-arcane' : ''), type: 'button', 'aria-label': it.name + (it.markText ? ' (' + it.markText + ')' : '') + (top ? ', rank ' + rank : '') + '. Drag onto a slot, or click to put it in the first empty slot that takes it', onclick: () => onPick(it.id) }, face, it.mark ? el('span', { class: 'tray-mark ' + it.mark, 'aria-hidden': 'true' }) : null);
+  cardFloat.attach(node, () => arcane ? arcaneCard(it.item, rank, {}) : modCard(it.item, rank, { width: 200, name: it.name }));
+  return dragSource(node, () => ({ item: it.id, name: it.name, mod: arcane ? null : it.item, rank }));
+}
 // The tray under a build (redesign, s57): every thing that fits the build and is not on it yet, with a search box that
 // filters it without drawing the page again. o: { label ('Mods'), items: [{ id, name }], taken (a Set of ids on the
 // build), query ({ get, set }: the typed text, kept by the page), onPick(id) (a click), onRemove(key) (a slot's card
 // dropped on the tray), removable(key) (whether that slot's thing may be taken off this way) }.
+// Items that carry their DE entry (item, with rank and kind) are drawn as the game's collection: compact cards in two
+// rows that scroll sideways (the mouse wheel scrolls them too), more drawn as the rows are scrolled.
 function modTray(o) {
   const box = el('input', { class: 'field field-small', type: 'search', placeholder: 'Find a mod', 'aria-label': 'Find a ' + (o.label || 'mod').toLowerCase().replace(/s$/, '') + ' to put on a slot', value: o.query ? o.query.get() : '' });
-  const list = el('div', { class: 'tray-list' });
+  const cards = (o.items || []).length > 0 && o.items.every(x => x.item);
+  const list = el('div', { class: 'tray-list' + (cards ? ' tray-cards' : '') });
   const plain = s => (typeof PantheonPages !== 'undefined' ? PantheonPages.plain(s) : String(s).toLowerCase());
+  const STEP = 40;
+  let shown = [], drawn = 0;
+  const more = () => {
+    const next = shown.slice(drawn, drawn + STEP);
+    drawn += next.length;
+    list.append(...next.map(x => trayCard(x, o.onPick)));
+  };
   const fill = () => {
     const words = plain(box.value).split(/\s+/).filter(Boolean);
-    const shown = o.items.filter(x => !(o.taken && o.taken.has(x.id)) && words.every(q => plain(x.name).includes(q)));
+    shown = o.items.filter(x => !(o.taken && o.taken.has(x.id)) && words.every(q => plain(x.name).includes(q)));
+    if (!shown.length) { list.replaceChildren(el('span', { class: 'dim' }, 'Nothing that fits matches.')); return; }
+    if (cards) { list.replaceChildren(); drawn = 0; list.scrollLeft = 0; more(); return; }
     list.replaceChildren(...shown.slice(0, 80).map(x => trayMod(x, o.onPick)),
-      ...(shown.length > 80 ? [el('span', { class: 'dim' }, (shown.length - 80) + ' more: type to narrow them down')] : shown.length ? [] : [el('span', { class: 'dim' }, 'Nothing that fits matches.')]));
+      ...(shown.length > 80 ? [el('span', { class: 'dim' }, (shown.length - 80) + ' more: type to narrow them down')] : []));
   };
+  if (cards) {
+    list.addEventListener('scroll', () => { if (drawn < shown.length && list.scrollLeft + list.clientWidth > list.scrollWidth - 400) more(); });
+    list.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && list.scrollWidth > list.clientWidth) { list.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+  }
   box.addEventListener('input', () => { if (o.query) o.query.set(box.value); fill(); });
   fill();
-  const tray = el('div', { class: 'tray', role: 'group', 'aria-label': (o.label || 'Mods') + ' to put on a slot' },
-    el('div', { class: 'tray-head' }, el('b', {}, o.label || 'Mods'), box, el('span', { class: 'dim' }, 'Drag onto a slot, or click for the first empty slot that takes it. Drag between slots to move or swap. Drag a slot’s card here to take it off.')), list);
+  // o.onRemoveAll: the game's REMOVE ALL (it asks first); o.removeAllWhat: what it takes off, in words ('mods').
+  const tray = el('div', { class: 'tray' + (cards ? ' tray-collection' : ''), role: 'group', 'aria-label': (o.label || 'Mods') + ' to put on a slot' },
+    el('div', { class: 'tray-head' }, el('b', {}, o.label || 'Mods'), box, o.onRemoveAll ? removeAllButton(o.onRemoveAll, o.removeAllWhat) : null, el('span', { class: 'dim' }, 'Drag onto a slot, or click for the first empty slot that takes it. Drag between slots to move or swap. Drag a slot’s card here to take it off.')), list);
   dropTarget(tray, { cls: 'tray-drop', accept: what => what.slot != null && (!o.removable || o.removable(what.slot)), drop: what => o.onRemove(what.slot) });
   return tray;
 }
@@ -738,14 +880,15 @@ function buildGrid(b) {
   const B = PantheonBlocks, mods = b.mods || [], arcanes = b.arcanes || [], shards = b.shards || [];
   const C = typeof PantheonCapacity !== 'undefined' ? PantheonCapacity : null;
   const width = Number(b.width) || 150;
-  const plan = B.gridPlan(b.kind || 'plain', { mods: Math.max(mods.length, b.kind === 'plain' ? mods.length : 8), arcanes: b.arcanes ? arcanes.length : undefined, shards: shards.length, auras: b.auras, stance: b.noStance ? false : undefined });
+  const plan = B.gridPlan(b.kind || 'plain', { mods: Math.max(mods.length, b.kind === 'plain' ? mods.length : 8), arcanes: b.arcanes ? arcanes.length : undefined, shards: shards.length, auras: b.auras, stance: b.noStance ? false : undefined, exilus: b.noExilus ? false : undefined });
   // A slot is its card (a button when the page takes clicks: onSlot opens it for configuring) and, under it, the
   // slot's polarity and name (a button when the page lets the polarity be changed: onPolarity(key, polarity)).
   const hasPolarity = key => /^(mod\d+|aura|aurab|exilus|stance)$/.test(key);
   // more: slots of something else that acts on this build (a weapon's "From your Warframe": the aura and two arcanes),
   // drawn as a row of their own under the grid. { title, slots: [{ key, label, mod, rank } or { key, label, arcane, rank }] }.
   const more = (b.more && b.more.slots) || [], moreOf = key => more.find(s => s.key === key);
-  const labelOf = key => { const m = moreOf(key); return m ? m.label : B.slotLabel(key); };
+  // b.labels: { slot key: name } for slots the page names itself (an Arch-gun's PRIMARY and SECONDARY arcanes).
+  const labelOf = key => { const m = moreOf(key); return m ? m.label : (b.labels && b.labels[key]) || B.slotLabel(key); };
   const wrap = (key, face, under, filled) => {
     const cls = 'bg-slot bg-slot-' + key.replace(/\d+$/, '') + (filled ? '' : ' bg-empty') + (b.selected === key ? ' bg-selected' : '');
     // warnings: { slot key: words } (PantheonNeeds.audit): what is in the slot needs something this config lacks.
@@ -778,7 +921,7 @@ function buildGrid(b) {
   // given). b.onDrop(toKey, what) gets what was dropped: { slot: key } for
   // another slot's card, { item: id } for a mod from the page's own tray (pointerDrag). The page decides what it means.
   function dragSlot(node, key, filled) {
-    if (filled && (!b.canDrag || b.canDrag(key))) dragSource(node, () => ({ slot: key, name: filled }));
+    if (filled && (!b.canDrag || b.canDrag(key))) dragSource(node, () => ({ slot: key, name: filled, mod: modOf(key), rank: rankOf(key) }));
     if (b.canDrop && !b.canDrop(key)) return;
     dropTarget(node, { cls: 'bg-drop-ok', accept: what => what.slot !== key && (!b.accepts || b.accepts(key, what)), drop: what => b.onDrop(key, what) });
   }
@@ -795,7 +938,7 @@ function buildGrid(b) {
     }
     if (/^arcane/.test(key)) {
       const a = arcanes[i];
-      const node = wrap(key, a && a.arcane ? quiet(arcaneCard(a.arcane, a.rank, { compact: true })) : el('div', { class: 'bg-hole bg-hole-arcane' }, B.slotLabel(key)), null, a && a.arcane ? a.arcane.name : '');
+      const node = wrap(key, a && a.arcane ? quiet(arcaneCard(a.arcane, a.rank, { compact: true })) : el('div', { class: 'bg-hole bg-hole-arcane' }, labelOf(key)), b.labels && b.labels[key] ? el('span', { class: 'bg-label' }, b.labels[key]) : null, a && a.arcane ? a.arcane.name : '');
       return expands(node, key);
     }
     // A shard shows its card while pointed at, like a mod (its own small tooltip is left out).
@@ -805,8 +948,12 @@ function buildGrid(b) {
     const under = [polaritySymbol(pol) || el('span', { class: 'bg-nopol', title: 'No polarity' }), el('span', { class: 'bg-label' }, B.slotLabel(key))];
     // lacking: why the account cannot fit this as shown ("not owned", "yours is rank 3"), said under the card.
     if (s && s.lacking) under.push(el('span', { class: 'bg-lack', title: 'You don\'t have this: ' + s.lacking }, s.lacking));
-    if (s && s.mod) return expands(wrap(key, quiet(modCard(s.mod, s.rank, { compact: true, width, slotPolarity: pol || '', drain: s.drain, name: s.name, text: s.text })), under, s.name || s.mod.name), key);
-    return wrap(key, el('div', { class: 'bg-hole', style: '--mc-s:' + (width / 256).toFixed(4) }), under, '');
+    // data-pol: the slot's polarity, for what a held mod would cost there (pointerDrag).
+    const polOn = node => { node.setAttribute('data-pol', pol || ''); return node; };
+    if (s && s.mod) return polOn(expands(wrap(key, quiet(modCard(s.mod, s.rank, { compact: true, width, slotPolarity: pol || '', drain: s.drain, name: s.name, text: s.text })), under, s.name || s.mod.name), key));
+    // An empty slot is a pane of frosted glass with its polarity in its top corner, as in the game.
+    const mark = polaritySymbol(pol);
+    return polOn(wrap(key, el('div', { class: 'bg-hole', style: '--mc-s:' + (width / 256).toFixed(4) }, mark ? el('span', { class: 'bg-hole-pol' }, mark) : null), under, ''));
   };
   // The open form of what is in a slot (a mod's full card, an arcane's card with its text), or null for an empty one.
   const openCard = (key, w) => {
@@ -821,6 +968,7 @@ function buildGrid(b) {
   // The mod in a slot (null for an arcane, a shard or an empty slot), and how many pieces of a set the build has: the
   // mods in this grid plus b.setPieces ({ set id: pieces on other gear }).
   const modOf = key => { const x = moreOf(key); if (x) return x.mod || null; if (/^(arcane|shard)/.test(key)) return null; const n = /\d+$/.exec(key), s = /^mod/.test(key) ? mods[n ? Number(n[0]) : 0] : b[key]; return (s && s.mod) || null; };
+  const rankOf = key => { const x = moreOf(key); if (x) return x.rank; const n = /\d+$/.exec(key), s = /^mod/.test(key) ? mods[n ? Number(n[0]) : 0] : b[key]; return s ? s.rank : 0; };
   const piecesOf = id => mods.concat([b.exilus, b.aura, b.aurab, b.stance]).filter(s => s && s.mod && s.mod.modSet === id).length + (Number((b.setPieces || {})[id]) || 0);
   // Pointing at a filled slot, or reaching it with the keyboard, shows its open card over the grid. The card is made
   // the first time it is wanted.
