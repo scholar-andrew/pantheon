@@ -747,6 +747,7 @@
     const vendors = list(i.RecentVendorPurchases).map(v => ({ vendor: String(v.VendorType || ''),
       bought: list(v.PurchaseHistory).map(h => ({ expiry: dateMs(h.Expiry), count: num(h.NumPurchased) || 1 })) })).filter(v => v.vendor);
     const sp = i.CalendarProgress && i.CalendarProgress.SeasonProgress;
+    const pathOf = v => { const p = typeof v === 'string' ? v : v && typeof v === 'object' ? (v.ItemType || v.Challenge || v.Upgrade || v.Name || '') : ''; return typeof p === 'string' && /^[A-Za-z0-9_/]{1,200}$/.test(p) ? p : ''; };
     const lib = i.LibraryAvailableDailyTaskInfo;
     const daily = {};
     for (const k of Object.keys(i)) if (/^DailyAffiliation/.test(k) && num(i[k]) != null) daily[k.replace(/^DailyAffiliation/, '') || 'all'] = num(i[k]);
@@ -756,7 +757,13 @@
       // s47: what that last Sortie and Archon Hunt paid from their reward pool (the game's store id of the item).
       lastSortieItem: lastItem(i.LastSortieReward), lastArchonItem: lastItem(i.LastLiteSortieReward),
       circuit, descent, periodic, vendors,
-      calendar: sp ? { season: String(sp.SeasonType || ''), lastDay: num(sp.LastCompletedDayIdx), year: num(i.CalendarProgress.Iteration) } : null,
+      // (s57) The calendar page also reads the last To Do done (an index into the season's days, as lastDay), the To
+      // Do challenges started, the Hex Overrides taken this year (paths, however the game lists them: a string or a
+      // record with an ItemType) and each calendar challenge's count so far (ChallengeProgress, by its short name).
+      calendar: sp ? { season: String(sp.SeasonType || ''), lastDay: num(sp.LastCompletedDayIdx), year: num(i.CalendarProgress.Iteration),
+        lastChallengeDay: num(sp.LastCompletedChallengeDayIdx), activated: list(sp.ActivatedChallenges).map(pathOf).filter(Boolean),
+        upgrades: list(i.CalendarProgress.YearProgress && i.CalendarProgress.YearProgress.Upgrades).map(pathOf).filter(Boolean),
+        progress: list(i.ChallengeProgress).filter(p => p && /^Calendar/.test(String(p.Name || ''))).reduce((o, p) => { o[String(p.Name)] = num(p.Progress) || 0; return o; }, {}) } : null,
       nextRefill: dateMs(i.NextRefill),
       dailyStanding: daily, dailyFocus: num(i.DailyFocus),
       simaris: lib && typeof lib === 'object' ? { enemies: list(lib.EnemyTypes).map(String), scans: num(lib.ScansRequired), standing: num(lib.RewardStanding) } : null,

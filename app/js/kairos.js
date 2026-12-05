@@ -465,11 +465,13 @@ function renderKairos() {
     }
     parts.push(sec);
   }
+  // (s57) The 1999 calendar, drawn as the game's Pom-2 Calendar window (app/js/calendar.js), on its own sub-tab.
+  if (typeof calendarWindow === 'function' && world) { try { const cal = calendarWindow(world, now); if (cal) parts.push(cal); } catch (e) { /* the calendar is left out */ } }
   // Plan 22 (s48): the page's sections under five sub-tabs (the open one is remembered); what is above them (the
   // title and the notices) stays above.
   if (typeof subTabs === 'function') {
-    const TAB = { 'Next': 'now', 'For your goals': 'now', 'In progress': 'now', 'Checklist': 'checklist', 'Your week': 'week', 'Clocks': 'week', 'This week in the world': 'week', 'Coming up': 'ahead', 'From the news': 'ahead', 'Phone alerts': 'alerts' };
-    const head = [], groups = { now: [], checklist: [], week: [], ahead: [], alerts: [] };
+    const TAB = { 'Next': 'now', 'For your goals': 'now', 'In progress': 'now', 'Checklist': 'checklist', 'Your week': 'week', 'Clocks': 'week', 'This week in the world': 'week', 'Coming up': 'ahead', 'From the news': 'ahead', 'Phone alerts': 'alerts', '1999 calendar': 'calendar' };
+    const head = [], groups = { now: [], checklist: [], week: [], ahead: [], calendar: [], alerts: [] };
     for (const p of parts) { const h = p && p.tagName === 'SECTION' ? p.querySelector('h2') : null, g = h && TAB[h.textContent]; if (g) groups[g].push(p); else head.push(p); }
     const or = (g, text) => () => (groups[g].length ? groups[g] : [el('p', { class: 'dim' }, text)]);
     head.push(subTabs('kairos', [
@@ -477,6 +479,7 @@ function renderKairos() {
       { id: 'checklist', label: 'Checklist', count: (list.left.day + list.left.week) || null, draw: or('checklist', 'The checklist is being read.') },
       { id: 'week', label: 'This week', draw: or('week', 'The clocks need live game info.') },
       { id: 'ahead', label: 'Coming up', draw: or('ahead', 'Nothing is known about the weeks ahead without live game info.') },
+      { id: 'calendar', label: '1999 calendar', draw: or('calendar', 'The 1999 calendar needs live game info.') },
       { id: 'alerts', label: 'Phone alerts', draw: or('alerts', 'Phone alerts are being read.') }]));
     parts.length = 0;
     parts.push(...head);

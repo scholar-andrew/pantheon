@@ -1298,3 +1298,135 @@ li.reward-item { display: flex; align-items: center; gap: 6px; }
 .ft-compact .ft-name { font-size: 9px; }
 .ft-compact .ft-side { flex-basis: 130px; }
 @media (max-width: 900px) { .ft-row { flex-direction: column; } .ft-side { flex-basis: auto; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } }
+
+/* (s57) The 1999 calendar (app/js/calendar.js), a copy of the game's Pom-2 Calendar window. Laid out on the game's own
+   1440 x 1080 window (measured on full-resolution captures of the running game, 2026-12-04) and scaled to the page
+   with `zoom` (calendar.js sets --pom-zoom). Colours are sampled from those captures; the pictures are cut from them
+   (app/img/calendar, sources.json). As in the game nothing slides or fades: a month, a day or a hover swaps at once;
+   only the season sprites move, four poses a second apart. */
+.pom-stage { --pom-zoom: 1; zoom: var(--pom-zoom); position: relative; width: 1440px; height: 1080px; border-radius: 16px; overflow: hidden;
+  background: #3b3832; font: 21px/1.2 Roboto, 'Segoe UI', Arial, sans-serif; color: #151515; user-select: none; }
+.pom-stage * { box-sizing: border-box; }
+.pom-stage img { image-rendering: pixelated; }
+.pom-titlebar { position: absolute; left: 22px; top: 21px; width: 1396px; height: 36px; display: flex; align-items: center; gap: 4px; padding-left: 6px;
+  background: linear-gradient(#807d6b, #6f6d5c); border-bottom: 2px solid #4f4c40; color: #ddd5c2; font-size: 22px; text-shadow: 2px 2px 0 #2f2b24; }
+.pom-titlebar img { width: 32px; height: 30px; }
+.pom-close { position: absolute; right: 8px; top: 6px; width: 22px; height: 22px; padding: 0; border: 2px solid #5b3a2c; background: #b26a4e; cursor: pointer; }
+.pom-close:focus-visible { outline: 3px solid #1f2fb0; outline-offset: 1px; }
+.pom-close::before, .pom-close::after { content: ''; position: absolute; left: 3px; right: 3px; top: 8px; height: 2px; background: #3a2218; transform: rotate(45deg); }
+.pom-close::after { transform: rotate(-45deg); }
+.pom-body { position: absolute; left: 27px; top: 57px; width: 1389px; height: 867px; background: #e3e4e3; overflow: hidden; }
+/* the screen's fine dot grid and its darker right edge, as the game's monitor draws them */
+/* the game's monitor darkens toward its edges */
+.pom-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 75% 70% at 50% 46%, transparent 50%, rgba(0, 0, 0, .28) 100%); }
+.pom-body::after, .pom-taskbar::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, .22) 0 .8px, transparent 1px) 0 0 / 3px 3px,
+    linear-gradient(90deg, transparent 70%, rgba(0, 0, 0, .1)); }
+.pom-sunken { position: absolute; border: 3px solid; border-color: #848282 #f6f6f4 #f6f6f4 #848282; }
+.pom-raised { border: 3px solid; border-color: #fbfbfa #8d8d8b #8d8d8b #fbfbfa; background: #d4d5d4; }
+
+/* header: "1999", the season, its sprites, the month tabs and the time to the next season */
+.cal-head { left: 19px; top: 15px; width: 804px; height: 78px; background: #e0e0de; }
+.cal-year { position: absolute; left: 9px; top: 7px; height: 36px; }
+.cal-season { position: absolute; left: 112px; top: 2px; font: 700 42px/1 Bahnschrift, 'Arial Black', sans-serif; letter-spacing: -.5px; transform: scaleX(.94); transform-origin: left;
+  background: linear-gradient(#c7a35f, #e4cd92); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cal-season-winter { background-image: linear-gradient(#6f9ec8, #a9c8e6); } .cal-season-spring { background-image: linear-gradient(#78b46a, #b5dca6); }
+.cal-season-autumn { background-image: linear-gradient(#c0743a, #e3a86a); }
+.cal-deco { position: absolute; left: 7px; top: 37px; width: 470px; height: 50px; background: 0 0 / 470px 50px no-repeat; }
+.cal-deco-summer { animation: cal-deco-summer 4s steps(1) infinite; }
+@keyframes cal-deco-summer { 0% { background-image: url(/img/calendar/deco-summer-0.png); } 25% { background-image: url(/img/calendar/deco-summer-1.png); }
+  50% { background-image: url(/img/calendar/deco-summer-2.png); } 75% { background-image: url(/img/calendar/deco-summer-3.png); } }
+.cal-months { position: absolute; right: 8px; top: 8px; display: flex; align-items: center; gap: 0; font-size: 22px; }
+.cal-months .cal-month-name { margin-right: 8px; }
+.cal-dash { width: 13px; height: 2px; background: #3a3a3a; margin: 0 3px; }
+.cal-tab { width: 36px; height: 30px; padding: 0; border: 0; background: none; cursor: pointer; }
+.cal-tab img { width: 36px; height: 30px; display: block; }
+.cal-next { position: absolute; right: 9px; top: 46px; display: flex; align-items: center; gap: 4px; font-size: 22px; }
+.cal-next img { width: 24px; height: 26px; }
+
+/* the month: seven columns of 108 px with 5 px gaps, six rows, under raised day names */
+.cal-gridbox { left: 19px; top: 117px; width: 804px; height: 734px; background: #dcdcdb; }
+.cal-dows { position: absolute; left: 8px; top: 5px; display: grid; grid-template-columns: repeat(7, 108px); column-gap: 5px; }
+.cal-dow { height: 37px; display: grid; place-items: center; font-size: 22px; padding-bottom: 2px; }
+.cal-grid { position: absolute; left: 8px; top: 43px; display: grid; grid-template-columns: repeat(7, 108px); grid-auto-rows: 108px; gap: 5px; }
+.cal-cell { position: relative; overflow: hidden; padding: 0; border: 0; font: inherit; color: #111; background: #d9c587; cursor: pointer; text-align: left; }
+.cal-blank { background: #c0c0bf; cursor: default; }
+.cal-before, .cal-past { background: #757575; color: #f2f2f2; }
+.cal-today { background: #779685; }
+.cal-cell:not(.cal-blank):hover { background: #e7dec0; box-shadow: inset 0 0 0 2px #7d7d7b; color: #111; }
+.cal-cell.selected, .cal-cell.selected:hover { box-shadow: inset 0 0 0 2px #262626; }
+.cal-cell:focus-visible { outline: 3px solid #1f2fb0; outline-offset: -3px; }
+.cal-date { position: absolute; top: 9px; right: 9px; font-size: 22px; line-height: 1; }
+.cal-day-pic { position: absolute; left: 4px; bottom: 8px; width: auto; height: auto; }   /* the cut-outs are the game's size */
+.cal-cell.done .cal-day-pic { filter: grayscale(.35); opacity: .8; }
+.cal-tick { position: absolute; left: 8px; top: 6px; font: 700 22px/1 Roboto, 'Segoe UI', sans-serif; color: #2b8c3e; }
+
+/* the right column: OVERRIDES, the members' counts, the section title and its sunken panel */
+.cal-overrides { position: absolute; left: 856px; top: 18px; width: 514px; height: 47px; display: flex; align-items: center; justify-content: center; gap: 2px;
+  font: 25px/1 Roboto, 'Segoe UI', sans-serif; color: #7c7a78; letter-spacing: .3px; cursor: pointer; background: #d4d5d4; }
+.cal-overrides:disabled { cursor: default; }
+.cal-overrides img { width: 30px; height: 30px; }
+.cal-overrides:not(:disabled):hover { background: #e2e3e2; color: #3a3a3a; }
+.cal-members { position: absolute; left: 856px; top: 70px; width: 514px; display: flex; justify-content: center; gap: 12px; font-size: 22px; color: #2f2fe0; }
+.cal-members span { display: inline-flex; align-items: center; gap: 2px; } .cal-members img { width: 32px; height: 32px; }
+.cal-panel-head { position: absolute; left: 856px; top: 121px; height: 40px; display: flex; align-items: center; gap: 4px; font: 700 23px/1 Roboto, 'Segoe UI', sans-serif; }
+.cal-panel-head img { height: 36px; width: auto; }
+.cal-panel { left: 854px; top: 165px; width: 535px; height: 683px; background: #e2e3e2; border-width: 7px 3px 3px 7px; border-color: #a3a3a2 #f6f6f4 #f6f6f4 #a3a3a2; text-align: center; }
+.cal-panel-in { position: absolute; inset: 0; }
+.cal-emblem { position: absolute; left: 90px; top: 15px; width: 340px; height: 340px; -webkit-mask: radial-gradient(circle, #000 60%, transparent 71%); mask: radial-gradient(circle, #000 60%, transparent 71%); }
+.cal-emblem.preview { filter: grayscale(1) contrast(1.05); }
+.cal-emblem-none { position: absolute; left: 175px; top: 90px; width: 170px; }
+.cal-todo-name { position: absolute; left: 0; right: 0; top: 392px; font: 700 25px/1 Roboto, 'Segoe UI', sans-serif; color: #c8343c; text-transform: uppercase; }
+.cal-todo-task { position: absolute; left: 0; right: 0; top: 424px; font-size: 22px; }
+.cal-count { color: #3434e6; }
+.cal-bar { position: absolute; left: 12px; right: 12px; top: 513px; height: 14px; border: 2px solid #2e2e2e; background: #c6c6c5; }
+.cal-bar i { display: block; height: 100%; background: #3434e6; }
+.cal-rule { position: absolute; left: 12px; right: 12px; top: 540px; height: 3px; background: #a9a9a8; }
+.cal-speaker { position: absolute; left: 12px; top: 560px; width: 96px; height: 96px; border: 2px solid #2b2b2b; }
+.cal-bubble { position: absolute; left: 118px; right: 12px; top: 562px; height: 88px; padding: 8px 10px; text-align: left; font-size: 19px; letter-spacing: -.2px; line-height: 1.15;
+  background: #f2f2f1; border: 3px solid; border-color: #f9f9f8 #a8a8a6 #a8a8a6 #c8c8c6; border-radius: 4px; box-shadow: -1px 0 0 #5a6ad8, 1px 0 0 #d86a5a; }
+.cal-bubble::after { content: ''; position: absolute; left: 10px; bottom: -14px; width: 14px; height: 14px; background: #f2f2f1; border-left: 3px solid #c8c8c6; border-bottom: 3px solid #a8a8a6; transform: skewY(-35deg); }
+.cal-banner { position: absolute; left: 12px; top: 0; width: 490px; }
+.cal-banner.birthday { top: 21px; }
+.cal-banner-portrait { position: absolute; left: 203px; top: 40px; width: 96px; height: 112px; object-fit: cover; }
+.cal-mark { position: absolute; left: 0; right: 0; font: 700 26px/1 Roboto, 'Segoe UI', sans-serif; color: #3535e4; text-transform: uppercase; }
+.cal-copy { position: absolute; left: 14px; right: 14px; font-size: 22px; line-height: 1.25; }
+.cal-prizes { position: absolute; left: 0; right: 0; top: 398px; display: flex; justify-content: center; gap: 46px; }
+.cal-prize { width: 158px; height: 156px; display: grid; place-items: center; }
+.cal-prize img { width: 132px; height: 132px; object-fit: contain; image-rendering: auto; }
+.cal-prize.wanted { box-shadow: 0 0 0 3px #d9a72c; }
+.cal-prize { position: relative; }
+.cal-prize.blueprint::before { content: ''; position: absolute; inset: 8px; background: #2f63d3 linear-gradient(90deg, rgba(255, 255, 255, .28) 1px, transparent 1px) 0 0 / 13px 13px; box-shadow: inset 0 0 0 3px #8fb2f2; }
+.cal-prize > * { position: relative; }
+.cal-divider { position: absolute; left: 14px; right: 14px; height: 30px; display: flex; align-items: center; gap: 6px; }
+.cal-divider::before, .cal-divider::after { content: ''; flex: 1; height: 2px; background: #2c2c2c; box-shadow: -8px 0 0 -1px #2c2c2c; }
+.cal-divider img { height: 30px; width: auto; }
+.cal-divider.right::after { flex: 0 0 60px; } .cal-divider.left::before { flex: 0 0 60px; }
+.cal-ovs { position: absolute; left: 22px; right: 22px; display: grid; gap: 26px; }
+.cal-ov { height: 100px; display: flex; align-items: center; gap: 10px; padding: 0 8px; text-align: left; }
+.cal-ov.taken { box-shadow: 0 0 0 3px #3535e4; }
+.cal-ov-pic { width: 82px; height: 82px; flex: none; }
+.cal-ov-bar { width: 4px; height: 76px; background: #3a3a3a; flex: none; margin-right: 6px; }
+.cal-ov-text { display: grid; gap: 4px; } .cal-ov-text b { font: 700 23px/1 Roboto, 'Segoe UI', sans-serif; text-transform: uppercase; }
+.cal-ov-name { color: #3535e4; font-size: 22px; display: inline-flex; align-items: center; gap: 4px; } .cal-ov-name img { width: 34px; height: 38px; }
+.cal-buttons { position: absolute; left: 0; right: 0; top: 393px; display: flex; justify-content: center; gap: 46px; }
+.cal-buttons img { width: 156px; height: 156px; }
+.cal-initial { display: grid; place-items: center; background: #6d6d6d; color: #fff; font: 700 40px/1 'Courier New', monospace; border: 2px solid #2b2b2b; }
+
+/* under the window: the wallpaper with "TO DO:" and the date, then the taskbar with the next To Do */
+/* the Pom-2's desktop: its wallpaper fills the screen; the Calendar window sits on it and can be closed (×) */
+.pom-desktop { position: absolute; left: 9px; top: 9px; width: 1422px; height: 969px; background: #5d8a3a url(/img/calendar/wallpaper.jpg) 0 0 / 1422px 969px no-repeat; }
+.pom-wall { position: absolute; left: 22px; top: 924px; width: 1396px; height: 54px; }
+.pom-wall b { position: absolute; bottom: 5px; font: 700 23px/1 Roboto, 'Segoe UI', sans-serif; color: #f4f1ea; text-shadow: 2px 2px 0 #20241a; }
+.pom-wall .cal-wall-todo { left: 0; } .pom-wall .cal-wall-date { right: 40px; }
+.pom-wall .cal-date-pic { position: absolute; right: 6px; bottom: 2px; width: 30px; height: 28px; }
+.pom-taskbar { position: absolute; left: 9px; top: 978px; width: 1422px; height: 96px; background: linear-gradient(#7a9384, #7e8d7c); }
+.cal-app { position: absolute; top: 8px; width: 82px; height: 82px; padding: 0; border: 0; background: none; }
+.cal-app img { width: 100%; height: 100%; }
+button.cal-app { cursor: pointer; } button.cal-app:focus-visible { outline: 3px solid #1f2fb0; outline-offset: -2px; border-radius: 50%; }
+.cal-task-pic { position: absolute; left: 7px; top: 8px; width: 64px; height: 80px; }
+.cal-task-name { position: absolute; left: 78px; top: 7px; font: 700 24px/1 Roboto, 'Segoe UI', sans-serif; color: #dcbc6c; text-shadow: 2px 2px 0 #4a4434; text-transform: uppercase; }
+.cal-task-line { position: absolute; left: 78px; top: 36px; font-size: 21px; color: #efede4; text-shadow: 2px 2px 0 #4a4434; }
+.cal-task-line .cal-count { color: #dcbc6c; }
+.pom-note { margin: 6px 0 0; }
+.pom-fit { width: 100%; max-width: 1440px; }

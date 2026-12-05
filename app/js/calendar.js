@@ -1,0 +1,196 @@
+// The 1999 calendar on Kairos's "1999 calendar" tab (s57; the owner: "track 1999 calendar progress ... in the style
+// the game has it" and "as precise and as close to the real deal as possible: menu animations and transitions,
+// colors, all of it"). A copy of the Pom-2's Calendar window, laid out on the game's own 1440 x 1080 window as measured
+// on full-resolution captures of the running game (2026-12-04; design notes: pantheon-notes/design/1999-calendar-in-
+// game.md) and scaled to the page. Its pictures are cut from those captures (app/img/calendar, sources.json).
+// As in the game nothing slides or fades: a month, a day or a hover swaps at once; the season sprites step through
+// four poses a second apart.
+// Reads: PantheonCalendar (the season worked out), Kairos's world view (kairosWorld.world.calendar), the account's
+// calendar facts (account.kairos.calendar) and app/data/wiki/calendar.json (names). Uses dom.js's el() and pictures.js.
+'use strict';
+
+const calendarState = { names: null, asked: false, month: null, selected: undefined, showTaken: false, closed: false };   // closed: the window is shut, the Pom-2's desktop shows
+const CAL_IMG = '/img/calendar/';
+
+function calendarLoadNames() {
+  if (calendarState.asked) return;
+  calendarState.asked = true;
+  fetch('/data/wiki/calendar.json').then(r => (r.ok ? r.json() : null)).then(j => { calendarState.names = (j && j.data) || {}; if (typeof kairosRedraw === 'function') kairosRedraw(); })
+    .catch(() => { calendarState.names = {}; });
+}
+
+// What the game shows with each To Do, read in the running game (Summer 1999, year 25): its emblem (cut from the
+// capture; only "Null and Void" was the current task, so only its emblem is in colour), the Hex member who speaks and
+// the line. Keyed by the task without its difficulty. A task not seen yet goes without an emblem or a line.
+const CAL_TODO_SEEN = {
+  CalendarKillTechrotEnemiesWithAbilities: { colour: true, speaker: 'Eleanor', line: 'They have no idea what\'s in store for them...' },
+  CalendarKillTechrotEnemies: { speaker: 'Quincy', line: 'Do it fast, do it smart.' },
+  CalendarDestroyProps: { speaker: 'Lettie', line: 'I only got so many supplies, so don\'t get yourself hurt, ¿sí?' },
+  CalendarKillScaldraEnemiesWithAbilities: { speaker: 'Lettie', line: 'Hey Babas, just try to come back in one piece, that\'s all I ask.' },
+  CalendarKillScaldraEnemiesWithMelee: { speaker: 'Quincy', line: 'Get in, get it done, get out.' },
+  CalendarKillScaldraEnemies: { speaker: 'Amir', line: 'The question is, why WOULDN\'T you want to do this?' }
+};
+// The Hex members in the order the game's row of counts lists them, with the portraits cut from the captures.
+const CAL_HEX = ['Arthur', 'Eleanor', 'Lettie', 'Amir', 'Aoi', 'Quincy'];
+function calendarPortrait(name, cls) {
+  const n = String(name || '');
+  if (CAL_HEX.includes(n)) return el('img', { class: cls || '', src: CAL_IMG + 'hex-' + n.toLowerCase() + '.png', alt: '', title: n });
+  return el('span', { class: (cls || '') + ' cal-initial', title: n, 'aria-hidden': 'true' }, n.charAt(0) || '?');
+}
+function calendarImg(name, cls, alt) { return el('img', { class: cls || '', src: CAL_IMG + name + '.png', alt: alt || '', decoding: 'async' }); }
+
+// "1999" in the game's blocky digits (Pantheon's drawing of them: 6 x 8 cells, 3.5 x 4.5 px each, as tall and narrow as the game's).
+const CAL_DIGITS = { 1: ['XXXX..', '..XX..', '..XX..', '..XX..', '..XX..', '..XX..', '..XX..', 'XXXXXX'],
+  9: ['XXXXXX', 'XX..XX', 'XX..XX', 'XXXXXX', '....XX', '....XX', '....XX', 'XXXXXX'] };
+function calendarYear() {
+  let rects = '';
+  '1999'.split('').forEach((d, i) => CAL_DIGITS[d].forEach((row, y) => row.split('').forEach((c, x) => { if (c === 'X') rects += '<rect x="' + (i * 7 + x) + '" y="' + y + '" width="1.02" height="1.02"/>'; })));
+  const span = el('span', { class: 'cal-year', 'aria-hidden': 'true' });
+  span.innerHTML = '<svg viewBox="0 0 27 8" width="95" height="36" preserveAspectRatio="none" fill="#262626" shape-rendering="crispEdges">' + rects + '</svg>';
+  return span;
+}
+
+// A To Do's words with its count in blue, as the game writes them: "Kill 0/100 Techrot with Abilities".
+function calendarTaskLine(t, withCount, cls) {
+  if (!t || !t.target || !withCount || t.count == null) return el('div', { class: cls }, t ? t.task : '');
+  const m = /(\d[\d,]*)/.exec(t.task);
+  return el('div', { class: cls }, t.task.slice(0, m.index), el('span', { class: 'cal-count' }, t.count.toLocaleString() + '/' + t.target.toLocaleString()), t.task.slice(m.index + m[0].length));
+}
+const calendarBase = code => String(code || '').replace(/(Easy|Medium|Hard)$/, '');
+
+// Appends what is there: a null child would be written out as the word "null".
+function calendarAppend(node, ...kids) { node.append(...kids.filter(k => k != null && k !== false)); }
+
+function calendarPanel(c, day) {
+  const inner = el('div', { class: 'cal-panel-in' });
+  const box = el('div', { class: 'pom-sunken cal-panel' }, inner);
+  if (calendarState.showTaken) {
+    calendarAppend(inner, el('div', { class: 'cal-divider right', style: 'top:8px' }, calendarImg('divider-override')),
+      c.overridesTaken.length ? el('div', { class: 'cal-ovs', style: 'top:60px' }, ...c.overridesTaken.map(calendarOverrideCard))
+        : el('div', { class: 'cal-copy', style: 'top:60px' }, 'No Hex Override taken yet this year.'));
+    return box;
+  }
+  if (!day) return box;
+  const preview = !day.done && !day.current;
+  if (day.kind === 'todo') {
+    const t = day.todo, seen = CAL_TODO_SEEN[calendarBase(t.code)] || null, share = day.done ? 1 : t.target && t.count ? Math.min(1, t.count / t.target) : 0;
+    calendarAppend(inner, seen ? calendarImg('emblem-' + calendarBase(t.code), 'cal-emblem' + (preview && seen.colour ? ' preview' : '')) : calendarImg('day-todo', 'cal-emblem-none'),
+      el('div', { class: 'cal-todo-name' }, t.name),
+      day.done ? el('div', { class: 'cal-todo-task' }, t.task + ' · done') : calendarTaskLine(t, true, 'cal-todo-task'),
+      el('div', { class: 'cal-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(share * 100)), 'aria-label': t.name + ': progress' }, el('i', { style: 'width:' + Math.round(share * 100) + '%' })),
+      el('div', { class: 'cal-rule' }),
+      seen ? calendarPortrait(seen.speaker, 'cal-speaker') : null, seen ? el('div', { class: 'cal-bubble' }, seen.line) : null);
+  } else if (day.kind === 'prize') {
+    calendarAppend(inner, calendarImg('banner-prize', 'cal-banner'),
+      el('div', { class: 'cal-mark', style: 'top:196px' }, day.done ? 'Claimed!' : 'Mark the date!'),
+      el('div', { class: 'cal-copy', style: 'top:226px' }, day.done ? 'One of these fabulous prizes was yours to pick.' : 'One of these fabulous prizes will soon be available to a lucky winner. Which would you choose?'),
+      el('div', { class: 'cal-prizes' }, ...day.prizes.map(p => el('div', { class: 'pom-raised cal-prize' + (p.wanted ? ' wanted' : ''), title: p.name + (p.wanted ? ' (a goal needs it)' : '') },
+        typeof itemPicture === 'function' ? itemPicture(PantheonWatch.plainId(p.path), 'l', p.name) : el('span', {}, p.name)))));
+    // the game draws a blueprint prize on its blue blueprint grid
+    for (const tile of inner.querySelectorAll('.cal-prize')) if (/blueprint/i.test(tile.title)) tile.classList.add('blueprint');
+  } else if (day.kind === 'override') {
+    calendarAppend(inner, el('div', { class: 'cal-divider right', style: 'top:8px' }, calendarImg('divider-override')),
+      el('div', { class: 'cal-copy', style: 'top:40px' }, day.done ? 'You chose one of these Hex Overrides.' : day.current ? 'Choose a powerful new Hex Override in the game.' : 'Unlocking soon! Check back on or after this date to choose a powerful new Hex Override.'),
+      el('div', { class: 'cal-ovs', style: 'top:190px' }, ...day.overrides.map(calendarOverrideCard)),
+      el('div', { class: 'cal-divider left', style: 'top:640px' }, calendarImg('divider-override')));
+  } else if (day.kind === 'birthday') {
+    const who = day.birthday || 'A Hex member';
+    calendarAppend(inner, el('div', { class: 'cal-divider right', style: 'top:8px' }, calendarImg('divider-birthday')),
+      calendarImg('banner-birthday', 'cal-banner birthday', ''),
+      who !== 'Aoi' && CAL_HEX.includes(who) ? calendarPortrait(who, 'cal-banner-portrait') : null,
+      el('div', { class: 'cal-mark', style: 'top:190px' }, day.done ? 'Happy birthday!' : 'Upcoming birthday'),
+      el('div', { class: 'cal-copy', style: 'top:222px' }, day.done ? who + '’s Birthday has passed.' : 'Get ready, ' + who + '’s Birthday is just around the corner.'),
+      el('div', { class: 'cal-buttons', 'aria-hidden': 'true' }, calendarImg('button-chat'), calendarImg('button-skip')),
+      el('div', { class: 'cal-divider left', style: 'top:640px' }, calendarImg('divider-birthday')));
+  }
+  return box;
+}
+function calendarOverrideCard(o) {
+  return el('div', { class: 'pom-raised cal-ov' + (o.taken ? ' taken' : ''), title: o.effect + (o.taken ? ' (taken this year)' : '') },
+    calendarPortrait(o.member, 'cal-ov-pic pom-sunken-pic'), el('span', { class: 'cal-ov-bar' }),
+    el('div', { class: 'cal-ov-text' }, el('b', {}, o.member || 'Hex'), el('span', { class: 'cal-ov-name' }, o.name, calendarImg('icon-override-card'))));
+}
+const CAL_HEAD = { todo: ['icon-todo', 'To Do'], prize: ['icon-prize', 'Big Prize!'], override: ['icon-override', 'Override'], birthday: ['icon-birthday', 'Birthday'] };
+
+// Scales the 1440 px window to the space it has (the page sets --pom-zoom; checked again when the window is resized).
+function calendarFit() {
+  for (const stage of document.querySelectorAll('.pom-stage')) {
+    const room = stage.parentElement ? stage.parentElement.clientWidth : 0;
+    if (room > 0) stage.style.setProperty('--pom-zoom', String(Math.min(1, room / 1440)));
+  }
+}
+let calendarFitBound = false;
+
+// The calendar window, or null when there is no season in the live game info.
+function calendarWindow(world, now) {
+  calendarLoadNames();
+  if (!world || !world.calendar || !Array.isArray(world.calendar.list) || !world.calendar.list.length || typeof PantheonCalendar === 'undefined') return null;
+  if (!calendarFitBound) { calendarFitBound = true; window.addEventListener('resize', calendarFit); }
+  const facts = typeof account !== 'undefined' && account && account.kairos ? account.kairos.calendar : null;
+  let wanted = null;
+  try { wanted = new Set((typeof kairosWanted === 'function' ? kairosWanted() : []).map(w => PantheonWatch.plainId(w.id))); } catch (e) { wanted = null; }
+  const c = PantheonCalendar.build(world.calendar, facts, calendarState.names || {}, now,
+    { itemName: id => kairosItemName(PantheonWatch.plainId(id)), isWanted: id => !!(wanted && wanted.has(PantheonWatch.plainId(id))) });
+  if (!c) return null;
+  if (calendarState.selected === undefined) calendarState.selected = c.current ? c.current.index : null;
+  const month = c.months.find(m => m.month === calendarState.month) || c.months.find(m => m.hasToday) || c.months[0];
+  const redraw = () => { if (typeof kairosRedraw === 'function') kairosRedraw(); };
+
+  const head = el('div', { class: 'pom-sunken cal-head' }, calendarYear(),
+    el('span', { class: 'cal-season cal-season-' + c.season.toLowerCase() }, c.season.toUpperCase()),
+    el('div', { class: 'cal-deco cal-deco-' + c.season.toLowerCase(), 'aria-hidden': 'true' }),
+    el('div', { class: 'cal-months', role: 'tablist', 'aria-label': 'Months' }, el('span', { class: 'cal-month-name' }, month.name),
+      ...c.months.map(m => [el('span', { class: 'cal-dash', 'aria-hidden': 'true' }),
+        el('button', { class: 'cal-tab', type: 'button', role: 'tab', 'aria-selected': String(m === month), 'aria-label': m.name, title: m.name,
+          onclick: () => { calendarState.month = m.month; calendarState.selected = null; calendarState.showTaken = false; redraw(); } }, calendarImg(m === month ? 'tab-on' : 'tab-off'))]).flat()),
+    el('div', { class: 'cal-next' }, 'Next Season: ', calendarImg('icon-clock'), c.left ? PantheonKairos.span(c.left).replace(/(\d)[\s\u00a0]+([dhm])/g, '$1$2') : '—'   /* the game writes "1d 20h" */));
+
+  const grid = el('div', { class: 'cal-grid', role: 'grid', 'aria-label': month.name + ' 1999' });
+  const cells = [].concat(...month.weeks);
+  while (cells.length < 42) cells.push(null);   // the game always draws six weeks
+  for (const cell of cells) {
+    if (!cell) { grid.append(el('div', { class: 'cal-cell cal-blank', 'aria-hidden': 'true' })); continue; }
+    const ev = cell.event != null ? c.days[cell.event] : null;
+    const sel = ev && calendarState.selected === ev.index && !calendarState.showTaken;
+    const label = cell.date + ' ' + month.name + (ev ? ': ' + ({ todo: 'To Do', prize: 'Prize', override: 'Hex Override', birthday: 'Birthday' }[ev.kind] || 'event') + (ev.done ? ', done' : ev.current ? ', today' : '') : '');
+    grid.append(el('button', { class: 'cal-cell cal-' + cell.state + (sel ? ' selected' : '') + (ev && ev.done ? ' done' : ''), type: 'button', role: 'gridcell', 'aria-label': label, 'aria-pressed': ev ? String(!!sel) : null,
+      onclick: () => { calendarState.selected = ev ? ev.index : null; calendarState.showTaken = false; redraw(); } },
+      el('span', { class: 'cal-date' }, String(cell.date)), ev && ev.kind !== 'other' ? calendarImg('day-' + ev.kind, 'cal-day-pic') : null, ev && ev.done ? el('span', { class: 'cal-tick', 'aria-hidden': 'true' }, '✓') : null));
+  }
+  const gridbox = el('div', { class: 'pom-sunken cal-gridbox' },
+    el('div', { class: 'cal-dows', 'aria-hidden': 'true' }, ...['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => el('div', { class: 'pom-raised cal-dow' }, d))), grid);
+
+  const day = calendarState.selected != null ? c.days[calendarState.selected] : null;
+  const headOf = day && CAL_HEAD[day.kind];
+  const title = calendarState.showTaken ? ['icon-override', 'Overrides'] : headOf ? [headOf[0], headOf[1] + (!day.done && !day.current ? ' (Preview)' : '')] : null;
+  const showMembers = calendarState.showTaken || (day && day.kind === 'override');
+  const right = [
+    el('button', { class: 'pom-raised cal-overrides', type: 'button', disabled: c.overridesTaken.length ? null : '', title: c.overridesTaken.length ? 'The Hex Overrides you have taken this year' : 'No Hex Override taken yet this year',
+      onclick: () => { calendarState.showTaken = !calendarState.showTaken; redraw(); } }, calendarImg('icon-overrides-button'), 'OVERRIDES'),
+    showMembers ? el('div', { class: 'cal-members' }, ...CAL_HEX.map(m => el('span', { title: m }, calendarPortrait(m), String(c.perMember[m] || 0)))) : null,
+    title ? el('div', { class: 'cal-panel-head' }, calendarImg(title[0]), el('span', {}, title[1].toUpperCase())) : null,
+    calendarPanel(c, day)];
+
+  const next = c.nextTodo;
+  // (the owner) The Calendar is a window on the Pom-2's desktop: its × closes it and shows the desktop; the calendar in
+  // the taskbar opens it again where it was. The other apps in the taskbar are the game's and open nothing here.
+  const toggle = closed => { calendarState.closed = closed; redraw(); };
+  const app = (name, x, label, open) => open ? el('button', { class: 'cal-app', type: 'button', style: 'left:' + x + 'px', title: label, 'aria-label': label, onclick: open }, calendarImg('app-' + name))
+    : el('span', { class: 'cal-app', style: 'left:' + x + 'px', 'aria-hidden': 'true' }, calendarImg('app-' + name));
+  const stage = el('div', { class: 'pom-stage no-names' },   // the game's own words: Pantheon's name links stay out
+    el('div', { class: 'pom-desktop', 'aria-hidden': 'true' }),
+    calendarState.closed ? null : el('div', { class: 'pom-titlebar' }, calendarImg('icon-window'), el('span', {}, 'Calendar'),
+      el('button', { class: 'pom-close', type: 'button', title: 'Close the calendar', 'aria-label': 'Close the calendar', onclick: () => toggle(true) })),
+    calendarState.closed ? null : el('div', { class: 'pom-body' }, head, gridbox, ...right),
+    el('div', { class: 'pom-wall' }, el('b', { class: 'cal-wall-todo' }, 'TO DO:'), el('b', { class: 'cal-wall-date' }, c.todayLabel), calendarImg('icon-date', 'cal-date-pic')),
+    el('div', { class: 'pom-taskbar' }, calendarImg('task-todo', 'cal-task-pic'),
+      app('map', 589), app('calendar', 675, calendarState.closed ? 'Open the calendar' : 'Calendar', () => toggle(false)), app('chat', 757),
+      app('book', 1173), app('tools', 1255), app('power', 1335),
+      next ? el('div', { class: 'cal-task-name' }, next.todo.name) : el('div', { class: 'cal-task-name' }, 'All done'),
+      next ? calendarTaskLine(next.todo, next.current, 'cal-task-line') : el('div', { class: 'cal-task-line' }, 'Every To Do this season is done.')));
+  requestAnimationFrame(calendarFit);
+  const known = c.known ? '' : ' (your progress shows once Pantheon has read your account for this season)';
+  return el('section', { class: 'section' }, el('h2', {}, '1999 calendar'),
+    el('p', { class: 'dim' }, c.done + ' of ' + c.total + ' days done · ' + c.todosDone + ' of ' + c.todos + ' To Do tasks' + known + '.'),
+    el('div', { class: 'pom-fit' }, stage));
+}

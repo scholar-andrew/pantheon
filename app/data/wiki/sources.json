@@ -869,6 +869,22 @@
    "readAt": 1796402992581,
    "sha256": "1f3ddba3d205264ffb48125780c964701c1f0a2f6603ebdd7b37b17d562bcd6f",
    "entries": 20
+  },
+  {
+   "table": "calendar",
+   "file": "WFCD warframe-worldstate-data data/languages.json",
+   "url": "https://raw.githubusercontent.com/WFCD/warframe-worldstate-data/master/data/languages.json",
+   "readAt": 1796439707395,
+   "sha256": "ed0b79bc88eb512b849a248e18abff1da96fe2c764d8bdec48e6d8697581f4be",
+   "entries": 63
+  },
+  {
+   "table": "calendar",
+   "page": "1999 Calendar",
+   "url": "https://wiki.warframe.com/w/1999_Calendar?action=raw",
+   "readAt": 1796439707395,
+   "sha256": "0ab6bd8f4b6298df9b430bf172562532f877c5ddde98286aba692b4d8ad5ab9f",
+   "entries": 48
   }
  ],
  "warnings": [

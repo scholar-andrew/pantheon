@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.12 (not released yet)
+- Kairos has a 1999 calendar tab that copies the game's Pom-2 calendar, down to its colours, its graphics and the desktop behind it (close the window, open it again from the taskbar): the season's months with a picture on each event day, the days you are past in grey and today framed. Click a day for its To Do (named as the game names it, with your count), its prizes (marked when a goal needs one), its Hex Overrides (whose they are and what they do) or whose birthday it is; *Overrides* lists the ones you took this year.
+
 ## 0.1.11
 - Events and operations read as the game names them: "Thermia Fractures", not "Heat Fissures Event Name"; the Tau operations are named too ("Operation: Blood of Perita", "Epoch Operation: Taubound").
 - A reward on the world pages (Baro, invasions, alerts, events, the Circuit) that the game's lists do not name yet gets its guessed name, marked "(guessed)", instead of its code in words.

@@ -167,8 +167,25 @@ function Get-PantheonWorldView {
     if ($cal) {
         # s39: the season's start, its kind (CST_WINTER...) and how many days it has, for the checklist's season row.
         $days = @(@(Get-PantheonKairosProp $cal 'Days') | Where-Object { $_ }).Count
+        # (s57) Each day's events for the calendar page: { day: the day of the year 1999 (185 = July 4), events:
+        # [{ type: CET_CHALLENGE | CET_REWARD | CET_UPGRADE, item: the challenge, reward or Hex Override's path }] };
+        # a day with no events is a Hex member's birthday.
+        $list = @()
+        foreach ($d in @(@(Get-PantheonKairosProp $cal 'Days') | Where-Object { $_ } | Select-Object -First 60)) {
+            $n = 0; if (-not [int]::TryParse([string](Get-PantheonKairosProp $d 'day'), [ref]$n) -or $n -lt 1 -or $n -gt 366) { continue }
+            $events = @()
+            foreach ($e in @(@(Get-PantheonKairosProp $d 'events') | Where-Object { $_ } | Select-Object -First 6)) {
+                $type = Get-PantheonKairosCode (Get-PantheonKairosProp $e 'type')
+                if ($type -notmatch '^CET_[A-Z_]{2,30}$') { continue }
+                $item = ''
+                foreach ($k in 'challenge', 'reward', 'upgrade', 'dialogueName') { $v = Get-PantheonKairosProp $e $k; if ($v -is [string] -and $v -match '^/Lotus/[A-Za-z0-9_/]{1,200}$') { $item = $v; break } }
+                $events += [ordered]@{ type = $type; item = $item }
+            }
+            $list += [ordered]@{ day = $n; events = @($events) }
+        }
+        $year = 0; [void][int]::TryParse([string](Get-PantheonKairosProp $cal 'YearIteration'), [ref]$year)
         $view.calendar = [ordered]@{ from = (Get-PantheonKairosMs (Get-PantheonKairosProp $cal 'Activation')); to = (Get-PantheonKairosMs (Get-PantheonKairosProp $cal 'Expiry'))
-            season = (Get-PantheonKairosCode (Get-PantheonKairosProp $cal 'Season')); days = $(if ($days -le 400) { $days } else { 0 }) }
+            season = (Get-PantheonKairosCode (Get-PantheonKairosProp $cal 'Season')); days = $(if ($days -le 400) { $days } else { 0 }); year = $year; list = @($list) }
     }
 
     # Invasions still running (rewards for the alerts), with their progress: Count runs from -Goal (the defenders

@@ -1,0 +1,186 @@
+{
+    "_licence":  "Game art (c) Digital Extremes. Captured from the game\u0027s own 1999 calendar (the Pom-2 in the Backroom) at 2560 x 1080 on 2026-12-04 (session s57) and cut out for Pantheon\u0027s calendar page; Pantheon is free and non-commercial.",
+    "source":  "Warframe, Pom-2 Calendar app and desktop, Summer 1999 (year 25)",
+    "files":  {
+                  "app-book.png":  {
+                                       "bytes":  13401,
+                                       "sha256":  "4922fde1cffef48bc63499e4268d8af0687c23292c7449051e5baf7ef0f2b210"
+                                   },
+                  "app-calendar.png":  {
+                                           "bytes":  13570,
+                                           "sha256":  "1f088b2d22ef62725889d1e2ee826807d3c09283999025290a529bd989190646"
+                                       },
+                  "app-chat.png":  {
+                                       "bytes":  11728,
+                                       "sha256":  "e5ed0623b61d1596a62cae55753f0c716eb9c0c674562fc63a589045d58f411d"
+                                   },
+                  "app-map.png":  {
+                                      "bytes":  13887,
+                                      "sha256":  "d012b50adee3c9ccdbc43472ded3d1210b747de2076cc5c96391f2bb3b9f3628"
+                                  },
+                  "app-power.png":  {
+                                        "bytes":  12594,
+                                        "sha256":  "0b07ae5d4698892d88f77daa399d4902e478d46757161857059ad6317b975115"
+                                    },
+                  "app-tools.png":  {
+                                        "bytes":  14794,
+                                        "sha256":  "f7e71aaa0ca067f55d74239ea8615ffd50fe070002500c5eedd4ec2b77695931"
+                                    },
+                  "banner-birthday.png":  {
+                                              "bytes":  72585,
+                                              "sha256":  "b6f7a35bbd8020d54076208db409f4e6ac1b17aa28355a56b85635ed6a30cc27"
+                                          },
+                  "banner-prize.png":  {
+                                           "bytes":  66014,
+                                           "sha256":  "78269c705e42707d96249c60c1ed07e2779a626afe7349995d78a73c3c6f256d"
+                                       },
+                  "button-chat.png":  {
+                                          "bytes":  13397,
+                                          "sha256":  "555466a01bfd77ca7158ce25466f7f68ea818df5ca1f4bf6605287bf7c01c0cd"
+                                      },
+                  "button-skip.png":  {
+                                          "bytes":  17464,
+                                          "sha256":  "0a63baed99a3dbf940005ba06ff37984e3ec845537675a7b5a2ba81135964009"
+                                      },
+                  "day-birthday.png":  {
+                                           "bytes":  6107,
+                                           "sha256":  "85aea8f6707180ff0eae547d43283b2328bf04d0523dfbdb89a8ff93cf2cf382"
+                                       },
+                  "day-override.png":  {
+                                           "bytes":  7769,
+                                           "sha256":  "734c039297cdc8cda55ca51ba9e49e5500990ef2907221735788908c8a5153e1"
+                                       },
+                  "day-prize.png":  {
+                                        "bytes":  8692,
+                                        "sha256":  "51b64a319ee0c912f68277b5c19049cf84bd16c792b96fd782444bad8bc9acf4"
+                                    },
+                  "day-todo.png":  {
+                                       "bytes":  7539,
+                                       "sha256":  "52b8f66785f25bb36831b651a7110b9645a0026be4d1c1d2ba568808d5ce2d35"
+                                   },
+                  "deco-summer-0.png":  {
+                                            "bytes":  28066,
+                                            "sha256":  "1b2f6616b8809cbea3180fd8cd6c91a62e25ac0161e5d237be2f5eb283042152"
+                                        },
+                  "deco-summer-1.png":  {
+                                            "bytes":  27681,
+                                            "sha256":  "ce7fc0f5d523df52fe66fc00f6c2779f046455f60ce75bf7ccefd4bb316e4e2d"
+                                        },
+                  "deco-summer-2.png":  {
+                                            "bytes":  27819,
+                                            "sha256":  "02c2b0c7cc90ec3f154d735dc9f02c0625400403e4afbf68edbe9363ce68aa9d"
+                                        },
+                  "deco-summer-3.png":  {
+                                            "bytes":  27070,
+                                            "sha256":  "e3d8300ec997d2423544c0a202cc4150bdfdb826b79dfe23c0a5f6061533e8a0"
+                                        },
+                  "divider-birthday.png":  {
+                                               "bytes":  2297,
+                                               "sha256":  "707435424a6571e563d868518bab33b9e905762d8c6238712ce2c7591a7194ca"
+                                           },
+                  "divider-override.png":  {
+                                               "bytes":  2489,
+                                               "sha256":  "a36e9fc6b8bb7651140d99852e5c1a5082efc3b797c6ae095c712dda82457054"
+                                           },
+                  "emblem-CalendarDestroyProps.png":  {
+                                                          "bytes":  90827,
+                                                          "sha256":  "907895a9f25fdc56ec360a5a58ee1dd735c9df20873e9fce3dd166e5fc0fc079"
+                                                      },
+                  "emblem-CalendarKillScaldraEnemies.png":  {
+                                                                "bytes":  115785,
+                                                                "sha256":  "de418a83baaa97df59fe0841c717a208b5682fd904b042c80191c6652d09554e"
+                                                            },
+                  "emblem-CalendarKillScaldraEnemiesWithAbilities.png":  {
+                                                                             "bytes":  105873,
+                                                                             "sha256":  "d01a78a6ff13d1733fe1a6412e2e8747023049994036984d5e8ddced2267f197"
+                                                                         },
+                  "emblem-CalendarKillScaldraEnemiesWithMelee.png":  {
+                                                                         "bytes":  107008,
+                                                                         "sha256":  "226c2808a4f4d5daa0d140f9ab272b63edf7402690498bdc29372cd0b8535658"
+                                                                     },
+                  "emblem-CalendarKillTechrotEnemies.png":  {
+                                                                "bytes":  119561,
+                                                                "sha256":  "2a5f6336e67d04d41ff4317c67dcc2cf3652183dfc297e6eab5efea4b6034c61"
+                                                            },
+                  "emblem-CalendarKillTechrotEnemiesWithAbilities.png":  {
+                                                                             "bytes":  175939,
+                                                                             "sha256":  "5c211a09284778319333428ad0b63e43aa7047c5ef3184ddd251ffe1e2a13b5f"
+                                                                         },
+                  "hex-amir.png":  {
+                                       "bytes":  11804,
+                                       "sha256":  "59508e712ce773c3664ab19a18b1ead39d908bdb76b76fd514d8d2350acf4f1e"
+                                   },
+                  "hex-aoi.png":  {
+                                      "bytes":  15094,
+                                      "sha256":  "635b842ef703cf64385fe092d739aca218951a2af076fac25c92941b0e8c7726"
+                                  },
+                  "hex-arthur.png":  {
+                                         "bytes":  14123,
+                                         "sha256":  "1d32f6960cdb50881894d240a03ff85003b7dcba9ee1e0ec94f98610e5ce89dd"
+                                     },
+                  "hex-eleanor.png":  {
+                                          "bytes":  13630,
+                                          "sha256":  "bf504ce2db3b4ca7519def41a0c173aa719cdbd44fd4d76c0e82b9555479b686"
+                                      },
+                  "hex-lettie.png":  {
+                                         "bytes":  12566,
+                                         "sha256":  "c4339e71198d4f12e5ce2458e72d619f28a72cb11df8cede0db49eb1363b0693"
+                                     },
+                  "hex-quincy.png":  {
+                                         "bytes":  15066,
+                                         "sha256":  "d5fd609db08b0da9a01c4c6d952e770afecd34c55e5ee972e81f1885ec7c7f3f"
+                                     },
+                  "icon-birthday.png":  {
+                                            "bytes":  2274,
+                                            "sha256":  "d80fcadea4ba7d92464a7cacfac8f4b060590a37cf0d447ea0017c773d961a0d"
+                                        },
+                  "icon-clock.png":  {
+                                         "bytes":  1015,
+                                         "sha256":  "7ace367e9735525c1a84e36d21acb30ccf4d6971f83f9a576ca350f299d8ecc1"
+                                     },
+                  "icon-date.png":  {
+                                        "bytes":  1123,
+                                        "sha256":  "7a09f0f11fbd0e56f8517892b48bfcc2870326a51f7b2bb34f3ef1c8baf914f6"
+                                    },
+                  "icon-override.png":  {
+                                            "bytes":  2577,
+                                            "sha256":  "1ce0cac2336e5df931277d5bd6745b7244f403dfdde3dfa244ac3d95f5f9d977"
+                                        },
+                  "icon-override-card.png":  {
+                                                 "bytes":  2217,
+                                                 "sha256":  "82552b621065f26d26932f62e007d540b82daef72c4bd9677f24ce712699783e"
+                                             },
+                  "icon-overrides-button.png":  {
+                                                    "bytes":  1681,
+                                                    "sha256":  "1142e2541cf8170fa8dd6979f4cd1ef0a578c69d742da36eb70575222e41982d"
+                                                },
+                  "icon-prize.png":  {
+                                         "bytes":  3077,
+                                         "sha256":  "57a51b5f495a77c1c39ebf85dd2f2ed3cbb295341631289c78dedc02790b7f51"
+                                     },
+                  "icon-todo.png":  {
+                                        "bytes":  2355,
+                                        "sha256":  "d378536de56ae9bcf1776e136b77c2c28e878d6f728774474f264d5b48cb6053"
+                                    },
+                  "icon-window.png":  {
+                                          "bytes":  2402,
+                                          "sha256":  "c0db2b150dfdf662d83b7877cca62ea70948156a7682edf58a85be24dad8d7db"
+                                      },
+                  "tab-off.png":  {
+                                      "bytes":  2323,
+                                      "sha256":  "36e4fa1f6dd761bc0bd6f886762879b4f604e8410bf427e93c784bbf75cec1ee"
+                                  },
+                  "tab-on.png":  {
+                                     "bytes":  2248,
+                                     "sha256":  "2a9b4aa9deed004f03c25048f53fbe334084aa80fe65bd75c5f05b10cc4aa93e"
+                                 },
+                  "task-todo.png":  {
+                                        "bytes":  9767,
+                                        "sha256":  "f48eb690bdb9ee11bf655f52759f26130d0a9ae2a7daa5aaa00ab7e34bd50487"
+                                    },
+                  "wallpaper.jpg":  {
+                                        "bytes":  277829,
+                                        "sha256":  "b5610b2861ef9765551f79c86ae8562987bfe2bb49c1e29ef38300e3e4851c4b"
+                                    }
+              }
+}
