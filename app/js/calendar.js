@@ -58,6 +58,32 @@ function calendarTaskLine(t, withCount, cls) {
 }
 const calendarBase = code => String(code || '').replace(/(Easy|Medium|Hard)$/, '');
 
+// (s57, the owner: "look at some of the reward icons") Prizes the game's item lists lack: the calendar's own packs,
+// whose names, words and pictures were read from the game's prize tiles and their tooltips (Summer 1999, year 25).
+// Keyed by the last part of the prize's path. Every other prize is named and pictured from DE's item lists.
+const CAL_PRIZE_SEEN = {
+  CalendarMajorArtifactPack: { name: 'Arcane Enhancements: Double Pack', words: 'Receive two Arcanes to install on your gear.' },
+  CalendarArtifactPack: { name: 'Arcane Enhancements', words: 'Receive an Arcane to install on your gear.' },
+  CalendarKuvaBundleSmall: { name: '2000 x Kuva', wordsOf: '/Lotus/Types/Items/MiscItems/Kuva' },
+  CircuitSilverSteelPathFusionBundle: { name: '6,000 Endo', words: 'Consumed in the fusion process to power up existing Mods.' }
+};
+// An item's description from the game data, when it is loaded (the tooltip's text); '' without it.
+function calendarWords(id) {
+  try { const row = typeof catalogueById !== 'undefined' && catalogueById ? PantheonWatch.rowOf(catalogueById, id) : null; return row && row.entry && typeof row.entry.description === 'string' ? row.entry.description.replace(/<[^>]*>/g, '').trim() : ''; }
+  catch (e) { return ''; }
+}
+// A prize tile as the game draws it: the item's picture on a raised tile (a blueprint on its blue grid), pale yellow
+// when pointed at, and the game's tooltip (a grey-green title strip with a gift, the item's words under it).
+function calendarPrizeTile(p) {
+  const code = String(p.path || '').split('/').pop(), seen = CAL_PRIZE_SEEN[code] || null, id = PantheonWatch.plainId(p.path);
+  const name = seen ? seen.name : p.name, words = seen ? (seen.words || calendarWords(seen.wordsOf)) : calendarWords(id);
+  const pic = seen ? calendarImg('prize-' + code, 'cal-prize-pic', name) : typeof itemPicture === 'function' ? itemPicture(id, 'l', name) : el('span', {}, name);
+  return el('div', { class: 'pom-raised cal-prize' + (p.wanted ? ' wanted' : '') + (/blueprint/i.test(name) ? ' blueprint' : ''), tabindex: '0', 'aria-label': name + (p.wanted ? ' (a goal needs it)' : '') },
+    pic,
+    el('div', { class: 'cal-tip', role: 'tooltip' }, el('div', { class: 'cal-tip-title' }, calendarImg('icon-prize', 'cal-tip-pic'), el('span', {}, name)),
+      words || p.wanted ? el('div', { class: 'cal-tip-words' }, words, p.wanted ? el('div', { class: 'cal-tip-goal' }, 'A goal of yours needs it.') : null) : null));
+}
+
 // Appends what is there: a null child would be written out as the word "null".
 function calendarAppend(node, ...kids) { node.append(...kids.filter(k => k != null && k !== false)); }
 
@@ -84,10 +110,7 @@ function calendarPanel(c, day) {
     calendarAppend(inner, calendarImg('banner-prize', 'cal-banner'),
       el('div', { class: 'cal-mark', style: 'top:196px' }, day.done ? 'Claimed!' : 'Mark the date!'),
       el('div', { class: 'cal-copy', style: 'top:226px' }, day.done ? 'One of these fabulous prizes was yours to pick.' : 'One of these fabulous prizes will soon be available to a lucky winner. Which would you choose?'),
-      el('div', { class: 'cal-prizes' }, ...day.prizes.map(p => el('div', { class: 'pom-raised cal-prize' + (p.wanted ? ' wanted' : ''), title: p.name + (p.wanted ? ' (a goal needs it)' : '') },
-        typeof itemPicture === 'function' ? itemPicture(PantheonWatch.plainId(p.path), 'l', p.name) : el('span', {}, p.name)))));
-    // the game draws a blueprint prize on its blue blueprint grid
-    for (const tile of inner.querySelectorAll('.cal-prize')) if (/blueprint/i.test(tile.title)) tile.classList.add('blueprint');
+      el('div', { class: 'cal-prizes' }, ...day.prizes.map(calendarPrizeTile)));
   } else if (day.kind === 'override') {
     calendarAppend(inner, el('div', { class: 'cal-divider right', style: 'top:8px' }, calendarImg('divider-override')),
       el('div', { class: 'cal-copy', style: 'top:40px' }, day.done ? 'You chose one of these Hex Overrides.' : day.current ? 'Choose a powerful new Hex Override in the game.' : 'Unlocking soon! Check back on or after this date to choose a powerful new Hex Override.'),
@@ -112,20 +135,18 @@ function calendarOverrideCard(o) {
 }
 const CAL_HEAD = { todo: ['icon-todo', 'To Do'], prize: ['icon-prize', 'Big Prize!'], override: ['icon-override', 'Override'], birthday: ['icon-birthday', 'Birthday'] };
 
-// Scales the 1440 px window to the space it has (the page sets --pom-zoom; checked again when the window is resized).
-function calendarFit() {
-  for (const stage of document.querySelectorAll('.pom-stage')) {
-    const room = stage.parentElement ? stage.parentElement.clientWidth : 0;
-    if (room > 0) stage.style.setProperty('--pom-zoom', String(Math.min(1, room / 1440)));
-  }
+// Scales the 1440 px window to the space it has: its box (.pom-fit, never wider than the page) is watched, so the
+// window fits when its tab is first shown (it is drawn while hidden, with no width yet) and whenever the page resizes.
+function calendarFit(box) {
+  const room = box ? box.clientWidth : 0, stage = box ? box.querySelector('.pom-stage') : null;
+  if (stage && room > 0) { const z = Math.min(1, room / 1440); stage.style.setProperty('--pom-zoom', String(z)); box.style.height = Math.round(1080 * z) + 'px'; }
 }
-let calendarFitBound = false;
+const calendarFitWatch = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(entries => { for (const e of entries) calendarFit(e.target); }) : null;
 
 // The calendar window, or null when there is no season in the live game info.
 function calendarWindow(world, now) {
   calendarLoadNames();
   if (!world || !world.calendar || !Array.isArray(world.calendar.list) || !world.calendar.list.length || typeof PantheonCalendar === 'undefined') return null;
-  if (!calendarFitBound) { calendarFitBound = true; window.addEventListener('resize', calendarFit); }
   const facts = typeof account !== 'undefined' && account && account.kairos ? account.kairos.calendar : null;
   let wanted = null;
   try { wanted = new Set((typeof kairosWanted === 'function' ? kairosWanted() : []).map(w => PantheonWatch.plainId(w.id))); } catch (e) { wanted = null; }
@@ -188,9 +209,10 @@ function calendarWindow(world, now) {
       app('book', 1173), app('tools', 1255), app('power', 1335),
       next ? el('div', { class: 'cal-task-name' }, next.todo.name) : el('div', { class: 'cal-task-name' }, 'All done'),
       next ? calendarTaskLine(next.todo, next.current, 'cal-task-line') : el('div', { class: 'cal-task-line' }, 'Every To Do this season is done.')));
-  requestAnimationFrame(calendarFit);
+  const fit = el('div', { class: 'pom-fit' }, stage);
+  if (calendarFitWatch) calendarFitWatch.observe(fit); else requestAnimationFrame(() => calendarFit(fit));
   const known = c.known ? '' : ' (your progress shows once Pantheon has read your account for this season)';
   return el('section', { class: 'section' }, el('h2', {}, '1999 calendar'),
     el('p', { class: 'dim' }, c.done + ' of ' + c.total + ' days done · ' + c.todosDone + ' of ' + c.todos + ' To Do tasks' + known + '.'),
-    el('div', { class: 'pom-fit' }, stage));
+    fit);
 }

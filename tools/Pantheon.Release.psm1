@@ -8,7 +8,7 @@ Set-StrictMode -Version 2.0
 $script:ShipFiles = @('Start-Pantheon.cmd', 'Start-Trainer.cmd', 'version.json', 'README.md', 'INSTALL.md',
     'docs/user-guide.md', 'docs/security.md', 'docs/troubleshooting.md', 'docs/version-history.md')
 $script:ShipFolders = @('helper', 'app', 'trainer')
-$script:ShipExtensions = @('.cmd', '.ps1', '.psm1', '.cs', '.html', '.css', '.js', '.json', '.md', '.svg', '.png', '.jpg', '.webp', '.ico')
+$script:ShipExtensions = @('.cmd', '.ps1', '.psm1', '.cs', '.html', '.css', '.js', '.json', '.md', '.svg', '.png', '.jpg', '.webp', '.ico', '.woff2')   # .woff2: Roboto for the 1999 calendar (s57)
 # Plan 25: the two Microsoft files Pantheon's own window needs, with their licence and notice. Named one by one, so no
 # other .dll or .txt can ever ship by accident.
 $script:ShipExact = @('helper/webview2/Microsoft.Web.WebView2.Core.dll', 'helper/webview2/WebView2Loader.dll', 'helper/webview2/LICENSE.txt', 'helper/webview2/NOTICE.txt')

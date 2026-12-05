@@ -203,6 +203,7 @@ function Get-PantheonContentType {
         '.jpg'  { return 'image/jpeg' }
         '.webp' { return 'image/webp' }
         '.ico'  { return 'image/x-icon' }
+        '.woff2' { return 'font/woff2' }   # (s57) Roboto, bundled for the 1999 calendar (app/fonts)
         default { return $null }
     }
 }

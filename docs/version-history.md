@@ -1,5 +1,11 @@
 # Version history
 
+## 0.1.13 (not released yet)
+- The 1999 calendar uses Roboto, bundled with Pantheon, so its text matches the game's exactly.
+- Its prizes carry the game's names, pictures and tooltips: the calendar's own packs (Arcane Enhancements, Arcane Enhancements: Double Pack, 2000 x Kuva, 6,000 Endo) no longer show guessed names or broken pictures. A prize tile turns yellow when pointed at, and its tooltip gives the item's words, as in the game.
+- The calendar fits the page: it no longer showed at full size with a scrollbar when its tab was opened.
+- The day pictures no longer carry bits of the game's day numbers.
+
 ## 0.1.12
 - Kairos has a 1999 calendar tab that copies the game's Pom-2 calendar, down to its colours, its graphics and the desktop behind it (close the window, open it again from the taskbar): the season's months with a picture on each event day, the days you are past in grey and today framed. Click a day for its To Do (named as the game names it, with your count), its prizes (marked when a goal needs one), its Hex Overrides (whose they are and what they do) or whose birthday it is; *Overrides* lists the ones you took this year.
 
