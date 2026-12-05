@@ -1,6 +1,6 @@
 # Version history
 
-## 0.1.14 (not released yet)
+## 0.1.14
 - The 1999 calendar's Pom-2 has its Settings, as in the game: the tools in its taskbar open POM-2 Settings, where you pick one of the game's four desktop backgrounds (the grassy hill, the ship's wheel, the Hex mascot, the keyboard). Pantheon remembers your pick; the game keeps its own where Pantheon cannot read it.
 - Hephaestus's upgrade screens look and behave more like the game's Arsenal:
   - The mods under a build are the game's collection: their cards in two rows that scroll sideways (the mouse wheel scrolls them too), with arcanes after the mods.
