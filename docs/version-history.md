@@ -1,6 +1,6 @@
 # Version history
 
-## 0.1.15 (not released yet)
+## 0.1.15
 - Muninn has two new tabs that copy the game's screens, as seen in the running game:
   - **Foundry**:
     - Every blueprint you own is a card, as in the game's Foundry: the item with its OWNED and MASTERED marks, what
