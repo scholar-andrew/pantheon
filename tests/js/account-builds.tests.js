@@ -157,7 +157,13 @@
       d({ 'standing|RadioLegionIntermission16Syndicate': [0, 4500] }) === 'Nightwave standing (Intermission 16)' && d({ 'standing|RedVeilSyndicate': [0, 1] }) === 'Red Veil standing' &&
       d({ 'standing|SomeNewSyndicate': [0, 1] }) === 'Some New standing' && A2.syndicateName('RadioLegion2Syndicate') === 'Nightwave (Season 2)';
   });
-  T('account: Nightwave acts done and progress are read; an act is named from DE\'s export, else from its short name (R147)', () => {
+  T('account: the Boosters list is read with its end in ms (the game gives seconds; a $date or ms is read too); entries that are not boosters are dropped (s57)', () => {
+    const b = A.buildAccount({ Boosters: [{ ItemType: '/Lotus/Types/Boosters/AffinityBooster', ExpiryDate: 1800000000 }, { ItemType: '/Lotus/Types/Boosters/DamageBlessing', ExpiryDate: { $date: { $numberLong: '1800000000000' } } },
+      { ItemType: '/Lotus/Types/Boosters/CreditBooster', ExpiryDate: 1800000000000 }, { ExpiryDate: 5 }, { ItemType: '/Lotus/Types/Boosters/HealthBlessing' }] }, []).boosters;
+    return b.length === 4 && b[0].type === '/Lotus/Types/Boosters/AffinityBooster' && b[0].to === 1800000000000 && b[1].to === 1800000000000 && b[2].to === 1800000000000 && b[3].to === 0 &&
+      A.buildAccount({}, []).boosters.length === 0;
+  });
+  T('account: Nightwave acts done and progress are read;an act is named from DE\'s export, else from its short name (R147)', () => {
     const A2 = window.PantheonAccount;
     const nw = A2.nightwave({ SeasonChallengeHistory: [{ challenge: 'SeasonDailyCodexScan', id: '00190008000000000000010A' }, { challenge: '' }],
       ChallengeProgress: [{ Name: 'SeasonWeeklyPermanentKillEximus16', Progress: 12 }, { Name: 'BladeMastery1', Progress: 5 }],

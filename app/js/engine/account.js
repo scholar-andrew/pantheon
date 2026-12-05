@@ -565,6 +565,16 @@
   }
 
   // A date as the game's files write it ({ $date: { $numberLong: "..." } }) -> unix ms, or 0.
+  // (s57) The player's own boosters and Relay blessings: the inventory's Boosters list, one entry per kind ever used,
+  // kept after it has run out ({ ItemType: "/Lotus/Types/Boosters/AffinityBooster", ExpiryDate: unix seconds }; a
+  // $date or a number in ms is read too). [{ type, to (unix ms) }]; PantheonBoosters says which are running.
+  function boosters(inv) {
+    return (inv.Boosters || []).filter(b => b && typeof b.ItemType === 'string' && b.ItemType).map(b => {
+      const raw = b.ExpiryDate, n = raw && raw.$date ? dateMs(raw) : Number(raw);
+      const to = !Number.isFinite(n) || n <= 0 ? 0 : raw && raw.$date ? n : n < 1e11 ? n * 1000 : n;
+      return { type: b.ItemType, to };
+    });
+  }
   function dateMs(v) { const n = v && v.$date ? Number(v.$date.$numberLong != null ? v.$date.$numberLong : v.$date) : Number(v); return Number.isFinite(n) && n > 0 ? n : 0; }
 
   // A copy of the inventory with every list a list of what it should hold (s48 audit: one empty entry in a list, as a
@@ -602,6 +612,7 @@
       parazon: parazon(inv, names),
       nightwave: nightwave(inv),
       kairos: kairosFacts(inv),
+      boosters: boosters(inv),
       mods: ups.mods,
       rivens: ups.rivens,
       // For progress (Lugh) and goals (Ganesha): mastery XP per item ever levelled, quests, star chart nodes, and what

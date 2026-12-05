@@ -163,10 +163,16 @@
     const p = K.progress(pw, MONDAY + HOUR);
     const a = p.alerts, g = p.goals[0];
     return a.length === 1 && Math.abs(a[0].timeShare - 0.25) < 1e-9 && a[0].rewards[0].count === 200000 &&
-      p.goals.length === 1 && g.name === 'Made Up Event Name' && g.share === 0.4 && g.health === 0.25 && g.personal &&
+      p.goals.length === 1 && g.name === 'Made Up' &&g.share === 0.4 && g.health === 0.25 && g.personal &&
       g.milestones.length === 2 && g.milestones[0].reached && !g.milestones[1].reached && g.milestones[1].share === 0.5 && g.milestones[1].rewards[0].count === 5 &&
       Math.abs(g.timeShare - 1 / 240) < 1e-9 && p.projects.length === 2 && p.projects[0].name === 'Fomorian' && Math.abs(p.projects[1].share - 0.812) < 1e-9 &&
       K.progress(null, 0).invasions.length === 0;
+  });
+  T('event names (s57): the game\'s name for a known event key, any case or with its path; else the key\'s words without "Event Name"; an operation\'s name says so', () => {
+    return K.eventName('HeatFissuresEventName') === 'Thermia Fractures' && K.eventName('/Lotus/Language/G1Quests/HeatFissuresEventName') === 'Thermia Fractures' &&
+      K.eventName('TauPrequelEventName') === 'Operation: Blood of Perita' && K.eventName('RoadToTauEventName') === 'Epoch Operation: Taubound' &&
+      K.eventName('MadeUpThingEventTitle') === 'Made Up Thing' && K.eventName('GhoulPurge') === 'Ghoul Purge' && K.eventName('') === '' &&
+      K.namesItsKind('Operation: Blood of Perita') && K.namesItsKind('Epoch Operation: Taubound') && !K.namesItsKind('Thermia Fractures');
   });
 
   // ---------- Plan 21 (s39): the checklist from what the game shows ----------

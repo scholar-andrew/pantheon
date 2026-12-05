@@ -21,7 +21,7 @@
     const got = B.fromWorld(world, NOW);
     return got.length === 2 && got[0].name === 'Double affinity' && got[0].kind === 'affinity' && got[0].source === 'event' && got[0].left === 2 * DAY &&
       /AffinityBooster3DayStoreItem$/.test(got[0].picture) && got[1].name === 'x1.5 something new' && got[1].left === null && got[1].picture === null && got[1].short === 'Ev' &&
-      B.fromWorld(world, NOW + HOUR)[1].name === 'Triple resources from pickups' && B.fromWorld(null, NOW).length === 0 && B.fromWorld({}, NOW).length === 0;
+      B.fromWorld(world, NOW + HOUR)[1].name === 'Triple resources picked up' && B.fromWorld(null, NOW).length === 0 && B.fromWorld({}, NOW).length === 0;
   });
 
   T('a booster of your own is added for a length, a second of the same kind adds its time, and another kind stands beside it', () => {
@@ -48,7 +48,7 @@
     const own = B.add(B.add([], 'resource', 3 * HOUR, NOW), 'modChance', 5 * DAY, NOW);
     const all = B.active(world, own, NOW), s = B.summary(all);
     return all.map(r => r.source + ':' + (r.kind || r.code)).join(',') === 'own:resource,event:affinity,own:modChance,event:GAMEPLAY_SOMETHING_NEW' &&
-      all[0].name === 'Resource Booster' && all[0].gives === 'Double resources from pickups' && all[0].left === 3 * HOUR && all[1].gives === 'An event: on for everyone' &&
+      all[0].name === 'Resource Booster' && all[0].gives === 'Double resources picked up' && all[0].left === 3 * HOUR && all[1].gives === 'An event: on for everyone' &&
       s.count === 4 && s.events === 2 && s.own === 2 && s.first.kind === 'resource' && s.text === '4 boosters running, the first ends in 3h 00m' &&
       B.summary(B.active(null, own, NOW + 4 * HOUR)).text === '1 booster running, 4d 20h left' && B.summary(B.active(null, [], NOW)).text === 'No boosters running' && B.summary([]).count === 0;
   });
@@ -64,5 +64,39 @@
     const own = B.add([], 'credit', 30 * MIN, NOW);
     return B.nextChange(world, own, NOW) === NOW + 30 * MIN && B.nextChange(world, [], NOW) === NOW + HOUR && B.nextChange(world, [], NOW + HOUR) === NOW + DAY &&
       B.nextChange(null, [], NOW) === 0 && B.kindOfCode('GAMEPLAY_MONEY_PICKUP_AMOUNT').id === 'credit' && B.kindOfCode('GAMEPLAY_PICKUP_RATE').id === 'resourceChance' && B.kind('nope') === null && B.KINDS.length === 5;
+  });
+
+  // (s57) The account copy's own boosters and Relay blessings, as buildAccount gives them: { type, to (unix ms) }, one
+  // entry per kind, kept after it has run out (made up; the shape as read on a real account, 2026-12-04).
+  const P = '/Lotus/Types/Boosters/';
+  const mine = [{ type: P + 'AffinityBooster', to: NOW + 2 * DAY }, { type: P + 'CreditBooster', to: NOW - HOUR }, { type: P + 'ResourceAmountBooster', to: NOW + 5 * HOUR },
+    { type: P + 'DamageBlessing', to: NOW + 2 * HOUR }, { type: P + 'NarinBlessing', to: NOW + 3 * HOUR }, { type: P + 'ShieldBlessing', to: NOW - MIN },
+    { type: P + 'MadeUpNewBlessing', to: NOW + HOUR }, { type: '/Lotus/Types/Items/MiscItems/Forma', to: NOW + DAY }, null, { type: P + 'ModDropChanceBooster', to: 0 }];
+  T('the account\'s boosters and blessings: only running ones, each with the game\'s symbol, what it gives and how it works; an unknown one in plain words', () => {
+    const got = B.fromAccount(mine, NOW), by = id => got.find(r => r.code === P + id);
+    const aff = by('AffinityBooster'), dmg = by('DamageBlessing'), narin = by('NarinBlessing'), odd = by('MadeUpNewBlessing');
+    return got.length === 5 && aff.source === 'account' && !aff.blessing && aff.kind === 'affinity' && aff.icon === '/img/core/booster-affinity.png' && aff.left === 2 * DAY && /kills, pickups and mission rewards/.test(aff.how) &&
+      dmg.blessing && dmg.name === 'Damage Blessing' && dmg.gives === '25% more damage' && dmg.icon === '/img/core/blessing-damage.png' && dmg.value === 1.25 &&
+      narin.name === 'Iceblade of Narin Blessing' && /Yuvan Peak/.test(narin.how) && narin.icon === '/img/core/blessing-narin.png' &&
+      odd.blessing && odd.name === 'Made Up New Blessing' && odd.icon === null && odd.short === 'Bl' &&
+      !by('CreditBooster') && !by('ShieldBlessing') && !by('ModDropChanceBooster') && B.fromAccount(null, NOW).length === 0 &&
+      B.BLESSINGS.length === 7 && B.KINDS.every(k => /^\/img\/core\/booster-[a-z]+\.png$/.test(k.icon) && k.how) && B.BLESSINGS.every(k => /^\/img\/core\/blessing-[a-z]+\.png$/.test(k.icon) && k.how);
+  });
+  T('one list with the account\'s: a booster entered by hand gives way to the account\'s same kind running as long, else stays; the summary counts blessings apart', () => {
+    const own = B.add(B.add([], 'affinity', DAY, NOW), 'resource', 9 * HOUR, NOW);   // affinity: the account's runs longer; resource: the hand-entered one does
+    const all = B.active(null, own, NOW, mine), s = B.summary(all);
+    const sources = all.map(r => r.source + ':' + (r.kind || r.code.replace(P, ''))).join(',');
+    return sources === 'account:MadeUpNewBlessing,account:damage,account:narin,account:resource,own:resource,account:affinity' &&
+      s.count === 6 && s.blessings === 3 && s.text === '3 boosters and 3 blessings running, the first ends in 1h 00m' &&
+      B.summary(B.active(null, [], NOW, [{ type: P + 'HealthBlessing', to: NOW + HOUR }])).text === '1 blessing running, 1h 00m left' &&
+      B.nextChange(null, [], NOW, mine) === NOW + HOUR && B.active(world, [], NOW).length === 2;
+  });
+  T('a mission\'s boosters (s57): the account\'s, an event and one entered by hand, named with their symbols; part of the mission marked; none, and not judged', () => {
+    const b = B.missionBoosts({ known: true, list: [{ source: 'account', type: P + 'AffinityBooster', whole: true }, { source: 'account', type: P + 'DamageBlessing', whole: false },
+      { source: 'event', type: 'GAMEPLAY_PICKUP_AMOUNT', value: 2, whole: true }, { source: 'own', type: 'affinity', whole: true }, { source: 'own', type: 'nonsense' }] });
+    return b.rows.length === 3 && b.rows[0].name === 'Affinity Booster' && b.rows[0].icon === '/img/core/booster-affinity.png' &&
+      b.rows[1].name === 'Damage Blessing' && b.rows[1].blessing && !b.rows[1].whole && b.rows[2].name === 'Double resources picked up (event)' && b.rows[2].icon === '/img/core/booster-resource.png' &&
+      b.text === 'Boosted: Affinity Booster, Damage Blessing (part of the mission), Double resources picked up (event)' &&
+      B.missionBoosts({ known: true, list: [] }).none === true && B.missionBoosts({ known: false, list: [] }) === null && B.missionBoosts(undefined) === null;
   });
 })(window.PantheonTest);

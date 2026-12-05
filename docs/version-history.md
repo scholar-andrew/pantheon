@@ -1,5 +1,12 @@
 # Version history
 
+## 0.1.11 (not released yet)
+- Events and operations read as the game names them: "Thermia Fractures", not "Heat Fissures Event Name"; the Tau operations are named too ("Operation: Blood of Perita", "Epoch Operation: Taubound").
+- A reward on the world pages (Baro, invasions, alerts, events, the Circuit) that the game's lists do not name yet gets its guessed name, marked "(guessed)", instead of its code in words.
+- The boosters icon now shows your own boosters and Relay blessings by itself, read from your account: Affinity, Credit, Resource, Resource Drop Chance and Mod Drop Chance Boosters, and the Affinity, Credits, Resource Drop Chance, Damage, Health, Shield and Iceblade of Narin Blessings. Each shows the game's own symbol, its name and the time left; click the name to see what it gives and how it works. Entering a booster by hand is still there for one started since AlecaFrame last read your account.
+- Every mission now says whether its haul was boosted, and by what: your boosters and Relay blessings, event boosters and any you entered by hand, with their symbols. The Last mission card names them; the mission list shows their symbols (named when you point at them). A booster that ran out during the mission is marked as covering only part of it. Missions played before this version are not judged.
+- Boosters read alike on every page ("Double resources picked up", "Double resource drop chance").
+
 ## 0.1.10
 - New things the game's own item lists do not name yet get a guessed name, worked out from how the game names the things it already knows, and marked "(guessed)" wherever they appear. Mimir's "After a game update" lists every such thing you hold, with its guess and how sure it is.
 - Mission types read as the game names them on every page: Spy missions no longer show as "Intel", and Interception, Hijack, Defection, Disruption, Exterminate and Legacyte Harvest are named right.

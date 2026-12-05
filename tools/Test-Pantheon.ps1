@@ -2317,6 +2317,20 @@ info={
         $hmLog.Count -eq 1 -and $hmLog[0].invigorated.'/Test/Powersuits/Alpha' -eq 1795000000000 -and (@($hmLog[0].changes.'helminth|InvigorationsApplied') -join ',') -eq '5,6' -and
         @($hmLog[0].changes.PSObject.Properties.Name | Where-Object { $_ -notlike 'helminth|*' }).Count -eq 0
     }
+    # (s57) The account's boosters and blessings: kept in inventory.json and logged with when they were seen running.
+    $bsSet = [pscustomobject]@{ DataRoot = (Join-Path $scratch 'boosters') }
+    $bsInv = $(New-TestInventoryJson) | ConvertFrom-Json
+    $bsInv | Add-Member -NotePropertyName Boosters -NotePropertyValue @([ordered]@{ ItemType = '/Lotus/Types/Boosters/AffinityBooster'; ExpiryDate = 4102444800 },
+        [ordered]@{ ItemType = '/Lotus/Types/Boosters/DamageBlessing'; ExpiryDate = 4102444000 }, [ordered]@{ ItemType = '/Lotus/Types/Boosters/CreditBooster'; ExpiryDate = 1000000000 })
+    [void](Import-PantheonInventory -Settings $bsSet -Text ($bsInv | ConvertTo-Json -Depth 8 -Compress) -Source 'json')
+    $bsKey = @(Get-ChildItem (Join-Path $bsSet.DataRoot 'accounts') -Directory)[0].Name
+    $bsSaved = Get-Content (Join-Path $bsSet.DataRoot "accounts\$bsKey\inventory.json") -Raw | ConvertFrom-Json
+    $bsLog = Get-Content (Join-Path $bsSet.DataRoot "accounts\$bsKey\boosters.json") -Raw | ConvertFrom-Json
+    Test-Check 's57: the account''s Boosters list is kept, and the running boosters and blessings go into the booster log (one that had run out does not)' {
+        @($bsSaved.Boosters).Count -eq 3 -and $bsLog.startedAt -gt 0 -and @($bsLog.spans).Count -eq 2 -and
+        @($bsLog.spans | Where-Object { $_.source -eq 'account' -and $_.type -eq '/Lotus/Types/Boosters/AffinityBooster' -and $_.to -eq 4102444800000 }).Count -eq 1 -and
+        @($bsLog.spans | Where-Object { $_.type -like '*CreditBooster' }).Count -eq 0
+    }
     [void](Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $auth -Body '{"eelog":"off"}')
 
     # Freshness and trade platinum in the merge, with a clocked snapshot (separate data folder).

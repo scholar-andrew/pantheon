@@ -54,7 +54,26 @@ a:hover, a:focus-visible { color: var(--text); text-decoration-color: currentCol
 .booster-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
 .booster-row { display: grid; grid-template-columns: 40px 1fr auto 22px; align-items: center; gap: 10px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
 .booster-from-event { border-left: 3px solid var(--ok); } .booster-from-own { border-left: 3px solid var(--info); }
+/* (s57) The account's own boosters, and the Relay blessings in the gold of a Mastery Rank 30 blesser. The game's
+   symbols are drawn in white, so they sit on a dark tile in every theme, as in the game's corner. */
+.booster-from-account { border-left: 3px solid var(--accent-hot); }
+.booster-row:has(.booster-blessing) { border-left-color: #e2c56d; }
+.booster-pic[src^="/img/core/"] { background: #15171c; border-radius: 6px; padding: 2px; box-sizing: border-box; }
+.booster-k-blessing { color: #e2c56d; }
 .booster-what { display: grid; min-width: 0; } .booster-what .dim { font-size: var(--fs-0); }
+.booster-how { opacity: .85; }
+/* (s57) A row is its name until opened: a click on the name shows what it gives and how it works. */
+details.booster-what > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; }
+details.booster-what > summary::-webkit-details-marker { display: none; }
+details.booster-what > summary::after { content: '\25B8'; color: var(--text-dim); font-size: 14px; line-height: 1; transition: transform .15s; }
+details.booster-what[open] > summary::after { transform: rotate(90deg); }
+.booster-more { display: grid; gap: 2px; margin-top: 2px; }
+/* (s57) A mission's boosters and blessings: the game's symbols, with their names on the Last mission card. */
+.boost-chips { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.boost-chip { display: inline-flex; align-items: center; gap: 5px; }
+.boost-chip.boost-part { opacity: .75; }
+.boost-chip-pic { width: 22px; height: 22px; object-fit: contain; background: #15171c; border-radius: 4px; padding: 1px; box-sizing: border-box; }
+.boost-chip-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid currentColor; font-size: 10px; font-weight: 700; }
 .booster-left { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent-hot); white-space: nowrap; }
 .booster-x { width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; color: var(--text-dim); cursor: pointer; font: inherit; line-height: 1; }
 .booster-x:hover { color: var(--fail); border-color: var(--fail); }

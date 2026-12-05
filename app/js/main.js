@@ -912,6 +912,7 @@ async function refreshAccounts() {
   } else if (!meta) { account = null; accountInventory = null; accountLoadedFor = null; accountProblem = ''; }
   // The header's tabs count what is left to do: drawn again when the account or the mission history has changed.
   if (typeof worldTabsDraw === 'function') worldTabsDraw();
+  if (typeof boosterDraw === 'function') boosterDraw();   // (s57) the account's own boosters and blessings
   if (current === 'home' || current === 'muninn' || current === 'norns' || current === 'ebisu') show(current);
 }
 
@@ -1523,6 +1524,24 @@ function presetLabel(p) {
   return p.name + (p.how === 'gear' ? ' (matched by gear)' : p.how === 'closest' ? ' (closest loadout)' : '')
     + (p.also && p.also.length ? ' — ' + p.also.slice(0, 3).join(', ') + (p.also.length > 3 ? ', …' : '') + ' fit' + (p.also.length === 1 ? 's' : '') + ' as well' : '');
 }
+// (s57, the owner) Whether a mission's haul was boosted and by what: the boosters' and blessings' symbols with their
+// names. 'full': the names written out (Last mission); 'icons': the symbols only, named on hover (the mission list).
+// null for a mission played before Pantheon kept its booster log (not judged).
+function missionBoostCell(m, how) {
+  if (typeof PantheonBoosters === 'undefined') return null;
+  const b = PantheonBoosters.missionBoosts(m && m.boosted);
+  if (!b) return null;
+  if (b.none) return how === 'icons' ? 'none' : el('span', { class: 'dim' }, 'Nothing was running');
+  const mark = r => {
+    const words = r.name + (r.whole ? '' : ' (ran out or began during the mission)');
+    const src = r.icon || (r.picture ? PantheonPictures.pictureUrl(r.picture) : null);
+    return src ? el('img', { class: 'boost-chip-pic' + (r.blessing ? ' booster-blessing' : ''), src, alt: how === 'icons' ? words : '', title: words, decoding: 'async' })
+      : el('span', { class: 'boost-chip-mark', title: words, 'aria-label': how === 'icons' ? words : null }, r.short);
+  };
+  if (how === 'icons') return el('span', { class: 'boost-chips', title: b.text }, ...b.rows.map(mark));
+  return el('span', { class: 'boost-chips' }, ...b.rows.map(r => el('span', { class: 'boost-chip no-names' + (r.whole ? '' : ' boost-part') }, mark(r), r.name + (r.whole ? '' : ' (part of the mission)'))));
+}
+
 function presetText(m) {
   const lo = m.loadout, p = PantheonPlay.presetMatch(m, accountPresets());
   const extra = lo ? [lo.companion ? 'companion ' + lo.companion : '', lo.archwing ? 'archwing ' + lo.archwing : ''].filter(Boolean).join(', ') : '';
@@ -1816,6 +1835,8 @@ function renderLachesis() {
     ['Enemies', factionLabel(last.faction) + (last.enemyLevels && last.enemyLevels.min != null ? ' · level ' + last.enemyLevels.min + '–' + last.enemyLevels.max : '')]
   ];
   const lastCh = changeLines(last.changes, 20);
+  const lastBoost = missionBoostCell(last, 'full');   // (s57) whether the haul was boosted, and by what
+  if (lastBoost) lastRows.push(['Boosted', lastBoost]);
   if (last.confidence && last.confidence !== 'no-snapshot') {
     lastRows.push([last.confidence === 'shared-window' ? 'Earned (together with the missions next to it)' : 'Earned', lastCh.gained.length ? changeChips(lastCh.gained, 20) : 'nothing']);
     if (last.notFromMission) lastRows.push(['Probably not from this mission', el('div', {}, el('ul', { class: 'plain' }, ...last.notFromMission.map(i => rewardCallItem(last, i, 'moved'))),
@@ -1978,11 +1999,12 @@ function renderLachesis() {
   }
 
   // Mission list
-  const mt = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'Where'), el('th', {}, 'Type'), el('th', {}, 'Mode'), el('th', {}, 'Squad'), el('th', {}, 'Time'), el('th', {}, 'Outcome'), el('th', {}, 'Credits'), el('th', {}, 'Earned')));
+  const mt = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'Where'), el('th', {}, 'Type'), el('th', {}, 'Mode'), el('th', {}, 'Squad'), el('th', {}, 'Time'), el('th', {}, 'Outcome'), el('th', {}, 'Credits'), el('th', {}, 'Earned'), el('th', {}, 'Boosted')));
   for (const m of ms.slice(0, 100)) mt.append(el('tr', {}, el('td', {}, formatLocal(m.startedAt)), el('td', {}, missionPlace(m)), el('td', {}, missionTypeLabel(m.missionType)),
     el('td', {}, spTag(m)), el('td', {}, P.isSolo(m) ? 'Solo' : String(m.squadMax)), el('td', {}, spanLabel(m.durationMs)), el('td', {}, m.outcome || '—'), el('td', {}, m.creditsReward ? m.creditsReward.toLocaleString() : '—'),
-    el('td', {}, m.confidence === 'full' ? (changeLines(m.changes, 3).gainedText || 'nothing') : m.confidence === 'shared-window' ? 'together with ' + ((m.windowMissions || 2) - 1) + ' other mission' + ((m.windowMissions || 2) > 2 ? 's' : '') : '—')));
-  parts.push(el('section', { class: 'card section' }, el('h2', {}, 'Missions' + (ms.length > 100 ? ' (newest 100 of ' + ms.length + ')' : '')), el('div', { class: 'table-wrap' }, mt)));
+    el('td', {}, m.confidence === 'full' ? (changeLines(m.changes, 3).gainedText || 'nothing') : m.confidence === 'shared-window' ? 'together with ' + ((m.windowMissions || 2) - 1) + ' other mission' + ((m.windowMissions || 2) > 2 ? 's' : '') : '—'),
+    el('td', {}, missionBoostCell(m, 'icons') || '—')));
+  parts.push(el('section', { class: 'card section' }, el('h2', {}, 'Missions' +(ms.length > 100 ? ' (newest 100 of ' + ms.length + ')' : '')), el('div', { class: 'table-wrap' }, mt)));
   // Plan 22 (s48): the nine cards under five sub-tabs; the filters stay above them.
   return typeof sectionsToTabs === 'function' ? sectionsToTabs('lachesis', parts, [
     { id: 'last', label: 'Last mission', titles: ['Last mission'] },

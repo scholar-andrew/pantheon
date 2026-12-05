@@ -35,6 +35,7 @@ $script:KeptFields = @(
     'Antiques', 'FocusLoadouts', 'UseAdultOperatorLoadout',
     'FusionTreasures',   # (s57) Ayatan sculptures and stars, with the sockets filled: the Endo they sell for (Seshat)
     'SeasonChallengeHistory', 'ChallengeProgress',   # R147: Nightwave acts done and progress on them
+    'Boosters',   # (s57) the player's own boosters and Relay blessings: { ItemType, ExpiryDate (unix seconds) }, one per kind
     'CrewShips', 'CrewShipWeaponSkins',   # s31: the Railjack's fitted parts and the repaired ones' rolls (reactor battle stats)
     # s39 (plan 21): what the game shows done for the Kairos checklist. Sortie and Archon Hunt missions and rewards
     # (by the world state's ids), The Circuit and The Descendia (this week's progress), dated weekly and daily
@@ -330,6 +331,100 @@ function Get-PantheonOtherHeld {
     return $out
 }
 
+# ---------------------------------------------------------------------------------------------------------------
+# (s57, the owner: "whenever a mission is logged with its spoils, it should indicate if that haul was boosted and with
+# what kind of boosters") The booster log, accounts/<key>/boosters.json: { startedAt, spans: [{ source, type, value,
+# since, to }] }, every time in unix ms. A span is a booster known to be running from `since` to `to`:
+#   source 'account': the inventory's Boosters list (one entry per kind, its ExpiryDate). The game gives no start, so
+#     `since` is the first snapshot that showed this end; a new end seen while the last one was still running is the
+#     same run (the booster was extended or the blessing given again), so it keeps the earlier `since`.
+#   source 'event': the world state's GlobalUpgrades (Activation to ExpiryDate, `value` the multiplier).
+#   source 'own': a booster the player entered by hand (Pantheon's settings).
+# `startedAt` is when the log began: a mission before it cannot be judged (Pantheon did not look then).
+
+$script:BoosterLogMax = 3000
+
+function Get-PantheonBoosterLogPath { param($Settings, [string]$Key) return (Join-Path (Join-Path (Get-PantheonAccountsRoot -Settings $Settings) $Key) 'boosters.json') }
+
+function Get-PantheonBoosterLog {
+    # @{ startedAt; spans } (spans as objects); startedAt 0 and no spans when there is no log yet.
+    param($Settings, [string]$Key)
+    $out = @{ startedAt = 0L; spans = @() }
+    if ($Key -notmatch '^[0-9a-f]{64}$') { return $out }
+    $doc = Read-PantheonJsonFile -Path (Get-PantheonBoosterLogPath -Settings $Settings -Key $Key)
+    if (-not $doc) { return $out }
+    if ($doc.PSObject.Properties['startedAt']) { $out.startedAt = [long]$doc.startedAt }
+    if ($doc.PSObject.Properties['spans']) { $out.spans = @(@($doc.spans) | Where-Object { $_ -and $_.PSObject.Properties['type'] -and $_.PSObject.Properties['to'] }) }
+    return $out
+}
+
+function Save-PantheonBoosterLog {
+    param($Settings, [string]$Key, [long]$StartedAt, $Spans)
+    $list = @(@($Spans) | Where-Object { $_ } | Sort-Object { [long]$_.since } | Select-Object -Last $script:BoosterLogMax |
+        ForEach-Object { [ordered]@{ source = [string]$_.source; type = [string]$_.type; value = $(if ($_.PSObject.Properties['value']) { [double]$_.value } else { 0 }); since = [long]$_.since; to = [long]$_.to } })
+    $dir = Split-Path (Get-PantheonBoosterLogPath -Settings $Settings -Key $Key)
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    $json = ([ordered]@{ startedAt = $StartedAt; spans = @($list) } | ConvertTo-Json -Depth 4 -Compress)
+    Write-PantheonJsonFile -Path (Get-PantheonBoosterLogPath -Settings $Settings -Key $Key) -Json $json
+}
+
+function ConvertTo-PantheonBoosterMs {
+    # An ExpiryDate as the game writes it (unix seconds; a $date or ms read too) -> unix ms; 0 when unreadable.
+    param($Value)
+    if ($null -eq $Value) { return 0L }
+    if ($Value -is [System.Collections.IDictionary] -and $Value.Contains('$date')) {
+        $d = $Value['$date']; $raw = $(if ($d -is [System.Collections.IDictionary] -and $d.Contains('$numberLong')) { $d['$numberLong'] } else { $d })
+        $n = 0L; if ([long]::TryParse([string]$raw, [ref]$n) -and $n -gt 0) { return $n }; return 0L
+    }
+    $n = 0.0
+    if (-not [double]::TryParse([string]$Value, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$n) -or $n -le 0) { return 0L }
+    if ($n -lt 1e11) { $n = $n * 1000 }
+    return [long]$n
+}
+
+function Add-PantheonBoosterSpans {
+    # Adds spans not yet in the log (same source, type, start and end); for 'account' spans the rules above. Returns
+    # whether the log changed. $New: @(@{ source; type; value; since; to }).
+    param($Settings, [string]$Key, $New, [long]$NowMs = 0)
+    if ($Key -notmatch '^[0-9a-f]{64}$') { return $false }
+    if (-not $NowMs) { $NowMs = Get-PantheonNowMsA }
+    $log = Get-PantheonBoosterLog -Settings $Settings -Key $Key
+    $spans = New-Object System.Collections.ArrayList
+    foreach ($s in $log.spans) { [void]$spans.Add([pscustomobject]@{ source = [string]$s.source; type = [string]$s.type; value = $(if ($s.PSObject.Properties['value']) { [double]$s.value } else { 0 }); since = [long]$s.since; to = [long]$s.to }) }
+    $changed = $false
+    foreach ($n in @($New | Where-Object { $_ })) {
+        $source = [string]$n.source; $type = [string]$n.type; $to = [long]$n.to; $since = [long]$n.since
+        if ($to -le 0 -or $since -le 0 -or $to -le $since) { continue }
+        if ($source -eq 'account') {
+            $last = @($spans | Where-Object { $_.source -eq 'account' -and $_.type -eq $type } | Sort-Object { [long]$_.to } | Select-Object -Last 1)
+            if ($last.Count -and $last[0].to -eq $to) { if ($since -lt $last[0].since) { $last[0].since = $since; $changed = $true }; continue }
+            if ($last.Count -and $last[0].to -gt $since -and $last[0].since -le $since) { $since = $last[0].since }
+        } elseif (@($spans | Where-Object { $_.source -eq $source -and $_.type -eq $type -and $_.since -eq $since -and $_.to -eq $to }).Count) { continue }
+        [void]$spans.Add([pscustomobject]@{ source = $source; type = $type; value = $(if ($n.value) { [double]$n.value } else { 0 }); since = $since; to = $to })
+        $changed = $true
+    }
+    $startedAt = $(if ($log.startedAt -gt 0) { $log.startedAt } else { $NowMs })
+    if ($changed -or $log.startedAt -le 0) { Save-PantheonBoosterLog -Settings $Settings -Key $Key -StartedAt $startedAt -Spans $spans.ToArray() }
+    return $changed
+}
+
+function Update-PantheonBoosterLogFromInventory {
+    # The inventory's running boosters and blessings at the snapshot's time, into the log. One that ran out before
+    # the snapshot is left out: when it began is not known.
+    param($Settings, [string]$Key, $Inventory, [long]$SnapTime)
+    if (-not ($Inventory -is [System.Collections.IDictionary]) -or -not $Inventory.ContainsKey('Boosters')) { return $false }
+    $new = @()
+    foreach ($b in @($Inventory['Boosters'])) {
+        if (-not ($b -is [System.Collections.IDictionary])) { continue }
+        $type = [string]$b['ItemType']
+        if ($type -notmatch '^/Lotus/Types/Boosters/[A-Za-z0-9_]{1,80}$') { continue }
+        $to = ConvertTo-PantheonBoosterMs $b['ExpiryDate']
+        if ($to -le $SnapTime) { continue }
+        $new += @{ source = 'account'; type = $type; value = 0; since = $SnapTime; to = $to }
+    }
+    return (Add-PantheonBoosterSpans -Settings $Settings -Key $Key -New $new)
+}
+
 function Import-PantheonInventory {
     # Imports inventory text from a source ('aleca' or 'json'). Returns a result object; never throws for
     # bad input (the result says why it was refused) so callers can show the reason.
@@ -372,6 +467,8 @@ function Import-PantheonInventory {
     # time, else now. Missions are matched to snapshots by this time, not by when Pantheon imported.
     $syncTime = Get-PantheonInventorySyncTime -Inventory $inventory
     $snapTime = $(if ($syncTime -gt 0) { $syncTime } elseif ($SourceTime -gt 0) { $SourceTime } else { $now })
+    # (s57) The boosters and blessings running at this snapshot, for the missions' "boosted" (never stops an import).
+    try { [void](Update-PantheonBoosterLogFromInventory -Settings $Settings -Key $key -Inventory $inventory -SnapTime $snapTime) } catch { }
 
     # The active loadout; written into history only when it changed (P2).
     $loadout = Get-PantheonActiveLoadout -Inventory $inventory
@@ -482,4 +579,4 @@ function Set-PantheonAccountName {
 
 # Shared helpers reused by other sources (e.g. Pantheon.Profile.psm1) so every source derives the same
 # account key and writes files the same safe way.
-Export-ModuleMember -Function Import-PantheonInventory, Import-PantheonAlecaFile, Get-PantheonAlecaPath, Get-PantheonAccounts, Get-PantheonAccountFile, Get-PantheonAccountHistory, Set-PantheonAccountName, Unprotect-PantheonAlecaBytes, Get-PantheonAccountKey, New-PantheonSerializer, Get-PantheonAccountsRoot, Save-PantheonAccountList, Write-PantheonJsonFile, Read-PantheonJsonFile, Get-PantheonNowMsA, Get-PantheonActiveLoadout, Get-PantheonInventorySyncTime, Get-PantheonOid
+Export-ModuleMember -Function Get-PantheonBoosterLog, Add-PantheonBoosterSpans, Update-PantheonBoosterLogFromInventory, ConvertTo-PantheonBoosterMs, Import-PantheonInventory,Import-PantheonAlecaFile, Get-PantheonAlecaPath, Get-PantheonAccounts, Get-PantheonAccountFile, Get-PantheonAccountHistory, Set-PantheonAccountName, Unprotect-PantheonAlecaBytes, Get-PantheonAccountKey, New-PantheonSerializer, Get-PantheonAccountsRoot, Save-PantheonAccountList, Write-PantheonJsonFile, Read-PantheonJsonFile, Get-PantheonNowMsA, Get-PantheonActiveLoadout, Get-PantheonInventorySyncTime, Get-PantheonOid

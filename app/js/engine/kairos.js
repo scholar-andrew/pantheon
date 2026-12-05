@@ -110,6 +110,27 @@
     SNIPER_ONLY: 'Weapon Restriction: Sniper Only', RIFLE_ONLY: 'Weapon Restriction: Assault Rifle Only', MELEE_ONLY: 'Weapon Restriction: Melee Only', BOW_ONLY: 'Weapon Restriction: Bow Only' };
   function sortieCondition(code) { const c = String(code || '').replace(/^SORTIE_MODIFIER_/, ''); return CONDITIONS[c] || plainCode(c); }
   function bossName(code) { return BOSS[code] || SORTIE_BOSSES[code] || plainCode(code, /^SORTIE_BOSS_/); }
+  // (s57) An event's name as the game shows it. The world view keeps the last part of the event's language key
+  // ("HeatFissuresEventName"); the names are the game's, from WFCD's warframe-worldstate-data (data/languages.json,
+  // read 2026-12-04), keyed in lower case. A key not here reads as its words without "Event Name" ("Heat Fissures").
+  const EVENT_NAMES = { heatfissureseventname: 'Thermia Fractures', amalgameventname: 'Operation: Hostile Mergers', amalgameventscoreattackname: 'Operation: Hostile Mergers - Endurance',
+    deck12eventname: 'Operation: Buried Debts - Deck 12', deck12glyphhunteventname: 'Operation: Buried Debts', duvirimurmureventtitle: 'Operation: Eight Claw',
+    jadeshadowseventname: 'Operation: Belly of the Beast', kelaeventtitle: 'Operation: Rathuum', kelaeventbonustitle: 'Endless Rathuum', roadtotaueventname: 'Epoch Operation: Taubound',
+    shadowgraphereventname: 'Operation: Atramentum', tauprequeleventname: 'Operation: Blood of Perita', fomorianrevengebattlename: 'Balor Fomorian',
+    halloweennaberusname: 'Nights of Naberus', infestedplainsbountyname: 'Plague Star', valentinesfortunaname: 'Star Days', projectindextitle: 'Project Index',
+    projectindexendlesstitle: 'Project Index: Endurance', waroncorpustitle: 'War on Corpus', warongrineertitle: 'War on Grineer', waroninfestedtitle: 'War on Infested',
+    anniversary2017missiontitle: 'Gifts of the Lotus - Stolen!', eventalerttitle: 'Moonflesh Locus Detected' };
+  function eventName(code) {
+    const t = String(code || '').split('/').pop();
+    if (!t) return '';
+    const known = EVENT_NAMES[t.toLowerCase()];
+    if (known) return known;
+    const words = t.replace(/(Event)?(Name|Title)$/, '') || t;
+    return plainCode(words).replace(/_/g, ' ').trim();
+  }
+  // True when a name already says what it is ("Operation: …"), so a page does not add "Operation: " again.
+  function namesItsKind(name) { return /^(Epoch )?Operation\b|^Event\b/i.test(String(name || '')); }
+  // The same words as PantheonBoosters' EVENT_WORDS (app/js/engine/boosters.js), so a booster reads alike on every page.
   const BOOSTER = { GAMEPLAY_PICKUP_AMOUNT: 'resources picked up', GAMEPLAY_KILL_XP_AMOUNT: 'affinity', GAMEPLAY_MONEY_REWARD_AMOUNT: 'credits from missions', GAMEPLAY_MONEY_PICKUP_AMOUNT: 'credits picked up', GAMEPLAY_PICKUP_RATE: 'resource drop chance' };
   function boosterText(b) {
     const what = BOOSTER[b.type] || plainCode(b.type, /^GAMEPLAY_/).toLowerCase();
@@ -483,7 +504,7 @@
       const milestones = (g.interimGoals || []).map(function (at, i) {
         return { at: Number(at) || 0, share: goal > 0 ? clamp01((Number(at) || 0) / goal) : null, reached: count >= (Number(at) || 0), rewards: mark((g.interimRewards || [])[i]) };
       });
-      const name = (g.desc || g.tag || 'Event').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+      const name = eventName(g.desc || g.tag) || 'Event';
       return { id: g.id || '', name: name, tag: g.tag || '', node: g.node || '', faction: g.faction || '', personal: !!g.personal, clan: !!g.clan,
         from: g.from || 0, to: g.to || 0, timeShare: timeShare(g.from, g.to), count: g.count == null ? null : count, goal: goal || null,
         share: goal > 0 ? clamp01(count / goal) : null, health: g.healthPct == null ? null : clamp01(Number(g.healthPct)),
@@ -493,7 +514,7 @@
     return { invasions: invasions, alerts: alerts, goals: goals, projects: projects };
   }
 
-  const api = { missionType, MISSION_TYPES, factionName, sortieCondition, dayStart, weekStart, periodStart, periodEnd, span, cycles, timeline, upcoming, checklist, nightwaveActs, fromGame, isAdapter, alerts, agenda, weekPlan, progress, bossName, boosterText, plainCode, TASKS, INCURSIONS_PER_DAY };
+  const api = { missionType, MISSION_TYPES, factionName, sortieCondition, eventName, namesItsKind, dayStart, weekStart, periodStart, periodEnd, span, cycles, timeline, upcoming, checklist, nightwaveActs, fromGame, isAdapter, alerts, agenda, weekPlan, progress, bossName, boosterText, plainCode, TASKS, INCURSIONS_PER_DAY };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonKairos = api;
 })(typeof window !== 'undefined' ? window : globalThis);

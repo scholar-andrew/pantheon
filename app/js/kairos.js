@@ -44,7 +44,11 @@ function kairosRedraw() {
 function kairosNewId() { let s = 'own'; for (let i = 0; i < 12; i++) s += 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]; return s; }
 function kairosWhen(ms) { return new Date(ms).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
 function kairosIn(ms, now) { const s = PantheonKairos.span(ms - now); return s ? 'in ' + s : 'now'; }
-function kairosItemName(id) { return PantheonWatch.itemName(catalogueById, id); }
+// (s57) A reward the catalogue does not name gets PantheonNamer's guess (marked as one) before its code in words.
+function kairosItemName(id) {
+  if (!PantheonWatch.rowOf(catalogueById, id) && typeof guessedName === 'function') { const g = guessedName(PantheonWatch.plainId(id)); if (g) return g; }
+  return PantheonWatch.itemName(catalogueById, id);
+}
 function kairosNode(code) {
   if (!code) return '';
   if (!kairosNodes || kairosNodesFor !== gameFiles) {
@@ -124,7 +128,7 @@ function kairosProgressSection(world, now) {
   }
   for (const g of p.goals) {
     const ticks = g.milestones.filter(m => m.share != null).map(m => ({ share: m.share, reached: m.reached, title: m.at.toLocaleString() }));
-    const card = el('div', { class: 'prog-card' }, el('h3', {}, (g.personal ? 'Event: ' : 'Operation: ') + g.name + (kairosNode(g.node) ? ' (' + kairosNode(g.node) + ')' : '')));
+    const card = el('div', { class: 'prog-card' }, el('h3', {}, (PantheonKairos.namesItsKind(g.name) ? '' : g.personal ? 'Event: ' : 'Operation: ') + g.name + (kairosNode(g.node) ? ' (' + kairosNode(g.node) + ')' : '')));
     if (g.share != null) card.append(el('div', { class: 'sides' }, el('span', {}, (g.personal ? 'Score ' : 'Community ') + (g.count || 0).toLocaleString() + ' of ' + g.goal.toLocaleString()), el('span', {}, pctText(g.share))), kairosBar(g.share, g.name + ': progress', ticks));
     if (g.health != null) card.append(el('div', { class: 'sides' }, el('span', {}, 'Health left'), el('span', {}, pctText(g.health))), kairosBar(g.health, g.name + ': health left'));
     if (g.milestones.length) card.append(el('ul', { class: 'ms' }, ...g.milestones.map(m => el('li', {}, (m.reached ? '✓ ' : '○ ') + m.at.toLocaleString() + ': ', kairosRewardList(m.rewards)))));

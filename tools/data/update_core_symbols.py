@@ -50,6 +50,16 @@ HEADERS = ["Umbra", "Ashen", "Augur", "Boneblade", "Femur", "Gladiator", "Hawk",
            "Strain", "Synth", "Tek", "Vigilante"]
 WORLD_TABS = {"quests": "IconQuest(xWhite).png", "incursions": "IconLotus(xWhite).png", "invasions": "InvasionIcon(xWhite).png",
               "fissures": "VoidTearIcon(xWhite).png", "sortie": "Sortie(xWhite).png", "archon": "IconNarmer(xWhite).png"}
+# (s57) The game's own symbols for a running booster and a running Relay blessing (the owner: "use the correct icons
+# for blessings and boosters"). Boosters: the wiki's booster pages' icons, (xLight). Blessings: the wiki's
+# MasteryRankBlessing files, named as the game names the blessings' icons; Iceblade of Narin's is the cold one.
+BOOSTER_ICONS = {"affinity": "AffinityBooster(xLight).png", "credit": "CreditBooster(xLight).png",
+                 "resource": "ResourceBooster(xLight).png", "resourceChance": "ResourceDropChanceBooster(xLight).png",
+                 "modChance": "ModDropChanceBooster(xLight).png"}
+BLESSING_ICONS = {"affinity": "MasteryRankBlessingAffinityBooster.png", "credit": "MasteryRankBlessingCreditBooster.png",
+                  "resourceChance": "MasteryRankBlessingResourceBooster(xWhite).png", "damage": "MasteryRankBlessingBuffDamage.png",
+                  "health": "MasteryRankBlessingBuffHealth.png", "shield": "MasteryRankBlessingBuffShield.png",
+                  "narin": "MasteryRankBlessingColdBooster(xWhite).png"}
 WFCD = "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/"
 # DE's pictures: shipped name -> game id.
 DE_ITEMS = {
@@ -92,6 +102,10 @@ def wiki_files():
     # each running event's own picture: those three keep Pantheon's drawings (app/img/world).
     for tab, wname in WORLD_TABS.items():
         out["world-%s.png" % tab] = wname
+    for kind, wname in BOOSTER_ICONS.items():
+        out["booster-%s.png" % kind.lower()] = wname
+    for kind, wname in BLESSING_ICONS.items():
+        out["blessing-%s.png" % kind.lower()] = wname
     return out
 
 

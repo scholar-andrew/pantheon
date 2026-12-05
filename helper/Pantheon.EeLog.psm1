@@ -888,7 +888,8 @@ function Set-PantheonMissionAttribution {
     if ($todo.Count -eq 0) { return }
     $since = [long](($todo | ForEach-Object { [long]$_.startedAt } | Measure-Object -Minimum).Minimum)
     $snaps = @(Get-PantheonSnapshotTimeline -Settings $Settings -Key $Key -SinceMs $since)
-    $endOf = { param($m) $(if ($m.outcomeAt) { [long]$m.outcomeAt } elseif ($m.endedAt) { [long]$m.endedAt } else { [long]$m.startedAt }) }
+    $boostLog = $(try { Get-PantheonBoosterLog -Settings $Settings -Key $Key } catch { @{ startedAt = 0L; spans = @() } })   # (s57)
+    $endOf ={ param($m) $(if ($m.outcomeAt) { [long]$m.outcomeAt } elseif ($m.endedAt) { [long]$m.endedAt } else { [long]$m.startedAt }) }
     foreach ($m in $todo) {
         $start = [long]$m.startedAt; $end = & $endOf $m
         $before = @($snaps | Where-Object { $_.t -le $start } | Select-Object -Last 1)
@@ -897,6 +898,11 @@ function Set-PantheonMissionAttribution {
         $after = @($snaps | Where-Object { $_.t -ge [Math]::Max($start, $end - $script:AfterSlackMs) } | Select-Object -First 1)
         $set = { param($n, $v) $m | Add-Member -NotePropertyName $n -NotePropertyValue $v -Force }
         & $set 'snapshots' ([ordered]@{ before = $(if ($before.Count) { $before[0].t } else { $null }); after = $(if ($after.Count) { $after[0].t } else { $null }) })
+        # (s57) The boosters and blessings that covered it; a mission already judged keeps what it had when the log
+        # now knows less (an event the world state no longer lists is still in the log, so this is rare).
+        $boost = Get-PantheonMissionBoosts -Log $boostLog -Start $start -End $end -AfterSnapshot $(if ($after.Count) { $after[0].t } else { $null })
+        $had = Get-PantheonEeField $m 'boosted'
+        if (-not ($had -and @(Get-PantheonEeField $had 'list').Count -gt @($boost.list).Count)) { & $set 'boosted' $boost }
         if (-not $before.Count -or -not $after.Count) {
             & $set 'confidence' 'no-snapshot'; & $set 'windowMissions' 0; & $set 'changes' ([ordered]@{}); & $set 'xpGained' ([ordered]@{})
         } else {
@@ -943,6 +949,72 @@ function Set-PantheonMissionAttribution {
     }
 }
 
+# (s57) The boosters for everyone and the ones entered by hand, as spans for the booster log (Pantheon.Account):
+# the world state's GlobalUpgrades (cache/worldstate.json) and the settings file's `boosters` ({ kind, from, to }).
+function Get-PantheonOtherBoosterSpans {
+    param($Settings)
+    $out = @()
+    $ms = {
+        param($v)
+        if ($null -eq $v) { return 0L }
+        $d = $(if ($v.PSObject.Properties['$date']) { $v.'$date' } else { $v })
+        if ($d -and $d.PSObject.Properties['$numberLong']) { $d = $d.'$numberLong' }
+        $n = 0L; if ([long]::TryParse([string]$d, [ref]$n) -and $n -gt 0) { return $n }; return 0L
+    }
+    $wsPath = Join-Path (Join-Path $Settings.DataRoot 'cache') 'worldstate.json'
+    if (Test-Path -LiteralPath $wsPath) {
+        try { $ws = [IO.File]::ReadAllText($wsPath, $script:EeUtf8) | ConvertFrom-Json } catch { $ws = $null }
+        if ($ws -and $ws.PSObject.Properties['GlobalUpgrades']) {
+            foreach ($g in @($ws.GlobalUpgrades | Where-Object { $_ } | Select-Object -First 20)) {
+                $type = $(if ($g.PSObject.Properties['UpgradeType']) { [string]$g.UpgradeType } else { '' })
+                if ($type -notmatch '^[A-Z0-9_]{3,60}$') { continue }
+                $value = 0.0; if ($g.PSObject.Properties['Value']) { [void][double]::TryParse([string]$g.Value, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$value) }
+                if ($value -lt 0 -or $value -gt 1000) { $value = 0.0 }
+                $from = & $ms $(if ($g.PSObject.Properties['Activation']) { $g.Activation } else { $null })
+                $to = & $ms $(if ($g.PSObject.Properties['ExpiryDate']) { $g.ExpiryDate } else { $null })
+                if ($from -gt 0 -and $to -gt $from) { $out += @{ source = 'event'; type = $type; value = $value; since = $from; to = $to } }
+            }
+        }
+    }
+    $root = $(if ($Settings.PSObject.Properties['ConfigRoot']) { $Settings.ConfigRoot } elseif ($Settings -is [System.Collections.IDictionary] -and $Settings.Contains('ConfigRoot')) { $Settings['ConfigRoot'] } else { $null })
+    $setPath = $(if ($root) { Join-Path $root 'settings.json' } else { $null })
+    if ($setPath -and (Test-Path -LiteralPath $setPath)) {
+        try { $saved = [IO.File]::ReadAllText($setPath, $script:EeUtf8) | ConvertFrom-Json } catch { $saved = $null }
+        if ($saved -and $saved.PSObject.Properties['boosters']) {
+            foreach ($b in @($saved.boosters | Where-Object { $_ } | Select-Object -First 10)) {
+                if (-not $b.PSObject.Properties['kind'] -or [string]$b.kind -notmatch '^[A-Za-z]{3,20}$') { continue }
+                $from = 0L; $to = 0L
+                if (-not [long]::TryParse([string]$b.from, [ref]$from) -or -not [long]::TryParse([string]$b.to, [ref]$to)) { continue }
+                if ($from -gt 0 -and $to -gt $from) { $out += @{ source = 'own'; type = [string]$b.kind; value = 2; since = $from; to = $to } }
+            }
+        }
+    }
+    return $out
+}
+
+function Get-PantheonMissionBoosts {
+    # Which boosters covered a mission, from the booster log: @{ known; list = @(@{ source; type; value; whole }) }.
+    # A booster counts when it ran at the mission's end (as the game pays a Credit Booster), or ran out during it
+    # (whole = $false). An account booster is taken as running at the end when the first snapshot after the mission
+    # (or a minute after its end, with none) already showed it. `known`: the log began before the mission, so an empty
+    # list means none was running; a mission from before the log is not judged.
+    param($Log, [long]$Start, [long]$End, $AfterSnapshot)
+    $limit = $(if ($AfterSnapshot) { [Math]::Max([long]$AfterSnapshot, $End + 60000) } else { $End + 60000 })
+    $list = @(); $seen = @{}
+    foreach ($s in @($Log.spans | Sort-Object { [long]$_.to } -Descending)) {
+        $since = [long]$s.since; $to = [long]$s.to; $src = [string]$s.source
+        $atEnd = ($to -gt $End) -and ($(if ($src -eq 'account') { $since -le $limit } else { $since -le $End }))
+        $ranOut = ($to -gt $Start) -and ($to -le $End) -and ($since -le $End)
+        if (-not $atEnd -and -not $ranOut) { continue }
+        $k = $src + '|' + [string]$s.type
+        if ($seen.ContainsKey($k)) { continue }
+        $seen[$k] = $true
+        $whole = $atEnd -and ($src -eq 'account' -or $since -le $Start)
+        $list += [ordered]@{ source = $src; type = [string]$s.type; value = $(if ($s.PSObject.Properties['value']) { [double]$s.value } else { 0 }); whole = [bool]$whole }
+    }
+    return [ordered]@{ known = ([long]$Log.startedAt -gt 0 -and [long]$Log.startedAt -le $Start); list = @($list) }
+}
+
 function Update-PantheonMissionLedger {
     # Writes every account's missions from its EE.log sessions into its ledger (adding new ones, replacing ones
     # that changed). Returns how many missions the ledgers hold in all.
@@ -969,7 +1041,7 @@ function Update-PantheonMissionLedger {
                 $rec = ConvertTo-PantheonMissionRecord -Session $s -Activity $a
                 $fresh = ($rec | ConvertTo-Json -Depth 8 -Compress) | ConvertFrom-Json
                 if ($objs.Contains($rec.id)) {
-                    foreach ($f in 'snapshots', 'confidence', 'windowMissions', 'changes', 'xpGained', 'loadout') {
+                    foreach ($f in 'snapshots', 'confidence', 'windowMissions', 'changes', 'xpGained', 'loadout', 'boosted') {
                         if ($objs[$rec.id].PSObject.Properties[$f]) { $fresh | Add-Member -NotePropertyName $f -NotePropertyValue $objs[$rec.id].$f -Force }
                     }
                     $oldReward = Get-PantheonEeField (Get-PantheonEeField $objs[$rec.id] 'invasion') 'reward'
@@ -991,6 +1063,8 @@ function Update-PantheonMissionLedger {
             if ($sk -and $inSession.ContainsKey($sk) -and $inSession[$sk] -notcontains $id) { Set-PantheonMissionCheck -Mission $o -Rule 'orphan' -Action 'doubt' -Text 'Its play session, read again, no longer shows this mission; kept as it was first read.' }
             else { Set-PantheonMissionCheck -Mission $o -Rule 'orphan' }
         }
+        # (s57) Event boosters and the ones entered by hand into the booster log, before the missions are judged.
+        try { [void](Add-PantheonBoosterSpans -Settings $Settings -Key $key -New @(Get-PantheonOtherBoosterSpans -Settings $Settings)) } catch { }
         Set-PantheonMissionAttribution -Settings $Settings -Key $key -Missions @($objs.Values)
         Test-PantheonMissionCredits -Missions @($objs.Values)
         foreach ($id in @($objs.Keys)) {
@@ -1011,4 +1085,4 @@ function Update-PantheonMissionLedger {
     return $total
 }
 
-Export-ModuleMember -Function ConvertFrom-PantheonEeLog, Update-PantheonEeLogRead, Get-PantheonEeSessions, Get-PantheonEeSessionsForAccount, Get-PantheonEeLogPath, Get-PantheonAccountDisplayName, Get-PantheonMissionUsage, Get-PantheonMissions, Update-PantheonMissionLedger, Set-PantheonMissionAttribution, Get-PantheonSnapshotTimeline, Get-PantheonEeInvasionRewards, Set-PantheonMissionInvasionReward, Get-PantheonEeEvidence, Update-PantheonEeReread, Repair-PantheonEeActivities, Test-PantheonMissionCredits, Get-PantheonEePlaceFamily, Set-PantheonMissionCheck
+Export-ModuleMember -Function Get-PantheonMissionBoosts, Get-PantheonOtherBoosterSpans, ConvertFrom-PantheonEeLog, Update-PantheonEeLogRead, Get-PantheonEeSessions, Get-PantheonEeSessionsForAccount, Get-PantheonEeLogPath, Get-PantheonAccountDisplayName, Get-PantheonMissionUsage, Get-PantheonMissions, Update-PantheonMissionLedger, Set-PantheonMissionAttribution, Get-PantheonSnapshotTimeline, Get-PantheonEeInvasionRewards, Set-PantheonMissionInvasionReward, Get-PantheonEeEvidence, Update-PantheonEeReread, Repair-PantheonEeActivities, Test-PantheonMissionCredits, Get-PantheonEePlaceFamily, Set-PantheonMissionCheck

@@ -12,17 +12,23 @@ const boosterState = {
   pinned: false,    // the list was opened by a click and stays open
   problem: '',      // why the last save did not work, in plain words
   form: { kind: 'affinity', amount: '3', unit: 'days' },
+  openInfo: new Set(),   // (s57) the rows opened to show what the booster gives and how it works
+
   tick: null, wake: null, saving: false, started: false
 };
 
-// A booster's picture from the game, and when it cannot be had (not in DE's list, no connection) a round mark with
-// two letters instead.
+// A booster's or blessing's symbol as the game shows a running one (s57: shipped with Pantheon), else the market's
+// picture of the booster, and when neither can be had a round mark with two letters instead.
 function boosterMark(row, size) {
-  const fallback = () => el('span', { class: 'booster-mark booster-mark-' + size + ' booster-k-' + (row.kind || 'event'), 'aria-hidden': 'true' }, row.short || '2×');
-  const src = row.picture ? PantheonPictures.pictureUrl(row.picture) : null;
+  const fallback = () => el('span', { class: 'booster-mark booster-mark-' + size + ' booster-k-' + (row.blessing ? 'blessing' : row.kind || 'event'), 'aria-hidden': 'true' }, row.short || '2×');
+  const market = row.picture ? PantheonPictures.pictureUrl(row.picture) : null;
+  const src = row.icon || market;
   if (!src) return fallback();
-  const img = el('img', { class: 'booster-pic booster-pic-' + size, src, alt: '', decoding: 'async' });
-  img.addEventListener('error', () => { if (img.parentNode) img.replaceWith(fallback()); }, { once: true });
+  const img = el('img', { class: 'booster-pic booster-pic-' + size + (row.blessing ? ' booster-blessing' : ''), src, alt: '', decoding: 'async' });
+  img.addEventListener('error', () => {
+    if (!img.parentNode) return;
+    if (market && img.getAttribute('src') !== market) img.setAttribute('src', market); else img.replaceWith(fallback());
+  });
   return img;
 }
 
@@ -56,7 +62,24 @@ async function boosterLoadWorld() {
   if (typeof worldTabsDraw === 'function') worldTabsDraw();   // the world state tabs beside the icon read the same view
 }
 
-function boosterRows() { return PantheonBoosters.active(boosterState.world, boosterState.own, Date.now()); }
+// (s57) The account copy's boosters and blessings (buildAccount's `boosters`), or none while no account is loaded.
+function boosterAccount() { return typeof account !== 'undefined' && account && Array.isArray(account.boosters) ? account.boosters : []; }
+function boosterRows() { return PantheonBoosters.active(boosterState.world, boosterState.own, Date.now(), boosterAccount()); }
+
+// (s57, the owner: "collapsed by default, just the title") A row shows the booster's or blessing's name only; a
+// click on it opens what it gives and how it works. Which rows are open is kept across the panel's redraws.
+function boosterWhat(r) {
+  const key = r.source + '|' + (r.code || r.kind);
+  const more = el('span', { class: 'booster-more' },
+    el('span', { class: 'dim no-names' }, r.source === 'event' ? r.gives : r.source === 'account' ? r.gives + (r.blessing ? ' · a Relay blessing' : ' · yours') : r.gives + ' · yours, entered by you'),
+    r.how ? el('span', { class: 'dim booster-how' }, r.how) : null);
+  const info = el('details', { class: 'booster-what' },
+    el('summary', { class: 'no-names' }, el('b', {}, r.name)),   // "Iceblade of Narin", "Affinity Blessing": a name, not words to link
+    more);
+  if (boosterState.openInfo.has(key)) info.open = true;
+  info.addEventListener('toggle', () => { if (info.open) boosterState.openInfo.add(key); else boosterState.openInfo.delete(key); });
+  return info;
+}
 
 // The panel's list and form, built anew on every change; the time-left cells are then kept current by boosterTick.
 function boosterPanel(rows) {
@@ -65,7 +88,7 @@ function boosterPanel(rows) {
   for (const r of rows) {
     list.append(el('li', { class: 'booster-row booster-from-' + r.source },
       boosterMark(r, 'm'),
-      el('span', { class: 'booster-what' }, el('b', {}, r.name), el('span', { class: 'dim' }, r.source === 'event' ? r.gives : r.gives + ' · yours, entered by you')),
+      boosterWhat(r),
       el('span', { class: 'booster-left', 'data-to': String(r.to || 0) }, r.left == null ? 'no end given' : B.leftText(r.left)),
       r.source === 'own'
         ? el('button', { class: 'booster-x', type: 'button', title: 'Remove this booster', 'aria-label': 'Remove ' + r.name, onclick: async () => { await boosterSave(B.remove(boosterState.own, r.kind, Date.now())); boosterDraw(); } }, '×')
@@ -84,12 +107,12 @@ function boosterPanel(rows) {
   };
   const form = el('form', { class: 'booster-form', onsubmit: e => { e.preventDefault(); addIt(); } },
     el('h3', {}, 'Add a booster of yours'),
-    el('p', { class: 'dim' }, 'Pantheon can\'t see your own boosters, so tell it what you started and how long is left. Adding the same booster again adds its time, as in the game.'),
+    el('p', { class: 'dim' }, 'Pantheon reads your boosters and blessings from your account, as AlecaFrame last saw it. A booster you started since then shows after AlecaFrame reads your account again; to see it now, tell Pantheon what you started and how long is left. Adding the same booster again adds its time, as in the game.'),
     el('div', { class: 'booster-fields' }, kind, amount, unit, el('button', { class: 'btn btn-main', type: 'submit' }, 'Add')),
     boosterState.problem ? el('p', { class: 'booster-problem', role: 'alert' }, boosterState.problem) : null);
   return el('div', { class: 'booster-panel', id: 'boosterPanel', role: 'group', 'aria-label': 'Boosters' },
     el('h2', {}, 'Boosters'), list, form,
-    el('p', { class: 'dim booster-foot' }, 'Event boosters come from the game\'s live info and are on for everyone.'));
+    el('p', { class: 'dim booster-foot' }, 'Event boosters come from the game\'s live info and are on for everyone. A Relay blessing gives 25% more for 3 hours; given again, its 3 hours start over.'));
 }
 
 function boosterDraw() {
@@ -142,7 +165,7 @@ function boosterSchedule() {
   if (running && !boosterState.tick) boosterState.tick = setInterval(boosterTick, 1000);
   if (!running && boosterState.tick) { clearInterval(boosterState.tick); boosterState.tick = null; }
   clearTimeout(boosterState.wake);
-  const at = B.nextChange(boosterState.world, boosterState.own, now);
+  const at = B.nextChange(boosterState.world, boosterState.own, now, boosterAccount());
   if (at && !running) boosterState.wake = setTimeout(boosterDraw, Math.min(Math.max(at - now + 500, 1000), 6 * 3600000));
 }
 

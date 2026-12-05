@@ -709,6 +709,78 @@
    "url": "https://wiki.warframe.com/images/Sortie%28xWhite%29.png?57ac4",
    "bytes": 1016,
    "sha256": "cff44d2f7b7178f3dfce426fab2649e3b160c220280c1c60ac62b711ea2a6865"
+  },
+  "booster-affinity.png": {
+   "source": "WARFRAME Wiki, File:AffinityBooster(xLight).png",
+   "url": "https://wiki.warframe.com/images/AffinityBooster%28xLight%29.png?1e12d",
+   "bytes": 65844,
+   "sha256": "280ac49904d4922766693a9b38bf4241a4412f7cee4e8d84c8ff3c91c7e62957"
+  },
+  "booster-credit.png": {
+   "source": "WARFRAME Wiki, File:CreditBooster(xLight).png",
+   "url": "https://wiki.warframe.com/images/CreditBooster%28xLight%29.png?0be61",
+   "bytes": 46526,
+   "sha256": "1f2290773002e64136191d32a1b64266d701825ef7fd0221e59687371355a0a8"
+  },
+  "booster-modchance.png": {
+   "source": "WARFRAME Wiki, File:ModDropChanceBooster(xLight).png",
+   "url": "https://wiki.warframe.com/images/ModDropChanceBooster%28xLight%29.png?f32fb",
+   "bytes": 75621,
+   "sha256": "424188be65a2f7fe58a9b5bf9cbd4f584486090880f5b939faec23813cf90d83"
+  },
+  "booster-resource.png": {
+   "source": "WARFRAME Wiki, File:ResourceBooster(xLight).png",
+   "url": "https://wiki.warframe.com/images/ResourceBooster%28xLight%29.png?a2547",
+   "bytes": 58921,
+   "sha256": "c6e1f9c308d30d6b441f7e04c70063e331fea9072c52005d8098114895646f36"
+  },
+  "booster-resourcechance.png": {
+   "source": "WARFRAME Wiki, File:ResourceDropChanceBooster(xLight).png",
+   "url": "https://wiki.warframe.com/images/ResourceDropChanceBooster%28xLight%29.png?b05a3",
+   "bytes": 60425,
+   "sha256": "b0cfa1ca409e53a818bcb64f8ce8c158fc06fd507155d073a53b638e82921756"
+  },
+  "blessing-affinity.png": {
+   "source": "WARFRAME Wiki, File:MasteryRankBlessingAffinityBooster.png",
+   "url": "https://wiki.warframe.com/images/MasteryRankBlessingAffinityBooster.png?57d9c",
+   "bytes": 37455,
+   "sha256": "1619f2780e698cd6980e71b48f11d204a8ed781476e19950dcb52237f6fe318b"
+  },
+  "blessing-credit.png": {
+   "source": "WARFRAME Wiki, File:MasteryRankBlessingCreditBooster.png",
+   "url": "https://wiki.warframe.com/images/MasteryRankBlessingCreditBooster.png?ee6c0",
+   "bytes": 45240,
+   "sha256": "60c2053f764307a701855f0e5ac94d724998b5c0049648fe2bc153db76c103ef"
+  },
+  "blessing-damage.png": {
+   "source": "WARFRAME Wiki, File:MasteryRankBlessingBuffDamage.png",
+   "url": "https://wiki.warframe.com/images/MasteryRankBlessingBuffDamage.png?b3293",
+   "bytes": 13103,
+   "sha256": "edde4be92b2a5ab312cd4a344c330c73fcaf9cfa40e5fd1eaa9fc0b70869ebe7"
+  },
+  "blessing-health.png": {
+   "source": "WARFRAME Wiki, File:MasteryRankBlessingBuffHealth.png",
+   "url": "https://wiki.warframe.com/images/MasteryRankBlessingBuffHealth.png?912b6",
+   "bytes": 9263,
+   "sha256": "aec0fb5b7a0ee73bf0eae4456105dc6b5e6c0cf7c3a70f2945222b867b8394b5"
+  },
+  "blessing-narin.png": {
+   "source": "WARFRAME Wiki, File:MasteryRankBlessingColdBooster(xWhite).png",
+   "url": "https://wiki.warframe.com/images/MasteryRankBlessingColdBooster%28xWhite%29.png?d55e1",
+   "bytes": 46556,
+   "sha256": "935b4dab167bfa824e582ab5589e74211dfe6e5c7ffaedeadc79a441893f8e6e"
+  },
+  "blessing-resourcechance.png": {
+   "source": "WARFRAME Wiki, File:MasteryRankBlessingResourceBooster(xWhite).png",
+   "url": "https://wiki.warframe.com/images/MasteryRankBlessingResourceBooster%28xWhite%29.png?e8271",
+   "bytes": 34671,
+   "sha256": "2fa1be86cdb9ec7894173db9c57f4207c919a5e0d0926351cdd00e95821eaf98"
+  },
+  "blessing-shield.png": {
+   "source": "WARFRAME Wiki, File:MasteryRankBlessingBuffShield.png",
+   "url": "https://wiki.warframe.com/images/MasteryRankBlessingBuffShield.png?6dc98",
+   "bytes": 14945,
+   "sha256": "a5e501b63d389dae24591efa5ee04fd33b347c9f96c296b9c97986849be21e81"
   }
  },
  "missing": [

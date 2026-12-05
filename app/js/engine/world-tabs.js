@@ -80,6 +80,7 @@
   const K_ = () => (typeof window !== 'undefined' ? window.PantheonKairos : null);
   function factionName(code) { const K = K_(); return K && K.factionName ? K.factionName(code) : plain(code, /^FC_/); }
   function conditionName(code) { const K = K_(); return K && K.sortieCondition ? K.sortieCondition(code) : plain(code, /^SORTIE_MODIFIER_/); }
+  function eventName(code) { const K = K_(); return K && K.eventName ? K.eventName(code) : plain(String(code || '').split('/').pop()); }
   function bossOf(code) { const K = K_(); return K && K.bossName ? K.bossName(code) : plain(code, /^SORTIE_BOSS_/); }
   function missionWord(word) { const K = typeof window !== 'undefined' ? window.PantheonKairos : null, key = 'MT_' + String(word || '').trim().toUpperCase().replace(/\s+/g, '_'); return K && K.MISSION_TYPES && K.MISSION_TYPES[key] ? K.MISSION_TYPES[key] : word; }
   function running(from, to, now) { return !(Number(from) > now) && !(Number(to) > 0 && Number(to) <= now); }
@@ -126,7 +127,7 @@
       const goal = Number(g.goal) || 0, count = Number(g.count) || 0;
       const share = goal > 0 ? clamp01(count / goal) : g.healthPct != null ? clamp01(Number(g.healthPct)) : null;
       const words = share == null ? '' : goal > 0 ? pct(share) + ' done' : pct(share) + ' left';
-      return row(plain(g.desc || g.tag || 'Event'), [g.node ? node(g.node) : '', words, rewards(g.rewards)].filter(Boolean).join(' · '), { to: Number(g.to) || 0, bar: share });
+      return row(eventName(g.desc || g.tag) || 'Event',[g.node ? node(g.node) : '', words, rewards(g.rewards)].filter(Boolean).join(' · '), { to: Number(g.to) || 0, bar: share });
     });
 
     // Quests the account has not finished, the started ones first.
