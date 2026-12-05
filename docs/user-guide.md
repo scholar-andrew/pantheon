@@ -169,7 +169,23 @@ Pantheon's live check (coming) reads Warframe's screen: the enemy's health bar, 
 - It saves frames (full-size screenshots of the Warframe window), the status icons it caught (small pictures) and a log of what it read in `%LOCALAPPDATA%\Pantheon\trainer\<date-time>\`, and your icon answers in `reviewed-glyphs.json` there. It stops saving frames after 3,000 per session or when the folder reaches 5 GB (it keeps logging). Delete the folder any time; nothing is sent anywhere.
 
 ## Muninn (your account)
-Open **All pages**, then **Muninn**. The page has six tabs, each a whole view: **Overview** (how the account is loaded, Mastery Rank, credits), **Arsenal** (everything you own, by kind, with a filter), **Mods and Rivens**, **Resources**, **Helminth and Focus**, and **Standing and Intrinsics**.
+Open **All pages**, then **Muninn**. The page has nine tabs, each a whole view: **Overview** (how the account is loaded, Mastery Rank, credits), **Arsenal** (everything you own, by kind, with a filter), **Mods and Rivens**, **Resources**, **Foundry**, **Void Relics**, **Nightwave**, **Helminth and Focus**, and **Standing and Intrinsics**.
+
+**Nightwave** looks like the game's Acts screen. It has your season, rank and standing, the tier row of rewards, and this week's acts with what is done. **CRED OFFERINGS** opens the Nightwave shop in Ebisu.
+
+The **Helminth and Focus** tab starts with the game's Helminth screen:
+- **HELMINTH:** the abilities it can infuse (locked ones dimmed, the ones in use marked), the six secretions and this
+  week's Invigorations.
+- **ARCHON SHARDS:** a Warframe's five shard slots with their bonuses (pick the Warframe), and the shards you hold per
+  colour.
+
+**Foundry** and **Void Relics** look like the game's own screens:
+- **Foundry:** every blueprint you own as a card, with what it takes against what you have, the credits and time,
+  and whether you can build it. It has the game's tabs, search and sorts.
+- **Void Relics:** the relics you own, with their counts and eras. Pick one to see its rewards, each with its chance
+  at the refinement you choose, how many you own and its Ducats.
+
+Pantheon only shows these. Build and refine in the game.
 - If AlecaFrame is installed and you've played since it started, Pantheon reads its inventory file automatically and again whenever it changes. **Read AlecaFrame now** reads it at once; **Turn AlecaFrame reading off** stops it.
 - Without AlecaFrame, choose an inventory JSON file under **Or import an inventory JSON file**.
 - Several accounts on one PC are kept apart; pick one in the **Account** list and use **Rename** to name it.

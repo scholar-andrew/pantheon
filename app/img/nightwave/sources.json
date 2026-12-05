@@ -1,0 +1,58 @@
+{
+    "_licence":  "Game art (c) Digital Extremes. Captured from the game\u0027s own Nightwave screens on 2026-12-05 (session s57) and cut out for Pantheon\u0027s Nightwave screen; Pantheon is free and non-commercial.",
+    "source":  "Warframe, NIGHTWAVE / ACTS (the act-kind icons, the standing mark, the lock, the tier wings, the season emblem, the sound-wave strip, the Nightwave logo) and CRED OFFERINGS (the Cred mark); the glyphs with their dark background keyed out",
+    "files":  {
+                  "cred.png":  {
+                                   "bytes":  1602,
+                                   "sha256":  "70ced3501ad6eb7b1a13403723637803264def68a90391170cc2d95ec5f2f595"
+                               },
+                  "kind-daily.png":  {
+                                         "bytes":  1697,
+                                         "sha256":  "a551d0732e0f1ad1c488471598ac3401cce3adbccb3c025409caf790753cb9e6"
+                                     },
+                  "kind-elite.png":  {
+                                         "bytes":  2745,
+                                         "sha256":  "ab01fd0981c94cc12ec3c27eae229b4bb63e66179987202a77ac0970c48fdb1c"
+                                     },
+                  "kind-weekly.png":  {
+                                          "bytes":  2040,
+                                          "sha256":  "597bc095a72cdb7b437979721c754db0b696ec05f881bdf3e856a4055d8b9e83"
+                                      },
+                  "lock.png":  {
+                                   "bytes":  842,
+                                   "sha256":  "927035d0e013b7ee4a024c6854e83710f667798de7c5be0364a74d41dcbf579c"
+                               },
+                  "logo.png":  {
+                                   "bytes":  21831,
+                                   "sha256":  "14d7f079d5640ec1615350e4cc9b52e2c7e33c11d385b1c8196d4c5c792de6ee"
+                               },
+                  "season-emblem.png":  {
+                                            "bytes":  4403,
+                                            "sha256":  "23d607602656ba2d45c70a33c1b66a7541de4b53b2033ab51c18c35ea63310ea"
+                                        },
+                  "standing.png":  {
+                                       "bytes":  1549,
+                                       "sha256":  "82bc934e93843413fdf49e24f283ff0ed5088e15e9305bdb3e00aad05214c1a0"
+                                   },
+                  "wave.png":  {
+                                   "bytes":  64073,
+                                   "sha256":  "8545f2ae767c4c59a783caf73306b5f2e9ece8018836ab7a12fa6e6b01d0402c"
+                               },
+                  "wings-left-gold.png":  {
+                                              "bytes":  8731,
+                                              "sha256":  "7355c49fb98014442d1578407912d1da09975e1b86d617a0d28c1809d5c624f4"
+                                          },
+                  "wings-left-red.png":  {
+                                             "bytes":  8825,
+                                             "sha256":  "f9e8890fe1b9e6204eef8798ec3f30562a81ca82a4045f4b8555265743207a19"
+                                         },
+                  "wings-right-gold.png":  {
+                                               "bytes":  7050,
+                                               "sha256":  "5fb5d1e6b5fe898d445d214fabfe863df0c14def9a892b7b3154e18ffd49d6a7"
+                                           },
+                  "wings-right-red.png":  {
+                                              "bytes":  7426,
+                                              "sha256":  "1c8f33bdfa33873410a9abe2003cb6d927d95b108ffffd7c4f2df2901fb2691e"
+                                          }
+              }
+}

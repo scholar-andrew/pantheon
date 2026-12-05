@@ -1209,6 +1209,8 @@ function renderMuninn() {
   if (C1 && groupRows.length) tab.overview.push(el('section', { class: 'section' }, el('h2', {}, 'What you own'), C1.stackedBars(groupRows, { label: 'What you own, by kind, mastered and not' }),
     el('p', { class: 'dim' }, 'Every piece of gear you own, by kind. The Arsenal tab shows each one.')));
   const sl = sourcesLine(); if (sl) tab.overview.push(sl);
+  // (s57, Plan 36) The game's Helminth screen (its HELMINTH and ARCHON SHARDS tabs) first, then Pantheon's own panels.
+  if (typeof helminthScreen === 'function') tab.helminth.push(el('section', { class: 'section' }, helminthScreen(() => show('muninn'))));
   tab.helminth.push(helminthPanel(s.helminth));
   tab.helminth.push(C1 && s.focus.points.length
     ? el('section', { class: 'section' }, el('h2', {}, 'Focus'), C1.bars(s.focus.points.map(p => ({ label: p.school + (p.school === s.focus.active ? ' (active)' : ''), value: p.points, text: p.points.toLocaleString() + ' points' })), { label: 'Focus points by school' }))
@@ -1303,6 +1305,10 @@ function renderMuninn() {
     { id: 'arsenal', label: 'Arsenal', count: account.arsenal.length, draw: () => tab.arsenal },
     { id: 'mods', label: 'Mods and Rivens', draw: () => tab.mods },
     { id: 'resources', label: 'Resources', draw: () => tab.resources },
+    // (s57, Plan 36) The game's Foundry and Void Relics screens, as seen in the running game (app/js/game-screens.js).
+    { id: 'foundry', label: 'Foundry', draw: () => typeof foundryScreen === 'function' ? [foundryScreen(() => show('muninn'))] : [] },
+    { id: 'relics', label: 'Void Relics', draw: () => typeof relicScreen === 'function' ? [relicScreen(() => show('muninn'))] : [] },
+    { id: 'nightwave', label: 'Nightwave', draw: () => typeof nightwaveScreen === 'function' ? [nightwaveScreen(() => show('muninn'))] : [] },
     { id: 'helminth', label: 'Helminth and Focus', draw: () => tab.helminth },
     { id: 'standing', label: 'Standing and Intrinsics', draw: () => tab.standing }
   ]));

@@ -1,0 +1,50 @@
+{
+    "_licence":  "Game art (c) Digital Extremes. Captured from the game\u0027s own Helminth screens on 2026-12-05 (session s57) and cut out for Pantheon\u0027s Helminth screen; Pantheon is free and non-commercial.",
+    "source":  "Warframe, Helminth: INFUSE ABILITY (the Metamorphosis emblem, the eye, the Invigorations emblem) and ARCHON SHARDS (the six colour emblems, the Coalescent and Ascent Fusion buttons); the glyphs with their dark background keyed out",
+    "files":  {
+                  "eye.png":  {
+                                  "bytes":  3474,
+                                  "sha256":  "9ad65d6c258dd30295cbd4c77ba34c3e79ef935669061e70d822c327df7dbd96"
+                              },
+                  "fusion-ascent.png":  {
+                                            "bytes":  20563,
+                                            "sha256":  "4c60460e0ab62504bf08cbabdac195ace196d566fc58e57f16cab53f78877ada"
+                                        },
+                  "fusion-coalescent.png":  {
+                                                "bytes":  20562,
+                                                "sha256":  "9636d12d6905cf3847e0fb9777e7d888606ee5f4fd943dd2536492ab288daa78"
+                                            },
+                  "invigoration-emblem.png":  {
+                                                  "bytes":  5474,
+                                                  "sha256":  "606340e805c31f27fcd90b66682e4f08839bc258074b0ee0edc3d1df6feaff0b"
+                                              },
+                  "metamorphosis.png":  {
+                                            "bytes":  28402,
+                                            "sha256":  "c5ffe1fbb16143b4dc25a40fdf02433c8c2cbfd219bdd137f1cbe4ed5056b372"
+                                        },
+                  "shard-emblem-amber.png":  {
+                                                 "bytes":  4255,
+                                                 "sha256":  "089759282f5bee05051fc6182f52be7023146a0a0cdfbb23be0fb8ae651c6ea3"
+                                             },
+                  "shard-emblem-azure.png":  {
+                                                 "bytes":  3855,
+                                                 "sha256":  "b1a4ae1a0665cc590862c5e91aca54aa826f1fb311954c759075caa3753a5e61"
+                                             },
+                  "shard-emblem-crimson.png":  {
+                                                   "bytes":  3824,
+                                                   "sha256":  "2528ba682488e0252a293c2c94e9ae040e479154fdd35affc7f8e62015a31df8"
+                                               },
+                  "shard-emblem-emerald.png":  {
+                                                   "bytes":  4023,
+                                                   "sha256":  "9436e00ad993d98a4252c05860916815d91acc95360cba5aebc972fe526ae49b"
+                                               },
+                  "shard-emblem-topaz.png":  {
+                                                 "bytes":  3719,
+                                                 "sha256":  "4f31b264c3fe20f376ee194e1ccdb28da2ce41c271441537b5f36a6c0440f7f1"
+                                             },
+                  "shard-emblem-violet.png":  {
+                                                  "bytes":  3800,
+                                                  "sha256":  "533ed35a937ef962e3d90b1507b71eb0cc16040f8f95460c504f4454aba6fa9f"
+                                              }
+              }
+}

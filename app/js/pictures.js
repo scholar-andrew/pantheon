@@ -73,7 +73,23 @@ function pictureImg(src, size, label) {
   return img;
 }
 // The game's picture of a thing by its DE id. size: 's' (24 px), 'm' (48), 'l' (96) or 'xl' (192).
-function itemPicture(id, size, label) { return pictureImg(PantheonPictures.pictureUrl(id), size || 'm', label); }
+// (s57, the owner: "Fix the icons for the arcanes, they're missing their backgrounds") An arcane is drawn as the game
+// draws it: its symbol on the device of its rarity (arcanePicture in blocks.js), sized as the picture would be.
+function itemPicture(id, size, label) {
+  const sz = size || 'm', row = pictureArcaneRow(id);
+  if (row && typeof arcanePicture === 'function') {
+    return el('span', { class: 'pic pic-' + sz + ' pic-arcane', role: 'img', 'aria-label': label || row.name || '', title: label || '' }, arcanePicture(row.entry, { s: 24, m: 48, l: 96, xl: 192 }[sz] || 48));
+  }
+  return pictureImg(PantheonPictures.pictureUrl(id), sz, label);
+}
+// The catalogue row of an arcane by its id (any form of it), or null for anything else.
+function pictureArcaneRow(id) {
+  try {
+    if (!id || typeof catalogueById === 'undefined' || !catalogueById || typeof PantheonWatch === 'undefined') return null;
+    const row = PantheonWatch.rowOf(catalogueById, id);
+    return row && row.category === 'Arcane' && row.entry ? row : null;
+  } catch (e) { return null; }
+}
 // A core item picture: 'forma', 'catalyst', 'reactor', 'exilusWarframe', ... (PantheonPictures.ITEMS).
 function coreItem(name, size, label) { return pictureImg(PantheonPictures.itemUrl(name), size || 's', label); }
 // The polarity's own symbol, in the text colour around it (a CSS mask); nothing for no polarity.

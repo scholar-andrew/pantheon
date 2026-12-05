@@ -1,5 +1,58 @@
 # Version history
 
+## 0.1.15 (not released yet)
+- Muninn has two new tabs that copy the game's screens, as seen in the running game:
+  - **Foundry**:
+    - Every blueprint you own is a card, as in the game's Foundry: the item with its OWNED and MASTERED marks, what
+      it takes (what you have against what it needs, with a tick when there is enough), the credits, the build time,
+      blueprints left (or REUSABLE BLUEPRINT), then BUILD or NOT ENOUGH COMPONENTS. A card shows "BUILDING" with the
+      time left, or READY TO CLAIM.
+    - The game's tabs (Ready to Build, Warframe, Primary, ...), search, and its four sorts.
+    - Pointing at a card shows the item's description and the names of what it takes.
+  - **Void Relics**:
+    - The relics you own as the game's tiles, each with its count and refinement.
+    - The era filters, COLLECTED and RADIANT counts, the game's three sorts, and search.
+    - Picking a relic shows its six rewards by rarity, each with its chance at the refinement you choose, how many
+      you own and its Ducats, plus your Void Traces.
+  - Pantheon builds and refines nothing; it only shows.
+  - A blueprint being built shows the game's progress bar: the time left, the percent and the rush price. When it is
+    done, it reads READY TO CLAIM. While something builds there is a BUILDING tab. A quest you already have reads ITEM
+    ALREADY OWNED.
+- Muninn copies three more of the game's screens:
+  - **Nightwave** (a new tab), laid out like the game's on the same scaled full screen as the Helminth:
+    - **ACTS:** the season's bar (its emblem, your rank in its diamond, the name, the standing to the next rank, the
+      sound wave and the Nightwave logo); the PRESTIGE TIERS row of reward tiles with their wings and rank diamonds
+      (reached ones edged red and ticked, the rest locked), scrolled to your next rank; and the DAILY/WEEKLY ACTS
+      grid: each act's tile with its kind, its emblem, its standing, the time left and its bar, done ones in the
+      game's gold with a tick.
+    - **CRED OFFERINGS** (its button) opens the game's store page: the wares always on sale as the game's tiles
+      (what you own with a tick, or the price in Cred; mods as their cards), with kinds, search, the time to the
+      weekly refresh and HIDE OWNED.
+  - **Helminth**, at the top of the Helminth and Focus tab, with the game's HELMINTH and ARCHON SHARDS tabs:
+    - **HELMINTH:** every ability the Helminth can infuse, with its icon. Locked ones are dimmed until you subsume their
+      Warframe, and "INFUSED IN" marks the ones in use. Pointing at an ability gives its words, energy and augments.
+      Search and the unlocked count are there too, with the six secretions as round marks with their percent, and this
+      week's Invigorations.
+    - **ARCHON SHARDS:** a Warframe's five hexagonal shard slots with each shard's bonus, the shards you hold per colour
+      (plain and Tauforged), and each colour's bonuses on pointing.
+  - The Helminth screen is laid out like the game's: every piece is at the game's measured place and size on a full
+    screen, scaled to fit the page. It has the game's long hexagonal tabs, the Metamorphosis emblem, the ability tiles,
+    and the Invigoration diamonds over a band with ten diamonds counting Invigorations towards the Override. The
+    shard slots are nested hexagons in a shallow W joined by thin lines, and the shards lie on the game's diagonal.
+    Tauforged shards look as they do in the game: smooth, glowing and whiter, with the game's own wisps and gleams
+    over them, where plain ones stay crisp and cracked. Their bonus carries the game's Tauforged mark, and
+    the counts sit under each colour's emblem. The Warframe's stats panel shows its first saved config with its
+    shards. FEED HELMINTH opens the feed page: your resources, and the six secretions in rings filled to their
+    percent.
+  - Pantheon feeds, infuses, fuses and claims nothing. These screens only show.
+- The game's menus move with the pointer as an immersion effect; Pantheon's copies stay still.
+- Nightwave acts show their own emblems, as the game draws them (from the WARFRAME Wiki's Nightwave Acts page),
+  red-orange, or gold once done.
+- Arcanes are drawn on the device of their rarity wherever Pantheon shows one (the Nightwave tiers, Mímir, the shops,
+  and so on), as the game draws them. Before, only the arcane's symbol showed, with no background.
+- The 1999 calendar shows a finished season the way the game does, as seen in the running game with all of Summer done. The date is the season's last day, every day of every month is grey and none is today, and each month's tab is a page with a green tick. Clicking a day shows nothing. The right panel shows the next season instead: its sprites (Autumn's pumpkins ripening), its name, the time left, "TO DO LIST COMPLETE!" and its two lines. The taskbar holds only the apps. Done days lose the green ✓ that Pantheon had drawn, and their pictures go fully grey, as in the game. The OVERRIDES button's text is black once an override has been taken.
+- The calendar's OVERRIDES button opens the game's Overrides window over the calendar, as seen in the running game. The window shows how many overrides you have taken from each Hex member and the total. Under that, your overrides are in two lists, HEX BOOST and HEX FACTOR. Point at one to see its member's portrait, its name and what it does. The close box shuts the window.
+
 ## 0.1.14
 - The 1999 calendar's Pom-2 has its Settings, as in the game: the tools in its taskbar open POM-2 Settings, where you pick one of the game's four desktop backgrounds (the grassy hill, the ship's wheel, the Hex mascot, the keyboard). Pantheon remembers your pick; the game keeps its own where Pantheon cannot read it.
 - Hephaestus's upgrade screens look and behave more like the game's Arsenal:

@@ -42,10 +42,21 @@
       ov.overrides[2].name === 'Made Up Override' && ov.overrides[2].member === '' && c.overridesTaken.length === 1 && c.perMember.Arthur === 1;
   });
 
-  T('another season\'s progress is not counted; everything done leaves today on the last day; no season, no calendar', () => {
+  T('another season\'s progress is not counted; everything done finishes the season; no season, no calendar', () => {
     const other = C.build(cal, { season: 'CST_SPRING', year: 25, lastDay: 4 }, names, NOW, {});
     const all = C.build(cal, { season: 'CST_SUMMER', year: 25, lastDay: 5 }, names, NOW, {});
-    return !other.known && other.done === 0 && other.current.index === 0 && all.current === null && all.nextTodo === null && all.done === 6 && all.todayLabel === 'September 26, 1999' &&
+    return !other.known && !other.finished && other.done === 0 && other.current.index === 0 && all.current === null && all.nextTodo === null && all.done === 6 && all.finished &&
       C.build(null, null, names, NOW) === null && C.build({ list: [] }, null, names, NOW) === null;
+  });
+
+  // (seen in the running game, September 30, 1999 with all of Summer done)
+  T('a finished season: its date is the last day of its last month, every day of every month is grey (none today), the next season is Autumn', () => {
+    const all = C.build(cal, { season: 'CST_SUMMER', year: 25, lastDay: 5 }, names, NOW, {});
+    const cells = [].concat(...all.months.map(m => [].concat(...m.weeks))).filter(Boolean);
+    const sept = [].concat(...all.months[2].weeks).filter(Boolean);
+    const part = C.build(cal, { season: 'CST_SUMMER', year: 25, lastDay: 4 }, names, NOW, {});
+    return all.todayLabel === 'September 30, 1999' && all.months[2].hasToday && cells.every(x => x.state === 'past' || x.state === 'before') &&
+      sept.find(x => x.date === 30).state === 'past' && all.next === 'Autumn' && !part.finished && part.todayLabel === 'September 26, 1999' &&
+      C.build(Object.assign({}, cal, { season: 'CST_FALL' }), { season: 'CST_FALL', year: 25, lastDay: 5 }, names, NOW, {}).next === 'Winter';
   });
 })(window.PantheonTest);

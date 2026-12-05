@@ -1,0 +1,694 @@
+{
+ "_licence": "Game art (c) Digital Extremes, as the WARFRAME Wiki shows it (Nightwave/Acts page, read 2026-12-05); Pantheon is free and non-commercial.",
+ "source": "https://wiki.warframe.com/w/Nightwave/Acts?action=raw",
+ "files": {
+  "AFirmShake.png": {
+   "bytes": 5792,
+   "sha256": "9834bff3a1d74ef1f13ed08c1f54817b0df3674bba1361162752ff6b733a06b7"
+  },
+  "AcquireRareMods.png": {
+   "bytes": 6282,
+   "sha256": "e4aefa03b19e1229f240a312a6a3b190dc143ee55a343a8b1939bdfcd5d3d4fe"
+  },
+  "ActivateDeimosRequiemTotem.png": {
+   "bytes": 5900,
+   "sha256": "8de15bebca1cf894988b1464326014fbbadcea632d22d8bf90baf4dccdfdd841"
+  },
+  "AimGlide.png": {
+   "bytes": 6642,
+   "sha256": "0c96c8aebfe429df312ac2c0a81f86285264c90d8508df97b59af79b49137c37"
+  },
+  "Antiquarian.png": {
+   "bytes": 7550,
+   "sha256": "76cbc34502887d0ae8f6ab439472fdf8812f235afaa8ccaac92ef45a292fffcc"
+  },
+  "ArchonHunter.png": {
+   "bytes": 7197,
+   "sha256": "c89efc36e49a1cec670aa0bc7d1c718c168cf6adb1a15f398b876f0a157f4509"
+  },
+  "Artist.png": {
+   "bytes": 5852,
+   "sha256": "4ebef06f597c4b5d8543eb1dfb8573111d8119ba7a21f5abcafe76def2c20c84"
+  },
+  "Augmentation.png": {
+   "bytes": 5980,
+   "sha256": "b0631a9be2c4d7b840bca004fcbc83c0c9ca92c80f4d576b4bdd148a9392868d"
+  },
+  "AyatanSculptures.png": {
+   "bytes": 6294,
+   "sha256": "85cb1daf70ac9b69589be55b9c186a6ca3646912845a22286864cfa242114655"
+  },
+  "BattleHardened.png": {
+   "bytes": 7698,
+   "sha256": "3cbf007dab9aff7496e0f4fbc0a1499455835cd49d6e1dce8f5ad8ceae74e247"
+  },
+  "BeastSlayer.png": {
+   "bytes": 6428,
+   "sha256": "78964be837102c30af8a1663a897406a3d72aa376d40326cd4c38e4f72c23236"
+  },
+  "Bloodthirsty.png": {
+   "bytes": 6550,
+   "sha256": "878da1694df6160a3053c6c1126d3fe8ce1284529650eb817b5d1e5fa79e3eba"
+  },
+  "BountiesOrbVallis.png": {
+   "bytes": 6182,
+   "sha256": "2268bb8e692276c346e6a581686657fc33fee24bb3c6487a2efb0ffa31666a93"
+  },
+  "BountiesPoE.png": {
+   "bytes": 6088,
+   "sha256": "059c8ce7f0750cf8676ed68530a09306d31b12467a765b4a6280046fe6f889eb"
+  },
+  "BowOffense.png": {
+   "bytes": 6462,
+   "sha256": "56b06bf122f3b5794e7ae7eec3504ec62d44fdec7ad71b43c4926036e6e988e6"
+  },
+  "BuildersTouch.png": {
+   "bytes": 5760,
+   "sha256": "43a06b3d99f27c4fc539190f597adc7c022d11ecf7f2aa719d14ab023adf6d41"
+  },
+  "BulletJump.png": {
+   "bytes": 5791,
+   "sha256": "3162e727c00af1bd8bcb66d2658b4ea4e0499c8efe3098436f70badc7032f4a6"
+  },
+  "CeremonialEvolution.png": {
+   "bytes": 7718,
+   "sha256": "3540a26996a0b7e458cb7895de3bbbd131b49a1e874e0a932523525aecd91152"
+  },
+  "ChildAtHeart.png": {
+   "bytes": 7771,
+   "sha256": "71212cf8ecc9f9ce292ab00c447099e85e23db7faf3caa302512862de0516041"
+  },
+  "ClearLichInfluencedNode.png": {
+   "bytes": 6013,
+   "sha256": "4eef1af0609742df7569f51ab8c91387508486e7c4f38dfbe7c00586a12b4c0e"
+  },
+  "CodexScan.png": {
+   "bytes": 5702,
+   "sha256": "9e8c8fbc0e2388601bd67e04bc33e04105f70fa6ccba7d5d676bc53b0aef782d"
+  },
+  "CollectCredits.png": {
+   "bytes": 6166,
+   "sha256": "6475c1690f9a7fb98b4c0cb8fa7fd2e217e0802318ac516b6d2530322b79ea7a"
+  },
+  "CollectResources.png": {
+   "bytes": 7178,
+   "sha256": "db5380abbd56f8a9e21e85f9dd3fbaf7e074a99613bc63ee773d51f78f253d6b"
+  },
+  "Collector.png": {
+   "bytes": 6123,
+   "sha256": "d4baa9756dc47450410467674d9c1d2a992e931198dad1a5dcb547eef7165953"
+  },
+  "Complete3RailjackMissions.png": {
+   "bytes": 6291,
+   "sha256": "80f16c7819201c070f0d9cafcd13ab9a417241837004304bf9b7eae76c0c0425"
+  },
+  "Complete8RailjackMissions.png": {
+   "bytes": 7378,
+   "sha256": "f3c675a4d78ae9204d80eb193583517343b06055918a3889d6f9fe2df28962af"
+  },
+  "CompleteAnyMission.png": {
+   "bytes": 5073,
+   "sha256": "71b8c07f4144c1675a50d34309cd2058cd63948631db4c25b5f1d8958b151922"
+  },
+  "CompleteConduits.png": {
+   "bytes": 6092,
+   "sha256": "8365a80a17ec5e5cbd305e16d312309c436a0f8a6f91c12907bc9a2502219d90"
+  },
+  "CompleteDifferentKDriveRacesInOrbVallis.png": {
+   "bytes": 6070,
+   "sha256": "1b4fed2e65b4064ddbcc68dae0b03cdc5c0f8c3a7b2b167608bc46c1f4412d45"
+  },
+  "CompleteKuvaSiphonMissions.png": {
+   "bytes": 5754,
+   "sha256": "3f6d0baffa24e9050745a5b316b876c7dff384e4794f445703611d80a7d0422d"
+  },
+  "CompleteMissionMeleeWeapon.png": {
+   "bytes": 5390,
+   "sha256": "ba2d9f8c5df8fd5c35b84d92340a5099c21b318086a0e571e6f91061c6320386"
+  },
+  "CompleteMissionPrimaryWeapon.png": {
+   "bytes": 5365,
+   "sha256": "ea0991e8e6ba3954e7627096cdec3b7f106f0b760287521e96911914ea801e31"
+  },
+  "CompleteMissionSecondaryWeapon.png": {
+   "bytes": 5482,
+   "sha256": "8630b3db6e7bf899bc0da1ab191b451a488a85d8f2f3f07aa1db5b7d28e7a2ef"
+  },
+  "CompleteMissionTypeDefense.png": {
+   "bytes": 5862,
+   "sha256": "21dfc044ae8fb46fdb2118d802ce1ae68106720ad0de08f4441e9b4d8fbb1513"
+  },
+  "CompleteMissionTypesAssassination.png": {
+   "bytes": 5619,
+   "sha256": "f9ba57916259d89379ad861ba2b4b4d0bf0aff4cef1e26af1d234468d1b94a61"
+  },
+  "CompleteMissionTypesCapture.png": {
+   "bytes": 5577,
+   "sha256": "db659945cc11794f99546c9b3a0d8537d5f150af0b5d731b774d139e9d99b4a6"
+  },
+  "CompleteMissionTypesRescue.png": {
+   "bytes": 5480,
+   "sha256": "7d37ea4a5afe8e490c79643cd78479bfef03c57e1d13e2a71bf90a29007609f8"
+  },
+  "CompleteMissionTypesSabotage.png": {
+   "bytes": 5618,
+   "sha256": "c4e8dab375f80ecef6b1b2cec52f509dd96e4435a7d4583e3f08f4cbce6d19c0"
+  },
+  "CompleteMissionTypesSpy.png": {
+   "bytes": 5666,
+   "sha256": "b8e9ffdbac3c79e15a85d97b5a58a0395ae7455832926b3b6856ec71153f93ad"
+  },
+  "CompleteSteelPathMissions.png": {
+   "bytes": 7958,
+   "sha256": "613be877e610c919bc2850a87d8f3d9add9bdfead0ed25d42137b0f09de2e838"
+  },
+  "CrystalClear.png": {
+   "bytes": 7022,
+   "sha256": "0bc2524c8e7eb28e62a4f8feccc3c61d3a381d06a8a025cab871752be5338c86"
+  },
+  "DeathFromAbove.png": {
+   "bytes": 5902,
+   "sha256": "63990c9030bceb5eefb90d46e3c0803b2d294764cede4546e4c69895a43ba620"
+  },
+  "DeepImpact.png": {
+   "bytes": 5508,
+   "sha256": "630619b22b0d0f184f36e0fbc1eb18d36debb5d8b7a7ec451ddb2eea0b17dc81"
+  },
+  "DefeatRopalolyst.png": {
+   "bytes": 6783,
+   "sha256": "9e0438cddfbfb41d4d23fe37b186974c03de26fd683b85482be12cafeaa10dee"
+  },
+  "DefenseMissionWaveXWithFriendsClan.png": {
+   "bytes": 7127,
+   "sha256": "8da5b67f01277ce50fdc908c8738cc0c95e10e1b6c7f4c1a7cf78ebb5677361d"
+  },
+  "DeployAirSupport.png": {
+   "bytes": 6063,
+   "sha256": "07b1e801e711e39a23a8cc0f66a4687c68830efe973ffae9a0b295641ef840ee"
+  },
+  "DeploySpecter.png": {
+   "bytes": 5962,
+   "sha256": "a3e2fb4086592589f224aa804ac8c3c21aa41c098fecf690afc32360619b5197"
+  },
+  "DestroyCrewshipForwardArtillery.png": {
+   "bytes": 6055,
+   "sha256": "9bae7de7c7842ffad17f905e7d17238eb920811fd8c06dbed4d675637f4fe8b7"
+  },
+  "ElementaryMyDear.png": {
+   "bytes": 7142,
+   "sha256": "b0835f58311d17f13839a4cc6903a05351c722c57139ca2bfb2a44e4061ab0a2"
+  },
+  "EliteBeastSlayer.png": {
+   "bytes": 7209,
+   "sha256": "8bfd3930c6e2f0306252fc65e35c122deead83b04132df1a0ed98929b7b1d1a3"
+  },
+  "EliteSanctuaryOnslaught.png": {
+   "bytes": 6728,
+   "sha256": "830f58726b057730751ecd7acde80c001130d96c96de0e4a1a15b2bbb8b68278"
+  },
+  "EnergyOrbs.png": {
+   "bytes": 6003,
+   "sha256": "df6cef5bccb922fe6a8ed7d55b9c1419c6876da7e7c469dd8c2b58bcdaf089d5"
+  },
+  "EternalGuardian.png": {
+   "bytes": 7470,
+   "sha256": "1849a62067408afe7903cca514de6436cd648466d4028d8538951f0115c768e1"
+  },
+  "ExterminationWithoutAlarms.png": {
+   "bytes": 9121,
+   "sha256": "caba8b257f1024ff89de058452b1b78260c99aebe576097976bb9ceefb241d92"
+  },
+  "FallenAngel.png": {
+   "bytes": 7289,
+   "sha256": "a2f99f8d51f60c2f49a5944f4212209bb90629518cdc0461d7d9839533a57354"
+  },
+  "FeedHelminthResource.png": {
+   "bytes": 5341,
+   "sha256": "10082767e0d74d81b4bc6de375bd0a96bc02fab57117925e9ecba54da4667d3c"
+  },
+  "FeedMeMore.png": {
+   "bytes": 6335,
+   "sha256": "5ddb12080a63ba9a12a050d875a27aaf3b926f5e72df751e5154d8e899925e80"
+  },
+  "FindMod.png": {
+   "bytes": 4802,
+   "sha256": "0c0df18e69b06a0cb1c92033e3c00fc1361487f7741a2d2cc9354f30b71d5c8a"
+  },
+  "FindSyndicateMedallions.png": {
+   "bytes": 5603,
+   "sha256": "9fc7a1c8cb255cf0fa24e86b7e0853fc374af35f48513f7e17ccd1001509d858"
+  },
+  "FinelyTuned.png": {
+   "bytes": 5940,
+   "sha256": "e7954095b140904ffe0a25c0d268c840206df356cc61dff8403642036556c8f0"
+  },
+  "FormaWeapons.png": {
+   "bytes": 5645,
+   "sha256": "ea50a08a4300df561171a9d9ec1094c4231c60a88733be69611bc79627ff133b"
+  },
+  "FriendlyFire.png": {
+   "bytes": 5882,
+   "sha256": "3b07bdb7cb3faf3b3ae809a8f7ffd9ffdf0e7b30a6e48de2c2e7f3096b1cc3a8"
+  },
+  "GetHeadshots.png": {
+   "bytes": 5148,
+   "sha256": "15cd21c5a432e202b49a7a95113564bd1dd12044ea6e60e7e9418c42a7f4f73b"
+  },
+  "GildKitgunZaw.png": {
+   "bytes": 8185,
+   "sha256": "e376a19bb4b3a33a46076793d21b9a95b08b1b88cd3d4e7cbf7580c5df7c586f"
+  },
+  "GoingDown.png": {
+   "bytes": 8382,
+   "sha256": "ced50a97341662efe75fabd4c5c57697f51bc0f3978f13d9fbf020bcd523bc32"
+  },
+  "HallsOfAscension.png": {
+   "bytes": 7149,
+   "sha256": "0a2afc6b531befb440e8d519b475448db24a2e16787c915b1f412c2051676d93"
+  },
+  "Hardcore_Sortie.png": {
+   "bytes": 6518,
+   "sha256": "75d33edc50ea19207b49fc79f55e2fcc835fef458c23a26a293de76ecdb04cae"
+  },
+  "HeavyOrdnance.png": {
+   "bytes": 6361,
+   "sha256": "bc3f51db638e0ed85bfadf5957b698a9a948ac48307f7db0a1f75ea6a992b3d3"
+  },
+  "HelpClem.png": {
+   "bytes": 5361,
+   "sha256": "86b642a71760991e94da02bba85cfdef7d1fba18311b81f847f00015d0c11919"
+  },
+  "HelpingHand.png": {
+   "bytes": 5911,
+   "sha256": "dfd51030287b099d8136b8ead0842d9dae68f1558c3cbdf811e0bd561dbc5d0a"
+  },
+  "HighGround.png": {
+   "bytes": 7253,
+   "sha256": "5d58e2026b011542f8d9f18747f5b44101023fd9bd1f22455182c6369e6de598"
+  },
+  "HighLevelSurvivalWithFriendsClan.png": {
+   "bytes": 7332,
+   "sha256": "14e34976c0e714a1b8118e519ee02ae75ed412a3f4f2aca5006a17f36c889dbe"
+  },
+  "HijackCrewshipFromEnemy.png": {
+   "bytes": 5860,
+   "sha256": "23e922a00416f0dc2f6f2e65e36b98266a2c5d222bf8d8c1c9b3228bc0a4d588"
+  },
+  "HoldTheMushrooms.png": {
+   "bytes": 7112,
+   "sha256": "b8f0e4039acd121dc157dc47ba349cf67bb37224a92fb6bddd33169a247363cc"
+  },
+  "HorsingAround.png": {
+   "bytes": 6763,
+   "sha256": "70b8358a73ca1084c0f9a418b5e72073995bbe84ab9980f1c1d1274fea93e32f"
+  },
+  "Hydrolists.png": {
+   "bytes": 7441,
+   "sha256": "53e378048e3a678b21de3ba78b3674bfc49713993c457a8d2beed557c332697a"
+  },
+  "IDecree.png": {
+   "bytes": 5506,
+   "sha256": "0e13e45410516b515316ba13eaaf23be9ef42e5932dc0b69b61e10bb17ecb1d7"
+  },
+  "IndexRounds.png": {
+   "bytes": 6917,
+   "sha256": "04fe7de0d784ad00771212908d16616b5190c6913b84d2a4145dcd0e6cd35866"
+  },
+  "InvasionMissions.png": {
+   "bytes": 5701,
+   "sha256": "4436dd17d4920cb050eb37c91c03b1e5997daabe32dff1c2b764ba86e720cf75"
+  },
+  "IsolationBounty.png": {
+   "bytes": 6182,
+   "sha256": "2268bb8e692276c346e6a581686657fc33fee24bb3c6487a2efb0ffa31666a93"
+  },
+  "KillConvertKuvaLich.png": {
+   "bytes": 9912,
+   "sha256": "8dfb57f3dc914bfb8bdd84e21248826b755d8a602f65ae05a8373b45d58dc76a"
+  },
+  "KillEnemies.png": {
+   "bytes": 5218,
+   "sha256": "94ec19c296e7a1eeca4d56574050892aca753f9db4d41a21118eef97d49f76ee"
+  },
+  "KillEnemiesDamageTypeBlast.png": {
+   "bytes": 5794,
+   "sha256": "dd695f8a2012cee02b4fb029e8f098f9611fc7655de9fa62e48b85e28ce7db4c"
+  },
+  "KillEnemiesDamageTypeCold.png": {
+   "bytes": 5561,
+   "sha256": "192320cbae38710e0e73808d480c9f910ab0effdcafaa580fb944e169a5bf175"
+  },
+  "KillEnemiesDamageTypeCorrosive.png": {
+   "bytes": 5471,
+   "sha256": "d353d89c7d99910ee88bd423a6bcaf457a3f26249a8cf0880cc53a23552881e3"
+  },
+  "KillEnemiesDamageTypeElectricty.png": {
+   "bytes": 5205,
+   "sha256": "1e848dde4798e85913d813d5cd7de1e440cff63f3e80051b7fa3fdef7b2dae6b"
+  },
+  "KillEnemiesDamageTypeFire.png": {
+   "bytes": 5388,
+   "sha256": "3a6f6b8099396734ef853aa42cf9ed25e8726f6dfcb1b775d26497bc814d6755"
+  },
+  "KillEnemiesDamageTypeGas.png": {
+   "bytes": 5679,
+   "sha256": "1d7bb42c507d3aa69260ce3e52d9c29d5621522ce767b3b9f563e9368b9c99b8"
+  },
+  "KillEnemiesDamageTypeMagnetic.png": {
+   "bytes": 5348,
+   "sha256": "0e69853e9ab8d95ccd0d7e18e48a1d1a9697875f4ce6c555c13037b36d4ba34c"
+  },
+  "KillEnemiesDamageTypePoison.png": {
+   "bytes": 5834,
+   "sha256": "e17a837a8f5af6ec820c29b347f164609fe3f39cecd10082cdc238a7b18acdc0"
+  },
+  "KillEnemiesDamageTypeRadiation.png": {
+   "bytes": 5437,
+   "sha256": "3446f3cb640847b8a9ee85ceb52c2011ff7a2adf8166f76e3db611e153041f2f"
+  },
+  "KillEnemiesDamageTypeViral.png": {
+   "bytes": 5503,
+   "sha256": "a3d354b0113e91b1949a8c36dcf525a1f1ee8a6d4588c7f89f73750f33691ac4"
+  },
+  "KillEnemiesFinishingMoves.png": {
+   "bytes": 5518,
+   "sha256": "dbfdd7548ac4772f1d4410a7f107b1ad2191d56c74c80594358107756ce6d305"
+  },
+  "KillEnemiesHardcore.png": {
+   "bytes": 6510,
+   "sha256": "297d5945bb6124c993bd74f53e806f86a674cd72958fb731bcec23493bf2193e"
+  },
+  "KillEnemiesKDrive.png": {
+   "bytes": 6071,
+   "sha256": "91c3964855ded35a955cb61237f6f124a201ffd362e49ad5c3d3bf8bc1031298"
+  },
+  "KillEnemiesWeekly.png": {
+   "bytes": 6392,
+   "sha256": "2561bf15b0e86ce134dda3aa5e4f121a64ec42e15a0246bc6fd9d02c17d87d97"
+  },
+  "KillEnemiesWhileSliding.png": {
+   "bytes": 6096,
+   "sha256": "5dd4750ad44101e178b652c4eb3d235aeb9ee259306f1bfbd7ef55ae9ad25380"
+  },
+  "KillEnemiesWithAbilities.png": {
+   "bytes": 5646,
+   "sha256": "d477ecf40f166583b099f5d90241b44e07c015a8e0ebe43fbb9ad25ea9cfa99c"
+  },
+  "KillEnemiesWithMech.png": {
+   "bytes": 5728,
+   "sha256": "afc6bce35548a1f048a28daf234260caa1fd76f5201ef0481690f37d8f51ee10"
+  },
+  "KillEnemiesWithMelee.png": {
+   "bytes": 5571,
+   "sha256": "531a5181ac372e3891a2a42a0fb2acd6feb521502015ff797e5e58a7cb188b0a"
+  },
+  "KillEnemiesWithPrimary.png": {
+   "bytes": 5642,
+   "sha256": "66260bb64a55f523803d1b5a89d818f8f0a572d69ae840a104f56b4ec77f4a12"
+  },
+  "KillEnemiesWithSecondary.png": {
+   "bytes": 5565,
+   "sha256": "a8500ffd1b0f77016aead8f5bfc2d042d0d2022e40122aac9d9edf366ebca92d"
+  },
+  "KillEnemiesonTheSteelPath.png": {
+   "bytes": 6938,
+   "sha256": "9db4ad6e76b75d4dd795bbf4e428e86e8eda20807513219a299ae98e6e37a6a8"
+  },
+  "KillEximusWeekly.png": {
+   "bytes": 6529,
+   "sha256": "860ce600a74381e0a403986287af9f5caf56eb193e0fcbcca33010b6e9fdf306"
+  },
+  "KillExploiterOrb.png": {
+   "bytes": 7460,
+   "sha256": "1423eb05bee85d3bf261a9056c74a63c10117500580b7a8e28756d7e4d020884"
+  },
+  "KillKuvaThrall.png": {
+   "bytes": 5329,
+   "sha256": "350c2d9a5a3aab3202ec7eb2d6d53534d70dc10775f898b00d7ff2fa991cbac0"
+  },
+  "KillTuskThumper.png": {
+   "bytes": 6404,
+   "sha256": "e66a6ff9f3f766f27125e39dc16e47d171a204ae21ef36018b449c815c754b66"
+  },
+  "KillTuskThumperDoma.png": {
+   "bytes": 7568,
+   "sha256": "11bbe5ff1a08a1210a3ebdad8ed051616c4e33aa424d949ba9dcd648e828ff0e"
+  },
+  "KuvaSurvival.png": {
+   "bytes": 6849,
+   "sha256": "2caabd8f0ee08caf77d35bcb7e37eeec138e0d3bcbd9521228ee75addea0ffa1"
+  },
+  "Liquidation.png": {
+   "bytes": 5820,
+   "sha256": "e3edbee7d605bf29e940bbd0a1fc7bb554a99871509e8b61c5b1146306645db7"
+  },
+  "MachineInterface.png": {
+   "bytes": 10283,
+   "sha256": "40dade663eb2da6326e803e84245971472a527e24ad6dc0a51a1850eed8b781b"
+  },
+  "MadLab.png": {
+   "bytes": 5718,
+   "sha256": "0078602e1c6b7ace508f17478fbf1c3caf1cb1e610961430e162835ae6872c78"
+  },
+  "Medic.png": {
+   "bytes": 6208,
+   "sha256": "96aeea063cb3e1f8faf2976b463ec6f5a2bfbc6e8490b66867b4dc8b434714b1"
+  },
+  "MercyKillEnemy.png": {
+   "bytes": 5664,
+   "sha256": "0d31d509d41324b793c9ca9359a43634c235e5eb1346bcb9eaa5ee646f5bf408"
+  },
+  "MineGemsOrbVallis.png": {
+   "bytes": 6392,
+   "sha256": "bf958a4fca28023eb6b2e346b7b96cb5cfecefc867e7be70996a9d5158396451"
+  },
+  "MineGemsPoE.png": {
+   "bytes": 6460,
+   "sha256": "7ef4f61c5cb4e30490d5e3125c35929250927f38c7abf7d5b9f945341978ec18"
+  },
+  "MissionComplete.png": {
+   "bytes": 6366,
+   "sha256": "1149ed92f6c724e19b6597f8bb1509f8e020adc0dfe581326cb454c68dfd1eed"
+  },
+  "MissionsOfXType.png": {
+   "bytes": 5773,
+   "sha256": "1ded89482c039a27c57ffc61ef199a324ab95b1641eb0d748647e8ed8bb5052d"
+  },
+  "NightandDay.png": {
+   "bytes": 5970,
+   "sha256": "dc2c830695bb88075f44c77d5b0e9bebdce00376eee94540d0039a7c782a017e"
+  },
+  "NightmareMissions.png": {
+   "bytes": 5804,
+   "sha256": "0997d9a9fbde8b076cf70346c675288eb19ea6ba0ca245d3b17f2e765c254c98"
+  },
+  "NightmareMissionsHardcore.png": {
+   "bytes": 7026,
+   "sha256": "e22382299e8a20efbed9c15fded046e8e3adec2240426903100365f99fafa49e"
+  },
+  "OllieOop!.png": {
+   "bytes": 5902,
+   "sha256": "7abae35d7127cd88ba124de4dd84e43cad423d45b61935cdc479636158765aa7"
+  },
+  "OpenLootLocker.png": {
+   "bytes": 5416,
+   "sha256": "f5e53a26b270971748b04f515cb914c356fbf42a747c1b0727bc819691d62c6c"
+  },
+  "OrbHeistFullParty.png": {
+   "bytes": 7406,
+   "sha256": "ea36300a9d763fef2607dc100d8247e8e8ad1f454fa56726a2fe240ea2c51303"
+  },
+  "Patron.png": {
+   "bytes": 6547,
+   "sha256": "69bfc78b95adfe2a47f653b5217c5970bf44bdd4034ce7ea3c0c3ad6c6cb566c"
+  },
+  "PerfectConservations.png": {
+   "bytes": 5498,
+   "sha256": "efafe9385b286eae695e8acf3ef6697c8d60f7a385af21813a632477f45a3df9"
+  },
+  "PerformEmote.png": {
+   "bytes": 5130,
+   "sha256": "13c23faa06010021ab7d7fb77fba429360fffc3d20654d437bd31d8a569cf848"
+  },
+  "Perplexed.png": {
+   "bytes": 6210,
+   "sha256": "f83d0acd54b991fbda3650317c5e6a27d152d0909072e8641cf35c329c9a735e"
+  },
+  "PetKubrowKavat.png": {
+   "bytes": 5374,
+   "sha256": "0c9e18a834bdd71a45425fde676a251be64c9828810749b3723049c226545b99"
+  },
+  "PilotDownedMech.png": {
+   "bytes": 6624,
+   "sha256": "434948ba970428c0efe18e782aa5e3e572cf5ca14664f8b478bf2cac4b692d8f"
+  },
+  "PlaceGlyph.png": {
+   "bytes": 6456,
+   "sha256": "569094421f959c4bec124fdbbb9e941479aa5963302bf12711977b5a749b5240"
+  },
+  "PlaceWaypoint.png": {
+   "bytes": 4526,
+   "sha256": "a5d42af0cef2f1fdfa614181315522ef0970810b7d8ac3ccbbde9fedd88ed5f2"
+  },
+  "RailjackBoardingPartyWithoutWarframeTakingDamage.png": {
+   "bytes": 8833,
+   "sha256": "46f6112b4225d3d1c97f4c9f50898b96a3072192c8f3cbad9b9b006def560a1d"
+  },
+  "RareFishOrbVallis.png": {
+   "bytes": 6512,
+   "sha256": "d87c38028775d5827514e98bb8379f6fa6c572037f3a7d80ba7375f21abef273"
+  },
+  "RareFishPoE.png": {
+   "bytes": 6315,
+   "sha256": "5b72adaeded7da8f95fbfcba10fb1eee61638a3676d6ccd48b6dc3f06ca7708a"
+  },
+  "Resources.png": {
+   "bytes": 5886,
+   "sha256": "c247e0ffd7f0bff263d13770e99f58fa1bc59ce16c2ac4f758b8aa07f7507e90"
+  },
+  "RifleOffense.png": {
+   "bytes": 6562,
+   "sha256": "1203139bbe43c80f838d766aadf038db571ef0b090e89c920256e8e234b077d7"
+  },
+  "RiseoftheMachine.png": {
+   "bytes": 7606,
+   "sha256": "27f5c2475e508bf8d0c0e69690b5301a660a7ee9615f7c384324fc79df6280d5"
+  },
+  "SabotageCaches.png": {
+   "bytes": 5607,
+   "sha256": "5b38ad1faa2612fd14152680e182778d86de7112ba8f9d4aebfde84dc527c9ed"
+  },
+  "Salutations.png": {
+   "bytes": 5382,
+   "sha256": "1125029362fa4cf92448fb94a70e140b44c1c936d539d1a9d91291330c85dc28"
+  },
+  "ShotgunOffense.png": {
+   "bytes": 6784,
+   "sha256": "3e74a8e8e0179cd45155df797ac8ad41aed5d0bf5150b8680795e0f1d25c93c3"
+  },
+  "SkeletonsintheCloset.png": {
+   "bytes": 6036,
+   "sha256": "71e79537a92886640ff8598099e86faf1084baf719da32885ade4d2826fabeb1"
+  },
+  "SniperOffense.png": {
+   "bytes": 6468,
+   "sha256": "daa73b409a41f263c7a0b9c37e58a084bfd2c1123d3a7358defa4a4615a9d2c7"
+  },
+  "SolveCipher.png": {
+   "bytes": 5796,
+   "sha256": "770332823b94bbcd3c80829ce0c18ee973815a75fa301453e62f4c60741e9a64"
+  },
+  "SortieFriendsClanHardcore.png": {
+   "bytes": 9147,
+   "sha256": "fe4d3704901f71b105791aca210d93fe0440d12156ccc954f40c7ae601cd362f"
+  },
+  "SortieWarframe.png": {
+   "bytes": 5530,
+   "sha256": "c6cc5f3446b391e61547ccefad4a610f44cf1705ce8b3a37119a84c0da196525"
+  },
+  "Speedster.png": {
+   "bytes": 6930,
+   "sha256": "9b5b460f037d1d26df17b475e84fc98b3badaa8f4a8f128fdda5740c33f6f6a9"
+  },
+  "SpiderHunt.png": {
+   "bytes": 8326,
+   "sha256": "ff76448026cc3afdd5b9a05d0adfe9147c12c5c74ba98559020040ff40fad24d"
+  },
+  "StayOnTop.png": {
+   "bytes": 6486,
+   "sha256": "2a8df33562b1565bc65672c9d293eb504eea1c5e2339de91fc97b80db90692a4"
+  },
+  "Swatter.png": {
+   "bytes": 5858,
+   "sha256": "58c0916a26f3534d6d14aa7ac607ca9f58a488a630c8f7a54d177ccec69216a1"
+  },
+  "SyndicateDailies.png": {
+   "bytes": 5532,
+   "sha256": "a7d4f9ea09fe32bab5048977d74800a694187944b8752fb20656a041f9c64f04"
+  },
+  "SynthesizeSimarisTargets.png": {
+   "bytes": 5702,
+   "sha256": "6a4c0d82bea6259542c81d6c43425b731ec27bfc194a8dbc40d7bdbfb06d88fa"
+  },
+  "Tanked.png": {
+   "bytes": 12536,
+   "sha256": "f28a7e7b063bc2594e80b6d00f4fafbf84583e8e2ee8b8588e5b4cd87a84827d"
+  },
+  "Terminated.png": {
+   "bytes": 7781,
+   "sha256": "68b19f9980aaa1af38ea5f56ed271f57a1d6a9f47ed779fe61a3a38b375097f9"
+  },
+  "TestSubject.png": {
+   "bytes": 9705,
+   "sha256": "b60381e762b6e5b508e3479d3251b022a0e6dbdbde1919aed668d2db6a960c21"
+  },
+  "TheManyMadeWhole.png": {
+   "bytes": 8449,
+   "sha256": "76c580aeb7bf3dcfb9d1cbed5b1e239f5c7232e7bea0c02de9655057c9c65490"
+  },
+  "TheOldWays.png": {
+   "bytes": 6024,
+   "sha256": "4a94f29afd8d419ec8f106e7256b93324636aad6775ec4a79d02456da2b9949f"
+  },
+  "ThePersonalTouch.png": {
+   "bytes": 6056,
+   "sha256": "a13fdd8c9c7afb825781bc80b9075b280d9c1d2f342255c7da2db6ff0b617696"
+  },
+  "ThePriceofFreedom.png": {
+   "bytes": 7218,
+   "sha256": "b9eeddea6acbacb893f37b3cea105e5c72f49f8e1f5c6384d37cfec91d7200b3"
+  },
+  "ToAshes.png": {
+   "bytes": 5776,
+   "sha256": "adaa015c2a5b164690d7b3d0839e218a0f1021bb2c2f41cb72d324b10cc73272"
+  },
+  "ToppingOfftheTank.png": {
+   "bytes": 6078,
+   "sha256": "c102db6f346e427f63ad8187e30bc5aab10c54eaa4e6ef5d5b96c887af865894"
+  },
+  "TransmuteMods.png": {
+   "bytes": 5674,
+   "sha256": "bd5b7d48f547b34d66ba60563f3021bd43f22823ed48738293a72c3d1c28715f"
+  },
+  "TreasureFromThePast.png": {
+   "bytes": 7589,
+   "sha256": "43018a618d03bf250f7f8b5bfded7aedde15c8222c45bec56aac2ef50b5e854b"
+  },
+  "TwoForOne.png": {
+   "bytes": 6091,
+   "sha256": "5d54e759f65078a5d4a50ca02c469da40d6a278e3f44ae7ea8327317f6c4918e"
+  },
+  "UnlockDragonVaults.png": {
+   "bytes": 5852,
+   "sha256": "68741003b60268ea29a77bcb1094599ed49f13bf045902d775a98f58b0ec3351"
+  },
+  "UnlockRelics.png": {
+   "bytes": 5523,
+   "sha256": "74996c47c24db22d403bb934b2ccda8f88bde4c0d041d087077c426b2ddaf782"
+  },
+  "VisitFeaturedDojo.png": {
+   "bytes": 5834,
+   "sha256": "f53719d462779b387d3aae056b88cc2db15a6be0dd456cc6563c62225a59a104"
+  },
+  "VitalArbiter.png": {
+   "bytes": 6928,
+   "sha256": "4190fabd8856d919cda4d473460773f3bd65a1f524462e269a494cbe4b7147aa"
+  },
+  "Weekly_EliteSanctuaryOnslaught.png": {
+   "bytes": 5422,
+   "sha256": "23057363df8e502706fe19d57dbbc71be86bf39176c09c0281f48e6ba2e9d314"
+  },
+  "WholeArsenal.png": {
+   "bytes": 5814,
+   "sha256": "3a1c781ee14765a158b7d50d0529625bf18d2a582245f184e411384c965ab865"
+  },
+  "YourMove.png": {
+   "bytes": 5354,
+   "sha256": "a7b6f5d3aef73bf3c1a463059c36b3b0f121a971f22c94d58974afb5b0d74d68"
+  },
+  "ZarimanBountyHunter.png": {
+   "bytes": 7507,
+   "sha256": "7e03dd4083223fe38adaf81303845f985c1719073dd746f2e422c96bd5ce729f"
+  }
+ }
+}

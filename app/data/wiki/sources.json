@@ -885,6 +885,14 @@
    "readAt": 1796439707395,
    "sha256": "0ab6bd8f4b6298df9b430bf172562532f877c5ddde98286aba692b4d8ad5ab9f",
    "entries": 48
+  },
+  {
+   "table": "nightwave-acts",
+   "page": "Nightwave/Acts",
+   "url": "https://wiki.warframe.com/w/Nightwave/Acts?action=raw",
+   "readAt": 1796503070999,
+   "sha256": "bba469dc012fc4028f4e47b5344f1af8498378fd21c3a3180c0e08622d04edef",
+   "entries": 177
   }
  ],
  "warnings": [

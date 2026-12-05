@@ -9,7 +9,7 @@
 // calendar facts (account.kairos.calendar) and app/data/wiki/calendar.json (names). Uses dom.js's el() and pictures.js.
 'use strict';
 
-const calendarState = { names: null, asked: false, month: null, selected: undefined, showTaken: false, closed: false, settings: false };   // closed: the window is shut, the Pom-2's desktop shows
+const calendarState = { names: null, asked: false, month: null, selected: undefined, overrides: false, closed: false, settings: false };   // closed: the window is shut, the Pom-2's desktop shows; overrides: the Overrides window is open
 const CAL_IMG = '/img/calendar/';
 
 function calendarLoadNames() {
@@ -87,15 +87,57 @@ function calendarPrizeTile(p) {
 // Appends what is there: a null child would be written out as the word "null".
 function calendarAppend(node, ...kids) { node.append(...kids.filter(k => k != null && k !== false)); }
 
+// (s57, seen in the running game on September 30, 1999 with all of Summer done) The finished season's right panel: rows
+// of the NEXT season's sprites over and under its name, the time left, "TO DO LIST COMPLETE!" and the season's two
+// lines. Only Autumn's sprites and lines have been seen; another season shows its name, the time and the first line.
+const CAL_NEXT_SEEN = { Autumn: { sprites: 'autumn', lines: ['The days are getting shorter.', 'Get ready for Fall.'] } };
+function calendarNextSeason(c) {
+  const name = c.next || '', seen = CAL_NEXT_SEEN[name] || null;
+  const left = c.left ? PantheonKairos.span(c.left).replace(/(\d)[\s ]+([dhm])/g, '$1$2') : '—';
+  return [
+    seen ? el('div', { class: 'cal-next-deco top cal-next-' + seen.sprites, 'aria-hidden': 'true' }) : null,
+    el('div', { class: 'cal-next-name' }, name.toUpperCase()),
+    el('div', { class: 'cal-next-left' }, calendarImg('icon-clock'), left),
+    el('div', { class: 'cal-next-done' }, 'To Do list complete!'),
+    seen ? el('div', { class: 'cal-next-line' }, seen.lines[0]) : null,
+    seen ? el('div', { class: 'cal-next-ready' }, seen.lines[1]) : null,
+    seen ? el('div', { class: 'cal-next-deco bottom cal-next-' + seen.sprites, 'aria-hidden': 'true' }) : null];
+}
+
+// (s57, seen in the running game, 2026-12-05) The Overrides window that the Calendar's OVERRIDES button opens over it:
+// the six members' counts and the total, the overrides taken in two lists (HEX BOOST, HEX FACTOR), and under them the
+// one pointed at (a big portrait, its name and effect) or "HOVER OVER A HEX TO VIEW DETAILS". It opens and closes at
+// once. The big portraits are cut from the game where seen (Eleanor, Lettie); the others are the small ones, enlarged.
+const CAL_BIG_SEEN = ['Eleanor', 'Lettie'];
+function calendarOverridesWindow(c, redraw) {
+  const detail = el('div', { class: 'ovw-detail' });
+  const hint = () => { detail.replaceChildren(el('div', { class: 'ovw-hint' }, 'HOVER OVER A HEX TO VIEW DETAILS')); };
+  const show = o => detail.replaceChildren(
+    CAL_HEX.includes(o.member) ? el('img', { class: 'ovw-big', alt: '', src: CAL_IMG + (CAL_BIG_SEEN.includes(o.member) ? 'hex-big-' : 'hex-') + o.member.toLowerCase() + '.png' }) : calendarPortrait(o.member, 'ovw-big'),
+    el('div', { class: 'ovw-detail-name' }, o.name.toUpperCase(), calendarImg('icon-override-card')),
+    el('div', { class: 'ovw-detail-effect' }, o.effect || ''));
+  hint();
+  const row = o => el('div', { class: 'ovw-row', tabindex: '0', 'aria-label': o.name + (o.effect ? ': ' + o.effect : ''),
+    onmouseenter: () => show(o), onfocus: () => show(o), onmouseleave: hint, onblur: hint },
+    calendarPortrait(o.member, 'ovw-pic'), el('span', { class: 'ovw-name' }, o.name));
+  const list = (title, kind) => el('div', { class: 'ovw-col ovw-' + kind },
+    el('div', { class: 'ovw-head' }, title, calendarImg('icon-override-card')),
+    el('div', { class: 'ovw-list' }, ...c.overridesTaken.filter(o => (o.kind || 'boost') === kind).map(row)));
+  return el('div', { class: 'ovw', role: 'dialog', 'aria-label': 'Overrides' },
+    el('div', { class: 'ovw-bar' }, calendarImg('overrides-title-icons', 'ovw-bar-pic'), el('span', {}, 'Overrides'),
+      el('button', { class: 'pom-close', type: 'button', title: 'Close the overrides', 'aria-label': 'Close the overrides', onclick: () => { calendarState.overrides = false; redraw(); } })),
+    el('div', { class: 'ovw-counts' }, ...CAL_HEX.map(m => el('span', { title: m }, calendarPortrait(m, 'ovw-count-pic'), el('b', {}, String(c.perMember[m] || 0)))),
+      el('span', { class: 'ovw-total' }, 'Total: ', el('b', {}, String(c.overridesTaken.length)))),
+    el('div', { class: 'ovw-rule', style: 'top:85px' }),
+    list('HEX BOOST', 'boost'), list('HEX FACTOR', 'factor'),
+    el('div', { class: 'ovw-rule', style: 'top:547px' }),
+    detail);
+}
+
 function calendarPanel(c, day) {
   const inner = el('div', { class: 'cal-panel-in' });
   const box = el('div', { class: 'pom-sunken cal-panel' }, inner);
-  if (calendarState.showTaken) {
-    calendarAppend(inner, el('div', { class: 'cal-divider right', style: 'top:8px' }, calendarImg('divider-override')),
-      c.overridesTaken.length ? el('div', { class: 'cal-ovs', style: 'top:60px' }, ...c.overridesTaken.map(calendarOverrideCard))
-        : el('div', { class: 'cal-copy', style: 'top:60px' }, 'No Hex Override taken yet this year.'));
-    return box;
-  }
+  if (!day && c.finished) { calendarAppend(inner, ...calendarNextSeason(c)); return box; }
   if (!day) return box;
   const preview = !day.done && !day.current;
   if (day.kind === 'todo') {
@@ -184,7 +226,7 @@ function calendarWindow(world, now) {
     el('div', { class: 'cal-months', role: 'tablist', 'aria-label': 'Months' }, el('span', { class: 'cal-month-name' }, month.name),
       ...c.months.map(m => [el('span', { class: 'cal-dash', 'aria-hidden': 'true' }),
         el('button', { class: 'cal-tab', type: 'button', role: 'tab', 'aria-selected': String(m === month), 'aria-label': m.name, title: m.name,
-          onclick: () => { calendarState.month = m.month; calendarState.selected = null; calendarState.showTaken = false; redraw(); } }, calendarImg(m === month ? 'tab-on' : 'tab-off'))]).flat()),
+          onclick: () => { calendarState.month = m.month; calendarState.selected = null; redraw(); } }, calendarImg(c.finished ? 'tab-done' : m === month ? 'tab-on' : 'tab-off'))]).flat()),
     el('div', { class: 'cal-next' }, 'Next Season: ', calendarImg('icon-clock'), c.left ? PantheonKairos.span(c.left).replace(/(\d)[\s\u00a0]+([dhm])/g, '$1$2') : '—'   /* the game writes "1d 20h" */));
 
   const grid = el('div', { class: 'cal-grid', role: 'grid', 'aria-label': month.name + ' 1999' });
@@ -193,22 +235,23 @@ function calendarWindow(world, now) {
   for (const cell of cells) {
     if (!cell) { grid.append(el('div', { class: 'cal-cell cal-blank', 'aria-hidden': 'true' })); continue; }
     const ev = cell.event != null ? c.days[cell.event] : null;
-    const sel = ev && calendarState.selected === ev.index && !calendarState.showTaken;
+    const sel = ev && !c.finished && calendarState.selected === ev.index;
     const label = cell.date + ' ' + month.name + (ev ? ': ' + ({ todo: 'To Do', prize: 'Prize', override: 'Hex Override', birthday: 'Birthday' }[ev.kind] || 'event') + (ev.done ? ', done' : ev.current ? ', today' : '') : '');
-    grid.append(el('button', { class: 'cal-cell cal-' + cell.state + (sel ? ' selected' : '') + (ev && ev.done ? ' done' : ''), type: 'button', role: 'gridcell', 'aria-label': label, 'aria-pressed': ev ? String(!!sel) : null,
-      onclick: () => { calendarState.selected = ev ? ev.index : null; calendarState.showTaken = false; redraw(); } },
-      el('span', { class: 'cal-date' }, String(cell.date)), ev && ev.kind !== 'other' ? calendarImg('day-' + ev.kind, 'cal-day-pic') : null, ev && ev.done ? el('span', { class: 'cal-tick', 'aria-hidden': 'true' }, '✓') : null));
+    // As in the game a done day is grey with a grey picture and no mark; once the season is finished a day picks nothing.
+    grid.append(el('button', { class: 'cal-cell cal-' + cell.state + (sel ? ' selected' : '') + (ev && ev.done ? ' done' : ''), type: 'button', role: 'gridcell', 'aria-label': label, 'aria-pressed': ev && !c.finished ? String(!!sel) : null,
+      onclick: () => { if (c.finished) return; calendarState.selected = ev ? ev.index : null; redraw(); } },
+      el('span', { class: 'cal-date' }, String(cell.date)), ev && ev.kind !== 'other' ? calendarImg('day-' + ev.kind, 'cal-day-pic') : null));
   }
   const gridbox = el('div', { class: 'pom-sunken cal-gridbox' },
     el('div', { class: 'cal-dows', 'aria-hidden': 'true' }, ...['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => el('div', { class: 'pom-raised cal-dow' }, d))), grid);
 
-  const day = calendarState.selected != null ? c.days[calendarState.selected] : null;
+  const day = calendarState.selected != null && !c.finished ? c.days[calendarState.selected] : null;
   const headOf = day && CAL_HEAD[day.kind];
-  const title = calendarState.showTaken ? ['icon-override', 'Overrides'] : headOf ? [headOf[0], headOf[1] + (!day.done && !day.current ? ' (Preview)' : '')] : null;
-  const showMembers = calendarState.showTaken || (day && day.kind === 'override');
+  const title = headOf ? [headOf[0], headOf[1] + (!day.done && !day.current ? ' (Preview)' : '')] : null;
+  const showMembers = day && day.kind === 'override';
   const right = [
     el('button', { class: 'pom-raised cal-overrides', type: 'button', disabled: c.overridesTaken.length ? null : '', title: c.overridesTaken.length ? 'The Hex Overrides you have taken this year' : 'No Hex Override taken yet this year',
-      onclick: () => { calendarState.showTaken = !calendarState.showTaken; redraw(); } }, calendarImg('icon-overrides-button'), 'OVERRIDES'),
+      onclick: () => { calendarState.overrides = true; redraw(); } }, calendarImg('icon-overrides-button'), 'OVERRIDES'),
     showMembers ? el('div', { class: 'cal-members' }, ...CAL_HEX.map(m => el('span', { title: m }, calendarPortrait(m), String(c.perMember[m] || 0)))) : null,
     title ? el('div', { class: 'cal-panel-head' }, calendarImg(title[0]), el('span', {}, title[1].toUpperCase())) : null,
     calendarPanel(c, day)];
@@ -225,13 +268,15 @@ function calendarWindow(world, now) {
     calendarState.closed ? null : el('div', { class: 'pom-titlebar' }, calendarImg('icon-window'), el('span', {}, 'Calendar'),
       el('button', { class: 'pom-close', type: 'button', title: 'Close the calendar', 'aria-label': 'Close the calendar', onclick: () => toggle(true) })),
     calendarState.closed ? null : el('div', { class: 'pom-body' }, head, gridbox, ...right),
+    calendarState.overrides && !calendarState.closed ? calendarOverridesWindow(c, redraw) : null,
     calendarState.settings ? calendarSettings(redraw) : null,
-    el('div', { class: 'pom-wall' }, el('b', { class: 'cal-wall-todo' }, 'TO DO:'), el('b', { class: 'cal-wall-date' }, c.todayLabel), calendarImg('icon-date', 'cal-date-pic')),
-    el('div', { class: 'pom-taskbar' }, calendarImg('task-todo', 'cal-task-pic'),
+    el('div', { class: 'pom-wall' }, c.finished ? null : el('b', { class: 'cal-wall-todo' }, 'TO DO:'), el('b', { class: 'cal-wall-date' }, c.todayLabel), calendarImg('icon-date', 'cal-date-pic')),
+    el('div', { class: 'pom-taskbar' }, c.finished ? null : calendarImg('task-todo', 'cal-task-pic'),
       app('map', 589), app('calendar', 675, calendarState.closed ? 'Open the calendar' : 'Calendar', () => toggle(false)), app('chat', 757),
       app('book', 1173), app('tools', 1255, 'POM-2 Settings', () => { calendarState.settings = !calendarState.settings; redraw(); }), app('power', 1335),
-      next ? el('div', { class: 'cal-task-name' }, next.todo.name) : el('div', { class: 'cal-task-name' }, 'All done'),
-      next ? calendarTaskLine(next.todo, next.current, 'cal-task-line') : el('div', { class: 'cal-task-line' }, 'Every To Do this season is done.')));
+      // a finished season's taskbar holds only the apps (seen in the game)
+      c.finished ? null : next ? el('div', { class: 'cal-task-name' }, next.todo.name) : el('div', { class: 'cal-task-name' }, 'All done'),
+      c.finished ? null : next ? calendarTaskLine(next.todo, next.current, 'cal-task-line') : el('div', { class: 'cal-task-line' }, 'Every To Do this season is done.')));
   const fit = el('div', { class: 'pom-fit' }, stage);
   if (calendarFitWatch) calendarFitWatch.observe(fit); else requestAnimationFrame(() => calendarFit(fit));
   const known = c.known ? '' : ' (your progress shows once Pantheon has read your account for this season)';

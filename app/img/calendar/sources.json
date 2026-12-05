@@ -1,6 +1,6 @@
 {
-    "_licence":  "Game art (c) Digital Extremes. Captured from the game\u0027s own 1999 calendar (the Pom-2 in the Backroom) on 2026-12-04 (session s57) and cut out for Pantheon\u0027s calendar page; Pantheon is free and non-commercial.",
-    "source":  "Warframe, Pom-2 Calendar app, desktop and Settings (its four backgrounds), Summer 1999 (year 25)",
+    "_licence":  "Game art (c) Digital Extremes. Captured from the game\u0027s own 1999 calendar (the Pom-2 in the Backroom) on 2026-12-04 and 2026-12-05 (session s57) and cut out for Pantheon\u0027s calendar page; Pantheon is free and non-commercial.",
+    "source":  "Warframe, Pom-2 Calendar app, desktop and Settings (its four backgrounds), Summer 1999 (year 25); the finished season (September 30, 1999: the ticked month tabs and Autumn\u0027s sprites in the right panel); the Overrides window (its title icons and the big portraits of Eleanor and Lettie)",
     "files":  {
                   "app-book.png":  {
                                        "bytes":  13401,
@@ -118,6 +118,14 @@
                                          "bytes":  14123,
                                          "sha256":  "1d32f6960cdb50881894d240a03ff85003b7dcba9ee1e0ec94f98610e5ce89dd"
                                      },
+                  "hex-big-eleanor.png":  {
+                                              "bytes":  24036,
+                                              "sha256":  "96a174a831c989ca1c866beb58bf98788b36d8b1d305814e536638f3665b43ae"
+                                          },
+                  "hex-big-lettie.png":  {
+                                             "bytes":  21283,
+                                             "sha256":  "ec99623a3bf0f6ce381fe4fb8a39c28d458bb2e5c727fe644dd3098e58def4ee"
+                                         },
                   "hex-eleanor.png":  {
                                           "bytes":  13630,
                                           "sha256":  "bf504ce2db3b4ca7519def41a0c173aa719cdbd44fd4d76c0e82b9555479b686"
@@ -174,6 +182,34 @@
                                           "bytes":  2400,
                                           "sha256":  "b9bf8a917389964830141c7c6975b44d09f93f70a64224cca4ccf6b5c33a4bd8"
                                       },
+                  "next-autumn-bottom-a.png":  {
+                                                   "bytes":  29907,
+                                                   "sha256":  "805a11ba0a64dc8cb40c3cdb05357043b1d5a14fba2ffd0ec0667b205769024e"
+                                               },
+                  "next-autumn-bottom-b.png":  {
+                                                   "bytes":  32323,
+                                                   "sha256":  "52a851fd845867e01d5cfd5b11d20047384286002cd612ed417e328712288100"
+                                               },
+                  "next-autumn-bottom-c.png":  {
+                                                   "bytes":  28964,
+                                                   "sha256":  "a83461a0151d419448bbc2f7c9cfba173a4f33bc254555b8144c7c84f5830902"
+                                               },
+                  "next-autumn-top-a.png":  {
+                                                "bytes":  30234,
+                                                "sha256":  "387ea15737c62ac0cb0a9f64dc6f2cc4ba9b04cf3c7fda080b55a558ca05880c"
+                                            },
+                  "next-autumn-top-b.png":  {
+                                                "bytes":  32399,
+                                                "sha256":  "d404f879bcded287da78bac8c987bc4e93a6383c830b63c032130a391bbebb44"
+                                            },
+                  "next-autumn-top-c.png":  {
+                                                "bytes":  31394,
+                                                "sha256":  "c47fa2cd14d16893e50d4bd5b28c6ccf63994cbee8e6ed5f2d7414ff6a705b53"
+                                            },
+                  "overrides-title-icons.png":  {
+                                                    "bytes":  2315,
+                                                    "sha256":  "826d4b6c20eae5979a7cc5f1c4e30bee2eeeec7d6b406090555ba27e3818fc39"
+                                                },
                   "prize-CalendarArtifactPack.png":  {
                                                          "bytes":  29656,
                                                          "sha256":  "11ea0b7fb626bf4b7f7a215ce334a09baca1137a8b70296ba3dda2c9a7402d38"
@@ -190,6 +226,10 @@
                                                                        "bytes":  32092,
                                                                        "sha256":  "191d68dacd3830bf2af07e06c672cf5a91fc544aecd288648b4ed20aab458d30"
                                                                    },
+                  "tab-done.png":  {
+                                       "bytes":  2312,
+                                       "sha256":  "515d5b4b89b26de6d5750ee250801ba23d3fa9b00e169e311a2d9bea0dfa9d0c"
+                                   },
                   "tab-off.png":  {
                                       "bytes":  2322,
                                       "sha256":  "72d796317eed3c446c46a6ef1455a34001b9546f753b49ab5d86d9bfb64787d3"

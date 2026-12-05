@@ -17,6 +17,7 @@
   const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const SEASONS = { CST_WINTER: { name: 'Winter', months: [1, 2, 3] }, CST_SPRING: { name: 'Spring', months: [4, 5, 6] },
     CST_SUMMER: { name: 'Summer', months: [7, 8, 9] }, CST_FALL: { name: 'Autumn', months: [10, 11, 12] }, CST_AUTUMN: { name: 'Autumn', months: [10, 11, 12] } };
+  const NEXT = { Winter: 'Spring', Spring: 'Summer', Summer: 'Autumn', Autumn: 'Winter' };
   const KIND = { CET_CHALLENGE: 'todo', CET_REWARD: 'prize', CET_UPGRADE: 'override' };
 
   function tail(path) { return String(path || '').split('/').pop(); }
@@ -65,16 +66,21 @@
     });
     const byDoy = {};
     for (const d of days) byDoy[d.doy] = d;
-    const today = currentIdx != null ? days[currentIdx].doy : days[days.length - 1].doy;
-    const first = days[0].doy;
     const monthsOf = season ? season.months : Array.from(new Set(days.map(d => d.date.month)));
+    // (s57, seen in the running game with every day of Summer done) A finished season: the date is the season's last
+    // day (September 30, not the last event's day), every day is grey, none is "today".
+    const finished = same && lastDay >= 0 && currentIdx == null;
+    const lastMonth = monthsOf[monthsOf.length - 1];
+    const today = currentIdx != null ? days[currentIdx].doy
+      : finished && lastMonth ? doyOf(lastMonth, new Date(Date.UTC(1999, lastMonth, 0)).getUTCDate()) : days[days.length - 1].doy;
+    const first = days[0].doy;
     const months = monthsOf.map(m => {
       const lead = new Date(Date.UTC(1999, m - 1, 1)).getUTCDay(), length = new Date(Date.UTC(1999, m, 0)).getUTCDate();
       const cells = [];
       for (let i = 0; i < lead; i++) cells.push(null);
       for (let date = 1; date <= length; date++) {
         const doy = doyOf(m, date), ev = byDoy[doy] || null;
-        cells.push({ date, doy, event: ev ? ev.index : null, state: doy < first ? 'before' : doy < today ? 'past' : doy === today ? 'today' : 'open' });
+        cells.push({ date, doy, event: ev ? ev.index : null, state: doy < first ? 'before' : doy < today || finished ? 'past' : doy === today ? 'today' : 'open' });
       }
       while (cells.length % 7) cells.push(null);
       const weeks = [];
@@ -89,7 +95,7 @@
     return {
       season: season ? season.name : String(cal.season || '').replace(/^CST_/, ''), code: cal.season || '', year: cal.year || null,
       from: Number(cal.from) || 0, to: Number(cal.to) || 0, left: Number(cal.to) > now ? Number(cal.to) - now : 0,
-      known: same, days, months, today, todayLabel: longDate(today), current: currentIdx != null ? days[currentIdx] : null,
+      known: same, finished, next: season ? NEXT[season.name] : null, days, months, today, todayLabel: longDate(today), current: currentIdx != null ? days[currentIdx] : null,
       done: lastDay + 1, total: days.length, todosDone: todos.filter(d => d.done).length, todos: todos.length,
       nextTodo: todos.find(d => !d.done) || null, overridesTaken: taken, perMember
     };
