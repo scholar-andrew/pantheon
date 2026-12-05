@@ -58,7 +58,66 @@
     return { list, unlocked: list.filter(a => a.unlocked).length, total: list.length };
   }
 
-  const api = { PER_RANK, SHARD_ORDER, nightwaveSeason, nightwaveLadder, shardCounts, helminthGrid };
+  // What taking an embedded shard out costs (the game's tooltip and question, seen s57; the wiki's Archon Shard page for
+  // Topaz and Violet): the shard comes back and a share of one secretion is used, 15% for a plain shard and 30% for a
+  // Tauforged one. shard: { colour, tauforged }; secretions: the account's Helminth secretions ([{ name, type,
+  // percent }]). Returns { secretion, type, cost, have, enough } (have null when the account does not list it).
+  const SHARD_REMOVAL = { Crimson: 'Oxides', Amber: 'Bile', Azure: 'Synthetics', Emerald: 'Biotics', Topaz: 'Pheromones', Violet: 'Calx' };
+  function shardRemoval(shard, secretions) {
+    const secretion = shard && SHARD_REMOVAL[shard.colour];
+    if (!secretion) return null;
+    const cost = shard.tauforged ? 30 : 15;
+    const row = (secretions || []).find(x => x && String(x.name || '').toLowerCase().includes(secretion.toLowerCase())) || null;
+    const have = row ? Number(row.percent) || 0 : null;
+    return { secretion, type: row ? row.type : null, cost, have, enough: have != null && have >= cost };
+  }
+
+  // The Helminth's feed planner (s57, the owner: "a calculator that recommends a specific resource for each excretion
+  // based on availability and amount required for each feeding"). table: app/data/wiki/helminth-feed.json (each
+  // secretion's resources with the amount one feed takes; the appetite percents); owned: Map of feedKey(name) ->
+  // count; secretions: the account's [{ name, percent }].
+  // One feed gives 3-30% of the tank by the Helminth's appetite for that resource (twice that for the doubles), and
+  // anything past 100% is lost (wiki). The account does not say the appetite: Pantheon deduces it from the feeding log
+  // (appetite: Map feedKey -> { share, state, how: 'deduced' }, PantheonHelminthFeed.appetite); a resource not in it is
+  // wanted, as the Helminth starts and returns to (the owner, s57: "prioritize a resource based on the helminth's
+  // appetite, and recommend an alternative if the first pick is neutral instead of desired"; marks made by hand were
+  // taken out later in s57). The deduced level only ranks; each feed is still counted at the most it can give, so a
+  // pick never wastes.
+  // Per secretion, in the game's order: { secretion, percent, room, options (every resource that feeds it: owned,
+  // feeds held, appetite ('neutral' | 'disliked' | null when wanted), want (the share it is taken to give now), gain
+  // (the most one feed gives), fits), pick (the most wanted first, never disliked; among equals the one you can feed
+  // most often), feeds (how many feeds of the pick fit under the cap), insteadIfNeutral (when the pick is wanted: the
+  // resource to feed instead if the game shows no arrow on it, one that is wanted and fits), fitsIfNeutral (when
+  // nothing fits at its most: a resource that would fit if the game shows no arrow on it), also (two more that fit, to
+  // spread the feeds: the Helminth tires of one fed again and again) }.
+  const FEED_ORDER = ['Oxides', 'Calx', 'Biotics', 'Synthetics', 'Pheromones', 'Bile'];
+  function feedKey(name) { return String(name || '').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  function feedPlan(table, owned, secretions, appetite) {
+    const t = table || {}, ap = t.appetite || {}, cap = Number(ap.cap) || 100;
+    const share = { liked: Number(ap.liked) || 30, neutral: Number(ap.neutral) || 15, disliked: Number(ap.disliked) || 3 };
+    const have = owned instanceof Map ? owned : new Map(), wants = appetite instanceof Map ? appetite : new Map();
+    return FEED_ORDER.map(secretion => {
+      const row = (secretions || []).find(x => x && feedKey(x.name).includes(feedKey(secretion)));
+      const percent = row ? Math.max(0, Math.min(cap, Number(row.percent) || 0)) : null;
+      const room = percent == null ? null : Math.round((cap - percent) * 10) / 10;
+      const options = (((t.secretions || {})[secretion]) || []).map(r => {
+        const key = feedKey(r.name), n = have.get(key) || 0, x = r.double ? 2 : 1, a = wants.get(key) || null;
+        const state = a && a.state !== 'liked' && share[a.state] != null ? a.state : null;
+        return { name: r.name, amount: Number(r.amount) || 0, double: !!r.double, owned: n, feeds: r.amount > 0 ? Math.floor(n / r.amount) : 0,
+          appetite: state, how: a ? 'deduced' : null, upAt: a && a.upAt ? a.upAt : null, want: state ? share[state] : share.liked,
+          gain: share.liked * x, neutralGain: share.neutral * x, fits: room != null && share.liked * x <= room };
+      }).sort((a, b) => b.want - a.want || b.feeds - a.feeds || a.name.localeCompare(b.name));
+      const usable = options.filter(o => o.feeds > 0 && o.fits && o.appetite !== 'disliked');
+      const pick = usable[0] || null;
+      const feeds = pick ? Math.min(pick.feeds, Math.floor(room / pick.gain)) : 0;
+      const instead = pick && pick.appetite !== 'neutral' ? usable.find(o => o !== pick && o.appetite !== 'neutral') || null : null;
+      const fitsIfNeutral = !pick && room != null && room > 0 ? options.find(o => o.feeds > 0 && o.appetite == null && o.neutralGain <= room) || null : null;
+      return { secretion, percent, room, options, pick, feeds, insteadIfNeutral: instead, fitsIfNeutral,
+        also: usable.filter(o => o !== pick && o !== instead).slice(0, 2) };
+    });
+  }
+
+  const api = { PER_RANK, SHARD_ORDER, SHARD_REMOVAL, FEED_ORDER, nightwaveSeason, nightwaveLadder, shardCounts, helminthGrid, shardRemoval, feedKey, feedPlan };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonScreens = api;
 })(typeof window !== 'undefined' ? window : globalThis);

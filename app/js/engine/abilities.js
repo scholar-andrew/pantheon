@@ -111,7 +111,14 @@
   function helminth(table) {
     const out = [];
     for (const [name, a] of Object.entries((table && table.abilities) || {})) if (a.frame === 'Helminth' || a.subsumable) out.push(Object.assign({ name }, a));
-    return out.sort((x, y) => x.name.localeCompare(y.name));
+    // A Warframe gives the Helminth one ability, but the wiki's data marks all four of a few newer ones subsumable
+    // (Nokko, Oraxia, Uriel, read 2026-12); the one with a Helminth section on its page is the one the game gives
+    // (the wiki's Helminth page agrees, and the game counts 80, s57). So where a frame has several, keep those.
+    const per = new Map();
+    for (const a of out) if (a.frame !== 'Helminth') per.set(a.frame, (per.get(a.frame) || []).concat(a));
+    const drop = new Set();
+    for (const list of per.values()) if (list.length > 1 && list.some(a => a.helminth)) for (const a of list) if (!a.helminth) drop.add(a);
+    return out.filter(a => !drop.has(a)).sort((x, y) => x.name.localeCompare(y.name));
   }
 
   // What a Warframe carries besides itself, each with a mod config of its own in the game (Hephaestus's Warframe tab):

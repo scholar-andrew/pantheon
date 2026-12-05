@@ -2317,6 +2317,33 @@ info={
         $hmLog.Count -eq 1 -and $hmLog[0].invigorated.'/Test/Powersuits/Alpha' -eq 1795000000000 -and (@($hmLog[0].changes.'helminth|InvigorationsApplied') -join ',') -eq '5,6' -and
         @($hmLog[0].changes.PSObject.Properties.Name | Where-Object { $_ -notlike 'helminth|*' }).Count -eq 0
     }
+    # (s57) The Helminth's feeding log: an import where a secretion changed writes feedings.json with the secretions,
+    # the resources, foundry builds started and shards taken out; those last keys never go into history's changes.
+    $fdSet = [pscustomobject]@{ DataRoot = (Join-Path $scratch 'feedings') }
+    $fdInv = {
+        param([int]$Oxides, [int]$Ferrite, [bool]$Building, [bool]$Shard)
+        $o = $(New-TestInventoryJson) | ConvertFrom-Json
+        $o.PSObject.Properties.Remove('InfestedFoundry'); $o.PSObject.Properties.Remove('PendingRecipes')
+        $o | Add-Member -NotePropertyName InfestedFoundry -NotePropertyValue ([ordered]@{ InvigorationsApplied = 1; Resources = @([ordered]@{ ItemType = '/Lotus/Types/Items/InfestedFoundry/HelminthOxides'; Count = $Oxides }) })
+        $o.MiscItems = @($o.MiscItems | Where-Object { $_.ItemType -ne '/Lotus/Types/Items/MiscItems/Ferrite' }) + @([pscustomobject]@{ ItemType = '/Lotus/Types/Items/MiscItems/Ferrite'; ItemCount = $Ferrite })
+        if ($Building) { $o | Add-Member -NotePropertyName PendingRecipes -NotePropertyValue @([ordered]@{ ItemType = '/Lotus/Types/Recipes/Test/TestBlueprint'; CompletionDate = [ordered]@{ '$date' = [ordered]@{ '$numberLong' = '1795000000000' } } }) }
+        $o.Suits[0].PSObject.Properties.Remove('ArchonCrystalUpgrades')
+        if ($Shard) { $o.Suits[0] | Add-Member -NotePropertyName ArchonCrystalUpgrades -NotePropertyValue @([ordered]@{ Color = 'ACC_RED'; UpgradeType = '/Lotus/Upgrades/Invigorations/ArchonCrystalUpgrades/ArchonCrystalUpgradeWarframeAbilityStrength' }) }
+        $o | ConvertTo-Json -Depth 8 -Compress
+    }
+    [void](Import-PantheonInventory -Settings $fdSet -Text (& $fdInv 570 100000 $false $true) -Source 'json'); Start-Sleep -Milliseconds 5
+    [void](Import-PantheonInventory -Settings $fdSet -Text (& $fdInv 870 80000 $true $false) -Source 'json')
+    $fdKey = @(Get-ChildItem (Join-Path $fdSet.DataRoot 'accounts') -Directory)[0].Name
+    $fdHist = @(Get-ChildItem (Join-Path $fdSet.DataRoot "accounts\$fdKey\history") -Filter '*.json' | Sort-Object { [long]$_.BaseName } | ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json })
+    $fdPath = Get-PantheonAccountFile -Settings $fdSet -Key $fdKey -Name 'feedings.json'
+    $fdLog = $(if ($fdPath) { @(Get-Content $fdPath -Raw | ConvertFrom-Json) } else { @() })
+    Test-Check 's57: an import where a secretion changed writes the feeding log (secretions, resources, builds started, shards taken out), which the page may read' {
+        $c = $(if ($fdLog.Count) { $fdLog[0].changes } else { $null })
+        $fdLog.Count -eq 1 -and $fdLog[0].known -eq $true -and
+        (@($c.'helminth|/Lotus/Types/Items/InfestedFoundry/HelminthOxides') -join ',') -eq '570,870' -and (@($c.'MiscItems|/Lotus/Types/Items/MiscItems/Ferrite') -join ',') -eq '100000,80000' -and
+        (@($c.'pending|/Lotus/Types/Recipes/Test/TestBlueprint') -join ',') -eq '0,1' -and (@($c.'shard|/Test/Powersuits/Alpha|ACC_RED') -join ',') -eq '1,0' -and
+        @($fdHist | ForEach-Object { $_.changes.PSObject.Properties.Name } | Where-Object { $_ -like 'pending|*' -or $_ -like 'shard|*' -or $_ -like 'hability|*' -or $_ -eq 'feedlog-v1' }).Count -eq 0
+    }
     # (s57) The account's boosters and blessings: kept in inventory.json and logged with when they were seen running.
     $bsSet = [pscustomobject]@{ DataRoot = (Join-Path $scratch 'boosters') }
     $bsInv = $(New-TestInventoryJson) | ConvertFrom-Json

@@ -1,20 +1,19 @@
-// The boosters icon in the header's top right (session s47; the owner: "events plus manual"). What is running is
-// worked out by PantheonBoosters (app/js/engine/boosters.js): event boosters from the helper's view of the world state
-// (/api/world), and the player's own, entered here and kept in the helper's settings file (/api/settings, "boosters").
-// With nothing running the icon is a quiet outline; with something running it shows the first booster's picture and
-// how many there are. Pointing at it or clicking it opens the list (time left, an event's or your own) and the small
-// form for a booster of your own. Uses main.js's api() and TOKEN, dom.js's el() and pictures.js.
+// The boosters icon in the header's top right (session s47). What is running is worked out by PantheonBoosters
+// (app/js/engine/boosters.js): event boosters from the helper's view of the world state (/api/world), and the account's
+// own boosters and blessings from the account copy. (s57, the owner: "removing the ability to manually add a booster
+// from the booster tracker": the form is gone, and boosters entered by hand before, kept in the helper's settings file
+// as "boosters", are cleared from it.) With nothing running the icon is a quiet outline; with something running it
+// shows the first booster's picture and how many there are. Pointing at it or clicking it opens the list (time left,
+// an event's or the account's). Uses main.js's api() and TOKEN, dom.js's el() and pictures.js.
 'use strict';
 
 const boosterState = {
-  own: [],          // the player's own boosters, as the settings file holds them
   world: null,      // the helper's world view (only its boosters are read)
   pinned: false,    // the list was opened by a click and stays open
-  problem: '',      // why the last save did not work, in plain words
-  form: { kind: 'affinity', amount: '3', unit: 'days' },
   openInfo: new Set(),   // (s57) the rows opened to show what the booster gives and how it works
 
-  tick: null, wake: null, saving: false, started: false
+  tick: null, wake: null, started: false,
+  turn: null, cycleAt: 0   // (s57) the icon's turning through its notices
 };
 
 // A booster's or blessing's symbol as the game shows a running one (s57: shipped with Pantheon), else the market's
@@ -32,28 +31,15 @@ function boosterMark(row, size) {
   return img;
 }
 
-async function boosterSave(list) {
-  const B = PantheonBoosters;
-  boosterState.saving = true;
-  try {
-    const answer = await api('/api/settings', { method: 'POST', headers: { 'X-Pantheon-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ boosters: list }) });
-    boosterState.own = B.clean(answer.settings && answer.settings.boosters, Date.now());
-    boosterState.problem = '';
-    if (typeof userSettings === 'object' && userSettings) userSettings.boosters = boosterState.own;
-  } catch (e) {
-    boosterState.problem = 'That could not be saved. Is Pantheon\'s helper still running?';
-  }
-  boosterState.saving = false;
-}
-
+// Boosters entered by hand before s57 are cleared from the settings file (no longer shown or entered).
 async function boosterLoad() {
-  const B = PantheonBoosters;
   try {
     const stored = (await api('/api/settings')).settings.boosters;
-    boosterState.own = B.clean(stored, Date.now());
-    // Something stored has run out since: drop it from the file too.
-    if (B.stale(stored, Date.now())) boosterSave(boosterState.own);
-  } catch (e) { /* the helper is not answering: keep what is known */ }
+    if (Array.isArray(stored) && stored.length) {
+      await api('/api/settings', { method: 'POST', headers: { 'X-Pantheon-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ boosters: [] }) });
+      if (typeof userSettings === 'object' && userSettings) userSettings.boosters = [];
+    }
+  } catch (e) { /* the helper is not answering: nothing to clear now */ }
   await boosterLoadWorld();
   boosterDraw();
 }
@@ -64,14 +50,36 @@ async function boosterLoadWorld() {
 
 // (s57) The account copy's boosters and blessings (buildAccount's `boosters`), or none while no account is loaded.
 function boosterAccount() { return typeof account !== 'undefined' && account && Array.isArray(account.boosters) ? account.boosters : []; }
-function boosterRows() { return PantheonBoosters.active(boosterState.world, boosterState.own, Date.now(), boosterAccount()); }
+function boosterRows() { return PantheonBoosters.active(boosterState.world, [], Date.now(), boosterAccount()); }
+
+// (s57, the owner: "Add it, with a red pip when there's a new item to claim from the foundry.") The game lists
+// "N Item(s) Ready To Claim" with the boosters (its notices, top right); so does this panel, from the account copy's
+// Foundry builds whose finish time has passed (PantheonFoundry.readyToClaim). A red pip on the icon marks ready items
+// not yet seen here; opening the list (pointing at it or clicking it) counts them as seen, kept in this browser.
+const BOOSTER_SEEN_KEY = 'pantheon.foundrySeen';
+function boosterSeen() { try { const v = JSON.parse(localStorage.getItem(BOOSTER_SEEN_KEY) || '[]'); return new Set(Array.isArray(v) ? v.filter(x => typeof x === 'string') : []); } catch (e) { return new Set(); } }
+function boosterClaims() {
+  const building = typeof account !== 'undefined' && account && account.progress ? account.progress.building || [] : [];
+  return typeof PantheonFoundry !== 'undefined' ? PantheonFoundry.readyToClaim(building, Date.now(), boosterSeen()) : { ready: [], fresh: [], next: 0 };
+}
+function boosterSawClaims() {
+  const c = boosterClaims();
+  if (!c.fresh.length) return;
+  const keep = [...boosterSeen(), ...c.fresh.map(r => r.key)].slice(-200);
+  try { localStorage.setItem(BOOSTER_SEEN_KEY, JSON.stringify(keep)); } catch (e) { /* this visit only */ }
+  boosterDraw();
+}
+function boosterClaimName(type) {
+  const row = typeof gameScreenRow === 'function' ? gameScreenRow(type) : null;
+  return String((row && row.name) || String(type).split('/').pop().replace(/([a-z])([A-Z])/g, '$1 $2')).replace(/ Blueprint$/i, '');
+}
 
 // (s57, the owner: "collapsed by default, just the title") A row shows the booster's or blessing's name only; a
 // click on it opens what it gives and how it works. Which rows are open is kept across the panel's redraws.
 function boosterWhat(r) {
   const key = r.source + '|' + (r.code || r.kind);
   const more = el('span', { class: 'booster-more' },
-    el('span', { class: 'dim no-names' }, r.source === 'event' ? r.gives : r.source === 'account' ? r.gives + (r.blessing ? ' · a Relay blessing' : ' · yours') : r.gives + ' · yours, entered by you'),
+    el('span', { class: 'dim no-names' }, r.source === 'event' ? r.gives : r.gives + (r.blessing ? ' · a Relay blessing' : ' · yours')),
     r.how ? el('span', { class: 'dim booster-how' }, r.how) : null);
   const info = el('details', { class: 'booster-what' },
     el('summary', { class: 'no-names' }, el('b', {}, r.name)),   // "Iceblade of Narin", "Affinity Blessing": a name, not words to link
@@ -81,60 +89,78 @@ function boosterWhat(r) {
   return info;
 }
 
-// The panel's list and form, built anew on every change; the time-left cells are then kept current by boosterTick.
-function boosterPanel(rows) {
-  const B = PantheonBoosters, f = boosterState.form;
+// The panel's list, built anew on every change; the time-left cells are then kept current by boosterTick.
+function boosterPanel(rows, claims) {
+  const B = PantheonBoosters;
   const list = rows.length ? el('ul', { class: 'booster-list' }) : el('p', { class: 'dim booster-none' }, 'No boosters are running right now.');
+  // Foundry items ready to claim, first, as the game lists them
+  let claimRow = null;
+  if (claims && claims.ready.length) {
+    const n = claims.ready.length, fresh = new Set(claims.fresh.map(r => r.key));
+    claimRow = el('div', { class: 'booster-claim' + (fresh.size ? ' booster-claim-new' : '') },
+      el('span', { class: 'booster-claim-mark', 'aria-hidden': 'true' }, '\u2692'),
+      el('details', { class: 'booster-what' },
+        el('summary', { class: 'no-names' }, el('b', {}, n + ' Item' + (n === 1 ? '' : 's') + ' Ready To Claim')),
+        el('span', { class: 'booster-more' }, el('span', { class: 'dim' }, 'In the Foundry, as AlecaFrame last saw your account:'),
+          el('ul', { class: 'booster-claim-list' }, ...claims.ready.map(r => el('li', {}, boosterClaimName(r.type), fresh.has(r.key) ? el('span', { class: 'booster-new' }, ' new') : null,
+            el('span', { class: 'dim' }, ' \u00b7 done ' + new Date(r.doneAt).toLocaleString())))))));
+  }
   for (const r of rows) {
     list.append(el('li', { class: 'booster-row booster-from-' + r.source },
       boosterMark(r, 'm'),
       boosterWhat(r),
       el('span', { class: 'booster-left', 'data-to': String(r.to || 0) }, r.left == null ? 'no end given' : B.leftText(r.left)),
-      r.source === 'own'
-        ? el('button', { class: 'booster-x', type: 'button', title: 'Remove this booster', 'aria-label': 'Remove ' + r.name, onclick: async () => { await boosterSave(B.remove(boosterState.own, r.kind, Date.now())); boosterDraw(); } }, '×')
-        : el('span', { class: 'booster-x-none' })));
+      el('span', { class: 'booster-x-none' })));
   }
-  const kind = el('select', { class: 'field field-small', 'aria-label': 'Which booster', onchange: e => { f.kind = e.target.value; } }, ...B.KINDS.map(k => { const o = el('option', { value: k.id }, k.name); if (k.id === f.kind) o.selected = true; return o; }));
-  const amount = el('input', { class: 'field booster-amount', type: 'text', inputmode: 'decimal', maxlength: '6', value: f.amount, 'aria-label': 'How long', oninput: e => { f.amount = e.target.value; } });
-  const unit = el('select', { class: 'field field-small', 'aria-label': 'Minutes, hours or days', onchange: e => { f.unit = e.target.value; } }, ...['minutes', 'hours', 'days'].map(u => { const o = el('option', { value: u }, u); if (u === f.unit) o.selected = true; return o; }));
-  const addIt = async () => {
-    const length = B.lengthMs(f.amount, f.unit);
-    if (!length) { boosterState.problem = 'Type how long it runs, as a number: 3 days, 72 hours, 45 minutes. At most 400 days.'; boosterDraw(); return; }
-    const next = B.add(boosterState.own, f.kind, length, Date.now());
-    if (!next) { boosterState.problem = 'That is longer than a booster can run (400 days at most).'; boosterDraw(); return; }
-    await boosterSave(next);
-    boosterDraw();
-  };
-  const form = el('form', { class: 'booster-form', onsubmit: e => { e.preventDefault(); addIt(); } },
-    el('h3', {}, 'Add a booster of yours'),
-    el('p', { class: 'dim' }, 'Pantheon reads your boosters and blessings from your account, as AlecaFrame last saw it. A booster you started since then shows after AlecaFrame reads your account again; to see it now, tell Pantheon what you started and how long is left. Adding the same booster again adds its time, as in the game.'),
-    el('div', { class: 'booster-fields' }, kind, amount, unit, el('button', { class: 'btn btn-main', type: 'submit' }, 'Add')),
-    boosterState.problem ? el('p', { class: 'booster-problem', role: 'alert' }, boosterState.problem) : null);
   return el('div', { class: 'booster-panel', id: 'boosterPanel', role: 'group', 'aria-label': 'Boosters' },
-    el('h2', {}, 'Boosters'), list, form,
-    el('p', { class: 'dim booster-foot' }, 'Event boosters come from the game\'s live info and are on for everyone. A Relay blessing gives 25% more for 3 hours; given again, its 3 hours start over.'));
+    el('h2', {}, 'Boosters'), claimRow, list,
+    el('p', { class: 'dim booster-foot' }, 'Your boosters and blessings come from your account, as AlecaFrame last saw it: one started since shows after AlecaFrame reads your account again. Event boosters come from the game\'s live info and are on for everyone. A Relay blessing gives 25% more for 3 hours; given again, its 3 hours start over.'));
 }
 
 function boosterDraw() {
   const spot = document.getElementById('boosterSpot');
   if (!spot || typeof PantheonBoosters === 'undefined') return;
-  const B = PantheonBoosters, rows = boosterRows(), s = B.summary(rows);
-  // Keep a box being typed in: only the list part changes under an open form.
-  const typing = spot.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName) && spot.dataset.count === String(s.count) && spot.dataset.problem === boosterState.problem;
-  if (typing) { boosterTick(); return; }
+  const B = PantheonBoosters, rows = boosterRows(), s = B.summary(rows), claims = boosterClaims();
   spot.dataset.count = String(s.count);
-  spot.dataset.problem = boosterState.problem;
-  spot.className = 'booster-spot' + (s.count ? ' booster-on' : ' booster-quiet') + (boosterState.pinned ? ' open' : '');
-  const face = s.count
-    ? [boosterMark(s.first || rows[0], 's'), el('span', { class: 'booster-count', 'aria-hidden': 'true' }, String(s.count))]
-    : [el('span', { class: 'booster-mark booster-mark-s booster-k-none', 'aria-hidden': 'true' }, '2×')];
-  const button = el('button', { class: 'booster-button', type: 'button', id: 'boosterButton', 'aria-expanded': String(boosterState.pinned), 'aria-controls': 'boosterPanel', 'aria-label': s.text + '. Open the boosters list', title: s.text,
-    onclick: () => { boosterState.pinned = !boosterState.pinned; boosterState.problem = ''; boosterDraw(); const b = document.getElementById('boosterButton'); if (b) b.focus(); } }, ...face);
-  spot.replaceChildren(button, boosterPanel(rows));
+  spot.dataset.claims = String(claims.ready.length) + '/' + claims.fresh.length;
+  spot.className = 'booster-spot' + (s.count || claims.ready.length ? ' booster-on' : ' booster-quiet') + (boosterState.pinned ? ' open' : '');
+  const claimText = claims.ready.length ? '. ' + claims.ready.length + ' Foundry item' + (claims.ready.length === 1 ? '' : 's') + ' ready to claim' + (claims.fresh.length ? ' (' + claims.fresh.length + ' new)' : '') : '';
+  const pip = claims.fresh.length ? el('span', { class: 'booster-pip', 'aria-hidden': 'true' }) : null;
+  // The icon's face, as the game's notices icon (watched in the game, s57): one notice at a time in the list's order
+  // (Foundry items ready to claim first, then each running booster or blessing), each held about 4.4 seconds, then
+  // faded out and the next faded in (about 0.35 seconds each), the frame still; with one notice it stays.
+  const layers = (claims.ready.length ? [el('img', { class: 'booster-pic booster-pic-s booster-claim-pic', src: '/img/core/foundry-ready.png', alt: '', decoding: 'async' })] : [])
+    .concat(rows.map(r => boosterMark(r, 's')));
+  const face = layers.length > 1
+    ? [el('span', { class: 'booster-cycle', 'aria-hidden': 'true' }, ...layers.map((m, i) => el('span', { class: 'booster-layer' + (i === boosterState.cycleAt % layers.length ? ' on' : '') }, m)))]
+    : layers.length ? layers : [el('span', { class: 'booster-mark booster-mark-s booster-k-none', 'aria-hidden': 'true' }, '2×')];
+  if (s.count) face.push(el('span', { class: 'booster-count', 'aria-hidden': 'true' }, String(s.count)));
+  const button = el('button', { class: 'booster-button', type: 'button', id: 'boosterButton', 'aria-expanded': String(boosterState.pinned), 'aria-controls': 'boosterPanel', 'aria-label': s.text + claimText + '. Open the boosters list', title: s.text + claimText,
+    onclick: () => { boosterState.pinned = !boosterState.pinned; boosterDraw(); boosterSawClaims(); const b = document.getElementById('boosterButton'); if (b) b.focus(); } }, ...face, pip);
+  spot.replaceChildren(button, boosterPanel(rows, claims));
+  boosterCycle(layers.length);
   boosterSchedule();
 }
 
-// Every second: the time-left cells, and a redraw when something ran out (it is then dropped from the file too).
+// The face's turn (see boosterDraw): every 4.8 seconds the next notice, unless motion is turned down (Settings, or the
+// system's reduced motion while Pantheon's setting is "auto"), when the first one stays.
+const BOOSTER_TURN_MS = 4800;
+function boosterStill() {
+  const m = document.documentElement.dataset.motion || 'auto';
+  return m === 'reduced' || m === 'off' || (m === 'auto' && typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+function boosterCycle(count) {
+  clearInterval(boosterState.turn); boosterState.turn = null;
+  if (count < 2 || boosterStill()) return;
+  boosterState.turn = setInterval(() => {
+    const spot = document.getElementById('boosterSpot'), all = spot ? [...spot.querySelectorAll('.booster-layer')] : [];
+    if (all.length < 2) { clearInterval(boosterState.turn); boosterState.turn = null; return; }
+    boosterState.cycleAt = (boosterState.cycleAt + 1) % all.length;
+    all.forEach((l, i) => l.classList.toggle('on', i === boosterState.cycleAt));
+  }, BOOSTER_TURN_MS);
+}
+
+// Every second: the time-left cells, and a redraw when something ran out.
 function boosterTick() {
   const B = PantheonBoosters, now = Date.now();
   const spot = document.getElementById('boosterSpot');
@@ -146,14 +172,14 @@ function boosterTick() {
     if (to <= now) ended = true;
     else cell.textContent = B.leftText(to - now);
   }
-  if (ended || boosterRows().length !== Number(spot.dataset.count)) {
-    if (B.stale(boosterState.own, now) && !boosterState.saving) { boosterState.own = B.clean(boosterState.own, now); boosterSave(boosterState.own); }
-    spot.dataset.count = '';   // forces the redraw even under a box being typed in
+  const c = boosterClaims();
+  if (ended || boosterRows().length !== Number(spot.dataset.count) || spot.dataset.claims !== String(c.ready.length) + '/' + c.fresh.length) {
+    spot.dataset.count = '';
     boosterDraw();
   } else {
     const button = document.getElementById('boosterButton');
     const s = B.summary(boosterRows());
-    if (button && button.title !== s.text) { button.title = s.text; button.setAttribute('aria-label', s.text + '. Open the boosters list'); }
+    if (button && !button.title.startsWith(s.text)) boosterDraw();
   }
 }
 
@@ -165,13 +191,17 @@ function boosterSchedule() {
   if (running && !boosterState.tick) boosterState.tick = setInterval(boosterTick, 1000);
   if (!running && boosterState.tick) { clearInterval(boosterState.tick); boosterState.tick = null; }
   clearTimeout(boosterState.wake);
-  const at = B.nextChange(boosterState.world, boosterState.own, now, boosterAccount());
-  if (at && !running) boosterState.wake = setTimeout(boosterDraw, Math.min(Math.max(at - now + 500, 1000), 6 * 3600000));
+  const nextBuild = boosterClaims().next;
+  const at = [B.nextChange(boosterState.world, [], now, boosterAccount()), nextBuild].filter(Boolean).reduce((m, x) => (m && m < x ? m : x), 0);
+  if (at && (!running || at === nextBuild)) boosterState.wake = setTimeout(boosterDraw, Math.min(Math.max(at - now + 500, 1000), 6 * 3600000));
 }
 
 function startBoosters() {
   if (boosterState.started || !document.getElementById('boosterSpot') || typeof PantheonBoosters === 'undefined') return;
   boosterState.started = true;
+  const spot = document.getElementById('boosterSpot');
+  spot.addEventListener('mouseenter', () => setTimeout(boosterSawClaims, 600));
+  spot.addEventListener('focusin', () => setTimeout(boosterSawClaims, 600));
   boosterDraw();
   boosterLoad();
   // The world state is read anew by the helper every 20 minutes at most; ask every 5 so a new event shows soon.

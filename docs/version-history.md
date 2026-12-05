@@ -1,5 +1,67 @@
 # Version history
 
+## 0.1.16 (not released yet)
+- Muninn's game screens, checked again in the running game:
+  - **Archon Shards:**
+    - The stats panel uses the config the Warframe has on in the loadout you have on, not its first saved config.
+      The page opens on that Warframe.
+    - Every filled slot has the same red-orange bars; only the middle takes the shard's colour.
+    - An empty slot is a plain navy hexagon.
+    - Under each filled slot sits its colour's emblem, faint and large.
+    - In a bonus, the numbers are white.
+    - Pointing at an embedded shard shows the game's card: what taking it out costs. That is 15% of one secretion,
+      or 30% for a Tauforged shard (Crimson: Oxides, Amber: Bile, Azure: Synthetics, Emerald: Biotics, Topaz:
+      Pheromones, Violet: Calx). The card shows how much of that secretion you have.
+    - Picking an embedded shard shows the game's question before it comes out. Pantheon removes nothing.
+  - **Helminth:**
+    - The ability count matches the game's (80 abilities). Nokko, Oraxia and Uriel each give one ability, not four.
+    - FEED lists the secretions in the game's order: Oxides, Calx, Biotics, Synthetics, Pheromones, Bile.
+    - FEED knows what each resource feeds, from the WARFRAME Wiki's table: 111 resources and the Sentient ones.
+      - Pointing at a resource shows its secretion, how much one feed takes and how many feeds you hold.
+      - The secretion filters work: All, the six secretions, and Sentient Appetite.
+    - **Feed planner** (new, under the FEED screen): for each secretion it picks the resource you can feed most
+      often, and says how many feeds fit under 100%. It counts each feed at the most it can give, so the plan never
+      wastes a resource.
+      - Two more resources are offered to spread the feeds out.
+      - When a secretion is nearly full, it says so. It also names the resource that fits if the game shows no arrow
+        on it.
+      - It lists the Sentient Appetite resources you hold.
+      - The picks are starred on the screen.
+      - It puts the Helminth's appetite first. Your account file does not say what the Helminth wants, so Pantheon
+        works it out from your imports:
+        - Every resource starts wanted. When an import shows a secretion rose while a resource that feeds it fell by
+          a whole number of feeds, Pantheon counts it as a feeding.
+        - It first takes off what the foundry builds you started used, and what a vendor purchase cost in that
+          resource.
+        - The secretion's change has to agree. It allows for what a shard taken out (15% or 30%), an infused ability
+          or an invigoration spent from the secretions in the same import.
+        - It measures what each feed gave when it can tell, and takes the resource a step lower for each feed. A
+          24-hour timer then starts. When it runs out, the resource goes a step back up, and another 24 hours start
+          until it is green (wanted) again, as in the game.
+        - The helper keeps a log of every import where a secretion changed (`feedings.json`). It holds the foundry
+          builds started, the abilities infused and the shards taken out. Pantheon notes feedings from the first such
+          import after this version.
+        - "Feedings Pantheon found" lists them, and any resource drop it did not count, with the reason.
+      - An arrow at a tile's top right shows a resource Pantheon found fed: a dash for no arrow, red for tired of
+        it. Pointing at it shows when it goes a step back up. A resource with no arrow there is wanted.
+      - The planner picks the resource the Helminth wants most, and never one it is tired of. Among equals, it takes
+        the one you can feed most often.
+      - Each pick also names what to feed instead if the game shows no arrow on it.
+    - Pointing at the Helminth's XP shows its rank.
+  - **Foundry:** the extra tab while something builds is named IN PROGRESS, as in the game.
+  - **Nightwave:** the permanent weekly acts (Mission Complete XVII and the like) find their icons and are labelled
+    Permanent Weekly.
+
+- **Boosters:** the boosters list starts with "N Items Ready To Claim", as the game's notices do: Foundry builds that
+  have finished but are not claimed yet, as AlecaFrame last saw your account. A red pip on the boosters icon marks a
+  newly finished item; opening the list clears it.
+- **Boosters:** like the game's notices icon, the boosters icon turns through what it lists, one at a time: Foundry
+  items ready to claim (the game's own icon), then each running booster and blessing. Each shows for about 4.4
+  seconds, then fades out and the next fades in. With motion turned down in Settings (or by the system) it stays on
+  the first.
+- **Boosters:** you can no longer add a booster by hand. Pantheon shows your boosters and blessings from your
+  account, and the event boosters. Boosters you had entered by hand are cleared.
+
 ## 0.1.15
 - Muninn has two new tabs that copy the game's screens, as seen in the running game:
   - **Foundry**:

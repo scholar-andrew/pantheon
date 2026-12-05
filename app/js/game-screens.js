@@ -58,13 +58,13 @@ function foundryScreen(redraw) {
     const shown = PantheonFoundry.view(all, s);
     list.replaceChildren(...(shown.length ? shown.slice(0, 200).map(foundryCard) : [el('p', { class: 'gsf-none' }, 'Nothing here.')]));
   };
-  // While something is being built the game puts one more tab first (a flask icon; its name was not read): Building.
+  // While something is being built the game puts one more tab first, IN PROGRESS (read in the game, s57).
   const busy = all.some(c => c.state === 'building' || c.state === 'claim');
   if (s.tab === 'Building' && !busy) s.tab = 'All';
   const tabs = el('div', { class: 'gsf-tabs', role: 'tablist', 'aria-label': 'Kinds' }, ...['All'].concat(busy ? ['Building'] : [], PantheonFoundry.TABS).map(t => {
     const n = t === 'All' ? all.length : PantheonFoundry.view(all, { tab: t }).length;
-    return el('button', { class: 'gsf-tab', type: 'button', role: 'tab', 'aria-selected': String(s.tab === t), disabled: n || t === 'All' ? null : '', title: t + ' (' + n + ')',
-      onclick: () => { s.tab = t; redraw(); } }, t === 'All' ? '∞ ALL' : t.toUpperCase());
+    return el('button', { class: 'gsf-tab', type: 'button', role: 'tab', 'aria-selected': String(s.tab === t), disabled: n || t === 'All' ? null : '', title: (t === 'Building' ? 'In progress' : t) + ' (' + n + ')',
+      onclick: () => { s.tab = t; redraw(); } }, t === 'All' ? '∞ ALL' : t === 'Building' ? 'IN PROGRESS' : t.toUpperCase());
   }));
   const search = el('input', { class: 'gsf-search', type: 'search', placeholder: 'SEARCH...', value: s.words, 'aria-label': 'Search blueprints' });
   search.addEventListener('input', () => { s.words = search.value; draw(); });

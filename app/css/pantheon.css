@@ -41,6 +41,14 @@ a:hover, a:focus-visible { color: var(--text); text-decoration-color: currentCol
 .booster-quiet .booster-button:hover, .booster-quiet.open .booster-button, .booster-quiet .booster-button:focus-visible { opacity: 1; }
 .booster-pic { object-fit: contain; display: block; }
 .booster-pic-s { width: 30px; height: 30px; } .booster-pic-m { width: 40px; height: 40px; }
+/* (s57) The icon turns through its notices as the game's does: the shown one fades out (.35s), then the next fades in
+   (.35s, after it), so there is a dip between them; the frame stays. boosters.js turns them every 4.8 s. */
+.booster-cycle { position: relative; display: block; width: 30px; height: 30px; }
+.booster-layer { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity .35s ease-in; }
+.booster-layer.on { opacity: 1; transition: opacity .35s ease-out .35s; }
+.booster-claim-pic { object-fit: contain; padding: 2px; }
+html[data-motion="reduced"] .booster-layer, html[data-motion="off"] .booster-layer { transition: none; }
+@media (prefers-reduced-motion: reduce) { html[data-motion="auto"] .booster-layer { transition: none; } }
 .booster-mark { display: grid; place-items: center; border-radius: 50%; border: 1.5px solid currentColor; font-weight: 700; line-height: 1; letter-spacing: 0; color: var(--accent-hot); }
 .booster-mark-s { width: 28px; height: 28px; font-size: 11px; } .booster-mark-m { width: 36px; height: 36px; font-size: 13px; margin: 2px; }
 .booster-k-none { color: var(--text-dim); border-style: dashed; }
@@ -49,6 +57,13 @@ a:hover, a:focus-visible { color: var(--text); text-decoration-color: currentCol
 .booster-panel { display: none; position: absolute; right: 0; top: 100%; z-index: 8; width: 400px; max-width: calc(100vw - 24px); max-height: calc(100vh - 80px); overflow: auto; padding: 12px 14px; background: var(--panel-solid); border: 1px solid var(--accent-hot); border-radius: 8px; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); text-align: left; }
 .booster-spot:hover .booster-panel, .booster-panel:focus-within, .booster-spot.open .booster-panel { display: block; }
 .booster-panel h2 { margin: 0 0 8px; font-size: var(--fs-2); }
+/* (s57) Foundry items ready to claim, listed first as the game lists them, and the red pip for new ones. */
+.booster-pip { position: absolute; top: -2px; right: -2px; width: 11px; height: 11px; border-radius: 50%; background: #e02020; box-shadow: 0 0 0 2px var(--panel-solid), 0 0 6px #ff3030; }
+.booster-claim { display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 10px; margin: 0 0 8px; padding: 4px 6px; border: 1px solid var(--line); border-left: 3px solid #fd8402; border-radius: 6px; }
+.booster-claim-new { border-left-color: #e02020; }
+.booster-claim-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--panel-2); color: #fd8402; font-size: 18px; }
+.booster-claim-list { margin: 2px 0 0; padding-left: 18px; font-size: var(--fs-0); }
+.booster-new { color: #ff5050; font-weight: 700; }
 .booster-panel h3 { margin: 0 0 4px; font-size: var(--fs-1); }
 .booster-panel p { margin: 0 0 8px; font-size: var(--fs-0); }
 .booster-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
@@ -77,10 +92,6 @@ details.booster-what[open] > summary::after { transform: rotate(90deg); }
 .booster-left { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent-hot); white-space: nowrap; }
 .booster-x { width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; color: var(--text-dim); cursor: pointer; font: inherit; line-height: 1; }
 .booster-x:hover { color: var(--fail); border-color: var(--fail); }
-.booster-form { border-top: 1px solid var(--line); padding-top: 10px; }
-.booster-fields { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
-.booster-fields .field { width: auto; max-width: none; } .booster-fields .booster-amount { width: 5em; }
-.booster-problem { color: var(--wait); }
 .booster-foot { margin-bottom: 0; }
 /* The world state tabs (s47), right of the boosters icon: a symbol and a count each, after the game's own row. A
    tab's list opens by pointing at it or pinned by a click. The symbols are masks, so they take the accent colour: six are the game's own (app/img/core, from the
@@ -1756,6 +1767,52 @@ button.gh-btn:hover { color: #fff; }
 .gh-gives { text-align: center; font-size: 21px; line-height: 22px; color: #ff4a1c; text-shadow: 0 0 3px #000; }
 .gh-up { color: #ff4a1c; }
 .gh-emblem { opacity: .95; }
+.gh-gives i { font-style: normal; color: #fff; }
+.gh-slot-emblem { display: grid; place-items: center; background: rgba(16, 26, 48, .55); clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+.gh-slot-emblem img { width: 120px; height: 120px; object-fit: contain; opacity: .42; }
+.gh-slot.filled { cursor: pointer; }
+/* (s57) The card beside an embedded shard, and the question before taking one out, as the game draws them. */
+.gh-card { display: none; position: absolute; left: 150px; top: 120px; z-index: 20; width: 400px; padding: 0 0 10px; background: rgba(22, 30, 46, .96);
+  border: 1px solid #3a4660; box-shadow: 0 4px 18px rgba(0, 0, 0, .6); font-size: 21px; line-height: 26px; text-align: left; pointer-events: none; }
+.gh-slot:hover .gh-card, .gh-slot:focus-visible .gh-card { display: block; }
+.gh-slot:hover, .gh-slot:focus-visible { z-index: 30; }
+.gh-card-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font: 700 23px/26px 'Pom Roboto', 'Segoe UI', sans-serif; color: #ff4a1c; }
+.gh-card-emblem { width: 24px; height: 24px; flex: none; }
+.gh-card-text { margin: 4px 14px 10px; color: #f0b040; }
+.gh-card-why { margin: 0 14px 8px; padding-top: 10px; border-top: 2px solid #c03010; color: #fff; }
+.gh-card-cost { display: flex; align-items: center; gap: 12px; margin: 0 14px; }
+.gh-card-cost > span:last-child { display: flex; flex-direction: column; }
+.gh-card-pic { position: relative; width: 54px; height: 54px; display: grid; place-items: center; background: rgba(255, 255, 255, .06); }
+.gh-card-pic img { width: 50px; height: 50px; object-fit: contain; }
+.gh-card-pic b { position: absolute; right: -2px; bottom: -4px; color: #ff7a1a; font-size: 20px; }
+.gh-card-have { color: #f0b040; } .gh-card-need { color: #ff4a1c; }
+.gh-card-cost.short .gh-card-need, .gh-card-cost.short .gh-card-pic b { color: #ff2020; }
+.gh-card-act { margin: 6px 14px 0; text-align: right; color: #ff4a1c; font-size: 19px; }
+/* (s57) FEED: the secretion filters, Pantheon's picks marked, and the feed planner under the screen. */
+.gh-feed button.gh-filter { padding: 0; font: inherit; font-size: 20px; cursor: pointer; }
+.gh-feed button.gh-filter img { width: 28px; height: 28px; object-fit: contain; }
+.gh-feed button.gh-filter.on { background: rgba(255, 53, 0, .25); }
+.gh-picked { outline: 2px solid #ffd21a; outline-offset: -2px; }
+.gh-pick-mark { position: absolute; bottom: 30px; right: 6px; color: #ffd21a; font-size: 18px; }
+/* the game's arrow beside the count, as Pantheon deduces it (none: wanted; a dash: no arrow; red down: tired of it) */
+.gh-want { position: absolute; top: 2px; right: 4px; z-index: 2; width: 26px; height: 24px; text-align: center; font: 700 18px/24px 'Pom Roboto', 'Segoe UI', sans-serif; cursor: help; }
+.gh-want-neutral { color: #c8ccd4; } .gh-want-disliked { color: #ff3a2a; }
+.gh-planner { margin-top: 12px; }
+.gh-planner h3 { margin: 0 0 6px; }
+.gh-plan-pick { display: inline-flex; align-items: center; gap: 6px; }
+.gh-plan-pick img { width: 28px; height: 28px; object-fit: contain; }
+.gh-stage > .gh-shade { position: absolute; inset: 0; z-index: 40; background: rgba(12, 18, 28, .72); }
+.gh-shade > * { position: absolute; }
+.gh-dlg-lines svg { display: block; }
+.gh-dlg { display: flex; flex-direction: column; align-items: center; padding: 20px 30px 16px; background: #141c26; border: 1.5px solid #8a5a14; color: #fff; font-size: 21px; line-height: 27px; text-align: center; }
+.gh-dlg p { margin: 0 0 4px; }
+.gh-dlg-pic { width: 240px; height: 240px; display: grid; place-items: center; margin-bottom: 14px; }
+.gh-dlg-pic .gh-shard { width: 240px; height: 240px; transform: rotate(-20deg); }
+.gh-dlg .gh-dlg-emblem { display: inline-block; width: 20px; height: 20px; vertical-align: -3px; filter: grayscale(1) brightness(2); }
+.gh-dlg-btns { display: flex; gap: 6px; width: 100%; margin-top: 18px; }
+.gh-dlg-btn { flex: 1; padding: 4px 0; background: none; border: 0; border-bottom: 1.5px solid #e09a1a; color: #ffd21a; font: 700 22px/28px 'Pom Roboto', 'Segoe UI', sans-serif; cursor: pointer; }
+.gh-dlg-btn:hover, .gh-dlg-btn:focus-visible { background: linear-gradient(to top, rgba(255, 90, 20, .7), transparent); outline: none; }
+.gh-dlg-note { margin-top: 12px !important; color: #8a96a8; font-size: 17px; }
 .gh-count { display: flex; align-items: center; gap: 4px; outline: none; }
 .gh-count b { font: 700 28px/1 'Pom Roboto', 'Segoe UI', sans-serif; color: #fd8402; }
 .gh-count-hex { position: relative; width: 46px; height: 42px; display: grid; place-items: center; }

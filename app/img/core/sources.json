@@ -781,6 +781,11 @@
    "url": "https://wiki.warframe.com/images/MasteryRankBlessingBuffShield.png?6dc98",
    "bytes": 14945,
    "sha256": "a5e501b63d389dae24591efa5ee04fd33b347c9f96c296b9c97986849be21e81"
+  },
+  "foundry-ready.png": {
+   "source": "Cut from the game's own screen (its notices icon in the top-right strip, the Foundry's 'Item Ready To Claim' glyph), s57, 2026-12-05",
+   "bytes": 547,
+   "sha256": "0ab213bd8399c78f28078e02785420dbf7f4a40d36aa9734332540de5bc1bd73"
   }
  },
  "missing": [

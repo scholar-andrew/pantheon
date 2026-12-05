@@ -849,6 +849,7 @@ let account = null;          // PantheonAccount.buildAccount result for the curr
 let accountInventory = null; // the account's inventory as the helper keeps it (Ebisu's standing rules read it); in memory only
 let accountLoadedFor = null; // "<key>|<importedAt>|<catalogueBuild>"
 let accountHistory = [];
+let accountFeedingLog = [];  // /api/account/file feedings.json: imports where a Helminth secretion changed (s57)
 let accountInfusionLog = []; // /api/account/file infusions.json: the helper's log of Helminth infusions (s32)
 let accountBaseline = null;   // /api/account/baseline: each value chosen across sources, with provenance
 let accountPlay = null;       // /api/eelog: EE.log setting, status and play sessions for the current account
@@ -905,6 +906,9 @@ async function refreshAccounts() {
         // The helper's infusion log (session s32): every import with a Helminth infusion, kept whole.
         try { accountInfusionLog = await api('/api/account/file?key=' + meta.key + '&name=infusions.json'); } catch (e) { accountInfusionLog = []; }
         if (!Array.isArray(accountInfusionLog)) accountInfusionLog = [];
+        // (s57) The helper's feeding log: every import where a secretion changed (game-helminth.js deduces the feeds).
+        try { accountFeedingLog = await api('/api/account/file?key=' + meta.key + '&name=feedings.json'); } catch (e) { accountFeedingLog = []; }
+        if (!Array.isArray(accountFeedingLog)) accountFeedingLog = [];
         accountLoadedFor = stamp;
         accountsSignature = JSON.stringify(accountsStatus) + '|' + playSig + '|' + accountLoadedFor + '|' + dataStatus.current.build;
       } catch (e) { account = null; accountInventory = null; accountProblem = String((e && e.message) || e); }

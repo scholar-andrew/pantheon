@@ -83,6 +83,11 @@
     const h = B.helminth(table).map(a => a.name).join(',');
     return h === 'Pillar,Roar' && B.byId(table).get('/Lotus/Powersuits/Rhino/Abilities/RhinoRoarAbility').name === 'Roar';
   });
+  T('abilities: a frame marked subsumable on every ability keeps only the one with a Helminth section', () => {
+    const t = { abilities: { A1: { frame: 'Newframe', subsumable: true }, A2: { frame: 'Newframe', subsumable: true, helminth: { text: 'x' } },
+      A3: { frame: 'Newframe', subsumable: true }, B1: { frame: 'Other', subsumable: true }, H: { frame: 'Helminth' } } };
+    return B.helminth(t).map(a => a.name).join(',') === 'A2,B1,H';
+  });
   T('abilities: summary counts the stats an ability follows and its flagged rules', () => {
     const s = B.summary(table.abilities.Roar);
     return s.follows.strength === 1 && s.follows.range === 1 && s.follows.duration === 1 && s.follows.efficiency === 1 && s.flags.stacks === 2 && s.flags.cap === 1;

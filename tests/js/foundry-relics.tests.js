@@ -105,4 +105,50 @@
     return g.unlocked === 2 && g.total === 3 && roar.unlocked && roar.infusedIn.join() === 'Test Frame' && !ecl.unlocked && ecl.infusedIn.length === 0 &&
       c.length === 6 && c[0].colour === 'Crimson' && c[0].plain === 3 && c[0].tauforged === 1 && c[1].plain === 0 && c[2].id === null;
   });
+  T('screens: the feed planner picks the fitting resource you can feed most often, and never one that would pass 100%', () => {
+    const table = { appetite: { liked: 30, neutral: 15, disliked: 3, cap: 100 }, secretions: {
+      Oxides: [{ name: 'Ferrite', amount: 20000 }, { name: 'Rubedo', amount: 1000 }],
+      Biotics: [{ name: 'Ganglion', amount: 50, double: true }, { name: 'Höllvanian Pitchweave Fragment', amount: 700 }],
+      Bile: [{ name: 'Ticor Plate', amount: 5000 }] } };
+    const owned = new Map([['ferrite', 100000], ['rubedo', 9000], ['ganglion', 5000], ['hollvanianpitchweavefragment', 1400], ['ticorplate', 50000]]);
+    const p = S.feedPlan(table, owned, [{ name: 'Oxides', percent: 10 }, { name: 'Biotics', percent: 57 }, { name: 'Bile', percent: 80 }]);
+    const ox = p.find(x => x.secretion === 'Oxides'), bio = p.find(x => x.secretion === 'Biotics'), bile = p.find(x => x.secretion === 'Bile'), calx = p.find(x => x.secretion === 'Calx');
+    return p.map(x => x.secretion).join() === 'Oxides,Calx,Biotics,Synthetics,Pheromones,Bile' &&
+      ox.pick.name === 'Rubedo' && ox.feeds === 3 && ox.insteadIfNeutral.name === 'Ferrite' && ox.also.length === 0 &&   // 9 feeds of Rubedo held, 3 fit in 90%; Ferrite if Rubedo shows no arrow
+      bio.pick.name === 'Höllvanian Pitchweave Fragment' && bio.feeds === 1 && !bio.options.find(o => o.name === 'Ganglion').fits &&   // Ganglion's 60% would pass 100%
+      bile.pick === null && bile.feeds === 0 && bile.fitsIfNeutral.name === 'Ticor Plate' &&    // 20% left: only a neutral 15% feed fits
+      calx.percent === null && calx.pick === null && S.feedKey('Höllvanian Pitchweave') === 'hollvanianpitchweave';
+  });
+  T('screens: the feed planner puts what the Helminth wants first, a neutral one after, never a disliked one', () => {
+    const table = { appetite: { liked: 30, neutral: 15, disliked: 3, cap: 100 }, secretions: {
+      Oxides: [{ name: 'Ferrite', amount: 20000 }, { name: 'Rubedo', amount: 1000 }, { name: 'Salvage', amount: 20000 }] } };
+    const owned = new Map([['ferrite', 100000], ['rubedo', 9000], ['salvage', 300000]]);
+    const sec = [{ name: 'Oxides', percent: 10 }];
+    const d = (state, upAt) => ({ share: state === 'neutral' ? 15 : 3, state, how: 'deduced', upAt: upAt || null });
+    // Salvage (15 feeds) is red, Rubedo (9) no arrow, Ferrite (5) wanted: Ferrite first, no stand-in (Rubedo has no
+    // arrow), Rubedo offered as well, Salvage never
+    const a = S.feedPlan(table, owned, sec, new Map([['salvage', d('disliked')], ['rubedo', d('neutral', 123)]])).find(x => x.secretion === 'Oxides');
+    // Rubedo without an arrow alone: Salvage (wanted, most held) first, Ferrite in its place if Salvage shows no arrow
+    const b = S.feedPlan(table, owned, sec, new Map([['rubedo', d('neutral')]])).find(x => x.secretion === 'Oxides');
+    // only one held, with no arrow: it is the pick, still counted at 30% a feed (3 fit in 90%), with no stand-in
+    const c = S.feedPlan(table, new Map([['rubedo', 9000]]), sec, new Map([['rubedo', d('neutral')]])).find(x => x.secretion === 'Oxides');
+    return a.pick.name === 'Ferrite' && a.feeds === 3 && a.insteadIfNeutral === null && a.also.map(o => o.name).join() === 'Rubedo' && a.also[0].upAt === 123 &&
+      b.pick.name === 'Salvage' && b.insteadIfNeutral.name === 'Ferrite' && b.also.map(o => o.name).join() === 'Rubedo' &&
+      c.pick.name === 'Rubedo' && c.pick.gain === 30 && c.pick.want === 15 && c.feeds === 3 && c.insteadIfNeutral === null && S.feedAppetite === undefined;
+  });
+  T('ready to claim: finished builds (no flag in the account: the finish time has passed), the unseen ones, and the next to finish', () => {
+    const b = [{ type: '/BP/Cipher', doneAt: 100 }, { type: '/BP/Forma', doneAt: 5000 }, { type: '/BP/Key', doneAt: 50 }, { type: '/BP/Odd' }];
+    const r = F.readyToClaim(b, 200, new Set(['/BP/Key@50']));
+    const again = F.readyToClaim([{ type: '/BP/Key', doneAt: 150 }], 200, ['/BP/Key@50']);
+    return r.ready.map(x => x.type).join() === '/BP/Key,/BP/Cipher' && r.fresh.map(x => x.type).join() === '/BP/Cipher' && r.next === 5000 &&
+      again.fresh.length === 1 && F.readyToClaim([], 1, null).ready.length === 0 && F.readyToClaim(b, 6000).next === 0;
+  });
+  T('screens: removing a shard costs 15% of its colour\'s secretion, 30% for a Tauforged one', () => {
+    const sec = [{ name: 'Bile', type: '/b', percent: 91 }, { name: 'Oxides', type: '/o', percent: 10 }];
+    const a = S.shardRemoval({ colour: 'Amber', tauforged: true }, sec), c = S.shardRemoval({ colour: 'Crimson', tauforged: false }, sec);
+    const v = S.shardRemoval({ colour: 'Violet', tauforged: false }, sec);
+    return a.secretion === 'Bile' && a.cost === 30 && a.have === 91 && a.enough && a.type === '/b' &&
+      c.secretion === 'Oxides' && c.cost === 15 && !c.enough && v.secretion === 'Calx' && v.have === null && !v.enough &&
+      S.shardRemoval({ colour: 'Nope' }, sec) === null;
+  });
 })(window.PantheonTest);

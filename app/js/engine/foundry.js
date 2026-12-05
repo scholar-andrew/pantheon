@@ -119,7 +119,21 @@
     return shown;
   }
 
-  const api = { TABS, tabOf, timeText, cards, view, progress };
+  // (s57, the owner: "Add it, with a red pip when there's a new item to claim from the foundry.") What the game's
+  // notices list counts as "N Item(s) Ready To Claim": the builds whose finish time has passed (the account holds no
+  // ready flag: a finished build stays in PendingRecipes until it is claimed; seen in the game, s57). building: the
+  // account's progress.building ([{ type, doneAt }]); seen: the keys already shown to the player. Returns { ready
+  // ([{ type, doneAt, key }], soonest first), fresh (those not yet seen), next (the next finish time still to come, or
+  // 0) }. A key is the blueprint and its finish time, so building the same blueprint again counts as new.
+  function readyToClaim(building, now, seen) {
+    const t = Number(now) || 0, known = seen instanceof Set ? seen : new Set(seen || []);
+    const list = (building || []).filter(b => b && b.type && Number(b.doneAt) > 0);
+    const ready = list.filter(b => b.doneAt <= t).map(b => ({ type: b.type, doneAt: b.doneAt, key: b.type + '@' + b.doneAt })).sort((a, b) => a.doneAt - b.doneAt);
+    const next = list.filter(b => b.doneAt > t).reduce((m, b) => (m && m < b.doneAt ? m : b.doneAt), 0);
+    return { ready, fresh: ready.filter(r => !known.has(r.key)), next };
+  }
+
+  const api = { TABS, tabOf, timeText, cards, view, progress, readyToClaim };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonFoundry = api;
 })(typeof window !== 'undefined' ? window : globalThis);

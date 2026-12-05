@@ -207,6 +207,44 @@ function Get-PantheonInventorySummary {
         }
         if ($foundry.ContainsKey('InvigorationsApplied') -and $null -ne $foundry['InvigorationsApplied']) { $sum['helminth|InvigorationsApplied'] = [long]$foundry['InvigorationsApplied'] }
     }
+    # (s57) For the Helminth's feeding log (Import-PantheonInventory writes feedings.json): what else can use up
+    # resources or secretions between two imports. These keys stay out of the history records' `changes`:
+    #   pending|<blueprint>       foundry builds running of that blueprint (a new one used up its ingredients);
+    #   hability|<Warframe type>  a number standing for the Helminth abilities infused in its configs (a change: an
+    #                             ability infused or taken out; infusing uses secretions);
+    #   shard|<Warframe type>|<Color>  Archon Shards embedded of that colour ("_MYTHIC": Tauforged; one fewer: taken
+    #                             out, which uses 15% of a secretion, 30% for a Tauforged one);
+    #   feedlog-v1                marks a summary that holds them (before it, a missing key is not known to be 0).
+    $sum['feedlog-v1'] = [long]1
+    if ($Inventory.ContainsKey('PendingRecipes') -and $Inventory['PendingRecipes'] -is [System.Collections.ICollection]) {
+        foreach ($p in $Inventory['PendingRecipes']) {
+            if ($p -is [System.Collections.IDictionary] -and $p.ContainsKey('ItemType')) { $k = "pending|$($p['ItemType'])"; $sum[$k] = $(if ($sum.ContainsKey($k)) { $sum[$k] } else { [long]0 }) + 1 }
+        }
+    }
+    if ($Inventory.ContainsKey('Suits') -and $Inventory['Suits'] -is [System.Collections.ICollection]) {
+        foreach ($s in $Inventory['Suits']) {
+            if (-not ($s -is [System.Collections.IDictionary] -and $s.ContainsKey('ItemType'))) { continue }
+            $type = [string]$s['ItemType']
+            if ($s.ContainsKey('Configs') -and $s['Configs'] -is [System.Collections.ICollection]) {
+                $h = [long]0; $i = 0; $any = $false
+                foreach ($c in $s['Configs']) {
+                    if ($c -is [System.Collections.IDictionary] -and $c.ContainsKey('AbilityOverride') -and $c['AbilityOverride'] -is [System.Collections.IDictionary]) {
+                        $o = $c['AbilityOverride']; $any = $true
+                        foreach ($ch in ("$i|$($o['Ability'])|$($o['Index'])").ToCharArray()) { $h = ($h * 31 + [int]$ch) % 2147483647 }
+                    }
+                    $i++
+                }
+                if ($any) { $k = "hability|$type"; $sum[$k] = $(if ($sum.ContainsKey($k)) { ($sum[$k] * 7 + $h) % 2147483647 } else { $h }) }
+            }
+            if ($s.ContainsKey('ArchonCrystalUpgrades') -and $s['ArchonCrystalUpgrades'] -is [System.Collections.ICollection]) {
+                foreach ($a in $s['ArchonCrystalUpgrades']) {
+                    if ($a -is [System.Collections.IDictionary] -and $a.ContainsKey('Color') -and ([string]$a['Color']) -match '^[A-Z_]{1,40}$') {
+                        $k = "shard|$type|$($a['Color'])"; $sum[$k] = $(if ($sum.ContainsKey($k)) { $sum[$k] } else { [long]0 }) + 1
+                    }
+                }
+            }
+        }
+    }
     # Each invigorated Warframe's invigoration end (unix ms) by its game type, so the history says which frames an
     # infusion went to and the cost can be learned per frame (two copies of one frame: the later end).
     if ($Inventory.ContainsKey('Suits') -and $Inventory['Suits'] -is [System.Collections.ICollection]) {
@@ -489,7 +527,20 @@ function Import-PantheonInventory {
     # into `changes` (mission windows and the timeline add those up): a frame whose end is new or later than before
     # was infused, and goes into the record's own `invigorated` list (frame type -> end).
     $invigorated = [ordered]@{}
+    # (s57) The feeding log's own keys (Get-PantheonInventorySummary: pending|, hability|, shard|): compared only once
+    # the previous summary held them too (a key missing then is 0), and kept out of `changes`.
+    $feedKnown = $old.ContainsKey('feedlog-v1')
+    $isFeedKey = { param($k) $k -eq 'feedlog-v1' -or $k -like 'pending|*' -or $k -like 'hability|*' -or $k -like 'shard|*' }
+    $feedExtra = [ordered]@{}
+    if ($feedKnown) {
+        foreach ($k in @($summary.Keys) + @($old.Keys) | Select-Object -Unique) {
+            if ($k -eq 'feedlog-v1' -or -not (& $isFeedKey $k)) { continue }
+            $o = $(if ($old.ContainsKey($k)) { [long]$old[$k] } else { [long]0 }); $n = $(if ($summary.ContainsKey($k)) { [long]$summary[$k] } else { [long]0 })
+            if ($o -ne $n) { $feedExtra[$k] = @($o, $n) }
+        }
+    }
     foreach ($k in $summary.Keys) {
+        if (& $isFeedKey $k) { continue }
         if ($k -eq 'nwact-v2' -or ($k -like 'nwact|*' -and -not $actsKnown)) { continue }
         if (($k -like 'helminth|*' -or $k -like 'invig|*') -and -not $helminthKnown) { continue }
         if ($k -like 'invig|*') {
@@ -498,7 +549,7 @@ function Import-PantheonInventory {
         }
         if (-not $old.ContainsKey($k) -or $old[$k] -ne $summary[$k]) { $delta[$k] = @($(if ($old.ContainsKey($k)) { $old[$k] } else { $null }), $summary[$k]) }
     }
-    foreach ($k in $old.Keys) { if ($k -notlike 'nwact*' -and $k -notlike 'invig|*' -and -not $summary.ContainsKey($k)) { $delta[$k] = @($old[$k], 0) } }
+    foreach ($k in $old.Keys) { if ($k -notlike 'nwact*' -and $k -notlike 'invig|*' -and -not (& $isFeedKey $k) -and -not $summary.ContainsKey($k)) { $delta[$k] = @($old[$k], 0) } }
     # The infusion log (session s32): every import where the Helminth's counter changed or a frame was invigorated,
     # kept whole (history files are read 50 at a time), so the infusion costs per Warframe build up over months.
     # Same shape as a history record: the Helminth changes and the frames invigorated (always present, may be empty).
@@ -513,6 +564,25 @@ function Import-PantheonInventory {
         }
         [void]$log.Add([ordered]@{ at = $now; sourceTime = $snapTime; changes = $hmChanges; invigorated = $invigorated })
         Write-PantheonJsonFile -Path $logPath -Json ($serializer.Serialize($log.ToArray()))
+    }
+    # (s57) The feeding log: every import where a secretion changed, kept whole (the last 500), so the page can tell
+    # which resources were fed to the Helminth and how much each feed gave. It holds the secretions, the resources and
+    # what else can use them up in the same window: blueprints, mods and consumables (bought from a vendor), foundry
+    # builds started, Helminth abilities infused, Archon Shards taken out, invigorations.
+    $secretionChanged = @($hmChanges.Keys | Where-Object { $_ -ne 'helminth|InvigorationsApplied' }).Count -gt 0
+    if ($secretionChanged) {
+        $feedChanges = [ordered]@{}
+        foreach ($k in @($delta.Keys)) { if ($k -like 'helminth|*' -or $k -like 'MiscItems|*' -or $k -like 'Recipes|*' -or $k -like 'RawUpgrades|*' -or $k -like 'Consumables|*' -or $k -like 'cur:*') { $feedChanges[$k] = $delta[$k] } }
+        foreach ($k in @($feedExtra.Keys)) { $feedChanges[$k] = $feedExtra[$k] }
+        $feedPath = Join-Path $dir 'feedings.json'
+        $feedLog = New-Object System.Collections.ArrayList
+        if (Test-Path -LiteralPath $feedPath) {
+            $prev = $serializer.DeserializeObject([System.IO.File]::ReadAllText($feedPath, $script:AccUtf8))
+            if ($prev -is [System.Collections.IEnumerable] -and -not ($prev -is [string]) -and -not ($prev -is [System.Collections.IDictionary])) { foreach ($e in $prev) { [void]$feedLog.Add($e) } }
+        }
+        [void]$feedLog.Add([ordered]@{ at = $now; sourceTime = $snapTime; known = $feedKnown; changes = $feedChanges; invigorated = $invigorated })
+        while ($feedLog.Count -gt 500) { $feedLog.RemoveAt(0) }
+        Write-PantheonJsonFile -Path $feedPath -Json ($serializer.Serialize($feedLog.ToArray()))
     }
     if ($delta.Count -gt 0 -or $invigorated.Count -gt 0 -or -not $oldSummary -or $loadoutChanged) {
         $record = [ordered]@{ at = $now; sourceTime = $snapTime; source = $Source; first = (-not $oldSummary); changes = $delta }
@@ -552,7 +622,7 @@ function Import-PantheonAlecaFile {
 function Get-PantheonAccountFile {
     # Path of an account's stored file; refuses anything but a 64-hex key and known names.
     param($Settings, [string]$Key, [string]$Name)
-    if ($Key -notmatch '^[0-9a-f]{64}$' -or @('inventory.json', 'summary.json', 'meta.json', 'source-de-profile.json', 'infusions.json') -notcontains $Name) { return $null }
+    if ($Key -notmatch '^[0-9a-f]{64}$' -or @('inventory.json', 'summary.json', 'meta.json', 'source-de-profile.json', 'infusions.json', 'feedings.json') -notcontains $Name) { return $null }
     $path = Join-Path (Join-Path (Get-PantheonAccountsRoot -Settings $Settings) $Key) $Name
     if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
     return $null

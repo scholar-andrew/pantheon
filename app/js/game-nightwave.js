@@ -24,7 +24,7 @@ function gnActIcons(redraw) {
     fetch('/data/wiki/nightwave-acts.json').then(r => (r.ok ? r.json() : null)).then(d => {
       const byName = new Map(), byStem = new Map();
       for (const [name, a] of Object.entries((d && d.acts) || {})) if (a && a.file) {
-        byName.set(name.toLowerCase(), a.file);
+        byName.set(gnActKey(name), a.file);
         byStem.set(a.file.replace(/\.png$/i, '').toLowerCase().replace(/[^a-z0-9]/g, ''), a.file);
       }
       gameNightwaveActs = { byName, byStem }; redraw();
@@ -32,10 +32,14 @@ function gnActIcons(redraw) {
   }
   return gameNightwaveActs || null;
 }
+// An act's name compared loosely (seen against this week's acts in the game, s57): letters only, doubled letters as one
+// (the wiki's "Grafitti" is the game's "Graffiti"), and a Permanent Weekly act's numeral dropped ("Mission Complete
+// XVII" is the wiki's "Mission Complete").
+function gnActKey(name) { return String(name || '').replace(/\s+[IVXLC]+$/, '').toLowerCase().replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1'); }
 // An act's icon file: by its name, else by its game path ("SeasonWeeklyHardKillEximus" -> "KillEximus").
 function gnActIconFile(icons, a) {
   if (!icons) return null;
-  const byName = icons.byName.get(String(a.name || '').toLowerCase());
+  const byName = icons.byName.get(gnActKey(a.name));
   if (byName) return byName;
   const stem = String(a.short || '').replace(/^Season(Daily|WeeklyHard|WeeklyPermanent|Weekly)?/, '').replace(/(Easy|Medium|Hard|\d+)$/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
   return stem ? icons.byStem.get(stem) || null : null;
@@ -142,7 +146,7 @@ function gnActs(stage, redraw, season, table, world) {
     const x = 417 + (i % 5) * 238, y = 497 + Math.floor(i / 5) * 238;
     const share = a.done ? 1 : a.required ? Math.min(1, a.progress / a.required) : 0;
     stage.append(ghPos(el('div', { class: 'gn-act' + (a.done ? ' done' : ''), tabindex: '0',
-      title: a.name.toUpperCase() + '\n' + (a.standing ? a.standing.toLocaleString() + ' standing · ' : '') + (daily ? 'Daily' : a.elite ? 'Elite Weekly' : 'Weekly') + (a.required ? '\n' + a.progress + ' / ' + a.required : '') + (a.done ? '\nDone' : '') },
+      title: a.name.toUpperCase() + '\n' + (a.standing ? a.standing.toLocaleString() + ' standing · ' : '') + (daily ? 'Daily' : a.elite ? 'Elite Weekly' : /Permanent/.test(a.short || '') || /\s[IVXLC]+$/.test(a.name || '') ? 'Permanent Weekly' : 'Weekly') + (a.required ? '\n' + a.progress + ' / ' + a.required : '') + (a.done ? '\nDone' : '') },
       a.done ? gnDoneBg() : ghSvg('<svg viewBox="0 0 228 217" width="228" height="217"><polygon points="114,14 214,110 114,206 14,110" fill="none" stroke="#2a3a50" stroke-width="1.5"/></svg>', 'gn-act-bg'),
       gnImg(daily ? 'kind-daily' : a.elite ? 'kind-elite' : 'kind-weekly', 'gn-kind'),
       daily && !a.done ? el('span', { class: 'gn-left' }, gnLeft(a.to - now)) : null,
