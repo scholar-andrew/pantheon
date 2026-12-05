@@ -1,6 +1,6 @@
 # Version history
 
-## 0.1.11 (not released yet)
+## 0.1.11
 - Events and operations read as the game names them: "Thermia Fractures", not "Heat Fissures Event Name"; the Tau operations are named too ("Operation: Blood of Perita", "Epoch Operation: Taubound").
 - A reward on the world pages (Baro, invasions, alerts, events, the Circuit) that the game's lists do not name yet gets its guessed name, marked "(guessed)", instead of its code in words.
 - The boosters icon now shows your own boosters and Relay blessings by itself, read from your account: Affinity, Credit, Resource, Resource Drop Chance and Mod Drop Chance Boosters, and the Affinity, Credits, Resource Drop Chance, Damage, Health, Shield and Iceblade of Narin Blessings. Each shows the game's own symbol, its name and the time left; click the name to see what it gives and how it works. Entering a booster by hand is still there for one started since AlecaFrame last read your account.
