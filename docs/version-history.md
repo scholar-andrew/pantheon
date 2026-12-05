@@ -1,6 +1,6 @@
 # Version history
 
-## 0.1.13 (not released yet)
+## 0.1.13
 - The 1999 calendar uses Roboto, bundled with Pantheon, so its text matches the game's exactly.
 - Its prizes carry the game's names, pictures and tooltips: the calendar's own packs (Arcane Enhancements, Arcane Enhancements: Double Pack, 2000 x Kuva, 6,000 Endo) no longer show guessed names or broken pictures. A prize tile turns yellow when pointed at, and its tooltip gives the item's words, as in the game.
 - The calendar fits the page: it no longer showed at full size with a scrollbar when its tab was opened.
