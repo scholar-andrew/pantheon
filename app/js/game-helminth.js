@@ -14,7 +14,7 @@
 // PantheonBlocks (shards), PantheonFrameStats and PantheonAbilities.buildStats (the stats panel), the catalogue.
 'use strict';
 
-const gameHelminthState = { tab: 'helminth', view: 'infuse', words: '', feedWords: '', feedFilter: null, frame: null };
+const gameHelminthState = { tab: 'helminth', view: 'infuse', words: '', feedWords: '', feedFilter: null, frame: null, unlocks: false };
 const GH_IMG = '/img/helminth/';
 const GH_SHARD_EMBLEM = { Crimson: 'crimson', Amber: 'amber', Azure: 'azure', Emerald: 'emerald', Topaz: 'topaz', Violet: 'violet' };
 function ghImg(name, cls) { return el('img', { class: cls || '', src: GH_IMG + name + '.png', alt: '', decoding: 'async' }); }
@@ -137,6 +137,8 @@ function helminthScreen(redraw) {
     stage.append(ghPos(el('button', { class: 'gh-tab' + (on ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(on), onclick: () => { s.tab = k; s.view = 'infuse'; redraw(); } },
       ghSvg(ghTabSvg(on), 'gh-tab-bg'), el('span', {}, label)), x, 128, 284, 54));
   }
+  ghHeadRedraw = redraw;
+  if (!shards) ghFeedTable(redraw);   // (the unlocks list reads the same table)
   if (shards) ghShards(stage, redraw); else if (s.view === 'feed') ghFeed(stage, redraw); else ghInfuse(stage, redraw);
   const fit = el('div', { class: 'gh-fit' }, stage);
   if (ghFitWatch) ghFitWatch.observe(fit); else requestAnimationFrame(() => ghFit(fit));
@@ -217,6 +219,11 @@ function ghPlan() {
   return PantheonScreens.feedPlan(f.table, counts, (account.summary.helminth || {}).secretions, ghAppetite());
 }
 
+// The secretion's own words, as the game's FEED screen shows them (read in the game, s57; helminth-feed.json's texts).
+function ghRingText(x) {
+  const t = gameHelminthFeed && gameHelminthFeed.table && gameHelminthFeed.table.texts, k = t ? Object.keys(t).find(n => String(x.name || '').toLowerCase().includes(n.toLowerCase())) : null;
+  return k ? String.fromCharCode(10) + t[k] : '';
+}
 function ghRingPlan(plan, x) {
   const p = (plan || []).find(q => PantheonScreens.feedKey(x.name).includes(PantheonScreens.feedKey(q.secretion)));
   if (!p) return '';
@@ -234,7 +241,7 @@ function ghFeedPlanner(redraw) {
     '% is lost. Your account file does not say what the Helminth wants, so Pantheon works it out: every resource starts wanted, and when an import shows a secretion rose while a resource that feeds it fell by whole feeds ' +
     '(after what foundry builds started and vendor purchases in the same import used, and with what a shard taken out, an ability infused or an invigoration spent from the secretions), it counts that as a feeding, ' +
     'measures what each feed gave when it can, and takes the resource a step lower for each feed. Then a 24-hour timer starts: when it runs out the resource goes a step back up, and the next 24 hours start until it is green again, as in the game. ' +
-    'The arrow at the top right of a resource shows what Pantheon deduced (– no arrow, ▼ red; none: wanted), with when it goes back up. ' +
+    'The arrow at the top right of a resource shows what Pantheon deduced, as the game draws it (▲ green: wanted, – no arrow, ▼ red), with when it goes back up. ' +
     'Pantheon picks what the Helminth wants most (never what it is tired of), and among equals the one you can feed most often; each feed is counted at the most it can give, so the plan never wastes. ' +
     'It also says what to feed instead if the game shows no arrow on the pick, and offers more to spread the feeds: the Helminth tires of a resource fed again and again.'));
   const tbody = el('tbody', {});
@@ -253,7 +260,7 @@ function ghFeedPlanner(redraw) {
         p.also.length ? el('div', { class: 'dim' }, 'Or: ' + p.also.map(o => feedText(o) + want(o)).join('; ') + '.') : null);
     }
     else if (p.room <= 0) what = el('td', { class: 'dim' }, 'Full.');
-    else if (p.fitsIfNeutral) what = el('td', {}, 'Nearly full: any feed could pass 100% if the Helminth wants it. ', el('span', { class: 'dim' }, 'If the game shows no arrow on ' + p.fitsIfNeutral.name + ', mark it: one feed (' + n(p.fitsIfNeutral.amount) + ') adds ' + p.fitsIfNeutral.neutralGain + '% and fits.'));
+    else if (p.fitsIfNeutral) what = el('td', {}, 'Nearly full: any feed could pass 100% if the Helminth wants it. ', el('span', { class: 'dim' }, 'If the game shows no arrow on ' + p.fitsIfNeutral.name + ', one feed (' + n(p.fitsIfNeutral.amount) + ') adds ' + p.fitsIfNeutral.neutralGain + '% and fits.'));
     else if (p.options.some(o => o.feeds > 0)) what = el('td', { class: 'dim' }, 'Nearly full: every feed you hold could pass 100%.');
     else what = el('td', { class: 'dim' }, 'You hold none of what feeds it (' + p.options.slice(0, 4).map(o => o.name).join(', ') + (p.options.length > 4 ? ', ...' : '') + ').');
     tbody.append(el('tr', {}, el('th', { scope: 'row' }, p.secretion), el('td', { class: 'num' }, p.percent == null ? '-' : (Math.round(p.percent * 10) / 10) + '%'),
@@ -280,15 +287,35 @@ function ghFeedPlanner(redraw) {
 const GH_RANK_XP = [0, 2250, 5625, 10125, 15750, 22500, 30375, 39375, 49500, 60750, 73125, 86625, 101250, 117000, 133875, 151875];
 function ghRank(xp) { const v = (Number(xp) || 0) / 100; let r = 0; GH_RANK_XP.forEach((t, i) => { if (v >= t) r = i; }); return r; }
 // The left panel's head, the same on INFUSE and FEED: the Metamorphosis emblem and lines, the eye, ALL and the filters.
+function ghOrdinal(n) { const v = n % 100; return n + (v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'); }
+// The game's VIEW UNLOCKS list (seen, s57): each rank, ticked when reached, its unlocks in capitals and what each does
+// (the wiki's Metamorphosis table: app/data/wiki/helminth-feed.json's ranks).
+let ghHeadRedraw = null;
+function ghRedrawHead() { if (ghHeadRedraw) ghHeadRedraw(); }
+function ghUnlocks(h) {
+  const f = gameHelminthFeed, rank = ghRank(h.xp), rows = (f && f.table && f.table.ranks) || [];
+  const box = el('div', { class: 'gh-unlocks', role: 'list', 'aria-label': 'Metamorphosis unlocks' });
+  if (!rows.length) { box.append(el('p', {}, f === false ? 'The unlocks list could not be read.' : 'Reading the unlocks...')); return box; }
+  for (const r of rows.filter(x => x.rank > 0)) {
+    box.append(el('div', { class: 'gh-unlock' + (r.rank <= rank ? ' done' : ''), role: 'listitem' },
+      el('div', { class: 'gh-unlock-head' }, el('span', { class: 'gh-unlock-box', 'aria-hidden': 'true' }, r.rank <= rank ? '✔' : ''), ghOrdinal(r.rank).toUpperCase() + ' METAMORPHOSIS'),
+      ...r.unlocks.map(u => el('div', { class: 'gh-unlock-item' }, el('div', { class: 'gh-unlock-name' }, u.name.toUpperCase()), el('div', { class: 'gh-unlock-text' }, u.text)))));
+  }
+  return box;
+}
 // filters (FEED): { label, buttons } in place of INFUSE's two.
 function ghPanelHead(stage, h, filters) {
   stage.append(ghPos(el('div', { class: 'gh-panel' }), 60, 108, 885, 895),
     ghPos(ghImg('metamorphosis', 'gh-meta-pic'), 98, 203, 110, 110),
-    ghPos(el('div', { class: 'gh-meta', title: 'Metamorphosis rank ' + ghRank(h.xp) + ' of 15' }, el('div', { class: 'gh-meta-a' }, (h.subsumed || []).length + ' WARFRAMES SUBSUMED'), el('div', { class: 'gh-meta-b' }, 'HELMINTH XP ' + Number(h.xp || 0).toLocaleString())), 220, 226),
+    // (s57, as the game: "15TH METAMORPHOSIS" and VIEW UNLOCKS, which opens the ranks' list below it)
+    ghPos(el('div', { class: 'gh-meta', title: (h.subsumed || []).length + ' Warframes subsumed · Helminth XP ' + Number(h.xp || 0).toLocaleString() },
+      el('div', { class: 'gh-meta-a' }, ghOrdinal(ghRank(h.xp)).toUpperCase() + ' METAMORPHOSIS'),
+      el('button', { class: 'gh-meta-b gh-unlocks-btn', type: 'button', 'aria-expanded': String(!!gameHelminthState.unlocks), onclick: () => { gameHelminthState.unlocks = !gameHelminthState.unlocks; ghRedrawHead(); } }, 'VIEW UNLOCKS')), 220, 226),
     ghPos(ghImg('eye', 'gh-eye'), 566, 236, 44, 40),
     ghPos(ghSvg('<svg viewBox="0 0 110 80" width="110" height="80"><path d="M0 40 H40 L60 20 H110 M0 40 H40 L60 60 H110 M50 40 H110 M70 10 H100 M70 70 H100" fill="none" stroke="#ff3500" stroke-opacity=".5" stroke-width="1.5"/></svg>'), 612, 218, 110, 80),
     ghPos(el('div', { class: 'gh-all' }, filters ? filters.label : 'ALL'), 95, 318));
   if (filters) filters.buttons.forEach((b, i) => stage.append(ghPos(b, 96 + i * 40, 352, 36, 36)));
+  if (gameHelminthState.unlocks) stage.append(ghPos(ghUnlocks(h), 70, 318, 580, 640));
   else stage.append(ghPos(el('span', { class: 'gh-filter on' }, '∞'), 96, 352, 36, 36), ghPos(el('span', { class: 'gh-filter' }, '◈'), 136, 352, 36, 36));
 }
 
@@ -375,8 +402,9 @@ function ghFeed(stage, redraw) {
       return el('div', { class: 'gh-tile gh-res' + (pickFor ? ' gh-picked' : ''), role: 'listitem', tabindex: '0', title },
         el('span', { class: 'gh-res-count' }, '✓ ' + r.count.toLocaleString()), pickFor ? el('span', { class: 'gh-pick-mark', 'aria-hidden': 'true' }, '★') : null,
         // the game's arrow at the tile's top right, as Pantheon deduces it from the feeds it found (none: wanted)
-        (() => { const v = f && !f.sentient ? wants.get(key) : null; if (!v) return null; const look = GH_APPETITE_LOOK[v.state];
-          const said = look[1] + ', deduced: fed ' + new Date(v.lastFed).toLocaleString() + (v.upAt ? '; a step up ' + ghWhen(v.upAt) : '');
+        // (s57, seen in the game: a wanted resource has a green up arrow by its count)
+        (() => { if (!f || f.sentient) return null; const v = wants.get(key) || { state: 'liked' }; const look = GH_APPETITE_LOOK[v.state];
+          const said = look[1] + (v.lastFed ? ', deduced: fed ' + new Date(v.lastFed).toLocaleString() + (v.upAt ? '; a step up ' + ghWhen(v.upAt) : '') : ' (not fed lately, as far as Pantheon has seen)');
           return el('span', { class: 'gh-want gh-want-' + v.state, role: 'img', title: said, 'aria-label': said }, look[0]); })(),
         el('span', { class: 'gh-tile-icon' }, gameScreenPic(r.type, 'm', '')), el('span', { class: 'gh-tile-name' }, name));
     }));
@@ -392,7 +420,7 @@ function ghFeed(stage, redraw) {
   (h.secretions || []).slice().sort((a, b) => at(a) - at(b)).slice(0, 6).forEach((x, i) => {
     const y = 158 + i * 139, pct = Math.max(0, Math.min(100, x.percent));
     stage.append(ghPos(el('div', { class: 'gh-pct' }, (Math.round(x.percent * 10) / 10) + '%'), 1618, y + 42, 88, 38),
-      ghPos(el('div', { class: 'gh-ring', tabindex: '0', title: x.name.toUpperCase() + ': ' + (Math.round(x.percent * 10) / 10) + '% of the tank' + ghRingPlan(plan, x), style: '--fill:' + pct.toFixed(1) + '%' },
+      ghPos(el('div', { class: 'gh-ring', tabindex: '0', title: x.name.toUpperCase() + ': ' + (Math.round(x.percent * 10) / 10) + '% of the tank' + ghRingText(x) + ghRingPlan(plan, x), style: '--fill:' + pct.toFixed(1) + '%' },
         gameScreenPic(x.type, 'm', x.name)), 1705, y, 120, 120));
   });
   stage.append(ghPos(el('div', { class: 'gh-buttons' }, el('span', { class: 'gh-i' }, 'i'),
@@ -440,7 +468,8 @@ function ghShards(stage, redraw) {
   stage.append(ghPos(ghSvg('<svg viewBox="0 0 1920 1080" width="1920" height="1080"><defs>' + fades + '</defs><g stroke="#ff3a10" stroke-opacity=".7" stroke-width="1.5" fill="#ff3a10">' + lines + '</g></svg>', 'gh-lines'), 0, 0, 1920, 1080));
   if (pick) stage.append(ghPos(el('div', { class: 'gh-frame-pic' }, gameScreenPic(pick.picture || pick.type, 'l', pick.name)), 810, 230, 300, 300));
   GH_SLOTS.forEach(([x, y], i) => {
-    const sh = pick && pick.shards[i];
+    // the shard in this slot (the account keeps the game's slot; a list without slots is read in order)
+    const sh = pick ? (pick.shards.some(x => x.slot != null) ? pick.shards.find(x => x.slot === i) : pick.shards[i]) || null : null;
     const gives = sh ? B.shardGives(sh).words : '';
     // under a filled slot, faint and large, its colour's emblem (in the game's orange) on a dark hexagon (seen, s57)
     if (sh && GH_SHARD_EMBLEM[sh.colour]) stage.append(ghPos(el('span', { class: 'gh-slot-emblem', 'aria-hidden': 'true' }, ghImg('shard-emblem-' + GH_SHARD_EMBLEM[sh.colour])), x - 80, y + 128, 160, 150));

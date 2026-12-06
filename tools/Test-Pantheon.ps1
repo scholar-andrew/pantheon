@@ -3285,6 +3285,12 @@ info={
         $p2 = ((& $kPost '/api/kairos/phone' '{"on":false,"topic":"made-up-topic-0001"}').Body | ConvertFrom-Json).state.phone
         $p3 = ((& $kPost '/api/kairos/phone' '{"on":false,"topic":"made-up-topic-0001","shops":false}').Body | ConvertFrom-Json).state.phone
         $bad = (& $kPost '/api/kairos/phone' '{"on":false,"topic":"made-up-topic-0001","shops":"yes"}').Status
+        # (s57) the Foundry switch is kept the same way: on, kept when not given, off; anything but true or false refused
+        $f1 = ((& $kPost '/api/kairos/phone' '{"on":false,"topic":"made-up-topic-0001","foundry":true}').Body | ConvertFrom-Json).state.phone
+        $f2 = ((& $kPost '/api/kairos/phone' '{"on":false,"topic":"made-up-topic-0001","shops":true}').Body | ConvertFrom-Json).state.phone
+        $f3 = ((& $kPost '/api/kairos/phone' '{"on":false,"topic":"made-up-topic-0001","foundry":false}').Body | ConvertFrom-Json).state.phone
+        $fbad = (& $kPost '/api/kairos/phone' '{"on":false,"topic":"made-up-topic-0001","foundry":1}').Status
+        $bad = $(if ($f1.foundry -eq $true -and $f2.foundry -eq $true -and $f3.foundry -eq $false -and $fbad -eq 400) { $bad } else { 0 })
         Remove-Item -LiteralPath $out2 -Confirm:$false -ErrorAction SilentlyContinue
         $ok = $r.ok -and @($doc.list.shops.shops).Count -eq 1 -and $doc.list.shops.baroIds.'/Lotus/Test/Frame' -eq 'Testframe' -and $line.Count -eq 1 -and $line[0].key -eq ('shop:BaroKiTeer:' + ($nowS + 86400000)) -and
             $line[0].text -like "Baro Ki'Teer: 1 ware on sale now, 1 you do not have. The stock changes *" -and @($without.lines | Where-Object { $_.key -like 'shop:*' }).Count -eq 0 -and

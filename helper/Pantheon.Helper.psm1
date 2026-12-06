@@ -745,6 +745,40 @@ function Start-PantheonWatchListJob {
     return $true
 }
 
+function Invoke-PantheonFoundryAlerts {
+    # (s57, the owner: a red pip "when there's a new item to claim from the foundry", and the phone alert offered with it)
+    # Each build in the account copy's PendingRecipes whose CompletionDate has passed is ready to claim (the account holds
+    # no flag: it stays listed until claimed; seen in the game, s57): one phone alert each, once, when the Foundry alerts
+    # are switched on. Runs from the helper's loop at most once a minute; only the saved inventory is read.
+    param($State, [long]$NowMs)
+    $kairos = Get-PantheonKairos -Settings $State.Settings
+    if (-not ($kairos.phone.on -and $kairos.phone.topic -and $kairos.phone.foundry)) { return 0 }
+    if (($NowMs - [long]$State.Watch.foundryAt) -lt 60000) { return 0 }
+    $State.Watch.foundryAt = $NowMs
+    $user = Get-PantheonUserSettings -Settings $State.Settings
+    if (-not $user.account) { return 0 }
+    $path = Get-PantheonAccountFile -Settings $State.Settings -Key $user.account -Name 'inventory.json'
+    if (-not $path) { return 0 }
+    $inv = $null
+    try { $inv = [System.IO.File]::ReadAllText($path, $script:Utf8NoBom) | ConvertFrom-Json } catch { return 0 }
+    $sent = 0
+    foreach ($p in @($inv.PendingRecipes)) {
+        if (-not $p -or -not $p.ItemType) { continue }
+        $ms = 0L; $d = $p.CompletionDate
+        if ($d -and $d.PSObject.Properties['$date']) { $x = $d.'$date'; if ($x -and $x.PSObject.Properties['$numberLong']) { [void][long]::TryParse([string]$x.'$numberLong', [ref]$ms) } else { [void][long]::TryParse([string]$x, [ref]$ms) } }
+        if ($ms -le 0 -or $ms -gt $NowMs) { continue }
+        $tail = ([string]$p.ItemType -split '/')[-1] -replace '[^A-Za-z0-9]', ''
+        $key = "foundry:$tail@$ms"
+        if (-not (Test-PantheonKairosAlertKey $key) -or (Test-PantheonKairosSent -Settings $State.Settings -Key $key -NowMs $NowMs)) { continue }
+        $name = ($tail -replace 'Blueprint$', '' -replace '([a-z])([A-Z])', '$1 $2').Trim()
+        $why = Send-PantheonPhoneAlert -Settings $State.Settings -Topic $kairos.phone.topic -Text "Foundry: $name is ready to claim."
+        if ($why) { break }   # not marked sent: the next round tries again
+        Add-PantheonKairosSent -Settings $State.Settings -Key $key -NowMs $NowMs
+        $sent++
+    }
+    return $sent
+}
+
 function Invoke-PantheonWatchRound {
     # Matches the world view against the stored watch list and sends each new line to the phone once.
     # Returns @{ found; sent; problem }.
@@ -879,6 +913,8 @@ function Update-PantheonBackgroundWatch {
         }
     }
     if (-not $on) { return }
+    # (s57) Foundry items ready to claim (their own switch; needs no game data or goals)
+    try { $f = Invoke-PantheonFoundryAlerts -State $State -NowMs $now; if ($f) { Write-Host "Foundry: $f phone alert(s) sent." } } catch { }
     # 3. The watch list, worked out again when the game data, the account or the goals changed.
     $sig = Get-PantheonWatchSignature -State $State
     if (-not $sig) { $w.problem = 'No game data yet'; return }
@@ -1656,7 +1692,7 @@ function Invoke-PantheonApi {
             if ($request.HttpMethod -ne 'POST') { Send-PantheonJson -Response $response -Status 405 -Data @{ error = 'Use POST' }; return }
             try { $body = Read-PantheonJsonBody -Request $request } catch { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Send a small JSON object' }; return }
             $get = { param($name) if ($body -and $body.PSObject.Properties[$name]) { $body.$name } else { $null } }
-            $result = Set-PantheonKairosPhone -Settings $State.Settings -On (& $get 'on') -Topic (& $get 'topic') -Shops (& $get 'shops')
+            $result = Set-PantheonKairosPhone -Settings $State.Settings -On (& $get 'on') -Topic (& $get 'topic') -Shops (& $get 'shops') -Foundry (& $get 'foundry')
             Send-PantheonJson -Response $response -Status $(if ($result.ok) { 200 } else { 400 }) -Data $result
         }
         '/api/kairos/notify' {
@@ -1961,7 +1997,7 @@ function Start-PantheonHelper {
         # R143: the background watch (world state, new game builds, phone alerts) and the tray icon.
         UpdaterClock = [pscustomobject]@{ at = 0L }   # plan 32: when the game updater last took a step
         UpdaterPanel = $null                           # plan 32: the window on top while an update is seen through
-        Watch      = [pscustomobject]@{ checkedAt = 0L; trayAt = 0L; on = $false; worldAt = 0L; dataTriedAt = 0L; lastRound = 0L; lastFound = 0; lastSentAt = 0L; roundListAt = 0L; jobHandled = $true; failedSignature = ''; problem = '' }
+        Watch      = [pscustomobject]@{ checkedAt = 0L; trayAt = 0L; on = $false; worldAt = 0L; dataTriedAt = 0L; lastRound = 0L; lastFound = 0; lastSentAt = 0L; roundListAt = 0L; foundryAt = 0L; jobHandled = $true; failedSignature = ''; problem = '' }
         WatchJob   = $null
         Tray       = $null
         ShopJob    = $null   # plan 24 step 5: a build of the shop table on this PC, in the background

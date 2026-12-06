@@ -127,6 +127,22 @@
       Object.keys(A2.SHARD_BUFFS).length === 27 && A2.shardBuffName('Weapon Crit Boost From Heat') === 'Secondary Critical Chance on Heat kills' && A2.shardBuffName(P + 'WarframeElectricDamageBoostMythic') === 'Ability Damage on Electricity' &&
       Object.values(A2.SHARD_BUFFS).every(n => /^[A-Za-z][A-Za-z ]{0,39}$/.test(n));
   });
+  T('account: a companion config is ten slots read in reverse, as in the game; the K-Drive slot takes only a board, not the Atomicycle', () => {
+    const A2 = window.PantheonAccount, oid = n => ({ $oid: String(n).padStart(24, '0') });
+    const ups = Array.from({ length: 10 }, (_, i) => ({ ItemId: oid('a' + i), ItemType: '/Lotus/Upgrades/Mods/Test/M' + i, UpgradeFingerprint: '{"lvl":1}' }));
+    const inv = { Suits: [{ ItemType: '/Lotus/Powersuits/Test/F', ItemId: oid(1), XP: 0 }], MiscItems: [{ ItemType: '/R/X', ItemCount: 1 }], XPInfo: [{ ItemType: '/x', XP: 1 }], Created: { $date: { $numberLong: '1' } },
+      KubrowPets: [{ ItemType: '/Lotus/Types/Game/KubrowPet/TestPet', ItemId: oid(2), XP: 0, Configs: [{ Upgrades: ups.map(u => u.ItemId.$oid) }] }], Upgrades: ups,
+      Motorcycles: [{ ItemType: '/Lotus/Types/Vehicles/Motorcycle/MotorcyclePowerSuit', ItemId: oid(3) }],
+      LoadOutPresets: { KDRIVE: [{ p: { ItemId: oid(3), mod: 0 }, ItemId: oid(9) }] } };
+    const a = A2.buildAccount(inv, []), pet = a.arsenal.find(x => x.source === 'KubrowPets'), mods = pet.builds[0].mods.map(m => m && m.type.split('M').pop());
+    const bike = a.arsenal.find(x => x.source === 'Motorcycles');
+    const withBoard = A2.vehicles({ Hoverboards: [{ ItemId: oid(3) }], LoadOutPresets: inv.LoadOutPresets });
+    return mods.join('') === '9876543210' && !pet.builds[0].extra && bike.group === 'Atomicycle' && !A2.vehicles(inv).items.kdrive && withBoard.items.kdrive === String(3).padStart(24, '0');
+  });
+  T('account: each shard keeps its slot; an empty slot is an empty entry in the file (seen: [[], [], {Color}])', () => {
+    const got = window.PantheonAccount.shards({ ArchonCrystalUpgrades: [[], [], { Color: 'ACC_YELLOW_MYTHIC', UpgradeType: '/Lotus/Upgrades/Invigorations/ArchonCrystalUpgrades/ArchonCrystalUpgradeWarframeCastingSpeedMythic' }, {}, { Color: 'ACC_RED' }] });
+    return got.length === 2 && got[0].slot === 2 && got[0].colour === 'Amber' && got[0].tauforged && got[1].slot === 4 && got[1].colour === 'Crimson';
+  });
   T('account: a loadout\'s second and third exalted item are read; a Peculiar mod in a config is a mod, not an arcane', () => {
     const A2 = window.PantheonAccount;
     const p = A2.presets({ LoadOutPresets: { NORMAL: [{ ItemId: { $oid: 'AAA1' }, n: 'Khora', s: { ItemId: { $oid: 'F1' }, mod: 0 }, a: { ItemId: { $oid: 'E1' }, mod: 0 }, b: { ItemId: { $oid: 'E2' }, mod: 1 }, c: { ItemId: { $oid: 'E3' }, mod: 2 } }] } });

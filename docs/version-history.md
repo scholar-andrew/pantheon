@@ -1,5 +1,32 @@
 # Version history
 
+## 0.1.17 (not released yet)
+- Checked against your account and the running game, and fixed:
+  - **Archon Shards:** each shard sits in its own slot, as in the game. Before, a Warframe with one shard in the third
+    slot showed it in the first.
+  - **Foundry:**
+    - A reusable blueprint (10 X Cipher and 98 others) reads "REUSABLE BLUEPRINT"; none did before.
+    - A blueprint being built counts as used, as the game counts it (Forma: 3 in the account, 2 left).
+    - Ciphers and other gear show how many you own.
+  - **Companions:** all ten mod slots are read, in the game's order. The mods in a companion's last two
+    slots were read last, after the other eight.
+  - **K-Drive:** the K-Drive slot takes only a real K-Drive board. Your Atomicycle, which the account keeps in the same
+    place, no longer shows there; the game shows NONE.
+  - **Loadout tab:** a loadout that uses an empty config says so ("config E · no mods") instead of "pick a config".
+  - **Helminth feeding:** the first feeding-log record after an update can't see shards taken out or abilities infused,
+    so a feed there is only counted at its least. Before, it could be read as a feed of 15% and mark the resource red.
+  - **FEED:** a resource the Helminth wants shows the game's green arrow. The planner no longer says "mark it".
+  - **Octavia's Amp** adds to weapons beside Serration (the base damage mods), as the wiki says, not as a multiplier
+    of its own.
+  - **Conditions:** Melee Exposure and Strain Infection need a melee weapon. Fractalized Reset, Eject Magazine, Lock
+    and Load and Tactical Reload need a weapon that reloads. Blood For Ammo needs a gun. Eximus Advantage and Deadly
+    Maneuvers need a gun for their headshots.
+- **Helminth:** the panel's head reads "15TH METAMORPHOSIS" with VIEW UNLOCKS, as in the game. VIEW UNLOCKS opens the
+  list of every rank, ticked when reached, with what each unlocks (the wiki's Metamorphosis table). Pointing at a
+  secretion shows the game's own words for it.
+- **Phone alerts:** a new switch, "Also tell me when something in my Foundry is ready to claim" (Kairos > Phone
+  alerts, off unless ticked): one alert per build when its time is up.
+
 ## 0.1.16
 - Muninn's game screens, checked again in the running game:
   - **Archon Shards:**

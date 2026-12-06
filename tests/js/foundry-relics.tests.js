@@ -1,4 +1,4 @@
-// Tests for the Foundry and Void Relics screens' engines (app/js/engine/foundry.js, relics.js), over made-up recipes,
+﻿// Tests for the Foundry and Void Relics screens' engines (app/js/engine/foundry.js, relics.js), over made-up recipes,
 // catalogue rows and an account in PantheonAccount.buildAccount's shape (Plan 36, s57).
 'use strict';
 
@@ -22,10 +22,10 @@
   };
   const row = id => rows[id] || null;
   const recipes = [
-    { uniqueName: '/BP/Gun', resultType: '/W/Gun', buildPrice: 25000, buildTime: 86400, consumeOnBuild: true, ingredients: [{ ItemType: '/W/GunBarrel', ItemCount: 1 }, { ItemType: '/R/Ferrite', ItemCount: 500 }] },
-    { uniqueName: '/BP/GunBarrel', resultType: '/W/GunBarrel', buildPrice: 15000, buildTime: 43200, consumeOnBuild: true, ingredients: [{ ItemType: '/R/Cell', ItemCount: 10 }] },
-    { uniqueName: '/BP/Alloy', resultType: '/R/Alloy', num: 20, buildPrice: 1000, buildTime: 60, consumeOnBuild: false, ingredients: [{ ItemType: '/R/Ferrite', ItemCount: 600 }] },
-    { uniqueName: '/BP/Bait', resultType: '/Fish/Bait', buildPrice: 0, buildTime: 30, consumeOnBuild: true, ingredients: [] }
+    { uniqueName: '/BP/Gun', resultType: '/W/Gun', buildPrice: 25000, buildTime: 86400, consumeOnUse: true, ingredients: [{ ItemType: '/W/GunBarrel', ItemCount: 1 }, { ItemType: '/R/Ferrite', ItemCount: 500 }] },
+    { uniqueName: '/BP/GunBarrel', resultType: '/W/GunBarrel', buildPrice: 15000, buildTime: 43200, consumeOnUse: true, ingredients: [{ ItemType: '/R/Cell', ItemCount: 10 }] },
+    { uniqueName: '/BP/Alloy', resultType: '/R/Alloy', num: 20, buildPrice: 1000, buildTime: 60, consumeOnUse: false, ingredients: [{ ItemType: '/R/Ferrite', ItemCount: 600 }] },
+    { uniqueName: '/BP/Bait', resultType: '/Fish/Bait', buildPrice: 0, buildTime: 30, consumeOnUse: true, ingredients: [] }
   ];
   const account = (o) => Object.assign({
     summary: { credits: 100000, mr: 10 },
@@ -62,7 +62,7 @@
 
   // (seen in the game while 100 X CIPHER was built, s57)
   T('a build\'s progress from its finish time and build time; the Building tab while one runs; the rush price; a key already owned', () => {
-    const rec = recipes.concat([{ uniqueName: '/BP/Key', resultType: '/K/Key', buildPrice: 5000, buildTime: 21600, skipBuildTimePrice: 25, consumeOnBuild: true, ingredients: [{ ItemType: '/R/Cell', ItemCount: 50 }] }]);
+    const rec = recipes.concat([{ uniqueName: '/BP/Key', resultType: '/K/Key', buildPrice: 5000, buildTime: 21600, skipBuildTimePrice: 25, consumeOnUse: true, ingredients: [{ ItemType: '/R/Cell', ItemCount: 50 }] }]);
     const rowsK = id => (id === '/K/Key' ? { name: 'Test Key', category: 'Quest or key' } : row(id));
     const acc = account({ blueprints: account().blueprints.concat([{ type: '/BP/Key', count: 1 }]), resources: account().resources.concat([{ type: '/K/Key', count: 1 }]),
       progress: { building: [{ type: '/BP/GunBarrel', doneAt: 1000 + 43200 * 1000 * 0.75 }] } });
@@ -108,16 +108,16 @@
   T('screens: the feed planner picks the fitting resource you can feed most often, and never one that would pass 100%', () => {
     const table = { appetite: { liked: 30, neutral: 15, disliked: 3, cap: 100 }, secretions: {
       Oxides: [{ name: 'Ferrite', amount: 20000 }, { name: 'Rubedo', amount: 1000 }],
-      Biotics: [{ name: 'Ganglion', amount: 50, double: true }, { name: 'Höllvanian Pitchweave Fragment', amount: 700 }],
+      Biotics: [{ name: 'Ganglion', amount: 50, double: true }, { name: 'HÃ¶llvanian Pitchweave Fragment', amount: 700 }],
       Bile: [{ name: 'Ticor Plate', amount: 5000 }] } };
     const owned = new Map([['ferrite', 100000], ['rubedo', 9000], ['ganglion', 5000], ['hollvanianpitchweavefragment', 1400], ['ticorplate', 50000]]);
     const p = S.feedPlan(table, owned, [{ name: 'Oxides', percent: 10 }, { name: 'Biotics', percent: 57 }, { name: 'Bile', percent: 80 }]);
     const ox = p.find(x => x.secretion === 'Oxides'), bio = p.find(x => x.secretion === 'Biotics'), bile = p.find(x => x.secretion === 'Bile'), calx = p.find(x => x.secretion === 'Calx');
     return p.map(x => x.secretion).join() === 'Oxides,Calx,Biotics,Synthetics,Pheromones,Bile' &&
       ox.pick.name === 'Rubedo' && ox.feeds === 3 && ox.insteadIfNeutral.name === 'Ferrite' && ox.also.length === 0 &&   // 9 feeds of Rubedo held, 3 fit in 90%; Ferrite if Rubedo shows no arrow
-      bio.pick.name === 'Höllvanian Pitchweave Fragment' && bio.feeds === 1 && !bio.options.find(o => o.name === 'Ganglion').fits &&   // Ganglion's 60% would pass 100%
+      bio.pick.name === 'HÃ¶llvanian Pitchweave Fragment' && bio.feeds === 1 && !bio.options.find(o => o.name === 'Ganglion').fits &&   // Ganglion's 60% would pass 100%
       bile.pick === null && bile.feeds === 0 && bile.fitsIfNeutral.name === 'Ticor Plate' &&    // 20% left: only a neutral 15% feed fits
-      calx.percent === null && calx.pick === null && S.feedKey('Höllvanian Pitchweave') === 'hollvanianpitchweave';
+      calx.percent === null && calx.pick === null && S.feedKey('HÃ¶llvanian Pitchweave') === 'hollvanianpitchweave';
   });
   T('screens: the feed planner puts what the Helminth wants first, a neutral one after, never a disliked one', () => {
     const table = { appetite: { liked: 30, neutral: 15, disliked: 3, cap: 100 }, secretions: {
@@ -135,6 +135,14 @@
     return a.pick.name === 'Ferrite' && a.feeds === 3 && a.insteadIfNeutral === null && a.also.map(o => o.name).join() === 'Rubedo' && a.also[0].upAt === 123 &&
       b.pick.name === 'Salvage' && b.insteadIfNeutral.name === 'Ferrite' && b.also.map(o => o.name).join() === 'Rubedo' &&
       c.pick.name === 'Rubedo' && c.pick.gain === 30 && c.pick.want === 15 && c.feeds === 3 && c.insteadIfNeutral === null && S.feedAppetite === undefined;
+  });
+  T('a blueprint being built counts as used ("2 BLUEPRINTS LEFT" of 3), a reusable one is not; consumables count as owned', () => {
+    const rec = [{ uniqueName: '/BP/Forma', resultType: '/R/Forma', buildPrice: 35000, buildTime: 82800, consumeOnUse: true, ingredients: [] },
+      { uniqueName: '/BP/TenCipher', resultType: '/G/Cipher', num: 10, buildPrice: 9000, buildTime: 60, consumeOnUse: false, ingredients: [] }];
+    const acct = { blueprints: [{ type: '/BP/Forma', count: 3 }, { type: '/BP/TenCipher', count: 1 }], consumables: [{ type: '/G/Cipher', count: 37 }], resources: [], arsenal: [], summary: { credits: 0 },
+      progress: { building: [{ type: '/BP/Forma', doneAt: 900 }, { type: '/BP/TenCipher', doneAt: 50 }] } };
+    const c = F.cards(rec, acct, { now: 100 }), forma = c.find(x => x.id === '/BP/Forma'), cipher = c.find(x => x.id === '/BP/TenCipher');
+    return forma.blueprints === 2 && !forma.reusable && forma.state === 'building' && cipher.reusable && cipher.blueprints === 1 && cipher.owned === 37 && cipher.state === 'claim';
   });
   T('ready to claim: finished builds (no flag in the account: the finish time has passed), the unseen ones, and the next to finish', () => {
     const b = [{ type: '/BP/Cipher', doneAt: 100 }, { type: '/BP/Forma', doneAt: 5000 }, { type: '/BP/Key', doneAt: 50 }, { type: '/BP/Odd' }];

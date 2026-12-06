@@ -61,6 +61,38 @@ def appetite(text):
             "double": 2, "cap": pct(r"maximum amount of any Secretion is '''(\d+)%'''", 100)}
 
 
+def plain(text):
+    """Wiki markup to plain words: templates {{A|X}} / {{D|X|}} -> X, links [[a|b]] -> b, tags and bold dropped."""
+    t = re.sub(r"\{\{[A-Za-z]+\|([^|}]+)(?:\|[^}]*)?\}\}", r"\1", text)
+    t = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", t)
+    t = re.sub(r"<[^>]+>", " ", t).replace("'''", "")
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def ranks(raw):
+    """The Metamorphosis table: [{ rank, xp (from rank 0), unlocks: [{ name, text }] }] (the game's VIEW UNLOCKS list)."""
+    start = raw.find("===Metamorphosis===")
+    end = raw.find(chr(10) + "|}", start)   # the table's own end ("|}}" closes templates inside it)
+    out = []
+    for m in re.finditer(r"\n\|\s*(\d+)\s*\|\|\s*(\d+)\s*\|\|\s*(\d+)\s*\|\|(.*?)(?=\n\|-|\Z)", raw[start:end], re.S):
+        unlocks = []
+        for u in re.finditer(r"'''(.+?)'''\s*(?:<br\s*/?>)?(.*?)(?=(?:<br\s*/?>)?\s*'''|\Z)", m.group(4), re.S):
+            unlocks.append({"name": plain(u.group(1)), "text": plain(u.group(2))})
+        out.append({"rank": int(m.group(1)), "xp": int(m.group(3)), "unlocks": unlocks})
+    return out
+
+
+# The secretions' own descriptions, as the game's FEED screen shows them (read in the game, s57).
+SECRETION_TEXT = {
+    "Oxides": "Metallic substances, steadily corroded by the Helminth's digestive juices and exuded as a coarse powder.",
+    "Calx": "On consuming minerals, Helminth converts those it does not fully absorb into a smooth, rich paste with a faint vanilla odor.",
+    "Biotics": "Plant-based materials of all kinds are processed and liquidized within the Helminth's digestive tract; the surplus is excreted as an inoffensive, inert clump.",
+    "Synthetics": "Helminth eagerly consumes artificial materials and exudes these rope-like strands of filament as a useful byproduct.",
+    "Pheromones": "When Helminth consumes Infested matter it creates greasy intestine-like casings, bloats them with a dark, musky gas and ejects them. The reason for this is unknown and probably best left that way.",
+    "Bile": "Helminth is able to digest all manner of miscellaneous substances, but generates a large surplus of bile in order to do so. Fortunately, this bile can be repurposed.",
+}
+
+
 def main():
     raw = get(PAGE)
     rows, part = table(raw)
@@ -69,7 +101,10 @@ def main():
         raise SystemExit("No resources read for: " + ", ".join(missing))
     out = {"secretions": {s: sorted(rows[s], key=lambda r: r["name"]) for s in SECRETIONS},
            "sentient": [{"name": r["name"], "amount": r["amount"]} for r in rows.get("Sentient Appetite", [])],
-           "appetite": appetite(raw[raw.find("==Secretions=="):raw.find("==Ability Replacement==")])}
+           "appetite": appetite(raw[raw.find("==Secretions=="):raw.find("==Ability Replacement==")]),
+           "ranks": ranks(raw), "texts": SECRETION_TEXT}
+    if len(out["ranks"]) != 16:
+        raise SystemExit("The Metamorphosis table did not read as ranks 0-15: the page changed; look at it by hand.")
     now_ms = int(time.time() * 1000)
     note = "WARFRAME Wiki (wiki.warframe.com), CC BY-NC-SA 3.0: the Helminth page's Secretions table. See sources.json."
     with open(os.path.join(OUT, "helminth-feed.json"), "w", encoding="utf-8") as f:

@@ -37,7 +37,7 @@
   }
 
   // cards(recipes, account, opts) -> the Foundry's cards, one per blueprint owned or being built.
-  //   recipes: ExportRecipes' list ({ uniqueName, resultType, buildPrice, buildTime, num, consumeOnBuild,
+  //   recipes: ExportRecipes' list ({ uniqueName, resultType, buildPrice, buildTime, num, consumeOnUse (false: reusable),
   //            ingredients: [{ ItemType, ItemCount }] }).
   //   account: PantheonAccount.buildAccount (blueprints, resources, arsenal, summary.credits, progress.building).
   //   opts: { row(id) -> catalogue row ({ name, category, entry }) or null, now (unix ms) }.
@@ -49,6 +49,7 @@
     const add = (id, n) => { if (id) have.set(id, (have.get(id) || 0) + (Number(n) || 0)); };
     for (const r of account.resources || []) add(r.type, r.count);
     for (const b of account.blueprints || []) add(b.type, b.count);
+    for (const c of account.consumables || []) add(c.type, c.count);   // (s57) Ciphers and other gear: the game's OWNED count
     const arsenalOf = new Map();
     for (const a of account.arsenal || []) {
       const e = arsenalOf.get(a.type) || { count: 0, mastered: false };
@@ -61,6 +62,10 @@
     }
     const credits = Number(account.summary && account.summary.credits) || 0;
     const building = new Map(((account.progress && account.progress.building) || []).map(b => [b.type, b]));
+    // (s57, seen in the game) a blueprint being built stays in the account until its item is claimed; the game counts
+    // it as used: a Forma with 3 blueprints in the file and one building reads "2 BLUEPRINTS LEFT"
+    const buildingCount = new Map();
+    for (const b of (account.progress && account.progress.building) || []) if (b && b.type) buildingCount.set(b.type, (buildingCount.get(b.type) || 0) + 1);
     const owned = new Set((account.blueprints || []).filter(b => b.count > 0).map(b => b.type));
     for (const t of building.keys()) owned.add(t);
     const out = [];
@@ -86,8 +91,10 @@
         id, result, name: (makes > 1 ? makes + ' X ' : '') + name, plainName: name, tab, category: rr.category || '',
         description: rr.entry && typeof rr.entry.description === 'string' ? rr.entry.description.replace(/<[^>]*>/g, '').trim() : '',
         credits: price, seconds: Number(r.buildTime) || 0, time: timeText(r.buildTime), rushPlat: Number(r.skipBuildTimePrice) || 0,
-        blueprints: (account.blueprints || []).filter(x => x.type === id).reduce((s, x) => s + x.count, 0),
-        reusable: r.consumeOnBuild === false,
+        blueprints: Math.max(0, (account.blueprints || []).filter(x => x.type === id).reduce((s, x) => s + x.count, 0) - (r.consumeOnUse === false || r.consumeOnBuild === false ? 0 : buildingCount.get(id) || 0)),
+        // (s57) the game data's field is consumeOnUse (false: the blueprint stays after building); consumeOnBuild was
+        // read before by mistake, so no card ever showed REUSABLE BLUEPRINT
+        reusable: r.consumeOnUse === false || r.consumeOnBuild === false,
         owned: ownedCount, mastered: !!(arsenal && arsenal.mastered),
         needs, state, doneAt: b ? b.doneAt || 0 : 0
       });

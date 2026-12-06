@@ -95,6 +95,8 @@
         ARCHWING: [{ ItemId: o('d'), s: slot('e', 0), l: slot('f', 1), m: slot('1', 0) }, { ItemId: o('ee'), s: slot('2', 0) }],
         MECH: [{ ItemId: o('ff'), s: slot('3', 0), h: slot('4', 1), a: slot('5', 0) }], KDRIVE: [{ ItemId: o('ff'), p: slot('0a', 0), m: slot('0b', 0) }]
       },
+      // (s57) the K-Drive slot takes only a board from Hoverboards (the Atomicycle sits in the same place)
+      Hoverboards: [{ ItemType: '/Lotus/Types/Vehicles/Hoverboard/HoverboardSuit', ItemId: o('0a') }],
       Upgrades: [{ ItemId: { $oid: 'u1' }, ItemType: '/Lotus/Upgrades/Mods/DataSpike/Potency/GainAntivirusAndSpeedOnUseMod', UpgradeFingerprint: '{"lvl":3}' }],
       DataKnives: [{ ItemType: '/Lotus/Weapons/Tenno/HackingDevices/TnHackingDevice/TnHackingDeviceWeapon', ItemId: o('9'), Configs: [
         { Upgrades: ['/Lotus/Upgrades/Mods/DataSpike/Assassin/OnExecutionBlindMod', '', 'u1', 'gone', 'not/a/path'] }, { Skins: [] }] }]

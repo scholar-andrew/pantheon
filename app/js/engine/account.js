@@ -22,7 +22,10 @@
     { key: 'MoaPets', label: 'Companion', xp: 1000 },
     { key: 'SentinelWeapons', label: 'Companion weapon', xp: 500 },
     { key: 'OperatorAmps', label: 'Amp', xp: 500 },
-    { key: 'Motorcycles', label: 'K-Drive', xp: 1000 },
+    // (s57, checked in the game) K-Drive boards are in Hoverboards; Motorcycles holds the Atomicycle (1999's bike), which the
+    // file's K-Drive loadout keeps in its board place ("p", the Kaithe in "m"): the game's K-Drive slot then reads NONE
+    { key: 'Hoverboards', label: 'K-Drive', xp: 1000 },
+    { key: 'Motorcycles', label: 'Atomicycle', xp: 1000 },
     { key: 'DrifterMelee', label: 'Drifter melee', xp: 500 },
     // Exalted weapons and a Warframe's other body (Sevagoth's Shadow, Orion): each has mod configs of its own.
     { key: 'SpecialItems', label: 'Exalted', xp: 500 }
@@ -206,9 +209,12 @@
     return SHARD_BUFFS[key] || key.replace(/([a-z])([A-Z])/g, '$1 $2');
   }
   function shards(item) {
-    return (item.ArchonCrystalUpgrades || []).filter(s => s && s.Color).map(s => {
+    // (s57) The list keeps the game's slot order, an empty slot as an empty entry ([] in the file: an Excalibur with one
+    // shard in the third slot reads [[], [], {Color...}]; seen on the owner's file), so each shard keeps its `slot`
+    // (0-4: the game's top left, middle left, bottom, middle right, top right).
+    return (item.ArchonCrystalUpgrades || []).map((s, slot) => ({ s, slot })).filter(x => x.s && x.s.Color).map(({ s, slot }) => {
       const base = String(s.Color).replace(/_MYTHIC$/, '');
-      return { colour: SHARD_COLOURS[base] || base, tauforged: /_MYTHIC$/.test(s.Color), stat: shardBuffName(s.UpgradeType) };
+      return { colour: SHARD_COLOURS[base] || base, tauforged: /_MYTHIC$/.test(s.Color), stat: shardBuffName(s.UpgradeType), slot };
     });
   }
 
@@ -289,7 +295,8 @@
   // it is kept in order as `extra`, like an exalted item's.
   // (s54) OperatorAmps: an Amp takes no mods, only its two arcanes (told by their path, as everywhere).
   const EXTRA_LAYOUT = { LongGuns: ['exilus'], Pistols: ['exilus'], SpaceGuns: ['exilus'], Melee: ['stance', 'exilus'], Suits: ['aura', 'exilus'], SpecialItems: [], OperatorAmps: [],
-    Sentinels: [], KubrowPets: [], MoaPets: [], SentinelWeapons: [], SpaceSuits: [], SpaceMelee: [], MechSuits: [], Motorcycles: [], DataKnives: [] };
+    Sentinels: [], KubrowPets: [], MoaPets: [], SentinelWeapons: [], SpaceSuits: [], SpaceMelee: [], MechSuits: [], Motorcycles: [], Hoverboards: [], DataKnives: [] };
+  const COMPANION_LISTS = new Set(['Sentinels', 'KubrowPets', 'MoaPets']);
   function upgradeIndex(inv) {
     const map = new Map();
     for (const u of inv.Upgrades || []) {
@@ -308,7 +315,11 @@
       const refs = (c && c.Upgrades) || [];
       if (!refs.some(Boolean)) return;
       // mods[k] is the game's slot k + 1 (left to right, top row first).
-      const cfg = { config: ci, name: (c && typeof c.Name === 'string' && c.Name.trim()) ? c.Name.trim().slice(0, 40) : null, mods: new Array(8).fill(null), exilus: null, stance: null, aura: null, arcanes: [], missing: 0 };
+      // (s57, checked in the game) A companion has ten mod slots, and the file lists all ten in reverse of the game's
+      // grid as it does a weapon's eight: a Helminth Charger's file order Link Fiber ... Fetch, Trample reads in the game
+      // Trample, Fetch, ... Link Fiber (two rows of five); a Helios' Investigator and Guardian (the file's last two) lead.
+      const slots = COMPANION_LISTS.has(groupKey) ? 10 : 8;
+      const cfg = { config: ci, name: (c && typeof c.Name === 'string' && c.Name.trim()) ? c.Name.trim().slice(0, 40) : null, mods: new Array(slots).fill(null), exilus: null, stance: null, aura: null, arcanes: [], missing: 0 };
       // The Helminth ability this config puts in a slot (AbilityOverride: Index 0-3 is the slot).
       const ov = c && c.AbilityOverride;
       if (ov && ov.Ability) cfg.helminth = { ability: names ? names.ability(ov.Ability) : ov.Ability, slot: (Number(ov.Index) || 0) + 1 };
@@ -321,8 +332,8 @@
         const slot = { type: u.type, rank: u.rank, riven: u.riven };
         // (The two Peculiar mods live under /CosmeticEnhancers/Peculiars/ and are mods, not arcanes.)
         if (/\/CosmeticEnhancers\/(?!Peculiars\/)/.test(u.type)) cfg.arcanes.push(slot);
-        else if (i < 8) cfg.mods[7 - i] = slot;
-        else { const role = layout[i - 8]; if (role) cfg[role] = slot; else (cfg.extra = cfg.extra || []).push(slot); }
+        else if (i < slots) cfg.mods[slots - 1 - i] = slot;
+        else { const role = layout[i - slots]; if (role) cfg[role] = slot; else (cfg.extra = cfg.extra || []).push(slot); }
       });
       out.push(cfg);
     });
@@ -606,6 +617,8 @@
       arsenal: arsenal(inv, names),
       resources: countsFrom(inv.MiscItems, names).sort((a, b) => a.name.localeCompare(b.name)),
       blueprints: countsFrom(inv.Recipes, names).sort((a, b) => a.name.localeCompare(b.name)),
+      // (s57) Ciphers, restoratives and other gear items (the Foundry's OWNED count for what it builds)
+      consumables: countsFrom(inv.Consumables, names).sort((a, b) => a.name.localeCompare(b.name)),
       ayatans: ayatans(inv, names),
       presets: presets(inv),
       vehicles: vehicles(inv),
@@ -673,7 +686,13 @@
     const first = cat => (Array.isArray(all[cat]) ? all[cat] : []).find(x => x && typeof x === 'object') || null;
     const mech = first('MECH'), kd = first('KDRIVE');
     if (mech) presetSlots(mech, { s: 'necramech', h: 'necramechGun', a: 'necramechExalted' }, out.items, out.configs);
-    if (kd) presetSlots(kd, { p: 'kdrive' }, out.items, out.configs);
+    if (kd) {
+      // only a real K-Drive board fills the K-Drive slot (the Atomicycle sits in the same place; s57, checked in the game)
+      const boards = new Set((Array.isArray(inv && inv.Hoverboards) ? inv.Hoverboards : []).map(b => oid(b && (b.ItemId || b._id)).toLowerCase()).filter(Boolean));
+      const got = { items: {}, configs: {} };
+      presetSlots(kd, { p: 'kdrive' }, got.items, got.configs);
+      if (got.items.kdrive && boards.has(got.items.kdrive)) { out.items.kdrive = got.items.kdrive; if (got.configs.kdrive != null) out.configs.kdrive = got.configs.kdrive; }
+    }
     const cur = inv && Array.isArray(inv.CurrentLoadOutIds) ? inv.CurrentLoadOutIds[2] : null, want = cur ? oid(cur.ItemId || cur).toLowerCase() : '';
     const wings = Array.isArray(all.ARCHWING) ? all.ARCHWING.filter(x => x && typeof x === 'object') : [];
     const wing = (want && wings.find(x => oid(x.ItemId || x._id).toLowerCase() === want)) || wings[0] || null;

@@ -251,8 +251,8 @@
   //   faction:  counts as a bonus against a faction, like a Bane mod: it multiplies the hit, and damage over time is
   //             multiplied by it a second time (Roar).
   //   base:     adds to the base damage mods, beside Serration and the like, so it is worth less on a weapon that has
-  //             those (Vex Armor's Fury).
-  //   final:    a multiplier of its own on the whole hit (Eclipse, Octavia's Amp).
+  //             those (Vex Armor's Fury, Octavia's Amp).
+  //   final:    a multiplier of its own on the whole hit (Eclipse).
   //   instance: a second hit of one damage type worth a share of the whole hit (Xata's Whisper: Void; Toxic Lash: Toxin).
   //   element:  more damage of one type as a share of the weapon's base damage, like an elemental mod, kept apart
   //             from the weapon's own elements (Nourish: Viral).
@@ -263,14 +263,17 @@
   //             damage mods").
   //   critDmgFinal: critical damage that multiplies every other source (Electric Shield: "multiplicative to all other
   //             sources of critical damage"; only shots fired through it, so not melee).
-  //   (s57: the four from their WARFRAME Wiki pages, read 2026-12-03.)
+  //   (s57: the four from their WARFRAME Wiki pages, read 2026-12-03; the first nine checked against their pages
+  //   2026-12-05: all as written but Amp, which is a base damage bonus.)
   // only: 'melee' when the buff acts on melee weapons alone; 'gun' when not on melee. An ability with no rule here is taken as `final` and
   // marked assumed: the page says so beside it.
   const BUFF_RULES = {
     'Roar': { how: 'faction' },
     'Vex Armor': { how: 'base' },
     'Eclipse': { how: 'final' },
-    'Amp': { how: 'final' },
+    // (s57, checked on the WARFRAME Wiki's Amp page: "stacks additively with base damage mods like Serration"; on melee
+    // "additively with melee damage mods like Pressure Point") beside the base damage mods, not a multiplier of its own
+    'Amp': { how: 'base' },
     "Xata's Whisper": { how: 'instance', type: 'Void' },
     'Toxic Lash': { how: 'instance', type: 'Toxin' },
     'Nourish': { how: 'element', type: 'Viral' },

@@ -1711,6 +1711,17 @@ button.cal-app { cursor: pointer; } button.cal-app:focus-visible { outline: 3px 
   -webkit-mask: linear-gradient(90deg, #000 92%, transparent); mask: linear-gradient(90deg, #000 92%, transparent); }
 .gh-meta-a { font-size: 30px; line-height: 1; color: #ff3500; letter-spacing: .4px; }
 .gh-meta-b { font-size: 28px; line-height: 1.05; color: #fd8402; margin-top: 2px; }
+/* (s57) VIEW UNLOCKS and its list, as the game draws them: a dark panel under the head, a ticked box and the rank in
+   orange, each unlock's name in white capitals and its words below */
+.gh-unlocks-btn { display: block; padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; text-align: left; }
+.gh-unlocks-btn:hover, .gh-unlocks-btn:focus-visible { color: #ffb040; outline: none; }
+.gh-stage > .gh-unlocks { z-index: 6; overflow-y: auto; padding: 10px 14px; background: rgba(16, 22, 32, .96); border: 1px solid #3a4660; border-right: 4px solid #e0a020; }
+.gh-unlock { margin-bottom: 10px; }
+.gh-unlock-head { display: flex; align-items: center; gap: 8px; font: 700 21px/26px 'Pom Roboto', 'Segoe UI', sans-serif; color: #fd8402; }
+.gh-unlock-box { width: 20px; height: 20px; display: grid; place-items: center; border: 1.5px solid #fd8402; font-size: 15px; color: #fd8402; }
+.gh-unlock:not(.done) .gh-unlock-head { color: #8a96a8; } .gh-unlock:not(.done) .gh-unlock-box { border-color: #8a96a8; }
+.gh-unlock-name { margin-top: 2px; font: 700 18px/22px 'Pom Roboto', 'Segoe UI', sans-serif; color: #fff; }
+.gh-unlock-text { font-size: 17px; line-height: 21px; color: #fd8402; }
 .gh-all { font: 700 22px/1 'Pom Roboto', 'Segoe UI', sans-serif; color: #fd8402; }
 .gh-filter { display: grid; place-items: center; border: 2px solid #fd8402; font-size: 24px; color: #fd8402; background: rgba(20, 24, 32, .8); }
 .gh-filter.on { border-color: #ff3500; color: #ff3500; }
@@ -1796,7 +1807,7 @@ button.gh-btn:hover { color: #fff; }
 .gh-pick-mark { position: absolute; bottom: 30px; right: 6px; color: #ffd21a; font-size: 18px; }
 /* the game's arrow beside the count, as Pantheon deduces it (none: wanted; a dash: no arrow; red down: tired of it) */
 .gh-want { position: absolute; top: 2px; right: 4px; z-index: 2; width: 26px; height: 24px; text-align: center; font: 700 18px/24px 'Pom Roboto', 'Segoe UI', sans-serif; cursor: help; }
-.gh-want-neutral { color: #c8ccd4; } .gh-want-disliked { color: #ff3a2a; }
+.gh-want-liked { color: #3cd34a; } .gh-want-neutral { color: #c8ccd4; } .gh-want-disliked { color: #ff3a2a; }
 .gh-planner { margin-top: 12px; }
 .gh-planner h3 { margin: 0 0 6px; }
 .gh-plan-pick { display: inline-flex; align-items: center; gap: 6px; }

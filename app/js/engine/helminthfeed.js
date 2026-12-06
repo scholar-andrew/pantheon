@@ -72,6 +72,11 @@
         if (k === 'helminth|InvigorationsApplied' && o != null && n !== o) unknownSpend = true;
       }
       if (r.invigorated && Object.keys(r.invigorated).length) unknownSpend = true;
+      // A record whose previous import did not hold the shard, infusion and foundry keys (`known` false: the first one
+      // after the feeding log began) cannot show a shard taken out or an ability infused: something may have been
+      // spent, so a feed there gives only a lower bound (seen on the owner's first record, s57: shards taken out and
+      // feeds in one window read as feeds of 15%).
+      if (!r.known) unknownSpend = true;
       // each resource's fall, less what the foundry builds started and vendor purchases in this window used
       const fell = new Map(), rose = new Map();
       for (const [k, pair] of Object.entries(ch)) {

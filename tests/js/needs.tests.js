@@ -132,6 +132,17 @@
       by('melee2').thrown && !by('melee2').heavy && same && !gear(false, []).known;
   });
 
+  T('s57 review: Melee Exposure needs a melee weapon, Fractalized Reset and Eject Magazine a weapon that reloads, Eximus Advantage a gun for its headshots', () => {
+    const exposure = item('Melee Exposure', 'On Ability Cast: Gain 60% Corrosive Damage on Melee strikes for 25s. Stacks up to 240%.');
+    const reset = item('Fractalized Reset', 'On Ability Cast:\r\n+240% Reload Speed for 5s');
+    const eject = item('Eject Magazine', '+20% Magazine Reloaded/s when Holstered');
+    const eximus = item('Eximus Advantage', 'Headshots on Eximus enemies increase Secondary Damage by +600% for 10 secs.');
+    const guns = with_(rhino, { gear: gear(true, [gi('primary', wBraton), gi('secondary', wLato)]) });
+    const bladeOnly = with_(rhino, { gear: gear(true, [gi('melee', wSkana)]) });
+    return one(exposure, guns, 'forMelee') === 'notMet' && one(exposure, bladeOnly, 'forMelee') === 'met' &&
+      one(reset, bladeOnly, 'forReload') === 'notMet' && one(reset, guns, 'forReload') === 'met' && one(eject, guns, 'forReload') === 'met' &&
+      one(eximus, bladeOnly, 'headshot') === 'notMet' && one(eximus, guns, 'headshot') === 'met' && N.review(reset).kinds.some(k => k.key === 'forReload' && k.kind === 'gear');
+  });
   T('plan 29 step 2: Arcane Reaper is marked with no melee weapon, and not with a melee weapon or an exalted melee (the owner\'s example)', () => {
     const none = with_(rhino, { gear: gear(true, [gi('primary', wBraton), gi('secondary', wLato)]) });
     const melee = with_(rhino, { gear: gear(true, [gi('primary', wBraton), gi('melee', wSkana)]) });

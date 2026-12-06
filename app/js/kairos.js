@@ -316,12 +316,24 @@ function renderKairos() {
       const cb = el('input', { type: 'checkbox' });
       cb.checked = !!phone.shops;
       cb.addEventListener('change', async () => {
-        try { kairosState = (await postJson('/api/kairos/phone', { on: !!phone.on, topic: phone.topic || '', shops: cb.checked })).state; kairosPhoneNote = cb.checked ? 'Rotating shops will be in your phone alerts.' : 'Rotating shops are out of your phone alerts.'; loadKairosWatch().then(kairosRedraw); }
+        try { kairosState = (await postJson('/api/kairos/phone', { on: !!phone.on, topic: phone.topic || '', shops: cb.checked, foundry: !!phone.foundry })).state; kairosPhoneNote = cb.checked ? 'Rotating shops will be in your phone alerts.' : 'Rotating shops are out of your phone alerts.'; loadKairosWatch().then(kairosRedraw); }
         catch (e) { kairosPhoneNote = plainProblem("Couldn't save that.", e); }
         kairosRedraw();
       });
       return el('p', {}, el('label', { class: 'sec-toggle' }, cb, " Also tell me when a rotating shop (Baro Ki'Teer, Varzia, Teshin's weekly offer, Acrithis, an operation) has wares I do not have"),
         el('br'), el('span', { class: 'dim' }, 'Once per rotation: "Baro Ki\'Teer: 12 wares on sale now, 9 you do not have." Needs your account (Muninn).'));
+    })(),
+    // (s57) Foundry items ready to claim (the boosters icon's red pip, on the phone): off unless ticked.
+    (() => {
+      const cb = el('input', { type: 'checkbox' });
+      cb.checked = !!phone.foundry;
+      cb.addEventListener('change', async () => {
+        try { kairosState = (await postJson('/api/kairos/phone', { on: !!phone.on, topic: phone.topic || '', shops: !!phone.shops, foundry: cb.checked })).state; kairosPhoneNote = cb.checked ? 'Foundry items ready to claim will be in your phone alerts.' : 'Foundry items are out of your phone alerts.'; }
+        catch (e) { kairosPhoneNote = plainProblem("Couldn't save that.", e); }
+        kairosRedraw();
+      });
+      return el('p', {}, el('label', { class: 'sec-toggle' }, cb, ' Also tell me when something in my Foundry is ready to claim'),
+        el('br'), el('span', { class: 'dim' }, 'Once per build, when its time is up: "Foundry: Forma is ready to claim." Read from your account as AlecaFrame last saw it.'));
     })(),
     plainStatus(kairosPhoneNote),
     phone.on ? null : el('p', {}, 'To set it up:'),

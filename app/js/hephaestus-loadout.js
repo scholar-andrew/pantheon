@@ -477,6 +477,8 @@ function forgeLoadoutSlotCard(slot) {
   if (thing.own && thing.own.rank != null) bits.push(thing.own.rank >= thing.own.maxRank ? 'Max rank' : 'Rank ' + thing.own.rank);
   else if (!thing.own) bits.push(thing.missing ? (slot === 'parazon' ? 'read with your next account update' : 'no longer in your arsenal') : 'you do not own it');
   if (c.cfg) bits.push(c.cfg.fromLink ? 'mods from the Overframe link' : 'config ' + (CONFIG_LETTERS[c.cfg.config] || c.cfg.config + 1));
+  // (s57, checked in the game) the loadout names a config the file holds no mods for: the game shows it empty
+  else if (thing.s && thing.s.config != null && Number.isInteger(thing.s.config)) bits.push('config ' + (CONFIG_LETTERS[thing.s.config] || thing.s.config + 1) + ' · no mods');
   else if (c.builds.length > 1) bits.push('pick a config');
   if (thing.s.older && thing.s.at) bits.push('used ' + forgeLoadoutDay(thing.s.at));
   return el('button', { class: 'lo-slot' + (sel ? ' sel' : ''), type: 'button', 'data-slot': slot, onclick: () => { Object.assign(forgeLoadout, { selected: slot, picker: '' }); forgeLoadoutRedraw(); } },

@@ -324,12 +324,14 @@ function Get-PantheonKairos {
             $custom = @()
             foreach ($t in @(Get-PantheonKairosProp $data 'custom')) { $clean = ConvertTo-PantheonKairosTask -Value $t; if ($clean) { $custom += $clean } }
             $hidden = @(@(Get-PantheonKairosProp $data 'hidden') | Where-Object { $_ -is [string] -and $_ -match $script:IdPattern } | Select-Object -Unique -First 200)
-            $phone = [ordered]@{ on = $false; topic = ''; shops = $false }
+            $phone = [ordered]@{ on = $false; topic = ''; shops = $false; foundry = $false }
             $storedPhone = Get-PantheonKairosProp $data 'phone'
             $topic = Get-PantheonKairosProp $storedPhone 'topic'
             if ($topic -is [string] -and $topic -match $script:TopicPattern) { $phone.topic = $topic; $phone.on = ((Get-PantheonKairosProp $storedPhone 'on') -eq $true) }
             # (s57) rotating shops' stock as phone alerts too: opt-in, off unless switched on
             $phone.shops = ((Get-PantheonKairosProp $storedPhone 'shops') -eq $true)
+            # (s57) Foundry items ready to claim as phone alerts too: opt-in, off unless switched on
+            $phone.foundry = ((Get-PantheonKairosProp $storedPhone 'foundry') -eq $true)
             $sent = [ordered]@{}
             $storedSent = Get-PantheonKairosProp $data 'sent'
             if ($storedSent) {
@@ -341,7 +343,7 @@ function Get-PantheonKairos {
             return [ordered]@{ done = $done; custom = @($custom | Select-Object -First $script:MaxCustomTasks); hidden = @($hidden); phone = $phone; sent = $sent }
         } catch { continue }
     }
-    return [ordered]@{ done = [ordered]@{}; custom = @(); hidden = @(); phone = [ordered]@{ on = $false; topic = ''; shops = $false }; sent = [ordered]@{} }
+    return [ordered]@{ done = [ordered]@{}; custom = @(); hidden = @(); phone = [ordered]@{ on = $false; topic = ''; shops = $false; foundry = $false }; sent = [ordered]@{} }
 }
 
 function Save-PantheonKairos {
@@ -407,10 +409,12 @@ function Set-PantheonKairosHidden {
 
 function Set-PantheonKairosPhone {
     # Switches phone alerts on or off and sets the ntfy topic; Shops (true, false, or $null to keep it): the rotating
-    # shops' alerts too (s57, opt-in). Returns @{ ok; state | error }.
-    param($Settings, $On, $Topic, $Shops = $null)
+    # shops' alerts too (s57, opt-in); Foundry the same way: items ready to claim in the Foundry (s57, opt-in).
+    # Returns @{ ok; state | error }.
+    param($Settings, $On, $Topic, $Shops = $null, $Foundry = $null)
     if ($On -isnot [bool]) { return [ordered]@{ ok = $false; error = 'On is true or false' } }
     if ($null -ne $Shops -and $Shops -isnot [bool]) { return [ordered]@{ ok = $false; error = 'Shops is true or false' } }
+    if ($null -ne $Foundry -and $Foundry -isnot [bool]) { return [ordered]@{ ok = $false; error = 'Foundry is true or false' } }
     if ($null -eq $Topic) { $Topic = '' }
     if ($Topic -isnot [string]) { return [ordered]@{ ok = $false; error = 'The topic is text' } }
     $Topic = $Topic.Trim()
@@ -418,7 +422,8 @@ function Set-PantheonKairosPhone {
     if ($On -and $Topic -eq '') { return [ordered]@{ ok = $false; error = 'Give a topic before switching phone alerts on' } }
     $state = Get-PantheonKairos -Settings $Settings
     $keepShops = $(if ($null -eq $Shops) { [bool]$state.phone.shops } else { [bool]$Shops })
-    $state.phone = [ordered]@{ on = [bool]$On; topic = $Topic; shops = $keepShops }
+    $keepFoundry = $(if ($null -eq $Foundry) { [bool]$state.phone.foundry } else { [bool]$Foundry })
+    $state.phone = [ordered]@{ on = [bool]$On; topic = $Topic; shops = $keepShops; foundry = $keepFoundry }
     Save-PantheonKairos -Settings $Settings -State $state
     return [ordered]@{ ok = $true; state = $state }
 }

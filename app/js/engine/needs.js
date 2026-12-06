@@ -267,7 +267,9 @@
     { key: 'primaryKill', rx: /\bOn Primary Weapon Kill/i, words: 'a kill with a primary weapon' },
     { key: 'secondaryKill', rx: /\bOn Kill with Secondary Weapon|\bOn swapping to Secondary Weapon/i, words: 'a secondary weapon' },
     { key: 'pistolHeadshot', rx: /\bOn Pistol Weak ?Point/i, words: 'a weak point hit with a secondary weapon' },
-    { key: 'headshot', rx: /\bOn (?:Headshot|Weak ?Point)\b|\bHeadshot Kill\b/i, words: 'a headshot or weak point hit', self: true },
+    // (s57, the review of what the broad rules filed as "anyone can do it": "Headshots on Eximus enemies", "gain 400%
+    // Headshot Critical Chance for your next 2 shots")
+    { key: 'headshot', rx: /\bOn (?:Headshot|Weak ?Point)\b|\bHeadshot Kill\b|\bHeadshots on\b|\bHeadshot Critical Chance\b/i, words: 'a headshot or weak point hit', self: true },
     { key: 'aim', rx: /\b(?:when|while) Aiming\b|\bOn aim\b(?! glid)/i, words: 'aiming a gun', self: true },
     { key: 'reload', rx: /\bOn Reload\b|\bupon reloading\b/i, words: 'a reload', self: true },
     { key: 'crit', rx: /\bOn (?:Base )?Critical Hits?\b|\bOn Critical\b/i, words: 'a critical hit', self: true },
@@ -279,10 +281,13 @@
   // Who a Warframe arcane's bonus goes to: "+180% Melee Damage to Melee Weapons" does nothing with no melee weapon.
   // Read only for something fitted on the Warframe (on a weapon the bonus is that weapon's own).
   const RECEIVERS = [
-    { key: 'forMelee', rx: /\bto Melee Weapons\b|\bMelee Damage for \d|Heavy Blades deal/i, words: 'a melee weapon to give its bonus to' },
+    // (s57, the same review: Melee Exposure's "on Melee strikes", Strain Infection's "Melee Attacks gain")
+    { key: 'forMelee', rx: /\bto Melee Weapons\b|\bMelee Damage for \d|Heavy Blades deal|\bon Melee strikes\b|\bMelee Attacks gain\b/i, words: 'a melee weapon to give its bonus to' },
     { key: 'forShotgun', rx: /\bto Shotguns\b/i, words: 'a shotgun to give its bonus to' },
     { key: 'forSniper', rx: /\bto Sniper Rifles\b/i, words: 'a sniper rifle to give its bonus to' },
-    { key: 'forGuns', rx: /\bto Primary and Secondary weapons\b/i, words: 'a gun to give its bonus to' },
+    { key: 'forGuns', rx: /\bto Primary and Secondary weapons\b|\bPrimary and Secondary Magazine\b/i, words: 'a gun to give its bonus to' },
+    // (s57, the same review: Fractalized Reset's reload speed; Eject Magazine's and the like's magazine reloaded when holstered)
+    { key: 'forReload', rx: /\bReload Speed\b|\bMagazine Reloaded\b/i, words: 'a weapon that reloads to give its bonus to' },
     { key: 'forPrimary', rx: /\bto Primary Weapons\b|\bPrimary Weapon Damage\b/i, words: 'a primary weapon to give its bonus to' },
     { key: 'forSecondary', rx: /\bto Pistols\b|\bon Secondary Weapon\b|\bwith Dual Pistols\b/i, words: 'a secondary weapon to give its bonus to' }
   ];
@@ -393,7 +398,7 @@
       case 'forGuns': hit = pool.find(x => x.primary || x.secondary); lack = 'carries no primary or secondary weapon'; break;
       case 'headshot': hit = pool.find(x => x.gun || x.thrown); lack = self ? 'is not a gun or a thrown weapon' : 'carries no gun or thrown weapon'; break;
       case 'aim': hit = pool.find(x => x.gun); lack = self ? 'is not a gun' : 'carries no gun'; break;
-      case 'reload': hit = pool.find(x => x.reload); lack = self ? 'never reloads' : 'carries no weapon that reloads'; break;
+      case 'reload': case 'forReload': hit = pool.find(x => x.reload); lack = self ? 'never reloads' : 'carries no weapon that reloads'; break;
       case 'crit': hit = pool.find(x => x.crit > 0); lack = self ? 'has no critical chance on this build' : 'carries no weapon with any critical chance'; break;
       case 'statusAny': hit = pool.find(x => x.status > 0); lack = self ? 'has no status chance on this build' : 'carries no weapon with any status chance'; break;
       case 'kill': case 'hit': hit = pool[0] || null; lack = 'carries no weapon'; break;

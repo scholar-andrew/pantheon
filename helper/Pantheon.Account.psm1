@@ -23,7 +23,7 @@ $script:MaxInventoryBytes = 64MB
 $script:KeptFields = @(
     'PlayerLevel', 'RegularCredits', 'PremiumCredits', 'PremiumCreditsFree', 'FusionPoints', 'PrimeTokens',
     'Suits', 'LongGuns', 'Pistols', 'Melee', 'SpaceSuits', 'SpaceGuns', 'SpaceMelee', 'MechSuits',
-    'Sentinels', 'SentinelWeapons', 'KubrowPets', 'MoaPets', 'OperatorAmps', 'Motorcycles', 'DrifterMelee',
+    'Sentinels', 'SentinelWeapons', 'KubrowPets', 'MoaPets', 'OperatorAmps', 'Motorcycles', 'Hoverboards', 'DrifterMelee',
     'Upgrades', 'RawUpgrades', 'MiscItems', 'Recipes', 'PendingRecipes', 'Consumables', 'LevelKeys', 'QuestKeys',
     'XPInfo', 'Missions', 'Affiliations', 'DailyFocus', 'FocusAbility', 'FocusXP', 'FocusUpgrades', 'PlayerSkills',
     'InfestedFoundry', 'EvolutionProgress', 'SpecialItems', 'LastInventorySync', 'CrewShipWeapons', 'Horses',
@@ -50,7 +50,7 @@ $script:KeptFields = @(
 
 # Gear lists whose items carry XP; their per-item XP goes into the summary as xp|<item id> (P2).
 $script:XpLists = @('Suits', 'LongGuns', 'Pistols', 'Melee', 'SpecialItems', 'SpaceSuits', 'SpaceGuns', 'SpaceMelee', 'MechSuits',
-    'Sentinels', 'SentinelWeapons', 'KubrowPets', 'MoaPets', 'OperatorAmps', 'Motorcycles', 'DrifterMelee', 'Horses')
+    'Sentinels', 'SentinelWeapons', 'KubrowPets', 'MoaPets', 'OperatorAmps', 'Motorcycles', 'Hoverboards', 'DrifterMelee', 'Horses')
 
 # CurrentLoadOutIds is a list in the order of the LoadOutPresets categories (checked on the owner's file,
 # 2026-11-23: [0] NORMAL = the active "14. NOVA" preset whose frame matched the last mission's, [1] SENTINEL,

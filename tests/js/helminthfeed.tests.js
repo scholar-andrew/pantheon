@@ -51,6 +51,11 @@
     return a.feedings.length === 1 && a.feedings[0].share === 30 && b.feedings.length === 1 && b.feedings[0].share === 30 &&
       c.feedings.length === 1 && c.feedings[0].share === null;
   });
+  T('a record from before the shard and infusion keys were kept gives only a lower bound', () => {
+    // Biotics 40% -> 55%: one feed of 30% and an Emerald shard taken out (15%) the record cannot see
+    const f = H.detect([{ at: 1, known: false, changes: { [BIO]: [400, 550], [HO]: [5000, 4300] } }], ctx());
+    return f.feedings.length === 1 && f.feedings[0].share === null && f.feedings[0].low === 15;
+  });
   T('a secretion that reached 100% gives only a lower bound; doubles count twice', () => {
     const f = H.detect([{ at: 1, known: true, changes: { [BIO]: [700, 1000], 'MiscItems|/Lotus/Types/Items/MiscItems/Ganglion': [500, 450] } }], ctx({ nameOf: t => String(t).split('/').pop() }));
     return f.feedings.length === 1 && f.feedings[0].weight === 2 && f.feedings[0].share === null && f.feedings[0].low === 15;
