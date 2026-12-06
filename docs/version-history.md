@@ -1,6 +1,6 @@
 # Version history
 
-## 0.1.18 (not released yet)
+## 0.1.18
 - **Cephalon Metis:** the local AI assistant has a name, Metis, everywhere it shows.
 - **It answers more about your own things.** Questions it could not answer before now have a lookup:
   - **Your gear:** the mods and their ranks, aura, Exilus, arcanes and the Helminth ability in each config of a Warframe
