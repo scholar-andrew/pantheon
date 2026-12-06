@@ -1,4 +1,4 @@
-﻿// Tests for the Foundry and Void Relics screens' engines (app/js/engine/foundry.js, relics.js), over made-up recipes,
+// Tests for the Foundry and Void Relics screens' engines (app/js/engine/foundry.js, relics.js), over made-up recipes,
 // catalogue rows and an account in PantheonAccount.buildAccount's shape (Plan 36, s57).
 'use strict';
 
@@ -108,16 +108,16 @@
   T('screens: the feed planner picks the fitting resource you can feed most often, and never one that would pass 100%', () => {
     const table = { appetite: { liked: 30, neutral: 15, disliked: 3, cap: 100 }, secretions: {
       Oxides: [{ name: 'Ferrite', amount: 20000 }, { name: 'Rubedo', amount: 1000 }],
-      Biotics: [{ name: 'Ganglion', amount: 50, double: true }, { name: 'HÃ¶llvanian Pitchweave Fragment', amount: 700 }],
+      Biotics: [{ name: 'Ganglion', amount: 50, double: true }, { name: 'Höllvanian Pitchweave Fragment', amount: 700 }],
       Bile: [{ name: 'Ticor Plate', amount: 5000 }] } };
     const owned = new Map([['ferrite', 100000], ['rubedo', 9000], ['ganglion', 5000], ['hollvanianpitchweavefragment', 1400], ['ticorplate', 50000]]);
     const p = S.feedPlan(table, owned, [{ name: 'Oxides', percent: 10 }, { name: 'Biotics', percent: 57 }, { name: 'Bile', percent: 80 }]);
     const ox = p.find(x => x.secretion === 'Oxides'), bio = p.find(x => x.secretion === 'Biotics'), bile = p.find(x => x.secretion === 'Bile'), calx = p.find(x => x.secretion === 'Calx');
     return p.map(x => x.secretion).join() === 'Oxides,Calx,Biotics,Synthetics,Pheromones,Bile' &&
       ox.pick.name === 'Rubedo' && ox.feeds === 3 && ox.insteadIfNeutral.name === 'Ferrite' && ox.also.length === 0 &&   // 9 feeds of Rubedo held, 3 fit in 90%; Ferrite if Rubedo shows no arrow
-      bio.pick.name === 'HÃ¶llvanian Pitchweave Fragment' && bio.feeds === 1 && !bio.options.find(o => o.name === 'Ganglion').fits &&   // Ganglion's 60% would pass 100%
+      bio.pick.name === 'Höllvanian Pitchweave Fragment' && bio.feeds === 1 && !bio.options.find(o => o.name === 'Ganglion').fits &&   // Ganglion's 60% would pass 100%
       bile.pick === null && bile.feeds === 0 && bile.fitsIfNeutral.name === 'Ticor Plate' &&    // 20% left: only a neutral 15% feed fits
-      calx.percent === null && calx.pick === null && S.feedKey('HÃ¶llvanian Pitchweave') === 'hollvanianpitchweave';
+      calx.percent === null && calx.pick === null && S.feedKey('Höllvanian Pitchweave') === 'hollvanianpitchweave';
   });
   T('screens: the feed planner puts what the Helminth wants first, a neutral one after, never a disliked one', () => {
     const table = { appetite: { liked: 30, neutral: 15, disliked: 3, cap: 100 }, secretions: {
