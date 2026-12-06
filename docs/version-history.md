@@ -1,6 +1,6 @@
 # Version history
 
-## 0.1.19 (not released yet)
+## 0.1.19
 - **Muninn > Mods and Rivens is now the game's INVENTORY / MODS screen** (seen in the running game, 2026-12-06):
   - The counts line (TOTAL, DUPLICATES, RIVEN CAPACITY: the Rivens held of the most you may hold, 15, 30 more at
     Mastery Rank 30, and the slots bought or given), SEARCH, the game's 21 kind tabs with their icons (Warframe, Aura,
