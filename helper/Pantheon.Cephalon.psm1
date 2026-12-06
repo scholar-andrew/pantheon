@@ -238,7 +238,7 @@ function Get-PantheonCephalonPull {
 # ---------- A question to the model (plan 26 step 2) ----------
 # The page runs the conversation and the lookups (app/js/engine/cephalon-tools.js); the helper only passes one turn
 # to the local AI program and gives the model's reply back. The page sends the messages and the tool list as two JSON
-# texts; they are checked (a list of at most 40 messages with known roles, at most 12 tools, 60,000 characters in
+# texts; they are checked (a list of at most 40 messages with known roles, at most 20 tools (13 since s57), 60,000 characters in
 # all) and put into the request as they are, so nothing is lost in re-writing them. One turn at a time, in the
 # background (a model that has to load first takes up to a minute).
 function Test-PantheonCephalonTurn {
@@ -250,7 +250,7 @@ function Test-PantheonCephalonTurn {
     foreach ($x in $m) { if (@('system', 'user', 'assistant', 'tool') -notcontains [string]$x.role) { return 'unknown role' } }
     if ($Tools) {
         try { $t = @((ConvertFrom-Json -InputObject $Tools) | ForEach-Object { $_ }) } catch { return 'tools are not JSON' }
-        if ($Tools.TrimStart()[0] -ne '[' -or $t.Count -gt 12) { return 'tools must be a list of at most 12' }
+        if ($Tools.TrimStart()[0] -ne '[' -or $t.Count -gt 20) { return 'tools must be a list of at most 20' }
         foreach ($x in $t) { if ([string]$x.type -ne 'function' -or [string]$x.function.name -notmatch '^[a-z_]{1,40}$') { return 'not a tool' } }
     }
     return ''

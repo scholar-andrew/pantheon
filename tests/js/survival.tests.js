@@ -58,6 +58,21 @@
     return near(bl1.value, 0.5) && near(bl2.value, 0.75) && near(bl2.uncapped, 1) && ms.hits === 16 && ms.invulnerable === 1 &&
       lv.overguard[0].amount === 350 && lv.invulnerable[0].seconds === 1 && ob.blocks[0].hits === 3;
   });
+  T('survival kit: a bonus for one ability slot only (Precision Intensify: byKey) counts for that slot\'s ability and no other', () => {
+    const t = { frames: { Pair: { type: 'Warframe', abilities: ['Mesmer Skin', 'Blessing'] } }, abilities: table.abilities };
+    const plain = V.kitParts(t, 'Pair', { strength: 1 }), two = V.kitParts(t, 'Pair', { strength: 1 }, { byKey: { 2: { strength: 0.5 } } }), one = V.kitParts(t, 'Pair', { strength: 1 }, { byKey: { 1: { strength: 1.55 } } });
+    return near(plain.reduction[0].value, 0.5) && near(two.reduction[0].value, 0.75) && two.blocks[0].hits === 6 && one.blocks[0].hits === 16 && near(one.reduction[0].value, 0.5);
+  });
+  T('survival kit (s57): Night Form adds 250 armour and 150 shields, Warcry +50% armour, Elemental Ward\'s first element +55% health; Elude dodges gunfire (60% of enemy damage), Decoy draws half the fire', () => {
+    const t = { frames: { F: { type: 'Warframe', abilities: ['Metamorphosis', 'Warcry', 'Elemental Ward', 'Elude', 'Decoy'] } }, abilities: {
+      Metamorphosis: { stats: [{ field: 'strength', scalesWith: 'strength', values: [250], unit: '', label: 'armor bonus', tab: 'Night' }, { field: 'strength', scalesWith: 'strength', values: [150], unit: '', label: 'shield bonus', tab: 'Night' }, { field: 'strength', scalesWith: 'strength', values: [25], unit: '%', label: 'damage bonus', tab: 'Day' }] },
+      Warcry: { stats: [{ field: 'strength', scalesWith: 'strength', values: [50], unit: '%', label: 'armor buff' }] },
+      'Elemental Ward': { stats: [{ field: 'strength', scalesWith: 'strength', values: [55], unit: '%', label: 'Health bonus', tab: 'Heat' }, { field: 'strength', scalesWith: 'strength', values: [30], unit: '%', label: 'Shield bonus', tab: 'Electricity' }] },
+      Elude: { stats: [] }, Decoy: { stats: [] } } };
+    const k = V.kitParts(t, 'F', { strength: 1 }), b = n => k.bonus.find(x => x.name === n), r = n => k.reduction.find(x => x.name === n);
+    return b('Metamorphosis').armor === 250 && b('Metamorphosis').shield === 150 && near(b('Warcry').armorPct, 0.5) && near(b('Elemental Ward').healthPct, 0.55) && b('Elemental Ward').shieldPct === 0
+      && near(r('Elude').value, 0.6) && /gunfire only/.test(r('Elude').note) && near(r('Decoy').value, 0.5);
+  });
   T('survival kit: Desolate Hands 10% per dagger, 8 daggers at 100% Strength = 80%, 12 at 150% held to the 90% cap; a build with it takes 90% less damage on top of its armour', () => {
     const a = V.kitParts(table, 'Baruuk', { strength: 1 }).reduction[0], b = V.kitParts(table, 'Baruuk', { strength: 1.5 });
     const r = V.evaluate({ health: 1000, shield: 0, armor: 300 }, b);

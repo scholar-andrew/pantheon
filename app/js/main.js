@@ -154,7 +154,7 @@ function renderSettings() {
     ['Own window', null, userSettings.ownWindow === 'on', 'window', 'Window'], ['Keep running when closed', null, userSettings.keepRunning === 'on', 'window', 'Window'],
     ['Things to keep', String(typeof PantheonGuard !== 'undefined' && PantheonGuard.keepList ? PantheonGuard.keepList(userSettings.keep).length : 0), null, 'data', 'Things to keep'],
     ['WARFRAME Wiki reading', null, userSettings.wikiData !== 'off', 'data', 'WARFRAME Wiki'], ['Trade prices', null, userSettings.marketPrices !== 'off', 'data', 'Trade prices'],
-    ['Warframe updates', null, userSettings.gameUpdater === 'on', 'updates', 'Warframe updates'], ['Local AI', null, userSettings.cephalon === 'on', 'ai', 'Local AI (Cephalon)'],
+    ['Warframe updates', null, userSettings.gameUpdater === 'on', 'updates', 'Warframe updates'], ['Local AI', null, userSettings.cephalon === 'on', 'ai', 'Local AI (Cephalon Metis)'],
     ['Pantheon updates', typeof appUpdateAvailable === 'function' && appUpdateAvailable() ? appUpdate.latest + ' is out' : null, typeof appUpdateAvailable === 'function' && appUpdateAvailable() ? null : userSettings.appAutoUpdate === 'on', 'update', 'Update']];
   const open = (tab, title) => {
     PantheonBlocks.rememberTab('settings', tab); show('settings');
@@ -217,10 +217,10 @@ function renderCephalon() {
   const box = el('input', { type: 'checkbox', role: 'switch' });
   box.checked = on;
   box.addEventListener('change', async () => { cephalonUi.status = null; cephalonUi.note = ''; await saveSettings({ cephalon: box.checked ? 'on' : 'off' }); cephalonRedraw(); });
-  const kids = [el('h2', {}, 'Local AI (Cephalon)'),
+  const kids = [el('h2', {}, 'Local AI (Cephalon Metis)'),
     el('div', { class: 'setting-row' }, el('label', { class: 'sec-toggle' }, box, el('strong', {}, 'Use an AI that runs on this PC')),
       el('p', { class: 'dim' }, 'Off at first. Pantheon works the same without it. Switched on, Pantheon talks to an AI program on your own PC (Ollama) and to nothing else: no question, no answer and nothing about your account leaves this computer.'),
-      el('p', { class: 'dim' }, 'What works today: this guide, which gets the AI set up and tested, and the Cephalon, a small mark in the corner of every page that opens a question panel. It answers from Pantheon\'s own data (your account, the game data, the shops, the game\'s live info, the page you are on) and only reads.'))];
+      el('p', { class: 'dim' }, 'What works today: this guide, which gets the AI set up and tested, and Cephalon Metis, a small mark in the corner of every page that opens a question panel. It answers from Pantheon\'s own data (your account, the game data, the shops, the game\'s live info, the page you are on) and only reads.'))];
   // The conversation trail stays readable with the switch off (nothing new is added to it then).
   const trail = () => (typeof cephalonTrailSection === 'function' && typeof PantheonCephalonTools !== 'undefined' ? cephalonTrailSection() : null);
   if (!on || typeof PantheonCephalon === 'undefined') return el('section', { class: 'section' }, ...kids, trail());
@@ -276,7 +276,7 @@ function renderCephalon() {
     else if (t && t.ok) kids.push(el('p', { role: 'status' }, el('b', {}, t.model + ' answered in ' + t.seconds + ' seconds: '), '"' + t.answer + '"'));
     else if (t) kids.push(el('p', { class: 'inv-warning', role: 'alert' }, PantheonCephalon.trouble(t, st)));
   }
-  if (a.chosen) kids.push(el('p', { role: 'status' }, el('b', {}, 'The Cephalon is on: '), 'its mark (\u25c8) sits in the bottom corner of every page. Press it to ask a question.'));
+  if (a.chosen) kids.push(el('p', { role: 'status' }, el('b', {}, 'Cephalon Metis is on: '), 'its mark (\u25c8) sits in the bottom corner of every page. Press it to ask a question.'));
   kids.push(trail());
   kids.push(plainDetails('settings.cephalon', 'What this does on your PC',
     el('p', { class: 'dim' }, 'With the switch on, Pantheon\'s helper asks the AI program on this PC (the address 127.0.0.1, port 11434) whether it runs and which models it has, reads your graphics card\'s memory, your PC\'s memory and the free disk space to say which model fits, and sends the test question, or a question you ask, when you press the button. A question you ask goes to that program together with what Pantheon looked up for it (for example your Mastery Rank, or which Warframes you own): to the program on this PC, and nowhere else. It never talks to another address, never downloads the program or a model, and never starts or stops the program.'),

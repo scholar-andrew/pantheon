@@ -13,6 +13,9 @@
 //
 // s52: three more lookups (get_drops: the drop tables for one item; get_builds: the player's saved builds;
 // get_goal_needs: what each goal still needs), and a page may describe itself (page.says: sentences the page gives).
+// s57: four more on the player's own things (get_gear, get_mod_values, get_helminth, get_foundry), after the trail showed
+// questions about an infused ability, Archon Shards and a build's weakest mod going unanswered. The assistant is named
+// Cephalon Metis (the owner's choice, 2026-12-06).
 // The lookups are named get_item, do_i_own, get_account, get_world, get_page and search_items. (A lookup named plainly "item" was
 // dropped without a word by Ollama 0.40.18 with qwen2.5:7b: the model called it and the call never came back.)
 //
@@ -26,10 +29,11 @@
 'use strict';
 
 (function (global) {
-  const SYSTEM = 'You are the Cephalon, the assistant inside Pantheon, a Warframe planner. Answer the player in one or two short sentences, speaking to them as "you". Answer only what was asked: leave out other facts a tool gave you. ' +
+  const SYSTEM = 'You are Cephalon Metis, the assistant inside Pantheon, a Warframe planner. Answer the player in one or two short sentences, speaking to them as "you". Answer only what was asked: leave out other facts a tool gave you. ' +
     'You know nothing about Warframe by yourself: every fact must come from a tool result. Call a tool before you answer. ' +
     'Prefer the sentences a tool gives in "inWords", and repeat names and numbers exactly as the tool gives them. ' +
-    'If the tools do not give the answer, say plainly that Pantheon has no data for it. Never guess, and never do sums of your own.';
+    'If the tools do not give the answer, say plainly that Pantheon has no data for it. Never guess, and never do sums of your own. ' +
+    'Give no advice or suggestion that a tool did not give, and when a tool says what it cannot measure or what is not so (such as a config not being in use), say that too.';
 
   const fn = (name, description, properties, required) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties: properties || {}, required: required || [] } } });
   const TOOLS = [
@@ -46,7 +50,13 @@
       { name: { type: 'string', description: 'a weapon\'s or Warframe\'s name; leave out for the whole list' } }),
     fn('get_goal_needs', 'What each of the player\'s goals in Pantheon still needs: whether it can be built now, what is missing and how many, and the credits it is short of. Use it for "what do I still need" and "what am I missing".'),
     fn('search_items', 'Search the game\'s item names when the exact name is not known. Returns names and kinds; then use "get_item" for the facts.',
-      { words: { type: 'string', description: 'words of the name' } }, ['words'])
+      { words: { type: 'string', description: 'words of the name' } }, ['words']),
+    fn('get_gear', 'The player\'s own copy of one Warframe or weapon as it is in the game: its rank and Forma, its Archon Shards, its Helminth invigoration, and each of its configs (A, B, C) with the mods and their ranks, the aura, Exilus, arcanes and the Helminth ability infused in it, and which config the loadout in use has on. Use it for "which ability did I infuse", "what shards are on", "what mods are on my X".',
+      { name: { type: 'string', description: 'the Warframe\'s or weapon\'s name; leave out for the one open on the page' } }),
+    fn('get_mod_values', 'What each mod, arcane and shard on a build adds, measured by taking each one out in turn: for a Warframe its health, shields, armor, energy and ability stats; for a weapon its damage per second. With no name, the build open on the Hephaestus page; with a name, the config in use on the player\'s own copy. Use it for "which mod does the least", "what does X add", "what can I swap out".',
+      { name: { type: 'string', description: 'the Warframe\'s or weapon\'s name; leave out for the build open on the page' } }),
+    fn('get_helminth', 'The player\'s Helminth: its rank, how full each secretion is, how many Warframes are subsumed, which resources it is tired of now (Pantheon works this out from the feeding log) and when they recover, what to feed it next, and this week\'s invigoration offers.'),
+    fn('get_foundry', 'What the player is building in the Foundry: each item, and whether it is ready to claim or how long is left.')
   ];
 
   const lower = s => String(s == null ? '' : s).toLowerCase().trim();
@@ -199,6 +209,7 @@
     if (!p || !p.name) return { found: false, inWords: ['Pantheon cannot tell which page is open.'] };
     const picked = (p.picked || []).filter(x => x && x.what && x.value).slice(0, 8);
     const words = ['You are on Pantheon\'s ' + p.name + ' page' + (p.job ? ' (' + p.job + ')' : '') + (p.tab ? ', on its "' + p.tab + '" tab' : '') + '.'];
+    if (p.item) words.push('The item open here is ' + p.item + '. "get_gear" says what is on your own ' + p.item + ' in the game; "get_mod_values" with no name measures the build open here.');
     if (picked.length) words.push('Set on this page: ' + picked.map(x => x.what + ': ' + x.value).join('; ') + '.');
     const says = (Array.isArray(p.says) ? p.says : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 8);
     if (says.length) words.push('The page says about itself: ' + says.join(' '));
@@ -251,6 +262,95 @@
     return { found: true, goals: rows.map(r => ({ goal: r.goal, state: r.state, missing: (r.missing || []).slice(0, 6), creditsShort: r.creditsShort || 0 })), inWords: words, source: 'your goals in Pantheon, against the account copy' };
   }
 
+  // ---------- (s57) The player's own gear, what each part of a build adds, the Helminth and the Foundry ----------
+  // ctx.gear(name) -> { name, kind, rank, forma, shards: [{ colour, stat, tauforged }], invigoration: '' ,
+  //   configs: [{ label, inUse, mods: [{ name, rank }], aura, exilus, stance, arcanes: [name], helminth: { ability, slot } }] }
+  //   or null; ctx.page.item: the Warframe or weapon open on the page, used when no name is given.
+  const noAccount = what => ({ found: false, inWords: ['Pantheon has no account loaded, so it cannot say ' + what + '.'], source: 'no account' });
+  const SLOT_NAMES = ['first', 'second', 'third', 'fourth'];
+  function gear(ctx, args) {
+    if (!ctx || !ctx.has || !ctx.has.account) return noAccount('what is on your gear');
+    const name = String((args && args.name) || (ctx.page && ctx.page.item) || '').trim();
+    if (!name) return { found: false, inWords: ['No name was given, and no Warframe or weapon is open on the page.'] };
+    let g = null;
+    try { g = ctx.gear ? ctx.gear(name) : null; } catch (e) { g = null; }
+    if (!g) { const o = ownedBy(ctx, name);
+      return { found: false, name, inWords: ['You do not own ' + name + '.' + (o.nearNames.length ? ' You do own ' + o.nearNames.join(' and ') + ', which is a different item.' : '')], source: 'the account copy Pantheon holds' }; }
+    const named = m => m.name + (m.rank != null ? ' (rank ' + m.rank + ')' : '');
+    const words = ['Your ' + g.name + ' is rank ' + g.rank + (g.forma ? ', with ' + g.forma + ' Forma' : ', with no Forma') + '.'];
+    if (g.kind === 'Warframe') {
+      words.push(g.shards.length ? 'Its Archon Shards: ' + g.shards.map(s => (s.tauforged ? 'Tauforged ' : '') + s.colour + ' (' + s.stat + ')').join(', ') + '.' : 'It has no Archon Shards.');
+      if (g.invigoration) words.push('Its Helminth invigoration: ' + g.invigoration + '.');
+    }
+    const cfgs = g.configs || [];
+    // The infused abilities first, all of them in one sentence: a model tends to name the first it reads and stop.
+    const infused = cfgs.filter(c => c.helminth && c.helminth.ability);
+    if (g.kind === 'Warframe') words.push(infused.length ? 'Helminth abilities infused on your ' + g.name + ': ' + infused.map(c => c.helminth.ability + ' in ' + c.label.replace(/^Config/, 'config') + (c.helminth.replaces ? ' (in place of ' + c.helminth.replaces + ')' : '')).join(', and ') + (infused.length > 1 ? ' (' + infused.length + ' configs, each with its own).' : '.') : 'No Helminth ability is infused on your ' + g.name + ' in any config.');
+    for (const c of cfgs.slice(0, 5)) {
+      const parts = [];
+      if (c.helminth && c.helminth.ability) parts.push('the Helminth ability ' + c.helminth.ability + ' infused in place of its ' + (SLOT_NAMES[c.helminth.slot - 1] || 'own') + ' ability' + (c.helminth.replaces ? ', ' + c.helminth.replaces : ''));
+      if (c.aura) parts.push('aura ' + named(c.aura));
+      if (c.stance) parts.push('stance ' + named(c.stance));
+      if (c.exilus) parts.push('Exilus ' + named(c.exilus));
+      if (c.mods.length) parts.push('mods ' + c.mods.map(named).join(', '));
+      if (c.arcanes.length) parts.push('arcanes ' + c.arcanes.join(', '));
+      words.push(c.label + (c.inUse ? ' (the config the loadout you have on uses)' : '') + ': ' + (parts.length ? parts.join('; ') : 'nothing fitted') + '.');
+    }
+    if (!cfgs.length) words.push('None of its configs has anything fitted.');
+    else if (!cfgs.some(c => c.inUse)) words.push('Your ' + g.name + ' is not in the loadout you have on, so none of these configs is in use there.');
+    return { found: true, name: g.name, kind: g.kind, rank: g.rank, forma: g.forma, shards: g.shards, invigoration: g.invigoration || '', configs: cfgs.slice(0, 5), inWords: words, source: 'the account copy Pantheon holds' };
+  }
+
+  // ctx.modValues(name or '') -> { item, kind, where ('the build open on the Hephaestus page' | 'config B on your X'),
+  //   measure (what was measured, a sentence), rows: [{ name, adds: [text] }] (most first), nothing: [name] } or
+  //   { problem: sentence }.
+  function modValues(ctx, args) {
+    const name = String((args && args.name) || '').trim();
+    let r = null;
+    try { r = ctx && ctx.modValues ? ctx.modValues(name) : null; } catch (e) { r = null; }
+    if (!r) return { found: false, inWords: [name ? 'Pantheon could not measure the build on your ' + name + '.' : 'No build is open on the Hephaestus page to measure. Name a Warframe or weapon you own to measure the config it has on.'] };
+    if (r.problem) return { found: false, inWords: [r.problem] };
+    // The answer first, with its limit in the same sentence (a model repeats one sentence, not two).
+    const rows = r.rows || [], nothing = r.nothing || [], least = rows[rows.length - 1], words = [];
+    if (least) words.push('Of the parts whose effect Pantheon can measure on ' + r.where + ', ' + least.name + ' adds the least (' + least.adds.join(', ') + ')' + (nothing.length ? '; ' + nothing.join(', ') + ' change none of the numbers measured, so Pantheon cannot rank ' + (nothing.length === 1 ? 'it' : 'them') + ' (' + (nothing.length === 1 ? 'its' : 'their') + ' effect may be one it does not measure, such as one ability\'s strength, orbs, status or a condition)' : '') + '.');
+    words.push('Measured ' + r.where + ': ' + r.measure);
+    if (rows.length) words.push('What each one adds, taken out in turn (most first): ' + rows.map(x => x.name + ': ' + x.adds.join(', ')).join('; ') + '.');
+    if (!least && nothing.length) words.push('None of its parts changes the numbers measured: ' + nothing.join(', ') + '.');
+    return { found: true, item: r.item, where: r.where, rows, nothing: r.nothing || [], inWords: words, source: 'Pantheon\'s build calculations' };
+  }
+
+  // ctx.helminth -> { rank, secretions: [{ name, percent }], subsumed, tired: [{ name, state, upIn }],
+  //   plan: [{ secretion, pick, feeds, fitsIfNeutral, full }], offers: [name] } or null.
+  function helminthNow(ctx) {
+    if (!ctx || !ctx.has || !ctx.has.account) return noAccount('how your Helminth is');
+    const h = ctx.helminth;
+    if (!h) return { found: false, inWords: ['Your account has no Helminth, or Pantheon could not read it.'], source: 'the account copy Pantheon holds' };
+    const pc = v => Math.round(Number(v) * 10) / 10 + '%';
+    // What to feed first (the question asked most), then the rest.
+    const feed = (h.plan || []).filter(p => p.pick).map(p => p.secretion + ': feed ' + p.pick + ' ' + p.feeds + (p.feeds === 1 ? ' time' : ' times'));
+    const full = (h.plan || []).filter(p => !p.pick && p.full).map(p => p.secretion);
+    const words = [feed.length ? 'What to feed your Helminth now, without passing 100%: ' + feed.join('; ') + '.' + (full.length ? ' Too full for a feed: ' + full.join(', ') + '.' : '')
+      : full.length ? 'Nothing to feed your Helminth now: every secretion is too full for one more feed without passing 100% and wasting the resource (' + full.join(', ') + '). Secretions do not rise or fall by themselves: a feed fits again once a secretion is at 70% or less (85% for a resource with no arrow), after you spend it on infusing an ability, an invigoration or taking out an Archon Shard.' : 'Pantheon has no feeding plan for your Helminth now.'];
+    words.push('Your Helminth is rank ' + h.rank + '.', 'Its secretions: ' + h.secretions.map(s => s.name + ' ' + pc(s.percent)).join(', ') + '.');
+    if (h.subsumed != null) words.push('You have subsumed ' + h.subsumed + ' Warframes into it.');
+    words.push(h.tired.length ? 'Resources that give less right now, because it was fed them lately (Pantheon works this out from your imports): ' + h.tired.map(t => t.name + ' (' + (t.state === 'disliked' ? 'red arrow, about 3% a feed' : 'no arrow, 15% a feed') + (t.upIn ? '; it gives more again ' + t.upIn : '') + ')').join(', ') + '. Every other resource gives the most (green arrow, up to 30% a feed).'
+      : 'As far as Pantheon can tell every resource gives the most now (green arrow, up to 30% a feed).');
+    if ((h.offers || []).length) words.push('This week\'s invigoration offers: ' + h.offers.join(', ') + '.');
+    return { found: true, rank: h.rank, secretions: h.secretions, tired: h.tired, plan: h.plan, offers: h.offers || [], inWords: words, source: 'the account copy and Pantheon\'s feeding log' };
+  }
+
+  // ctx.foundry -> [{ name, ready, left (text, '' when ready) }].
+  function foundryNow(ctx) {
+    if (!ctx || !ctx.has || !ctx.has.account) return noAccount('what is in your Foundry');
+    const list = ctx.foundry || [];
+    if (!list.length) return { found: true, building: [], inWords: ['Nothing is being built in your Foundry.'], source: 'the account copy Pantheon holds' };
+    const ready = list.filter(x => x.ready), going = list.filter(x => !x.ready);
+    const words = [];
+    if (ready.length) words.push('Ready to claim: ' + ready.map(x => x.name).join(', ') + '.');
+    if (going.length) words.push('Still building: ' + going.map(x => x.name + ' (ready ' + x.left + ')').join(', ') + '.');
+    return { found: true, building: list, inWords: words, source: 'the account copy Pantheon holds' };
+  }
+
   // Runs one lookup. Unknown names and faults come back as a result the model can read, never as a throw.
   function run(name, args, ctx) {
     try {
@@ -264,6 +364,10 @@
       if (name === 'get_drops') return drops(ctx, a);
       if (name === 'get_builds') return builds(ctx, a);
       if (name === 'get_goal_needs') return goalNeeds(ctx);
+      if (name === 'get_gear') return gear(ctx, a);
+      if (name === 'get_mod_values') return modValues(ctx, a);
+      if (name === 'get_helminth') return helminthNow(ctx);
+      if (name === 'get_foundry') return foundryNow(ctx);
       return { found: false, inWords: ['There is no tool named "' + String(name).slice(0, 40) + '".'] };
     } catch (e) { return { found: false, inWords: ['That lookup failed inside Pantheon.'] }; }
   }
@@ -295,7 +399,7 @@
   }
   // Of those, the ones no lookup was made for.
   function notLookedUp(question, results, ctx) {
-    const seen = (results || []).filter(r => r && (r.name === 'get_item' || r.name === 'do_i_own')).map(r => plainName(r.args && r.args.name));
+    const seen = (results || []).filter(r => r && (r.name === 'get_item' || r.name === 'do_i_own' || r.name === 'get_gear' || r.name === 'get_mod_values')).map(r => plainName(r.args && r.args.name));
     return namedItems(question, ctx).filter(n => seen.indexOf(plainName(n)) < 0);
   }
   // What the page shows under an answer: { looseNumbers, noLookup, warning ('' when nothing to say) }.

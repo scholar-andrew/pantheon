@@ -1,5 +1,41 @@
 # Version history
 
+## 0.1.18 (not released yet)
+- **Cephalon Metis:** the local AI assistant has a name, Metis, everywhere it shows.
+- **It answers more about your own things.** Questions it could not answer before now have a lookup:
+  - **Your gear:** the mods and their ranks, aura, Exilus, arcanes and the Helminth ability in each config of a Warframe
+    or weapon you own (with the ability it replaces), its Archon Shards, invigoration, rank and Forma, and which config
+    the loadout you have on uses. "Which ability did I infuse on Dante?" names every config's.
+  - **What each mod adds:** each mod, arcane and shard taken out in turn. A Warframe shows the health, shields, armor,
+    energy and ability stats each one adds; a weapon, its share of the damage per second. It says which adds the
+    least, and names the ones whose effect Pantheon cannot measure instead of calling them useless. It works on the
+    build open on the Hephaestus page, or on the config in use on your own copy.
+  - **The Helminth:** what to feed it now (or why nothing fits), its rank and secretions, which resources give less
+    right now and when they recover, and this week's invigoration offers.
+  - **The Foundry:** what is ready to claim and what is still building, with the time left.
+- "This Warframe" or "this weapon" means the one open on the Hephaestus page.
+- **Every Warframe ability checked** (291 across 72 Warframes) for what Pantheon's planner credits it with:
+  - Damage rows with no damage type now count (Radial Javelin, Effigy, Danse Macabre, Sol Gate); things the wiki files
+    beside damage no longer do (Naraemagi's Overguard cap was read as 18,565 damage a second).
+  - Damage over time lasts its own duration, per-tick and per-half-second numbers become per second, and "per javelin"
+    counts the javelins (Fusion Strike was 307,666 a second; now 11,300).
+  - A cast, teleport or throw range is no longer the area hit, and a cone counts its share of the circle.
+  - Armour, shields and health an ability gives count in survival (Night Form, Scarab Shell, Haven, Warcry, Renewal,
+    Elemental Ward); dodging or redirecting gunfire (Elude, Turbulence) and drawing fire (Decoy, Molt, Mallet) count
+    as damage avoided, on stated assumptions.
+  - Toxic Lash, Day Form, Shooting Gallery, Prowl and Navigator buff your weapons; Provoke, Power of The Seven,
+    Brightbonnet and Parasitic Link give allies Ability Strength.
+  - Exalted weapons (Artemis Bow, Peacemaker, Exalted Solo) count their own damage.
+  - A few abilities whose pages give no plain number (Fusion Strike's streams, Slash Dash, Kumihimo, Spores) count on
+    a stated judgement, shown on the card.
+- **Precision Intensify** (+90% Ability Strength for the 4th ability) now counts wherever Pantheon works out what an
+  ability does, not only on the ability cards: the Warframe planner's measures (damage, crowd control, survival from
+  the kit), the ability buffs a Warframe gives its weapons on the Hephaestus Warframe and Loadout pages, and Cephalon
+  Metis' "what each mod adds", which names it "+90% Ability Strength for Final Verse only" (Dante's 4th ability, or
+  the Helminth ability infused there). It adds to the build's own Strength, as in the game: 155% with it fitted
+  makes 245% for that ability.
+- The assistant gives no advice the lookups do not give, and says so when a config is not in use or a part cannot
+  be measured.
 ## 0.1.17
 - Checked against your account and the running game, and fixed:
   - **Archon Shards:** each shard sits in its own slot, as in the game. Before, a Warframe with one shard in the third

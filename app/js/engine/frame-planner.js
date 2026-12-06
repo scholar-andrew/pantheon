@@ -153,8 +153,8 @@
       return !x ? 0 : x.how === 'duration' && x.duration ? 60 / x.duration : x.how === 'cast' ? num(R.castsPerMinute) || cpm : x.how === 'cooldown' ? 60 / Math.max(1, x.cost) : 1;
     };
     // Survival: the kit's parts in proportion to how often the build can keep them going.
-    const statKey = [c.frame, ab.stats.strength, ab.stats.duration, ab.stats.range, ab.stats.efficiency, b.helminth ? b.helminth.ability + '@' + b.helminth.slot : ''].join('|');
-    const kp = kept(c, 'parts', statKey + '|' + fs.stats.armor, () => Sv().kitParts(c.table, c.frame, ab.stats, { helminth: b.helminth, armor: fs.stats.armor }));
+    const statKey = [c.frame, ab.stats.strength, ab.stats.duration, ab.stats.range, ab.stats.efficiency, b.helminth ? b.helminth.ability + '@' + b.helminth.slot : '', JSON.stringify(ab.byKey || {})].join('|');
+    const kp = kept(c, 'parts', statKey + '|' + fs.stats.armor, () => Sv().kitParts(c.table, c.frame, ab.stats, { helminth: b.helminth, armor: fs.stats.armor, byKey: ab.byKey }));
     const parts = {
       reduction: kp.reduction.map(x => Object.assign({}, x, { value: x.value * share })),
       redirection: kp.redirection.map(x => Object.assign({}, x, { value: x.value * share })),
@@ -177,7 +177,16 @@
     const healPerSecond = num(fs.regen && fs.regen.health);
     // The mods' and arcanes' shield recharge and recharge delay (Fast Deflection, Fortitude, Vigilante Vigor...).
     const sm = Sv().shieldMods(slots.map(s => ({ mod: entryOf(s), rank: s.rank })).concat(arcs));
-    const sv = Sv().evaluate(fs.stats, parts, { frame: c.frame, catalyzing, healPerSecond, hitsPerSecond: R.hitsPerSecond, rechargeBonus: sm.rechargeBonus, delayReduction: sm.delayReduction });
+    // (s57 shakedown) Armour, shields and health the kit adds (Night Form, Scarab Shell, Haven, Warcry...), for the
+    // share of the time the build keeps them up.
+    const withKit = Object.assign({}, fs.stats);
+    for (const x of kp.bonus || []) {
+      withKit.armor = ((Number(withKit.armor) || 0) + x.armor * share) * (1 + x.armorPct * share);
+      withKit.shield = ((Number(withKit.shield) || 0) + x.shield * share) * (1 + x.shieldPct * share);
+      withKit.health = (Number(withKit.health) || 0) * (1 + x.healthPct * share);
+    }
+    parts.bonus = kp.bonus || [];
+    const sv = Sv().evaluate(withKit, parts, { frame: c.frame, catalyzing, healPerSecond, hitsPerSecond: R.hitsPerSecond, rechargeBonus: sm.rechargeBonus, delayReduction: sm.delayReduction });
     sv.shieldMods = sm;
     const invShare = Math.min(0.9, Sv().combine(kp.invulnerable.map(x => Math.min(1, num(x.seconds) * castsOf(x.name) / 60) * share)));
     const blocksPerMinute = kp.blocks.reduce((t, x) => t + num(x.hits) * castsOf(x.name) * share, 0);
@@ -192,7 +201,7 @@
     // The other spokes, from the abilities.
     const squad = c.squad != null ? !!c.squad : sc.squad !== false;
     const kit = kept(c, 'kit', [statKey, up.runsOn, up.ratio, (up.needs || []).map(x => x.name + ':' + x.how + ':' + x.duration + ':' + x.cost).join(','), squad ? 1 : 0, JSON.stringify(R)].join('|'),
-      () => AM().forKit({ table: c.table, frame: c.frame, abilityStats: ab.stats, helminth: b.helminth, uptime: up, entries: c.entries, squad, rates: R }));
+      () => AM().forKit({ table: c.table, frame: c.frame, abilityStats: ab.stats, byKey: ab.byKey, helminth: b.helminth, uptime: up, entries: c.entries, squad, rates: R }));
     for (const s of SPOKES.slice(1)) measures[s] = { parts: {} };
     for (const [label, s] of Object.entries(kit.spokes || {})) {
       const key = SPOKE_OF[label];

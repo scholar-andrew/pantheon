@@ -48,7 +48,7 @@
     const soma = C.run('get_item', { name: 'Soma Prime' }, bare);
     return /no account loaded/.test(said(C.run('get_account', {}, bare))) && /no account loaded/.test(said(C.run('do_i_own', { name: 'Rhino' }, bare))) && /no live game info/.test(said(C.run('get_world', {}, bare)))
       && soma.found && soma.playerOwnsIt === undefined && soma.playerMasteryRank === undefined && /needs Mastery Rank 7\.$/.test(soma.inWords[1])
-      && /no tool named/.test(said(C.run('delete_everything', {}, ctx))) && C.run('get_item', null, null).found === false && C.TOOLS.length === 9 && C.TOOLS.every(t => t.type === 'function' && t.function.name && t.function.description.length > 40);
+      && /no tool named/.test(said(C.run('delete_everything', {}, ctx))) && C.run('get_item', null, null).found === false && C.TOOLS.length === 13 && C.TOOLS.every(t => t.type === 'function' && t.function.name && t.function.description.length > 40);
   });
   T('local AI tools: an answer is checked against what was looked up: a number from nowhere is named, a number from a lookup or the question is fine, and an answer with no lookup is called a guess', () => {
     const res = [{ name: 'get_item', result: C.run('get_item', { name: 'Vaykor Hek' }, ctx) }];
@@ -117,5 +117,31 @@
       && all.found && /3 builds \(saved in Pantheon, or configs on your own gear/.test(said(all)) && one.found && /"Crit" saved in Pantheon for Braton Prime has these mods: Serration, Split Chamber/.test(said(one)) && /In the game, config B on your Braton Prime has these mods: Serration\./.test(said(one)) && one.builds[1].where === 'on your gear in the game' && !other.found && /You do have builds for Braton Prime/.test(said(other)) && !empty.found
       && g.found && /Rhino Prime: things are still missing\. Still missing: 3 Neurodes\. It is 5,000 credits short\./.test(said(g)) && /Braton: it can be built now\./.test(said(g)) && !noAcc.found && !noGoals.found
       && /The page says about itself: The weapon on the bench is Braton Prime\./.test(said(C.run('get_page', {}, ctx)));
+  });
+
+  // (s57) The questions the trail showed going unanswered: an infused ability, the Archon Shards on a build, the mod
+  // that adds least; and the Helminth and the Foundry.
+  T('local AI tools: your own gear (shards, infused ability, each config), what each mod adds, the Helminth and the Foundry', () => {
+    const said = r => (r.inWords || []).join(' ');
+    const ctx = { has: { account: true }, owned: [{ name: 'Rhino', kind: 'Warframe' }, { name: 'Rhino Prime', kind: 'Warframe' }], items: [], page: { name: 'Hephaestus', item: 'Rhino' },
+      gear: name => (name.toLowerCase() !== 'rhino' ? null : { name: 'Rhino', kind: 'Warframe', rank: 30, forma: 2, invigoration: '+200% Ability Strength',
+        shards: [{ colour: 'Crimson', stat: '+10% Ability Strength', tauforged: false }, { colour: 'Amber', stat: '+30% Ability Duration', tauforged: true }],
+        configs: [{ label: 'Config A', inUse: false, mods: [{ name: 'Vitality', rank: 10 }], aura: null, exilus: null, stance: null, arcanes: [], helminth: null },
+          { label: 'Config B', inUse: true, mods: [{ name: 'Intensify', rank: 5 }], aura: { name: 'Corrosive Projection', rank: 5 }, exilus: null, stance: null, arcanes: ['Arcane Energize'], helminth: { ability: 'Roar', slot: 2 } }] }),
+      modValues: name => (name === 'Nothing' ? { problem: 'You do not own Nothing.' } : { item: 'Rhino', kind: 'Warframe', where: 'config B on your Rhino', measure: 'with everything on, 1,000 health.',
+        rows: [{ name: 'Vitality', adds: ['+740 health'] }, { name: 'Intensify', adds: ['+30% Ability Strength'] }], nothing: ['Arcane Energize'] }),
+      helminth: { rank: 12, secretions: [{ name: 'Oxides', percent: 64 }, { name: 'Bile', percent: 58.5 }], subsumed: 40, tired: [{ name: 'Ferrite', state: 'neutral', upIn: 'in 13 h' }],
+        plan: [{ secretion: 'Oxides', pick: 'Rubedo', feeds: 1, full: false }, { secretion: 'Bile', pick: '', feeds: 0, full: true }], offers: ['Nova'] },
+      foundry: [{ name: '10 x Cipher', ready: true, left: '' }, { name: 'Forma', ready: false, left: 'in 22 h' }] };
+    const g = C.run('get_gear', {}, ctx), prime = C.run('get_gear', { name: 'Saryn' }, ctx), m = C.run('get_mod_values', {}, ctx), bad = C.run('get_mod_values', { name: 'Nothing' }, ctx);
+    const h = C.run('get_helminth', {}, ctx), f = C.run('get_foundry', {}, ctx), noAcc = C.run('get_foundry', {}, { has: {} }), empty = C.run('get_foundry', {}, { has: { account: true }, foundry: [] });
+    return g.found && /Your Rhino is rank 30, with 2 Forma\./.test(said(g)) && /Archon Shards: Crimson \(\+10% Ability Strength\), Tauforged Amber/.test(said(g)) && /invigoration: \+200% Ability Strength/.test(said(g))
+      && /Config B \(the config the loadout you have on uses\): the Helminth ability Roar infused in place of its second ability; aura Corrosive Projection \(rank 5\); mods Intensify \(rank 5\); arcanes Arcane Energize\./.test(said(g))
+      && /Helminth abilities infused on your Rhino: Roar in config B\./.test(said(g)) && !prime.found && /You do not own Saryn\./.test(said(prime))
+      && m.found && /Vitality: \+740 health; Intensify: \+30% Ability Strength/.test(said(m)) && /Intensify adds the least/.test(said(m)) && /Arcane Energize change none of the numbers measured, so Pantheon cannot rank it/.test(said(m)) && !bad.found
+      && h.found && /rank 12/.test(said(h)) && /Oxides 64%, Bile 58.5%/.test(said(h)) && /Ferrite \(no arrow, 15% a feed; it gives more again in 13 h\)/.test(said(h)) && /Oxides: feed Rubedo 1 time/.test(said(h)) && /^What to feed your Helminth now, without passing 100%: Oxides: feed Rubedo 1 time\. Too full for a feed: Bile\./.test(said(h))
+      && /^Nothing to feed your Helminth now.*do not rise or fall by themselves.*70% or less/.test(said(C.run('get_helminth', {}, Object.assign({}, ctx, { helminth: Object.assign({}, ctx.helminth, { plan: [{ secretion: 'Bile', pick: '', feeds: 0, full: true }] }) }))))
+      && f.found && /Ready to claim: 10 x Cipher\./.test(said(f)) && /Forma \(ready in 22 h\)/.test(said(f)) && !noAcc.found && /Nothing is being built/.test(said(empty))
+      && /The item open here is Rhino/.test(said(C.run('get_page', {}, ctx))) && C.TOOLS.length === 13 && /Cephalon Metis/.test(C.SYSTEM);
   });
 })(window.PantheonTest);

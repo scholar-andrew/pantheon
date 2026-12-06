@@ -2945,11 +2945,14 @@ info={
             $badRole = Invoke-TestRequest -Path '/api/cephalon/ask' -Method 'POST' -Headers $auth -Body (ConvertTo-Json -Compress @{ messages = '[{"role":"boss","content":"x"}]'; tools = '' })
             $notList = Invoke-TestRequest -Path '/api/cephalon/ask' -Method 'POST' -Headers $auth -Body (ConvertTo-Json -Compress @{ messages = '{"role":"user","content":"x"}'; tools = '' })
             $badTool = Invoke-TestRequest -Path '/api/cephalon/ask' -Method 'POST' -Headers $auth -Body (ConvertTo-Json -Compress @{ messages = '[{"role":"user","content":"x"}]'; tools = '[{"type":"function","function":{"name":"Run Me!"}}]' })
+            # (s57) The page sends 13 lookups now; more than 20 are refused.
+            $oneTool = '{"type":"function","function":{"name":"get_x","description":"d","parameters":{"type":"object","properties":{},"required":[]}}}'
+            $tooMany = Invoke-TestRequest -Path '/api/cephalon/ask' -Method 'POST' -Headers $auth -Body (ConvertTo-Json -Compress @{ messages = '[{"role":"user","content":"x"}]'; tools = '[' + ((1..21 | ForEach-Object { $oneTool }) -join ',') + ']' })
             # Stop with nothing out stops nothing; "free the memory" asks the program to let go of the model.
             $stopNone = (Invoke-TestRequest -Path '/api/cephalon/stop' -Method 'POST' -Headers $auth -Body '{}').Body | ConvertFrom-Json
             $unload = (Invoke-TestRequest -Path '/api/cephalon/unload' -Method 'POST' -Headers $auth -Body '{}').Body | ConvertFrom-Json
             $turnOk = $stopNone.stopped -eq $false -and $unload.ok -eq $true -and (Invoke-TestRequest -Path '/api/cephalon/stop' -Headers $auth).Status -eq 405 -and $ask.Status -eq 202 -and $turn -and $turn.ok -eq $true -and ($turn.reply | ConvertFrom-Json).message.content -eq 'I am <b>ready</b>.' -and $gone.none -eq $true -and
-                $badRole.Status -eq 400 -and $notList.Status -eq 400 -and $badTool.Status -eq 400
+                $badRole.Status -eq 400 -and $notList.Status -eq 400 -and $badTool.Status -eq 400 -and $tooMany.Status -eq 400
         } finally {
             try { [void](Invoke-PantheonCephalonRequest -Server 'http://127.0.0.1:47994' -Path '/stop' -TimeoutMs 1500) } catch { }
             $env:PANTHEON_OLLAMA = $was

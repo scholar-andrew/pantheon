@@ -295,12 +295,13 @@ function forgeLoadoutAbilityBuffs(idx) {
       }
     }
     b.shards = (fr.own.shards || []).filter(s => s && s.colour).slice(0, 5).map(s => ({ colour: s.colour, stat: s.stat, tauforged: !!s.tauforged }));
-    const measured = PantheonFramePlanner.measure(framePlannerCtx(fr.frame), b), stats = measured.detail.abilityStats.stats;
+    const measured = PantheonFramePlanner.measure(framePlannerCtx(fr.frame), b), built = measured.detail.abilityStats;
     // (Kept for the Companion tab: the Warframe's own health, shields and armour on this config, for the Link mods.)
     const fsStats = (measured.detail.frameStats && measured.detail.frameStats.stats) || {};
     forgeLoadoutBuffCache.frame = { name: fr.name, health: Number(fsStats.health) || 0, shields: Number(fsStats.shields != null ? fsStats.shields : fsStats.shield) || 0, armor: Number(fsStats.armor) || 0, energy: Number(fsStats.energy) || 0 };
     const kit = PantheonKitSynergy.kitOf(PantheonAbilities, wiki.abilities, fr.frame.name, b.helminth).filter(k => k.ability && !k.ability.missing);
-    list = PantheonLoadout.abilityBuffs(kit.map(k => Object.assign(PantheonAbilityMeasures.measure(k.ability, stats, { helminth: !!k.helminth, share: 1 }), { helminth: !!k.helminth })));
+    // (s57) Each ability with its own slot's bonuses (Precision Intensify: the 4th).
+    list = PantheonLoadout.abilityBuffs(kit.map(k => Object.assign(PantheonAbilityMeasures.measure(k.ability, PantheonAbilities.statsForKey(built, k.key), { helminth: !!k.helminth, share: 1 }), { helminth: !!k.helminth })));
   } catch (e) { list = []; }
   forgeLoadoutBuffCache.key = key; forgeLoadoutBuffCache.list = list;
   return list;

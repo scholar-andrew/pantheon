@@ -88,7 +88,18 @@ function cephalonPage() {
   }
   return { name: current === 'home' ? 'Home' : current === 'settings' ? 'Settings' : titled ? titled.name : current, job: titled && titled.job ? titled.job : '',
     says: (() => { try { return cephalonDescribers[current] ? (cephalonDescribers[current]() || []).slice(0, 8) : []; } catch (e) { return []; } })(),
-    tab: tab ? tab.textContent.replace(/\s*\(?\d+\)?\s*$/, '').trim() : '', picked, text: main ? String(main.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 1500) : '' };
+    tab: tab ? tab.textContent.replace(/\s*\(?\d+\)?\s*$/, '').trim() : '', picked, item: cephalonPageItem(), text: main ? String(main.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 1500) : '' };
+}
+// (s57) The Warframe or weapon open on the page ('' when none): what "this Warframe" means to get_gear.
+function cephalonPageItem() {
+  try {
+    if (current === 'hephaestus') {
+      const tab = typeof PantheonBlocks !== 'undefined' ? PantheonBlocks.rememberedTab('hephaestus') : '';
+      if (tab === 'frame' && typeof frameForge !== 'undefined' && frameForge.frameId) { const f = frameForgeFrame(); return f ? f.name : ''; }
+      if (tab === 'build' && typeof forge !== 'undefined' && forge.weaponId && typeof buildForgeIndex === 'function') { const w = buildForgeIndex().byId.get(forge.weaponId); return w ? w.name : ''; }
+    }
+  } catch (e) { /* none */ }
+  return '';
 }
 // (s52) The saved weapon and Warframe builds, as names: [{ item, name, from, mods: [mod names] }].
 async function cephalonBuilds() {
@@ -126,6 +137,174 @@ function cephalonGoalNeeds() {
     });
   } catch (e) { return []; }
 }
+// ---------- (s57) The player's own gear, what each part of a build adds, the Helminth and the Foundry ----------
+const cephalonTypeName = t => { const r = t && typeof catalogueById !== 'undefined' && catalogueById ? catalogueById.get(t) : null; return r && r.name ? r.name : /\/Randomized\//.test(String(t || '')) ? 'a Riven mod' : ''; };
+// Your copy of an item by its name (the highest ranked when you have several), or null.
+function cephalonOwnedItem(name) {
+  const want = String(name || '').toLowerCase().trim();
+  const mine = ((account && account.arsenal) || []).filter(a => String(a.name || '').toLowerCase() === want || String(a.customName || '').toLowerCase() === want);
+  return mine.sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.builds || []).length - (a.builds || []).length)[0] || null;
+}
+// Which config of your item the loadout you have on uses (its number), or null when that loadout does not carry it.
+function cephalonConfigInUse(item) {
+  const id = String((item && item.id) || '').toLowerCase(), p = ((account && account.presets) || []).find(x => x.active);
+  if (!id || !p) return null;
+  for (const set of [p, p.more || {}]) for (const [k, v] of Object.entries(set.items || {})) if (String(v).toLowerCase() === id) return set.configs && set.configs[k] != null ? set.configs[k] : 0;
+  return null;
+}
+const cephalonLetter = c => 'ABCDEFGH'.charAt(Number(c) || 0);
+function cephalonGear(name) {
+  const a = cephalonOwnedItem(name);
+  if (!a) return null;
+  // The Warframe's own ability an infused one stands in for (the game data's list, in slot order).
+  const ownAbility = n => { const r = catalogueById && catalogueById.get(a.type), list = (r && r.entry && r.entry.abilities) || []; return (list[n - 1] && list[n - 1].abilityName) || ''; };
+  const use = cephalonConfigInUse(a), slot = s => (s && s.type ? { name: cephalonTypeName(s.type) || 'an unknown mod', rank: s.rank != null ? Number(s.rank) : null } : null);
+  const configs = (a.builds || []).map(c => ({ label: 'Config ' + cephalonLetter(c.config) + (c.name ? ' ("' + c.name + '")' : ''), inUse: use != null && use === c.config,
+    mods: (c.mods || []).map(slot).filter(Boolean), aura: slot(c.aura), exilus: slot(c.exilus), stance: slot(c.stance),
+    arcanes: (c.arcanes || []).map(x => cephalonTypeName(x && x.type)).filter(Boolean), helminth: c.helminth && c.helminth.ability ? { ability: c.helminth.ability, slot: Number(c.helminth.slot) || 1, replaces: ownAbility(Number(c.helminth.slot) || 1) } : null }))
+    .filter(c => c.mods.length || c.aura || c.exilus || c.stance || c.arcanes.length || c.helminth);
+  const inv = a.invigoration, active = inv && typeof PantheonAccount !== 'undefined' && PantheonAccount.invigorationActive(inv, Date.now()) ? [inv.offensive, inv.utility].filter(Boolean).map(x => x.name) : [];
+  return { name: a.name, kind: a.group === 'Warframes' ? 'Warframe' : a.group, rank: a.rank, forma: a.forma || 0, shards: (a.shards || []).map(s => ({ colour: s.colour, stat: s.stat, tauforged: !!s.tauforged })),
+    invigoration: active.join(' and '), configs };
+}
+// A Warframe's numbers with these parts: { health, shield, armor, energy, strength, duration, efficiency, range }
+// (the last four as percentages). parts: { mods: [{ type, rank }], arcanes: [{ type, rank }], shards }.
+function cephalonFrameNumbers(frameType, parts) {
+  const row = catalogueById && catalogueById.get(frameType);
+  if (!row || typeof PantheonFrameStats === 'undefined' || typeof PantheonAbilities === 'undefined') return null;
+  const entry = t => { const r = t && catalogueById.get(t); return r ? r.entry : null; };
+  const mods = (parts.mods || []).filter(Boolean).map(x => ({ mod: entry(x.type), rank: x.rank })).filter(x => x.mod);
+  const arcanes = (parts.arcanes || []).filter(Boolean).map(x => ({ arcane: entry(x.type), rank: x.rank })).filter(x => x.arcane);
+  const fr = PantheonFrameStats.build(PantheonFrameStats.forRow(row), { mods, arcanes, shards: parts.shards || [], invigorations: [] });
+  const ab = PantheonAbilities.buildStats({ mods, arcanes, shards: parts.shards || [], invigorations: [], use: {}, statusCount: 0 });
+  const p = v => Math.round((Number(v) || 0) * 1000) / 10;
+  // (s57) Bonuses for one ability only (Precision Intensify: +90% Ability Strength for the 4th), as "slot4.strength".
+  const one = {};
+  for (const [key, extra] of Object.entries(ab.byKey || {})) for (const [stat, v] of Object.entries(extra || {})) one['slot' + key + '.' + stat] = p(v);
+  return Object.assign({ health: Number(fr.stats.health) || 0, shield: Number(fr.stats.shield) || 0, armor: Number(fr.stats.armor) || 0, energy: Number(fr.stats.energy) || 0,
+    strength: p(ab.stats.strength), duration: p(ab.stats.duration), efficiency: p(ab.stats.efficiency), range: p(ab.stats.range) }, one);
+}
+const CEPHALON_STAT_WORDS = { strength: 'Ability Strength', duration: 'Ability Duration', range: 'Ability Range', efficiency: 'Ability Efficiency' };
+// The Warframe's ability in a slot (1-4), with an infused one in its place.
+function cephalonSlotAbility(frameType, slot, helminth) {
+  if (helminth && helminth.ability && Number(helminth.slot) === slot) return helminth.ability;
+  const r = catalogueById && catalogueById.get(frameType), list = (r && r.entry && r.entry.abilities) || [];
+  return (list[slot - 1] && list[slot - 1].abilityName) || 'its ' + ['first', 'second', 'third', 'fourth'][slot - 1] + ' ability';
+}
+const CEPHALON_FRAME_STATS = [['health', 'health', ''], ['shield', 'shields', ''], ['armor', 'armor', ''], ['energy', 'energy', ''], ['strength', 'Ability Strength', '%'], ['duration', 'Ability Duration', '%'], ['efficiency', 'Ability Efficiency', '%'], ['range', 'Ability Range', '%']];
+// Each part taken out in turn: [{ name, adds: [text], size }] most first, and the names that change nothing.
+function cephalonEachOut(parts, numbersOf, describe) {
+  const all = numbersOf(null), rows = [], nothing = [];
+  if (!all) return null;
+  parts.forEach((p, i) => {
+    const without = numbersOf(i);
+    if (!without) return;
+    const d = describe(all, without);
+    if (d.adds.length) rows.push({ name: p.name, adds: d.adds, size: d.size }); else nothing.push(p.name);
+  });
+  rows.sort((a, b) => b.size - a.size);
+  return { all, rows: rows.map(r => ({ name: r.name, adds: r.adds })), nothing };
+}
+function cephalonFrameValues(item, frameType, parts, where) {
+  const list = [].concat(parts.mods.map(x => ({ x, kind: 'mods' })), parts.arcanes.map(x => ({ x, kind: 'arcanes' })), parts.shards.map(x => ({ x, kind: 'shards' })))
+    .filter(p => p.x).map(p => Object.assign(p, { name: p.kind === 'shards' ? (p.x.tauforged ? 'Tauforged ' : '') + p.x.colour + ' shard (' + p.x.stat + ')' : cephalonTypeName(p.x.type) || 'an unknown mod' }));
+  const out = cephalonEachOut(list, skip => cephalonFrameNumbers(frameType, { mods: parts.mods.filter(x => skip == null || list[skip].x !== x), arcanes: parts.arcanes.filter(x => skip == null || list[skip].x !== x), shards: parts.shards.filter(x => skip == null || list[skip].x !== x) }),
+    (all, without) => {
+      const adds = [], n = v => Math.round(v).toLocaleString('en-US');
+      let size = 0;
+      for (const [k, label, unit] of CEPHALON_FRAME_STATS) {
+        const d = all[k] - without[k];
+        if (Math.abs(d) < (unit ? 0.05 : 0.5)) continue;
+        adds.push((d > 0 ? '+' : '') + (unit ? Math.round(d * 10) / 10 + '% ' : n(d) + ' ') + label);
+        size += unit ? Math.abs(d) / 100 : Math.abs(d) / Math.max(1, without[k]);
+      }
+      // (s57) A bonus for one ability only (Precision Intensify): named with that ability, and weighed as a quarter
+      // of the kit when ranking.
+      for (const k of new Set(Object.keys(all).concat(Object.keys(without)).filter(x => /^slot\d\./.test(x)))) {
+        const d = (all[k] || 0) - (without[k] || 0);
+        if (Math.abs(d) < 0.05) continue;
+        const [slot, stat] = k.slice(4).split('.');
+        adds.push((d > 0 ? '+' : '') + Math.round(d * 10) / 10 + '% ' + (CEPHALON_STAT_WORDS[stat] || stat) + ' for ' + cephalonSlotAbility(frameType, Number(slot), parts.helminth) + ' only');
+        size += Math.abs(d) / 400;
+      }
+      return { adds, size };
+    });
+  if (!out) return { problem: 'Pantheon could not work out the numbers for ' + item + '.' };
+  const a = out.all, n = v => Math.round(v).toLocaleString('en-US');
+  return { item, kind: 'Warframe', where, rows: out.rows, nothing: out.nothing,
+    measure: 'with everything on, ' + n(a.health) + ' health, ' + n(a.shield) + ' shields, ' + n(a.armor) + ' armor, ' + n(a.energy) + ' energy, ' + a.strength + '% Ability Strength, ' + a.duration + '% Duration, ' + a.efficiency + '% Efficiency and ' + a.range + '% Range. Effects that are not numbers (such as an augment\'s or a set\'s) are not measured here.' };
+}
+function cephalonWeaponValues(item, idx, w, saved, where) {
+  if (typeof forgeEngineBuild !== 'function' || typeof PantheonWeapon === 'undefined') return { problem: 'Pantheon\'s weapon calculations are not loaded.' };
+  const { build } = forgeEngineBuild(idx, w, saved);
+  const dps = b => { try { const r = PantheonWeapon.computeWeapon(PantheonWeapon.arsenalBuild(b)); return Number(r.burstDps) || 0; } catch (e) { return null; } };
+  const list = [];
+  (build.mods || []).forEach((x, i) => { if (x && x.mod) list.push({ name: x.mod.name || 'a Riven mod', without: () => Object.assign({}, build, { mods: build.mods.map((y, j) => (j === i ? null : y)) }) }); });
+  for (const k of ['exilus', 'arcane']) if (build[k] && build[k].mod) list.push({ name: build[k].mod.name, without: () => Object.assign({}, build, { [k]: null }) });
+  const out = cephalonEachOut(list, skip => dps(skip == null ? build : list[skip].without()), (all, without) => {
+    const d = all - without, share = all > 0 ? d / all : 0;
+    return Math.abs(share) < 0.0005 ? { adds: [], size: 0 } : { adds: [(d > 0 ? '+' : '') + Math.round(share * 1000) / 10 + '% of the damage per second (' + (d > 0 ? '+' : '') + Math.round(d).toLocaleString('en-US') + ')'], size: Math.abs(share) };
+  });
+  if (!out) return { problem: 'Pantheon could not work out the numbers for ' + item + '.' };
+  const riven = (saved.mods || []).some(s => s && /\/Randomized\//.test(s.id || '')) && !saved.riven;
+  return { item, kind: 'Weapon', where, rows: out.rows, nothing: out.nothing,
+    measure: 'about ' + Math.round(out.all).toLocaleString('en-US') + ' damage per second with direct hits, nothing triggered (as the Arsenal counts it: no stacks, no status damage over time, no enemy armor).' + (riven ? ' Its Riven mod is not measured: its stats are not in your account copy.' : '') };
+}
+// What each part of a build adds. name '' = the build open on the Hephaestus page.
+function cephalonModValues(name) {
+  if (typeof buildForgeIndex !== 'function' || !gameFiles) return { problem: 'Pantheon\'s game data is not loaded.' };
+  const idx = buildForgeIndex(), ref = s => (s && (s.id || s.type) ? { type: s.id || s.type, rank: Number(s.rank) || 0 } : null);
+  if (!name) {
+    const tab = typeof PantheonBlocks !== 'undefined' ? PantheonBlocks.rememberedTab('hephaestus') : '';
+    if (current === 'hephaestus' && tab === 'frame' && typeof frameForge !== 'undefined' && frameForge.frameId) {
+      const f = frameForgeFrame(); if (!f) return null;
+      return cephalonFrameValues(f.name, f.id, { mods: frameForge.mods.concat([frameForge.aura, frameForge.aurab, frameForge.exilus]).map(ref), arcanes: frameForge.arcanes.map(ref), shards: frameForge.shards.filter(Boolean), helminth: frameForge.helminth }, 'the Warframe build open on the Hephaestus page (' + f.name + (frameForge.name ? ', "' + frameForge.name + '"' : '') + ')');
+    }
+    if (current === 'hephaestus' && tab === 'build' && typeof forge !== 'undefined' && forge.weaponId) {
+      const w = idx.byId.get(forge.weaponId); if (!w) return null;
+      return cephalonWeaponValues(w.name, idx, w, forge, 'the weapon build open on the Hephaestus page (' + w.name + (forge.name ? ', "' + forge.name + '"' : '') + ')');
+    }
+    return null;
+  }
+  const a = cephalonOwnedItem(name);
+  if (!a) return { problem: 'You do not own ' + name + ', so there is no build of yours to measure. Open a build of it on the Hephaestus page and ask again without a name.' };
+  const use = cephalonConfigInUse(a), builds = a.builds || [], c = builds.find(b => use != null && b.config === use) || builds.find(b => (b.mods || []).some(Boolean)) || null;
+  if (!c) return { problem: 'Your ' + a.name + ' has no mods fitted in any config.' };
+  const where = 'config ' + cephalonLetter(c.config) + ' on your ' + a.name + (use != null && use === c.config ? ' (the one the loadout you have on uses)' : '');
+  if (a.group === 'Warframes') return cephalonFrameValues(a.name, a.type, { mods: (c.mods || []).concat([c.aura, c.exilus]).map(ref), arcanes: (c.arcanes || []).map(ref), shards: a.shards || [], helminth: c.helminth }, where);
+  const w = idx.byId.get(a.type);
+  if (!w) return { problem: 'Pantheon measures Warframes and weapons; ' + a.name + ' is neither in its game data.' };
+  const r2 = s => (s && s.type ? { id: s.type, rank: Number(s.rank) || 0 } : null);
+  return cephalonWeaponValues(a.name, idx, w, { mods: (c.mods || []).map(r2), exilus: r2(c.exilus), arcane: r2((c.arcanes || [])[0]), stance: r2(c.stance) }, where);
+}
+// The Helminth for get_helminth (the feed table is read first when no page has read it yet).
+async function cephalonHelminth() {
+  const h = account && account.summary && account.summary.helminth;
+  if (!h || typeof ghFeedTable !== 'function') return null;
+  if (gameHelminthFeed === null) ghFeedTable(() => {});
+  for (let i = 0; i < 30 && gameHelminthFeed === undefined; i++) await new Promise(r => setTimeout(r, 100));
+  const xp = Number(h.xp) || 0, rank = typeof GH_RANK_XP !== 'undefined' ? GH_RANK_XP.filter(x => xp >= x).length - 1 : null;
+  const tired = [], names = new Map();
+  if (gameHelminthFeed && gameHelminthFeed.table) for (const list of Object.values(gameHelminthFeed.table.secretions || {})) for (const r of list || []) names.set(PantheonScreens.feedKey(r.name), r.name);
+  let plan = [];
+  try {
+    for (const [key, a] of ghAppetite()) if (a && a.state && a.state !== 'liked') tired.push({ name: names.get(key) || key, state: a.state, upIn: a.upAt ? ghWhen(a.upAt) : '' });
+    plan = (ghPlan() || []).map(p => ({ secretion: p.secretion, pick: p.pick ? p.pick.name : '', feeds: p.feeds || 0, full: !p.pick && p.percent != null }));
+  } catch (e) { /* told without them */ }
+  return { rank, secretions: (h.secretions || []).map(s => ({ name: s.name, percent: s.percent })), subsumed: (h.subsumed || []).length, tired, plan, offers: (h.invigorationOffers || []).slice(0, 6) };
+}
+// The Foundry for get_foundry: [{ name, ready, left }].
+function cephalonFoundry() {
+  const now = Date.now(), list = (account && account.progress && account.progress.building) || [];
+  return list.map(b => {
+    const r = typeof catalogueById !== 'undefined' && catalogueById ? catalogueById.get(b.type) : null;
+    const recipe = gameFiles && gameFiles.ExportRecipes ? (gameFiles.ExportRecipes.ExportRecipes || []).find(x => x.uniqueName === b.type) : null;
+    const made = recipe && cephalonTypeName(recipe.resultType), name = made ? (recipe.num > 1 ? recipe.num + ' x ' : '') + made : (r && r.name) || String(b.type || '').split('/').pop();
+    const ready = !(b.doneAt > now);
+    return { name, ready, left: ready ? '' : (typeof kairosIn === 'function' ? kairosIn(b.doneAt, now) : 'later') };
+  });
+}
+
 // What the lookups read: a plain copy of what Pantheon holds right now.
 async function cephalonContext() {
   const now = Date.now(), world = typeof boosterState !== 'undefined' && boosterState ? boosterState.world : null, K = typeof PantheonKairos !== 'undefined' ? PantheonKairos : null;
@@ -146,7 +325,9 @@ async function cephalonContext() {
     cycles: live ? K.cycles(world, now).map(c => ({ name: c.name, state: c.state, next: c.next, changes: kairosIn(c.to, now) })) : [],
     page: cephalonPage(),
     dropsFor: name => (typeof dropIndex !== 'undefined' && dropIndex ? PantheonDrops.sourcesFor(dropIndex, name) : []),
-    builds: await cephalonBuilds(), goalNeeds: cephalonGoalNeeds()
+    builds: await cephalonBuilds(), goalNeeds: cephalonGoalNeeds(),
+    // (s57) The player's own things.
+    gear: cephalonGear, modValues: cephalonModValues, helminth: await cephalonHelminth(), foundry: cephalonFoundry()
   };
 }
 
@@ -209,7 +390,7 @@ async function cephalonAsk(question, ctx, onStep, before) {
   return { question, answer, results, check: T.check(answer, results, question, context), seconds: Math.round(seconds * 10) / 10, model, turns, sentBack, followsUp: !!before };
 }
 
-const CEPHALON_LOOKUP = { get_item: a => 'Looked up the item "' + (a.name || '') + '"', do_i_own: a => 'Checked whether you own "' + (a.name || '') + '"', get_account: () => 'Read your account', get_world: () => 'Read the game\'s live info', search_items: a => 'Searched item names for "' + (a.words || a.query || a.name || '') + '"', get_page: () => 'Read the page you are on' };
+const CEPHALON_LOOKUP = { get_gear: a => 'Read your own ' + (a.name || 'gear on the page'), get_mod_values: a => 'Measured what each mod adds' + (a.name ? ' on your ' + a.name : ''), get_helminth: () => 'Read your Helminth', get_foundry: () => 'Read your Foundry', get_item:a => 'Looked up the item "' + (a.name || '') + '"', do_i_own: a => 'Checked whether you own "' + (a.name || '') + '"', get_account: () => 'Read your account', get_world: () => 'Read the game\'s live info', search_items: a => 'Searched item names for "' + (a.words || a.query || a.name || '') + '"', get_page: () => 'Read the page you are on' };
 function cephalonProblemWords(p) {
   if (/stopped/.test(p)) return 'Stopped.';
   if (/HTTP 409/.test(p)) return 'The AI is still busy with the last question. Try again in a moment.';
@@ -298,7 +479,7 @@ function cephalonTrailSection() {
   if (T.list === null) { cephalonTrailLoad(); return el('div', {}, el('h3', {}, 'Conversation trail'), el('p', { class: 'dim', role: 'status' }, 'Reading the trail…')); }
   const s = E.trailSummary(T.list), redraw = () => { if (current === 'settings') show('settings'); };
   const kids = [el('h3', {}, 'Conversation trail'),
-    el('p', { class: 'dim' }, 'Every question you ask the Cephalon is kept on this PC with its answer and what Pantheon looked up, so answers can be looked over and improved. Nothing of it is sent anywhere.')];
+    el('p', { class: 'dim' }, 'Every question you ask Cephalon Metis is kept on this PC with its answer and what Pantheon looked up, so answers can be looked over and improved. Nothing of it is sent anywhere.')];
   if (!T.total) { kids.push(el('p', { class: 'dim' }, 'No questions have been asked yet.')); return el('div', {}, ...kids); }
   kids.push(el('p', { role: 'status' }, el('b', {}, T.total + (T.total === 1 ? ' question kept. ' : ' questions kept. ')),
     'Of the ' + s.total + ' shown: ' + s.right + ' marked right, ' + s.wrong + ' marked wrong, ' + s.unmarked + ' not marked. ' + s.flagged + ' worth a look (' + s.warned + ' with a warning, ' + s.failed + ' failed, ' + s.noLookup + ' with no lookup, ' + s.sentBack + ' sent back for a lookup). A usual answer takes ' + s.seconds + ' seconds.'));
@@ -342,10 +523,10 @@ function cephalonMount() {
   root.className = 'ceph-root ceph-' + P.side;
   const redraw = () => cephalonMount();
   if (!P.open) {
-    root.replaceChildren(el('button', { class: 'ceph-mark', type: 'button', 'aria-label': 'Open the Cephalon, Pantheon\'s local AI assistant', title: 'Ask the Cephalon (your local AI)', onclick: () => { P.open = true; redraw(); const i = document.getElementById('cephalonInput'); if (i) i.focus(); } }, '◈'));
+    root.replaceChildren(el('button', { class: 'ceph-mark', type: 'button', 'aria-label': 'Open Cephalon Metis, Pantheon\'s local AI assistant', title: 'Ask Cephalon Metis (your local AI)', onclick: () => { P.open = true; redraw(); const i = document.getElementById('cephalonInput'); if (i) i.focus(); } }, '◈'));
     return;
   }
-  const input = el('input', { id: 'cephalonInput', class: 'field', type: 'text', maxlength: '300', placeholder: 'Ask about your account, an item, or the game right now', 'aria-label': 'Your question for the Cephalon', value: C.q });
+  const input = el('input', { id: 'cephalonInput', class: 'field', type: 'text', maxlength: '300', placeholder: 'Ask about your account, an item, or the game right now', 'aria-label': 'Your question for Cephalon Metis', value: C.q });
   input.addEventListener('input', () => { C.q = input.value; });
   input.addEventListener('keydown', e => { if (e.key === 'Enter') cephalonSend(C.q); else if (e.key === 'Escape') { P.open = false; redraw(); } });
   const ask = C.busy
@@ -360,11 +541,11 @@ function cephalonMount() {
     ...(P.log.length ? P.log.map(cephalonEntry) : [el('p', { class: 'dim' }, 'Ask about your account, a Warframe, weapon or mod, the game right now, or the page you are on. For example:'),
       ...CEPHALON_EXAMPLES.map(q => el('p', {}, el('button', { class: 'btn btn-quiet', type: 'button', onclick: () => cephalonSend(q) }, q)))]),
     C.busy ? el('p', { id: 'cephalon-step', class: 'dim', role: 'status' }, C.step) : null);
-  root.replaceChildren(el('section', { class: 'ceph-panel', role: 'dialog', 'aria-label': 'Cephalon, your local AI assistant' },
-    el('div', { class: 'ceph-head' }, el('strong', {}, '◈ Cephalon'), el('span', { class: 'dim' }, ' ' + userSettings.cephalonModel),
+  root.replaceChildren(el('section', { class: 'ceph-panel', role: 'dialog', 'aria-label': 'Cephalon Metis, your local AI assistant' },
+    el('div', { class: 'ceph-head' }, el('strong', {}, '◈ Cephalon Metis'), el('span', { class: 'dim' }, ' ' + userSettings.cephalonModel),
       el('span', { class: 'ceph-head-buttons' },
-        el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Move the Cephalon to the ' + (P.side === 'right' ? 'left' : 'right') + ' side', title: 'Move to the other side', onclick: () => { P.side = P.side === 'right' ? 'left' : 'right'; try { localStorage.setItem('pantheon.cephalon.side', P.side); } catch (e) { /* not kept */ } redraw(); } }, '⇄'),
-        el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Fold the Cephalon away', title: 'Fold away (Esc)', onclick: () => { P.open = false; redraw(); } }, '✕'))),
+        el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Move Cephalon Metis to the ' + (P.side === 'right' ? 'left' : 'right') + ' side', title: 'Move to the other side', onclick: () => { P.side = P.side === 'right' ? 'left' : 'right'; try { localStorage.setItem('pantheon.cephalon.side', P.side); } catch (e) { /* not kept */ } redraw(); } }, '⇄'),
+        el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Fold Cephalon Metis away', title: 'Fold away (Esc)', onclick: () => { P.open = false; redraw(); } }, '✕'))),
     log,
     P.note ? el('p', { class: 'dim ceph-note', role: 'status' }, P.note) : null,
     el('div', { class: 'ceph-ask' }, input, ask),

@@ -87,12 +87,14 @@
     const names = (F.abilities || []).slice();
     if (o.helminth && o.helminth.ability) names[Math.max(1, Math.min(4, Number(o.helminth.slot) || 1)) - 1] = o.helminth.ability;
     const skip = new Set(o.skip || []);
-    for (const name of names) {
+    for (const [slotAt, name] of names.entries()) {
       const a = A[name];
       if (!a || skip.has(name)) continue;
       const helminth = !!(o.helminth && o.helminth.ability === name && a.frame !== frame);
       const ab = Object.assign({ name }, a);
-      const res = Ab && Ab.withRules ? Ab.withRules(ab, o.rank == null ? 3 : o.rank, abilityStats, { helminth, conditions: Object.assign({ armor: o.armor }, (o.conditions || {})[name] || {}) }) : { rows: [], extra: [] };
+      // (s57) A bonus for one ability only (Precision Intensify: the 4th, o.byKey from buildStats) counts for that slot.
+      const own = o.byKey && o.byKey[slotAt + 1] && Ab && Ab.statsForKey ? Ab.statsForKey({ stats: abilityStats, byKey: o.byKey }, slotAt + 1) : abilityStats;
+      const res = Ab && Ab.withRules ? Ab.withRules(ab, o.rank == null ? 3 : o.rank, own, { helminth, conditions: Object.assign({ armor: o.armor }, (o.conditions || {})[name] || {}) }) : { rows: [], extra: [] };
       const rows = res.rows || [], extra = res.extra || [];
       const top = r => (Array.isArray(r.values) && r.values.length ? Math.max(...r.values) : r.valueMax != null ? r.valueMax : r.value);
       const capOf = re => { const cs = rows.filter(r => re.test(r.label) && /cap|^max(imum)? damage reduction$/i.test(r.label)).map(top).filter(v => v != null); return cs.length ? Math.max(...cs) / 100 : null; };
@@ -137,6 +139,25 @@
       // Invulnerability seconds per cast.
       const inv = rows.filter(r => /invulnerab/i.test(r.label || '') && r.unit === 's' && !/cap|boost|bonus|passive|threshold|on break/i.test(r.label));
       if (inv.length) out.invulnerable.push({ name, seconds: Math.max(...inv.map(top).filter(v => v != null)) });
+      // (s57 shakedown) Armour, shields and health the ability adds to the Warframe (Metamorphosis' Night Form, Scarab
+      // Shell, Haven, Warcry, Renewal, Elemental Ward...): flat amounts and percentages, the first form's only where a page
+      // lists several (Elemental Ward's elements, Metamorphosis' forms).
+      const firstTab = (rows.find(r => r.tab) || {}).tab;
+      const firstForm = rows.filter(r => !r.tab || r.tab === firstTab);
+      const bonus = { name, armor: 0, armorPct: 0, shield: 0, shieldPct: 0, healthPct: 0 };
+      for (const r of firstForm) {
+        const l = r.label || '', v = top(r);
+        if (v == null || !(v > 0) || /enemy|enemies|per |rate|duration|cost|drain|decay|multiplier to|threshold|Rubble|Rumbler|decoy|globe|bulwark|segment|sentry|drone|Venari|clone|twin|Scorn armor bonus per/i.test(l)) continue;
+        if (/^(bonus )?armou?r (bonus|buff)$|^armou?r (bonus|buff)$|^min\.? armor bonus$/i.test(l) || /^(Scorn max armor bonus|armor bonus cap|bonus armor cap|armor cap)$/i.test(l)) { if (r.unit === '%') bonus.armorPct = Math.max(bonus.armorPct, v / 100); else bonus.armor = Math.max(bonus.armor, v); }
+        else if (/shield (capacity )?bonus|ally shield capacity bonus/i.test(l)) { if (r.unit === '%') bonus.shieldPct = Math.max(bonus.shieldPct, v / 100); else bonus.shield = Math.max(bonus.shield, v); }
+        else if (/^health bonus$/i.test(l)) bonus.healthPct = Math.max(bonus.healthPct, r.unit === 'x' ? v - 1 : v / 100);
+      }
+      // Gunfire dodged or redirected (Elude, Turbulence, Razorwing, The Vast Untime): a reduction against the share of
+      // enemy damage that is projectiles. A decoy that draws fire (Decoy, Molt, Mallet...): the share it draws away.
+      const H = global.PantheonAbilityMeasures, hand = H && H.HAND ? H.HAND[name] || {} : {}, B = H ? H.BASELINE : { gunfireShare: 0.6, drawFireShare: 0.5 };
+      if (!hand.noBonus && (bonus.armor || bonus.armorPct || bonus.shield || bonus.shieldPct || bonus.healthPct)) (out.bonus = out.bonus || []).push(bonus);
+      if (hand.evade) out.reduction.push({ name, value: hand.evade * B.gunfireShare, uncapped: hand.evade * B.gunfireShare, cap: null, note: 'against gunfire only: ' + Math.round(hand.evade * 100) + '% of projectiles, counted as ' + Math.round(B.gunfireShare * 100) + '% of enemy damage (a judgement)' });
+      if (hand.drawFire) out.reduction.push({ name, value: B.drawFireShare, uncapped: B.drawFireShare, cap: null, note: 'draws enemy fire: counted as ' + Math.round(B.drawFireShare * 100) + '% of it (a judgement)' });
       // Hits stopped outright.
       if (name === 'Mesmer Skin') {
         const c = rows.find(r => r.label === 'number of charges');

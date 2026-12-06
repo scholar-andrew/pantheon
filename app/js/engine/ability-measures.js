@@ -13,13 +13,138 @@
 'use strict';
 
 (function (global) {
-  const BASELINE = { enemiesPerSquareMetre: 0.02, crowdCap: 20, castsPerMinute: 6, restShare: 0.25 };
+  // (s57) gunfireShare: the share of enemy damage that is projectiles (what dodging or redirecting them is worth);
+  // drawFireShare: the share of enemy fire a decoy draws away; both judgements, said on the card. exaltedSeconds: how
+  // long an exalted weapon with no duration of its own counts as out each cast.
+  const BASELINE = { enemiesPerSquareMetre: 0.02, crowdCap: 20, castsPerMinute: 6, restShare: 0.25, gunfireShare: 0.6, drawFireShare: 0.5, exaltedSeconds: 10 };
   // Abilities that bring extra loot (a hand list; each ability's wiki page, 2026-11-25).
   const LOOT = {
     Desecrate: 'rolls the drop table again on corpses (54% at rank 3), with a Health Orb chance',
     Prowl: 'steals loot from enemies while invisible (100% at rank 3)'
   };
   const HARD = /\b(stun|sleep|asleep|freez|frozen|knock(?:down|back|ed)|lift|ragdoll|suspend|immobili|petrif|charm|mind control|entangle|paraly|tether|hold)/i;
+
+  // ---- (s57 shakedown) Which rows are an ability's damage, and how much one cast deals ----
+  // The game's damage types; the wiki also files Overguard, Stagger, Freeze, Sleep and the like as "types" on rows
+  // that are not damage (Naraemagi's 15,000 Overguard cap was counted as damage).
+  const DAMAGE_TYPE = /^(Impact|Puncture|Slash|Heat|Cold|Electricity|Toxin|Blast|Radiation|Gas|Magnetic|Viral|Corrosive|Void|Tau|True|Finisher)$/;
+  // A row that names damage but is not damage dealt: buffs, caps, shares, chances, growth and the like.
+  // (Lavos' "imbued elemental damage" is the held cast's other version of the same hit, not more of it.)
+  const NOT_DAMAGE = /vulnerab|bonus|reduction|status|multiplier|absorb|capture|conver|redirect|\bcap\b|stored|copied|percentage|to health|threshold|chance|growth|increase|decay|falloff|distribution|buff|immunit|resist|copy|reflect|restor|per status|per enemy in range|per Radiation status|on marked|to Overguard|added (gun|melee)|imbued|boosted|\bmax(imum)? (stored )?damage\b/i;
+  const PER_SECOND = /per second|per sec\b|\/\s*s(ec)?\b|\/second|damage \/ s/i;
+  // The meaningful words of a label, to pair a damage row with the duration row it belongs to.
+  const WORDS_SKIP = new Set(['damage', 'second', 'per', 'duration', 'base', 'total', 'heat', 'cold', 'toxin', 'blast', 'slash', 'impact', 'puncture', 'radiation', 'viral', 'corrosive', 'magnetic', 'electricity', 'void', 'true', 'and', 'the', 'with', 'tau']);
+  const wordsOf = s => String(s || '').toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 4 && !WORDS_SKIP.has(w));
+  // [{ row, perCast, types, dot, seconds, count }]: each damage row with what one cast deals through it.
+  // channelled: the ability is held (Sol Gate, Danse Macabre, Effigy): damage a second with no duration of its own is
+  // counted for BASELINE.exaltedSeconds.
+  function damageRows(rows, name, channelled) {
+    const out = [], hand = HAND[name] || {};
+    const durationRows = rows.filter(r => r.unit === 's' && r.value != null && (r.field === 'duration' || /duration|lifetime|lifespan/i.test(r.label || '')) && !/invulnerab|buff duration|cooldown|delay|window|stun|blind|slow|freeze|sleep|status|mark|debuff|knockdown/i.test(r.label || ''));
+    const mainDuration = durationRows.find(r => !r.label) || null;
+    for (const r of rows) {
+      const label = r.label || '';
+      // (A row labelled with its damage type alone counts too: Radial Disarm's "Impact".)
+      if (r.value == null || !(r.value > 0) || r.scalesWith !== 'strength' || !(/damag/i.test(label) || DAMAGE_TYPE.test(label.trim())) || NOT_DAMAGE.test(label)) continue;
+      if (r.unit === '%' || r.unit === 'x' || r.unit === 'm') continue;
+      const types = (r.damageTypes || []).filter(t => DAMAGE_TYPE.test(t));
+      if ((r.damageTypes || []).length && !types.length) continue;
+      if (hand.skipRow && hand.skipRow.test(label)) continue;
+      let v = valueOf(r), dot = PER_SECOND.test(label + ' ' + (r.unit || '')), seconds = 1;
+      // Per tick: "per half second", "/0.25s", or "per tick / interval / pulse" with the interval row beside it.
+      const tick = /per half second/i.test(label) ? 0.5 : (/\/\s*(0?\.\d+)\s*s/i.exec(label) || [])[1];
+      const perTick = /per (tick|interval|pulse)\b/i.test(label);
+      if (tick) { v = v / Number(tick); dot = true; }
+      else if (perTick) {
+        const iv = rows.find(x => x.unit === 's' && /interval|tick/i.test(x.label || '') && x.value > 0 && !/cooldown/i.test(x.label || ''));
+        if (iv) { v = v / valueOf(iv); dot = true; }
+      }
+      if (dot) {
+        // How long it keeps dealing it: the duration row it shares a word with, else the unlabelled duration, else the
+        // only duration the ability has, else one second (Fusion Strike's laser is not its 15 s fallout).
+        const own = wordsOf(label), paired = durationRows.find(x => x.label && wordsOf(x.label).some(w => own.includes(w)));
+        const pick = paired || mainDuration || (durationRows.length === 1 ? durationRows[0] : null);
+        seconds = hand.dotSeconds != null ? hand.dotSeconds : pick ? valueOf(pick) : channelled ? BASELINE.exaltedSeconds : 1;
+      }
+      // "per javelin", "per dagger hit", "per dart": times how many there are.
+      let count = 1;
+      const per = (/per (\w+)/i.exec(label.replace(/per (second|sec|tick|interval|pulse|half second|hit)\b/gi, '')) || [])[1];
+      if (per && !/enemy|target|status/i.test(per)) {
+        const stem = per.toLowerCase().replace(/s$/, ''), n = rows.find(x => x !== r && x.value != null && !x.unit && new RegExp('^(number of )?' + stem + 's?$', 'i').test(x.label || ''));
+        if (n) count = valueOf(n);
+      }
+      if (hand.count != null) count = hand.count;
+      out.push({ row: r, perCast: v * seconds * count, types, dot, seconds, count });
+    }
+    return out;
+  }
+
+  // ---- (s57 shakedown) The hand table: what the rows alone cannot say, ability by ability ----
+  // Each entry is read from the ability's wiki page (2026-12-06) and says why. Fields:
+  //   perCast: damage one cast deals (a number, or (rows) -> number) in place of the rows' sum; skipRow: damage rows
+  //   to leave out; dotSeconds / count: for every damage row; enemies: how many it reaches;
+  //   evade: share of incoming gunfire avoided (with BASELINE.gunfireShare); drawFire: draws enemy fire away;
+  //   weapon: { mult, line } a buff to the Warframe's own weapons; squadStrength: Ability Strength given to allies (%);
+  //   note: what is assumed.
+  const rowVal = (rows, re) => { const r = rows.find(x => re.test(x.label || '')); return r ? valueOf(r) : 0; };
+  const HAND = {
+    // Damage per second with its own per-tick twin (Effigy lists both "damage/tick" and "damage/second").
+    Effigy: { skipRow: /damage\/tick/i, note: 'its damage a second while it stands' },
+    // The streams' 15,000 Tau a second hit what they pass through; the page gives no time for the streams, so they
+    // count 1.5 s (a judgement), with each enemy's detonation and the convergence explosion. The fallout deals none.
+    'Fusion Strike': { perCast: rows => rowVal(rows, /^laser/i) * 1.5 + rowVal(rows, /enemy detonation/i) + rowVal(rows, /convergence explosion/i), enemies: 6, note: 'the streams counted for 1.5 s: the wiki gives no time for them (a judgement)' },
+    // 30,000 Viral every 0.15 s "to all enemies in its path" while a Kaithe touches them (wiki); a Kaithe charging at
+    // 15 m/s stays on an enemy about two intervals, and the five spread over about six enemies (judgements).
+    "Rakhali's Cavalry": { perCast: rows => rowVal(rows, /Viral damage per interval/i) * 2, enemies: 6, note: 'two 0.15 s intervals on each enemy a Kaithe passes, about six enemies (a judgement)' },
+    // Five charges, each 5,000 Slash on its target and 1,000 a second for 4 s in a 10 m radius (about six enemies):
+    // the total spread over those six.
+    "Ulfrun's Descent": { perCast: rows => (rowVal(rows, /Slash damage on target/i) / 6 + rowVal(rows, /Slash damage per second$/i) * 4) * 5, enemies: 6, note: 'five charges, each on a group of about six' },
+    // 30 javelins, each 1,500 on its direct hit and 1,500 in a 6 m explosion (about 2.3 enemies): the total spread over them.
+    'Final Stand': { perCast: rows => 30 * (rowVal(rows, /direct hit per javelin/i) / 2.3 + rowVal(rows, /explosion per javelin/i)), enemies: 2.3 },
+    // A spore's damage a second starts at 10 and grows 2 a second for each infected enemy, up to 7 (wiki): with 7 for
+    // 10 s it averages 10 + 2 x 7 x 5 = 80 a second.
+    Spores: { perCast: rows => (rowVal(rows, /^initial damage/i) + rowVal(rows, /damage growth per enemy/i) * 7 * 5) * 10, note: 'seven infected enemies for 10 s (a judgement)' },
+    // Slash Dash strikes with Exalted Blade's damage (wiki): 250 at rank 3, times Strength, chaining through about four.
+    'Slash Dash': { perCast: (rows, s) => 250 * ((s && s.strength) || 1), enemies: 4, note: 'Exalted Blade\'s 250 a strike, about four enemies chained (a judgement)' },
+    // Thread contact and star bounces deal 25 x the dice roll (wiki); three dice average 10.5.
+    Kumihimo: { perCast: rows => rowVal(rows, /thread contact damage/i) * 10.5, enemies: 4, note: 'an average dice roll of 10.5 (a judgement)' },
+    // Projectiles redirected or dodged.
+    Elude: { evade: 1, note: 'every projectile, while Baruuk is not attacking' },
+    Turbulence: { evade: 1, note: 'every projectile aimed at Zephyr' },
+    'Razorwing': { evade: 0.5 },
+    // The mirror stops what comes at Garuda from the front: half of the gunfire (a judgement).
+    'Dread Mirror': { evade: 0.5, note: 'blocks gunfire from the front, counted as half of it (a judgement)' },
+    'The Vast Untime': { evade: 0.75 },
+    // Abilities that make enemies shoot something else.
+    Decoy: { drawFire: true }, Molt: { drawFire: true }, Mallet: { drawFire: true }, 'Rally Point': { drawFire: true }, 'Astral Shell': { drawFire: true },
+    // Buffs to the Warframe's own weapons the rows name in their own words.
+    'Toxic Lash': { weapon: rows => ({ mult: 1 + rowVal(rows, /added gun damage/i) / 100, line: 'Adds ' + Math.round(rowVal(rows, /added gun damage/i)) + '% Toxin damage to guns, ' + Math.round(rowVal(rows, /added melee damage/i)) + '% to melee' }) },
+    Metamorphosis: { weapon: rows => ({ mult: 1 + rowVal(rows, /^damage bonus/i) / 100, line: 'Day Form: ' + Math.round(rowVal(rows, /^damage bonus/i)) + '% more damage' }) },
+    'Shooting Gallery': { weapon: rows => ({ mult: 1 + rowVal(rows, /damage bonus/i) / 100, line: Math.round(rowVal(rows, /damage bonus/i)) + '% more damage to the ally it is on, Mesa first' }) },
+    Prowl: { weapon: rows => ({ mult: 1 + rowVal(rows, /headshot bonus/i) / 100 * 0.5, line: Math.round(rowVal(rows, /headshot bonus/i)) + '% more headshot damage while invisible (counted for half the hits)' }) },
+    Navigator: { weapon: rows => ({ mult: 1 + (rowVal(rows, /maximum multiplier/i) - 1) * 0.5, line: 'A guided projectile grows to ×' + rowVal(rows, /maximum multiplier/i) + ' damage (counted at half)' }) },
+    // Reaches the rows cannot tell: Pull's 6 m pull radius (its 25 m is how far it targets), Shock's target and its five
+    // chain links, Catalyze's nine probes spreading out, Sea Snares' five globules holding one enemy each for 12 s.
+    Pull: { enemies: 6 }, Shock: { enemies: 6 }, Catalyze: { enemies: 9 },
+    // The area that is hit, where the first range row is how far it reaches: Fusion Strike's 10 m explosion (not its
+    // 30 m streams), Lantern's 8 m explosion (not its 20 m attract radius), Mercy's Kiss's one target (40 m leap),
+    // Axios Javelin's 15 m implosion (50 m throw).
+    Lantern: { enemies: 4 }, "Mercy's Kiss": { enemies: 1 }, 'Axios Javelin': { enemies: 14 },
+    // Blade Storm's damage is its marks' finishers, which its clones deliver.
+    'Blade Storm': { noExalted: true },
+    // Danse Macabre is held: its beams' damage a second for 10 s, over about four enemies swept (a judgement).
+    'Danse Macabre': { dotSeconds: 10, enemies: 4, note: 'held for 10 s, about four enemies in its beams (a judgement)' },
+    // Ballistic Battery releases what it stored on the next shot: up to its cap once a cast.
+    'Ballistic Battery': { perCast: rows => rowVal(rows, /max stored damage/i), enemies: 1, note: 'the stored damage at its cap, released on one shot' },
+    'Sea Snares': { count: 5, dotSeconds: 12, enemies: 1, note: 'five globules, each on one enemy for its 12 s' },
+    // The shadows' own health and shield bonuses are theirs, not Nekros's.
+    'Shadows of the Dead': { noBonus: true },
+    // Ability Strength given to allies (and Equinox's own Provoke, Nidus's Link).
+    'Pacify & Provoke': { squadStrength: rows => rowVal(rows, /Ability Strength bonus/i) },
+    'Parasitic Link': { squadStrength: rows => rowVal(rows, /strength bonus/i) },
+    'Symphony of Mercy': { squadStrength: rows => rowVal(rows, /Power of The Seven bonus/i) },
+    Brightbonnet: { squadStrength: rows => rowVal(rows, /^bonus$/i) }
+  };
 
   const Ab = () => global.PantheonAbilities;
   const pickRow = (rows, field, re) => rows.find(r => r.field === field && r.value != null && (!re ? !r.label : re.test(r.label || ''))) || null;
@@ -37,14 +162,24 @@
     const words = desc + ' ' + rows.map(r => r.label || '').join(' ');
     const share = o.share == null ? 1 : Math.max(0, Math.min(1, o.share));
     // Main numbers: the effect's radius, duration and strength.
-    const radiusRow = rows.find(r => r.field === 'range' && r.unit === 'm' && /radius|area|aura|range$/i.test(r.label || '') && !/cast range|seek|travel|distance/i.test(r.label || '')) || pickRow(rows, 'range') || rows.find(r => r.field === 'range' && r.unit === 'm');
-    const radius = valueOf(radiusRow) || 0;
+    // (s57 shakedown) A reach that is not an area (a cast, seek, teleport, dash or throw range) is not where enemies
+    // are hit: an ability with no area row reaches one enemy (it was 20 for Tribute's 35 m aura range and Wrathful
+    // Advance's 25 m teleport).
+    const NOT_AREA = /cast range|target(ing)? range|seek|travel|distance|teleport|dash|lunge|throw|placement|pounce|swallow|grab range|link|steal|leap|recall|beam length|charge|flight|wave range|spawn range/i;
+    const radiusRow = rows.find(r => r.field === 'range' && r.unit === 'm' && /radius|area|aura|range$|cone|length/i.test(r.label || '') && !NOT_AREA.test(r.label || '')) || pickRow(rows, 'range');
+    // A cone (an angle row beside it): its length is the reach (Dark Verse's "enemy target range"), and the area is the
+    // cone's share of the circle (Ice Wave's 45 degrees over 20 m reaches about 3 enemies, not 20).
+    const angleRow = rows.find(r => /angle|cone|FOV/i.test(r.label || '') && r.value > 0 && r.value <= 360 && !/aim|homing|seek|deflect|divert|evasion|dive/i.test(r.label || '') && /°|deg|°|^\W$/.test(r.unit || '°'));
+    const coneRow = angleRow && !radiusRow ? rows.find(r => r.field === 'range' && r.unit === 'm' && /target range|wave distance|range$|length/i.test(r.label || '') && !/cast range|teleport/i.test(r.label || '')) : null;
+    const coneShare = angleRow && (coneRow || /cone|length/i.test((radiusRow && radiusRow.label) || '')) ? Math.min(1, valueOf(angleRow) / 360) : 1;
+    const radius = valueOf(radiusRow || coneRow) || 0;
     // The main duration: the unlabelled row, else the longest labelled one (Molecular Prime: the 30 s prime, not the wave).
     const durRows = rows.filter(r => r.field === 'duration' && r.unit === 's' && r.value != null && /duration|lasts/i.test(r.label || ''));
     const duration = valueOf(pickRow(rows, 'duration')) || (durRows.length ? Math.max(...durRows.map(valueOf)) : 0);
     const mainStrength = pickRow(rows, 'strength');
     const B = Object.assign({}, BASELINE, o.rates || {});
-    const enemies = Math.min(B.crowdCap, Math.max(1, B.enemiesPerSquareMetre * Math.PI * radius * radius));
+    const hand = HAND[a.name] || {};
+    const enemies = hand.enemies != null ? hand.enemies : Math.min(B.crowdCap, Math.max(1, B.enemiesPerSquareMetre * Math.PI * radius * radius * coneShare));
     const perMinute = o.castsPerMinute != null ? o.castsPerMinute : duration ? 60 / duration : B.castsPerMinute;
     const upShare = duration ? Math.min(1, duration * perMinute / 60) : 0;   // share of the time its effect is on
     const parts = [];
@@ -54,12 +189,14 @@
     // ---- Ability damage ----
     let perCast = 0;
     const types = new Set();
-    for (const r of rows) {
-      if (!(r.damageTypes || []).length || r.scalesWith !== 'strength' || /vulnerab|bonus|reduction|status chance|multiplier/i.test(r.label || '') || r.value == null) continue;
-      const v = valueOf(r), dot = /per second|\/s\b/i.test((r.label || '') + ' ' + (r.unit || ''));
-      perCast += dot ? v * (duration || 1) : v;
-      r.damageTypes.forEach(t => types.add(t));
-    }
+    for (const d of damageRows(rows, a.name, !!a.channelled)) { perCast += d.perCast; d.types.forEach(t => types.add(t)); }
+    // An exalted weapon (Artemis Bow, Peacemaker, Primal Fury...) whose rows give no damage of their own: its own hit
+    // times its attacks a second while it is out, unmodded (forKit gives o.exalted from the wiki's weapon table; the
+    // weapon planners count its mods). Blade Storm's clones are in its finisher rows already.
+    // (The larger of the two: Artemis Bow's row is one arrow's 240, its weapon the whole volley; Blade Storm's clones
+    // are its finisher rows, hand.noExalted.)
+    if (!hand.noExalted && o.exalted && o.exalted.total > 0) perCast = Math.max(perCast, o.exalted.total * (o.exalted.perSecond || 1) * (duration || B.exaltedSeconds));
+    if (hand.perCast != null) perCast = typeof hand.perCast === 'function' ? hand.perCast(rows, stats) : hand.perCast;
     if (perCast) {
       const holds = cats.some(c => /Percentage Based Damage|Enemy Level Based Damage|High Scalability|Exalted Weapon/.test(c));
       add('Ability damage', 'Direct and area damage', perCast * enemies * perMinute / 60 * share, 'damage a second to the crowd',
@@ -78,33 +215,41 @@
     // on Xata's Whisper, "Viral damage buff"), or the unlabelled Strength row of an ability whose text gives increased
     // damage or speaks of weapons.
     const ruleMult = extra.find(x => /faction damage multiplier|weapon damage multiplier/i.test(x.label || '') && x.unit === 'x');
-    const weaponText = /weapon|increased damage|increases? (the )?damage of/i.test(desc) && !/reduc/i.test(desc.split(/\n/).find(l => /damage/i.test(l)) || '');
+    const weaponText = /weapon|increased damage|increases? (the )?damage of|extra damage|attacks deal|\bguns?\b/i.test(desc) && !/reduc/i.test(desc.split(/\n/).find(l => /damage/i.test(l)) || '');
     // Not a buff to your weapons: a row about another ability ("... from Redline"), the controlled enemy's bonus (Mind
     // Control's "initial damage bonus"), what damage is converted into, caps, and critical rows (listed apart below).
-    const notBuff = /abilit|overguard|cap|reduction|from |initial|convert|crit/i;
+    const notBuff = /abilit|overguard|cap|reduction|from |initial|convert|crit|base damage|ramp|per (hit|bounce|status|enemy)|spark|Mote/i;
     // (s52) Not the buff either: a row about armour that only names a weapon ("Scorn armor bonus per melee weapon kill"
     // was read as Vex Armor's weapon buff, +15%), and a row that is a rate of gain (per health or shield point lost,
     // per kill) and not the bonus itself. When several rows are left, the one that gives the most the buff reaches
     // ("Fury max damage bonus", 275%) is the buff.
     const notTheBonus = /armou?r|\/[HS]P\b|per (health|shield) point|per [a-z ]*kill/i;
-    const buffRows = rows.filter(r => r.unit === '%' && (/weapon|melee damage bonus|damage buff/i.test(r.label || '') || (/damage bonus/i.test(r.label || '') && weaponText)) && !notBuff.test(r.label || '') && !notTheBonus.test(r.label || ''));
+    // (A row that boosts another of the Warframe's abilities, "... for Kinetic Plating", is not a weapon buff.)
+    const buffRows = rows.filter(r => r.unit === '%' && !/\b(for|to) [A-Z][a-z]+/.test(r.label || '') && (/weapon|melee damage bonus|damage buff/i.test(r.label || '') || (/damage bonus/i.test(r.label || '') && weaponText)) && !notBuff.test(r.label || '') && !notTheBonus.test(r.label || ''));
     const buffRow = buffRows.find(r => /\bmax\b/i.test(r.label || '')) || buffRows[0]
       || (mainStrength && mainStrength.unit === '%' && weaponText ? mainStrength : null);
-    const mult = ruleMult ? ruleMult.value : buffRow ? 1 + valueOf(buffRow) / 100 : null;
-    if (mult && mult > 1) add('Weapon power', 'Weapon buffs', 1 + (mult - 1) * (upShare || 1) * share, 'x weapon damage', 'Your weapons deal ×' + (Math.round(mult * 100) / 100) + ' damage (' + (a.name || '') + ')', { multiplier: mult });
+    const handWeapon = typeof hand.weapon === 'function' ? hand.weapon(rows) : hand.weapon || null;
+    const mult = handWeapon ? handWeapon.mult : ruleMult ? ruleMult.value : buffRow ? 1 + valueOf(buffRow) / 100 : null;
+    if (mult && mult > 1) add('Weapon power', 'Weapon buffs', 1 + (mult - 1) * (upShare || 1) * share, 'x weapon damage', handWeapon && handWeapon.line ? handWeapon.line : 'Your weapons deal ×' + (Math.round(mult * 100) / 100) + ' damage (' + (a.name || '') + ')', { multiplier: mult });
     const speed = rows.find(r => /fire rate|attack speed/i.test(r.label || '') && r.unit === '%');
     if (speed) add('Weapon power', 'Weapon buffs', 1 + valueOf(speed) / 100 * (upShare || 1) * share, 'x fire rate', 'Fires and swings ' + Math.round(valueOf(speed)) + '% faster');
     // Critical buffs to weapons (Cathode Grace, Grave Spirit): said, and counted as a share of crit added.
-    const crit = rows.find(r => /crit/i.test(r.label || '') && r.unit === '%' && !/doom|on kill|enem/i.test(r.label || ''));
+    // (s57) Only a crit that reaches weapons: its row names them, or the ability speaks of weapons and the row is not the
+    // ability's own hit (Tornado's multiplier, Breach Surge's sparks, Sporespring's bounces, Celestial Clash's hits).
+    const crit = rows.find(r => /crit/i.test(r.label || '') && r.unit === '%' && !/doom|on kill|enem|abilit|spark|initial|bounce|matched|flechette|multiplier|per |cap/i.test(r.label || '')
+      && (/weapon|melee|gun/i.test(r.label || '') || /weapon/i.test(desc)));
     if (crit) add('Weapon power', 'Weapon buffs', valueOf(crit) / 100 * (upShare || 1) * share, /damage/i.test(crit.label) ? 'critical damage added' : 'critical chance added',
       'Raises weapon critical ' + (/damage/i.test(crit.label) ? 'damage' : 'chance') + ' by ' + Math.round(valueOf(crit)) + '%');
 
     // ---- Crowd control ----
-    const isCC = tags.includes('Crowd Control') || HARD.test(words) || /\bslow|blind|disarm|pull/i.test(words);
+    // (s57) A hold the ability is for: its description says so, or a row times it ("stun duration"); the word in a row
+    // about something else ("Knockdown radius" on Grave Spirit) is not enough.
+    const holds = HARD.test(desc) || rows.some(r => HARD.test(r.label || '') && r.unit === 's');
+    const isCC = tags.includes('Crowd Control') || holds || /\bslow|blind|disarm|pull/i.test(words);
     if (isCC) {
       const secOf = re => { const r = rows.find(x => re.test(x.label || '') && x.unit === 's'); return r ? valueOf(r) : duration; };
       const held = s => enemies * Math.min(1, (s || 0) * perMinute / 60) * share;
-      if (HARD.test(words)) { const s = secOf(HARD); add('Crowd control', 'Holding enemies still', held(s || 2), 'enemies held at once', 'Holds up to ' + Math.round(enemies) + ' enemies still' + (s ? ' for ' + Math.round(s) + ' s' : '')); }
+      if (holds) { const s = secOf(HARD); add('Crowd control', 'Holding enemies still', held(s || 2), 'enemies held at once', 'Holds up to ' + Math.round(enemies) + ' enemies still' + (s ? ' for ' + Math.round(s) + ' s' : '')); }
       const slowRow = rows.find(r => /slow/i.test(r.label || '') && r.unit === '%');
       if (slowRow || cats.includes('Slow')) { const pct = slowRow ? valueOf(slowRow) : null; add('Crowd control', 'Slows', (pct || 30) / 100 * enemies * (upShare || 1) * share, 'enemies slowed (weighted)', 'Slows enemies' + (pct ? ' by ' + Math.round(pct) + '%' : '') + (radius ? ' within ' + Math.round(radius) + ' m' : '')); }
       if (cats.includes('Grouping') || /\bpull|vortex|draws? enemies|gather/i.test(desc)) add('Crowd control', 'Grouping', enemies * share, 'enemies grouped a cast', 'Pulls enemies into one spot every ' + Math.round(60 / perMinute) + ' s');
@@ -118,6 +263,9 @@
       if (mult && mult > 1) add('Support', 'Buffs for the squad', mult, 'x ally weapon damage', 'Gives allies ' + Math.round((mult - 1) * 100) + '% more damage' + (radius ? ' within ' + Math.round(radius) + ' m' : ''));
       else if (tags.includes('Support') && !tags.includes('Survival')) parts.push({ spoke: 'Support', part: 'Buffs for the squad', value: null, unit: '', line: 'Buffs allies' + (radius ? ' within ' + Math.round(radius) + ' m' : '') });
     }
+    // (s57) Ability Strength given to allies (Provoke, Power of The Seven, Brightbonnet, Parasitic Link).
+    const squadStrength = typeof hand.squadStrength === 'function' ? hand.squadStrength(rows) : hand.squadStrength;
+    if (squadStrength > 0) add('Support', 'Buffs for the squad', squadStrength / 100 * (upShare || 1) * share, 'Ability Strength for allies', 'Gives allies +' + Math.round(squadStrength) + '% Ability Strength');
     for (const e of o.entries || []) {
       if (e.scope === 'self' || e.name !== a.name) continue;
       for (const g of e.gives || []) {
@@ -134,10 +282,10 @@
     if (tags.includes('Mobility')) add('Utility', 'Moving fast', 1, 'yes', 'Fast movement ability');
     if (tags.includes('Perception')) add('Utility', 'Seeing enemies and loot', radius || 1, 'm seen', 'Shows enemies' + (radius ? ' within ' + Math.round(radius) + ' m' : ''));
 
-    return { name: a.name || '', tags, parts, radius, duration, enemies, perMinute, upShare, share };
+    return { name: a.name || '', tags, parts, radius, duration, enemies, perMinute, upShare, share, note: hand.note || '' };
   }
 
-  // A whole kit. b: { table, frame, abilityStats, helminth: { ability, slot }, uptime (PantheonUptime.evaluate result,
+  // A whole kit. b: { table, frame, abilityStats, byKey (buildStats' bonuses for one ability slot), helminth: { ability, slot }, uptime (PantheonUptime.evaluate result,
   // optional), entries (the sustain sweep's, for heals and energy to allies), squad (count Support; default true) }.
   // Returns { abilities: [measure()], spokes: { name: { parts: { part: { value, unit, lines, from } }, best } } }.
   function forKit(b) {
@@ -147,12 +295,23 @@
     const u = o.uptime || null, B = Object.assign({}, BASELINE, o.rates || {});
     const share = u ? (u.runsOn === 'cooldown' ? 1 : Math.min(1, u.ratio)) : 1;
     const list = [];
-    for (const n of names) {
+    const Ab = global.PantheonAbilities;
+    for (const [slotAt, n] of names.entries()) {
       const a = A[n];
       if (!a) continue;
+      // (s57) A bonus for one ability only (Precision Intensify: the 4th; o.byKey from buildStats) counts for that slot.
+      const stats = o.byKey && o.byKey[slotAt + 1] && Ab && Ab.statsForKey ? Ab.statsForKey({ stats: o.abilityStats, byKey: o.byKey }, slotAt + 1) : o.abilityStats;
       const need = u ? u.needs.find(x => x.name === n) : null;
       const cpm = need ? (need.how === 'duration' && need.duration ? 60 / need.duration : need.how === 'cast' ? B.castsPerMinute : need.how === 'cooldown' ? 60 / Math.max(1, need.cost) : null) : null;
-      list.push(Object.assign(measure(Object.assign({ name: n }, a), o.abilityStats, { helminth: !!(o.helminth && o.helminth.ability === n && a.frame !== o.frame), share, castsPerMinute: cpm, entries: o.entries, rates: o.rates }), { helminth: !!(o.helminth && o.helminth.ability === n) }));
+      // (s57) An exalted weapon's own hit and attacks a second, at this build's Strength (unmodded).
+      let exalted = null;
+      if ((a.exalted || []).length && Ab && Ab.exaltedWeapon) {
+        try {
+          const w = Ab.exaltedWeapon(table, null, { name: a.exalted[0] }, { strength: (stats && stats.strength) || 1 });
+          if (w && w.weapon) exalted = { total: (Number(w.weapon.totalDamage) || 0) * (Number(w.weapon.multishot) || 1), perSecond: Number(w.weapon.fireRate) || 1 };
+        } catch (e) { exalted = null; }
+      }
+      list.push(Object.assign(measure(Object.assign({ name: n }, a), stats, { exalted, helminth: !!(o.helminth && o.helminth.ability === n && a.frame !== o.frame), share, castsPerMinute: cpm, entries: o.entries, rates: o.rates }), { helminth: !!(o.helminth && o.helminth.ability === n) }));
     }
     // Per spoke and part: the best ability with a smaller share of the rest (plan 20 section 7: one strong way is
     // enough; a second way still helps).
@@ -192,10 +351,12 @@
     out.how = ['Each ability counts as often as the build can keep it going on its own energy (' + Math.round((kit.share == null ? 1 : kit.share) * 100) + '% here) and for the share of the time it is up.',
       'Enemies reached assume ' + B.enemiesPerSquareMetre + ' enemies a square metre, at most ' + B.crowdCap + '; damage is before the target\'s armour and resistances.',
       'Several abilities in one part: the best counts fully, the rest at ' + Math.round(B.restShare * 100) + '%.'];
+    // (s57) What is assumed for an ability whose page gives no plain number (the hand table's notes).
+    for (const m of kit.abilities || []) if (m.note) out.how.push(m.name + ': ' + m.note + '.');
     return out;
   }
 
-  const api = { BASELINE, LOOT, measure, forKit, card };
+  const api = { BASELINE, LOOT, HAND, damageRows, measure, forKit, card };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonAbilityMeasures = api;
 })(typeof window !== 'undefined' ? window : globalThis);

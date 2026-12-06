@@ -30,7 +30,7 @@ function appUpdateShow() {
   if (!box) { box = el('aside', { id: 'appUpdateNotice', class: 'upd-notice', role: 'status', 'aria-live': 'polite' }); document.body.append(box); }
   const open = () => { box.remove(); PantheonBlocks.rememberTab('settings', 'update'); show('settings'); };
   box.replaceChildren(
-    el('div', { class: 'upd-head' }, el('span', { class: 'upd-mark', 'aria-hidden': 'true' }, '◈'), el('b', {}, 'Cephalon'), el('span', { class: 'upd-pip', 'aria-hidden': 'true' }),
+    el('div', { class: 'upd-head' }, el('span', { class: 'upd-mark', 'aria-hidden': 'true' }, '◈'), el('b', {}, 'Cephalon Metis'), el('span', { class: 'upd-pip', 'aria-hidden': 'true' }),
       el('button', { class: 'btn btn-quiet btn-tiny upd-close', type: 'button', 'aria-label': 'Close this message until the next version', onclick: () => { try { localStorage.setItem(APP_UPDATE_SEEN, appUpdate.latest); } catch (e) { } box.remove(); } }, '✕')),
     el('button', { class: 'upd-body', type: 'button', onclick: open }, 'Version ' + appUpdate.latest + ' is available for download. ', el('u', {}, 'Click here to update.')));
 }
@@ -81,7 +81,7 @@ function renderAppUpdate() {
       u.canInstall ? el('button', { class: 'btn btn-main', type: 'button', disabled: appUpdateBusy ? '' : null, onclick: appUpdateInstall }, appUpdateBusy === 'install' ? 'Installing…' : 'Update to ' + u.latest) : null,
       (u.restartNeeded || (u.installed && !u.installedCopy && u.installed === u.latest)) ? el('button', { class: 'btn btn-secondary', type: 'button', onclick: appUpdateRestart }, 'Start it now') : null,
       u.url ? el('a', { class: 'btn btn-quiet', href: u.url, target: '_blank', rel: 'noopener noreferrer' }, 'The release on GitHub') : null),
-    sw('appUpdateCheck', 'Look for Pantheon updates', ['On at first. Every 6 hours Pantheon asks GitHub for its latest release: one plain request naming nothing about you. When a newer version is out, the Cephalon says so in the corner and a red mark shows on Settings.'], true),
+    sw('appUpdateCheck', 'Look for Pantheon updates', ['On at first. Every 6 hours Pantheon asks GitHub for its latest release: one plain request naming nothing about you. When a newer version is out, Cephalon Metis says so in the corner and a red mark shows on Settings.'], true),
     sw('appAutoUpdate', 'Install updates by themselves', ['Off at first. On: a newer version is downloaded, checked against its published checksum, installed beside the old one in ' + (u.installRoot || 'the install folder') + ', and Pantheon starts again on it. Your settings, account and goals are kept: they live in their own folders.',
       u.developer ? 'This copy runs from a development folder, so it is never changed: the installed copy is what updates itself.' : ''].filter(Boolean), false),
     u.notes ? plainDetails('settings.updateNotes', 'What the latest release says', el('pre', { class: 'upd-notes' }, u.notes)) : null];

@@ -268,9 +268,10 @@ function frameForgeAbilityBuffs(idx, f) {
   if (frameForgeBuffCache.key !== key) {
     let list = [];
     try {
-      const b = frameForgeEngineBuild(idx), stats = PantheonFramePlanner.measure(framePlannerCtx(f), b).detail.abilityStats.stats;
+      const b = frameForgeEngineBuild(idx), built = PantheonFramePlanner.measure(framePlannerCtx(f), b).detail.abilityStats;
       const kit = PantheonKitSynergy.kitOf(PantheonAbilities, wiki.abilities, f.name, b.helminth).filter(k => k.ability && !k.ability.missing);
-      list = PantheonLoadout.abilityBuffs(kit.map(k => Object.assign(PantheonAbilityMeasures.measure(k.ability, stats, { helminth: !!k.helminth, share: 1 }), { helminth: !!k.helminth })));
+      // (s57) Each ability with its own slot's bonuses (Precision Intensify: the 4th).
+      list = PantheonLoadout.abilityBuffs(kit.map(k => Object.assign(PantheonAbilityMeasures.measure(k.ability, PantheonAbilities.statsForKey(built, k.key), { helminth: !!k.helminth, share: 1 }), { helminth: !!k.helminth })));
     } catch (e) { list = []; }
     frameForgeBuffCache.key = key; frameForgeBuffCache.list = list;
   }
