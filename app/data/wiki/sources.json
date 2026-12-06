@@ -901,6 +901,29 @@
    "readAt": 1796516270725,
    "sha256": "7fe48362bbbabb9026c5a93aa85a7f05e9a240132fd7f5f28bbccad793bac4bf",
    "entries": 111
+  },
+  {
+   "table": "condition-overload",
+   "page": "Condition Overload (Mechanic)",
+   "url": "https://wiki.warframe.com/w/Condition_Overload_(Mechanic)?action=raw",
+   "readAt": 1796529805935,
+   "sha256": "9b3c1596b260bd3fb360731c72c20eb6127b703777347c236ee1bf6eeef4d2c2",
+   "entries": 201
+  },
+  {
+   "table": "nightwave-acts-names",
+   "page": "WFCD warframe-worldstate-data, data/languages.json (MIT)",
+   "url": "https://raw.githubusercontent.com/WFCD/warframe-worldstate-data/master/data/languages.json",
+   "readAt": 1796532035116,
+   "entries": 245
+  },
+  {
+   "table": "conclave",
+   "page": "Module:Mods/data",
+   "url": "https://wiki.warframe.com/w/Module:Mods/data?action=raw",
+   "readAt": 1796538701457,
+   "sha256": "2ad564f39089928e98a34bec3ad207bb7d0515f7da05d6d3f21d0f5f23d1502b",
+   "entries": 155
   }
  ],
  "warnings": [

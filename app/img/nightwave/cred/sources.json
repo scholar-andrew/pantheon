@@ -1,0 +1,34 @@
+{
+ "_licence": "Game art (c) Digital Extremes: the Nightwave Cred Offerings' category filters, cut from captures of the running game (2026-12-06) and made white on transparent for use as masks; Pantheon is free and non-commercial.",
+ "source": "captures of the game, pantheon-notes/design/tabs-compare/cred-0-all.png and cred-1-mods.png",
+ "files": {
+  "all.png": {
+   "bytes": 481,
+   "sha256": "b6157cb3f3ec6c17f045b3251763f90eb174e36fba15f855a3a02043598688f1"
+  },
+  "appearance.png": {
+   "bytes": 702,
+   "sha256": "b7ab497ade4f641d282d6525e57255c1d0e86334b3d79a2e5c1a043946064608"
+  },
+  "artifacts.png": {
+   "bytes": 567,
+   "sha256": "536dc42ae63ee05e0c6d01919d8b8dba47afe56f3fc1e151532a8ea06733d836"
+  },
+  "decorations.png": {
+   "bytes": 427,
+   "sha256": "ad37d27c7489b73107bbdd61f9ed3116839298b969c232cd22546d5284531dee"
+  },
+  "misc.png": {
+   "bytes": 640,
+   "sha256": "8717fb353b26c9cdbd85da5b53b08e98737b4419ca54bfcafd5a279b469e0014"
+  },
+  "mods.png": {
+   "bytes": 492,
+   "sha256": "4c1a863a6f9bbce0650de5e1241b21d25c6b6bbd4cef5ccb6044c19bd343ca7b"
+  },
+  "weapons.png": {
+   "bytes": 592,
+   "sha256": "adc7f9e4de213549eada388c55ef43dfdfa0f861def873aa2a4911bf8f8f0197"
+  }
+ }
+}

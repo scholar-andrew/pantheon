@@ -1,6 +1,6 @@
 {
  "_licence": "Game art (c) Digital Extremes. Wiki copies from the WARFRAME Wiki (wiki.warframe.com); crests by way of WFCD genesis-assets (github.com/WFCD/genesis-assets). Shipped as Pantheon's core UI symbols; Pantheon is free and non-commercial.",
- "readAt": 1795736317618,
+ "readAt": 1796542314270,
  "files": {
   "arcane-common.png": {
    "source": "WARFRAME Wiki, File:ArcaneBackgroundCommon.png",
@@ -786,6 +786,305 @@
    "source": "Cut from the game's own screen (its notices icon in the top-right strip, the Foundry's 'Item Ready To Claim' glyph), s57, 2026-12-05",
    "bytes": 547,
    "sha256": "0ab213bd8399c78f28078e02785420dbf7f4a40d36aa9734332540de5bc1bd73"
+  },
+  "mod-antiquecommon-frame.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Evir-TiMod.png, File:Hayan-DaborMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/Evir-TiMod.png",
+   "bytes": 86656,
+   "sha256": "ebbd8021d1e90847ce715a657cd38af44fec34d234a46d3eb46b79e6a5a18c08"
+  },
+  "mod-antiquecommon-frametop.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Evir-TiMod.png, File:Hayan-DaborMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/Evir-TiMod.png",
+   "bytes": 26531,
+   "sha256": "638710d7afad66ae98cae758eeb75a36da62f4c200ccd2101ad9a0059d97afab"
+  },
+  "mod-antiquecommon-framebottom.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Evir-TiMod.png, File:Hayan-DaborMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/Evir-TiMod.png",
+   "bytes": 21881,
+   "sha256": "b35153eda207cb2503d7948cce502c658404701449cb9c9904faca198ec70a96"
+  },
+  "mod-antiquecommon-background.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Evir-TiMod.png, File:Hayan-DaborMod.png (their text panel's edge colour, as one fill; s57)",
+   "url": "https://wiki.warframe.com/images/Evir-TiMod.png",
+   "bytes": 158,
+   "sha256": "1094bc3f144ce4f471c9ee000bb40ea4944f8aefd18f7de32ab538cf742df3b3"
+  },
+  "mod-antiqueuncommon-frame.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Da-RenMod.png, File:Kaal-zidiMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/Da-RenMod.png",
+   "bytes": 84627,
+   "sha256": "973ce254f83857bf960d025b15f26f8d35de0ce0b155f7a5a4bb4338842c952d"
+  },
+  "mod-antiqueuncommon-frametop.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Da-RenMod.png, File:Kaal-zidiMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/Da-RenMod.png",
+   "bytes": 26337,
+   "sha256": "dbd67450d700bea7a87fbc77929ed2b5b79d15370b5a357dcc9689cdd35ad09e"
+  },
+  "mod-antiqueuncommon-framebottom.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Da-RenMod.png, File:Kaal-zidiMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/Da-RenMod.png",
+   "bytes": 23161,
+   "sha256": "c4340758b62c31a28f39b96f2ab45562aaf75b2f24ba902d8bc22e7ce25b0094"
+  },
+  "mod-antiqueuncommon-background.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Da-RenMod.png, File:Kaal-zidiMod.png (their text panel's edge colour, as one fill; s57)",
+   "url": "https://wiki.warframe.com/images/Da-RenMod.png",
+   "bytes": 159,
+   "sha256": "9e206ffd48a6fa02b19c378b912bee34ef82d04867b852ee410242c0f1dd05db"
+  },
+  "mod-antiquerare-frame.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Empazu-SholMod.png, File:EstiVel-IkhaMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/Empazu-SholMod.png",
+   "bytes": 72870,
+   "sha256": "bbc76d9736133b20860205caa203e417e94ee1f767ef83ceadae2ff002365998"
+  },
+  "mod-antiquerare-frametop.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Empazu-SholMod.png, File:EstiVel-IkhaMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/Empazu-SholMod.png",
+   "bytes": 23045,
+   "sha256": "bf1c5279d2b60ba4683b32d112bd25357509b98852609f4ce2cf1702f08f11e3"
+  },
+  "mod-antiquerare-framebottom.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Empazu-SholMod.png, File:EstiVel-IkhaMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/Empazu-SholMod.png",
+   "bytes": 20652,
+   "sha256": "c9d1b04db6a825fac001635cb72ee4ac913b5eee16055356a371c306e81942f5"
+  },
+  "mod-antiquerare-background.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Empazu-SholMod.png, File:EstiVel-IkhaMod.png (their text panel's edge colour, as one fill; s57)",
+   "url": "https://wiki.warframe.com/images/Empazu-SholMod.png",
+   "bytes": 160,
+   "sha256": "5315e6c5b0bbfbc8e012a8227c6cc30d0a522dcc9cd20a8408d1f2c9a136ae32"
+  },
+  "mod-tome-frame.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:FassCanticleMod.png, File:JahuCanticleMod.png, File:LohkCanticleMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/FassCanticleMod.png",
+   "bytes": 63021,
+   "sha256": "a2fce9b40bdc80cebc5cc13ea23fd2c0de08a4ac6db12faa0a3b764c4c7992ca"
+  },
+  "mod-tome-frametop.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:FassCanticleMod.png, File:JahuCanticleMod.png, File:LohkCanticleMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/FassCanticleMod.png",
+   "bytes": 25185,
+   "sha256": "07bdfe91efb75eaa32490b77df5d8c7026d3e1dbf943ad9784cca55633fbaa8b"
+  },
+  "mod-tome-framebottom.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:FassCanticleMod.png, File:JahuCanticleMod.png, File:LohkCanticleMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/FassCanticleMod.png",
+   "bytes": 17614,
+   "sha256": "e54a9a0bc630911876f0264b26ebb8b8810a532bbdc0e759ce2d36212013da3d"
+  },
+  "mod-tome-background.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:FassCanticleMod.png, File:JahuCanticleMod.png, File:LohkCanticleMod.png (their text panel's edge colour, as one fill; s57)",
+   "url": "https://wiki.warframe.com/images/FassCanticleMod.png",
+   "bytes": 158,
+   "sha256": "d741e1519db3f9f5fb9934003cfdc203cf75124efbc6634d817b2f6ab5456e84"
+  },
+  "mod-potency-frame.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:ImmunoShieldMod.png, File:InstantSecureMod.png, File:TurboProtectMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/ImmunoShieldMod.png",
+   "bytes": 62359,
+   "sha256": "e33babf98c1d3f8de9bc0f824ff036737863245401f0c5c9b8712274a23377b5"
+  },
+  "mod-potency-frametop.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:ImmunoShieldMod.png, File:InstantSecureMod.png, File:TurboProtectMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/ImmunoShieldMod.png",
+   "bytes": 21274,
+   "sha256": "0c63a31f4605c9a0b64b3452b19d555e85dde8b391b4ca1323485991ddcf3343"
+  },
+  "mod-potency-framebottom.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:ImmunoShieldMod.png, File:InstantSecureMod.png, File:TurboProtectMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/ImmunoShieldMod.png",
+   "bytes": 25121,
+   "sha256": "9a02d134afea27b65530c31023e9da90dc626ee29ce63eecb3bdd6009d92748d"
+  },
+  "mod-potency-background.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:ImmunoShieldMod.png, File:InstantSecureMod.png, File:TurboProtectMod.png (their text panel's edge colour, as one fill; s57)",
+   "url": "https://wiki.warframe.com/images/ImmunoShieldMod.png",
+   "bytes": 159,
+   "sha256": "e4175010b8a910c383bd80080fbaf4aa4414d8e76b96d1b2ae5098ebd760e5eb"
+  },
+  "mod-antivirus-frame.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Anti-VMod.png, File:ByteRyteMod.png, File:WormAwayMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/Anti-VMod.png",
+   "bytes": 53547,
+   "sha256": "ab2bca3940355a00945b122296b97dc6ff05b3ed86b494d659f0af91b28a8914"
+  },
+  "mod-antivirus-frametop.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Anti-VMod.png, File:ByteRyteMod.png, File:WormAwayMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/Anti-VMod.png",
+   "bytes": 18756,
+   "sha256": "e27c6daeba9ac02a4d90fb6a2d5bca5ce3c777f45bb2af0cd0827d8bf94f6a17"
+  },
+  "mod-antivirus-framebottom.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Anti-VMod.png, File:ByteRyteMod.png, File:WormAwayMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/Anti-VMod.png",
+   "bytes": 17904,
+   "sha256": "60a14dcaa188f5df89e06fa7ae2f40584011b938c28862b2f69705543176353e"
+  },
+  "mod-antivirus-background.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:Anti-VMod.png, File:ByteRyteMod.png, File:WormAwayMod.png (their text panel's edge colour, as one fill; s57)",
+   "url": "https://wiki.warframe.com/images/Anti-VMod.png",
+   "bytes": 162,
+   "sha256": "adece7f45a4d4aa710261061326c37992e53e1ce63bb4d13d1edeff2654d51eb"
+  },
+  "mod-requiem-frame.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:FassMod.png, File:LohkMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/FassMod.png",
+   "bytes": 66656,
+   "sha256": "78a90360456eb65e9dc60f841a21ac9a61dd237a3051125b6c851c3c30af8090"
+  },
+  "mod-requiem-frametop.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:FassMod.png, File:LohkMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/FassMod.png",
+   "bytes": 23832,
+   "sha256": "07c4c7485280b0dbb8e46805538945ed8d788bf3d5c7ab2f4b9f6001f0b9653e"
+  },
+  "mod-requiem-framebottom.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:FassMod.png, File:LohkMod.png (the frame outside its art and text: the cards' median; s57)",
+   "url": "https://wiki.warframe.com/images/FassMod.png",
+   "bytes": 18683,
+   "sha256": "404f6259f5c9a31f2a08026c3a003721f039be6657c477973b89e4efb1c82ef1"
+  },
+  "mod-requiem-background.png": {
+   "source": "cut from the WARFRAME Wiki's card pictures File:FassMod.png, File:LohkMod.png (their text panel's edge colour, as one fill; s57)",
+   "url": "https://wiki.warframe.com/images/FassMod.png",
+   "bytes": 157,
+   "sha256": "4b0356f8bc8baae7b5ffa1f90bf776a5b19f90dbb2bcd906cac594e26627c167"
+  },
+  "mod-avionicbronze-frametop.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/AvionicBronzeFrameTop.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/AvionicBronzeFrameTop.png",
+   "bytes": 27499,
+   "sha256": "08913413b2cee73cc2f759bc4b8814c7d74c25c329451ad2e1d1b9b262f56ade"
+  },
+  "mod-avionicbronze-framebottom.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/AvionicBronzeFrameBottom.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/AvionicBronzeFrameBottom.png",
+   "bytes": 30413,
+   "sha256": "b784a79e23f5b3cfa986c876ede8eeac2fc18ce5bc3cda13e6f6ca8cd3f0a52a"
+  },
+  "mod-avionicsilver-frametop.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/AvionicSilverFrameTop.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/AvionicSilverFrameTop.png",
+   "bytes": 27299,
+   "sha256": "02db42b93833de344f80d5106184a95d647e55e918f90a3800ecc40dda0e398b"
+  },
+  "mod-avionicsilver-framebottom.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/AvionicSilverFrameBottom.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/AvionicSilverFrameBottom.png",
+   "bytes": 29895,
+   "sha256": "d6cb272909943dbe54b56781ba9cb4b3c2931ab108d6efd8f9b2522adb04761b"
+  },
+  "mod-avionicgold-frametop.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/AvionicGoldFrameTop.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/AvionicGoldFrameTop.png",
+   "bytes": 27467,
+   "sha256": "cdd016a75d151fc05347e3f6ae29a21709ba813b0eec6e904af35f2b7f2f9c93"
+  },
+  "mod-avionicgold-framebottom.png": {
+   "source": "WFCD genesis-assets, img/mod_assets/AvionicGoldFrameBottom.png",
+   "url": "https://raw.githubusercontent.com/WFCD/genesis-assets/HEAD/img/mod_assets/AvionicGoldFrameBottom.png",
+   "bytes": 30522,
+   "sha256": "964f70f81d6ab218d518d2989596cfdb3d5dd172a5e5513047f3230eec6d174d"
+  },
+  "mod-header-amar.png": {
+   "source": "WARFRAME Wiki, File:Amar'sSetIcon.png",
+   "url": "https://wiki.warframe.com/images/Amar%27sSetIcon.png",
+   "bytes": 9352,
+   "sha256": "4af6db52e23c9f069e769b4fad2d4eb42f2b52457a37217d55216fcbd48c96f0"
+  },
+  "mod-header-boreal.png": {
+   "source": "WARFRAME Wiki, File:Boreal'sSetIcon.png",
+   "url": "https://wiki.warframe.com/images/Boreal%27sSetIcon.png",
+   "bytes": 9295,
+   "sha256": "4f3997f441a1b10ea2996d46c9a797e9a7efb90fa68df64b20b03a038de6af22"
+  },
+  "mod-header-nira.png": {
+   "source": "WARFRAME Wiki, File:Nira'sSetIcon.png",
+   "url": "https://wiki.warframe.com/images/Nira%27sSetIcon.png",
+   "bytes": 9171,
+   "sha256": "6521e80ae980db05f552aa96166ae273649897059cd8444ccf521af338a31e9f"
+  },
+  "arcane-antique-StatusChanceOnUltimateHit.png": {
+   "source": "WARFRAME Wiki, File:Zid-AnAsheir.png",
+   "url": "https://wiki.warframe.com/images/Zid-AnAsheir.png",
+   "bytes": 143926,
+   "sha256": "e7ae56fc000e91b02620fc2845be7b97610a79bbd690996cf1f5bf7101b2c1b4"
+  },
+  "arcane-antique-AmmoEfficencyDuringUltimate.png": {
+   "source": "WARFRAME Wiki, File:Zid-AnHaras.png",
+   "url": "https://wiki.warframe.com/images/Zid-AnHaras.png",
+   "bytes": 147700,
+   "sha256": "6a9c2b0ad523d2f432f7a3ebc88a1e9cf761fa59f64f844d83af07d3a59a08d6"
+  },
+  "arcane-antique-VoidSlingsOverguardStrip.png": {
+   "source": "WARFRAME Wiki, File:Zid-AnOsbok.png",
+   "url": "https://wiki.warframe.com/images/Zid-AnOsbok.png",
+   "bytes": 150104,
+   "sha256": "78992c11c0aba26094cbdf0defb1c01a5b29465853dbf529e61e649cadea5671"
+  },
+  "arcane-antique-UltimateInvisibilty.png": {
+   "source": "WARFRAME Wiki, File:Zid-AnSek-Eel.png",
+   "url": "https://wiki.warframe.com/images/Zid-AnSek-Eel.png",
+   "bytes": 157444,
+   "sha256": "3f2f585384938ad7980a9f5b78bcec267863cb10e419b5cc21606da9863ab936"
+  },
+  "arcane-antique-HeatStatusProcOnUltimateKill.png": {
+   "source": "WARFRAME Wiki, File:Zid-AnUskos.png",
+   "url": "https://wiki.warframe.com/images/Zid-AnUskos.png",
+   "bytes": 141924,
+   "sha256": "d6e6c084fbce4370ff424778add65fcc9cd3a2c7861f0042cfce0c7ba7a33844"
+  },
+  "tray-aura.png": {
+   "source": "cut from a capture of the game's upgrade screen (its mod filter icon), made white on transparent for use as a mask (s57)",
+   "bytes": 697,
+   "sha256": "3edf5d70c9590cfbc931f95d3fcad4ce73a1c8e7f43cab4d705a30d99e4525bb"
+  },
+  "tray-augment.png": {
+   "source": "cut from a capture of the game's upgrade screen (its mod filter icon), made white on transparent for use as a mask (s57)",
+   "bytes": 494,
+   "sha256": "20da60681c22c1f25ea4b05536a74558308533f96608c329fab17bfee71acdcb"
+  },
+  "tray-exilus.png": {
+   "source": "cut from a capture of the game's upgrade screen (its mod filter icon), made white on transparent for use as a mask (s57)",
+   "bytes": 525,
+   "sha256": "d8ba454b28b3232b942fe956860bca0e2292a030686337c4bb4c9b02abe721c1"
+  },
+  "tray-riven.png": {
+   "source": "cut from a capture of the game's upgrade screen (its mod filter icon), made white on transparent for use as a mask (s57)",
+   "bytes": 588,
+   "sha256": "18ec3318a862efabc74d22976d46969c7119e0bef5600e9b83b3b40b1a5a44e8"
+  },
+  "stat-lock.svg": {
+   "source": "drawn for Pantheon (s57): the padlock the game puts before a spliced Riven stat (as on the wiki's File:SplicedRivenExample.png)",
+   "bytes": 309,
+   "sha256": "8b10574ccfb982a864dcaedff066426ad78380002e3c6c7775ce0dddf0e1123c"
+  },
+  "riven-card-frame.png": {
+   "source": "the game's Riven card frame: WARFRAME Wiki, File:RifleRivenMod.png (the veiled Rifle Riven card), its window, \"???\" and rank stars taken out, the crest from File:RivenFrameTop.png (s57)",
+   "url": "https://wiki.warframe.com/images/RifleRivenMod.png",
+   "bytes": 29046,
+   "sha256": "5a08a708019e11f33755f2886153e7573883725a60e2678eb458587f64bd778c"
+  },
+  "riven-card-compact.png": {
+   "source": "riven-card-frame.png folded as the game's Mods grid shows a Riven: its top, a little of its walls and its bottom (s57)",
+   "bytes": 19156,
+   "sha256": "605811c27bdb02777d6de6964bc33999792963493452d1783c43397db8de6737"
+  },
+  "riven-ice.png": {
+   "source": "the ice of a spliced Riven: keyed by colour from WARFRAME Wiki, File:SplicedRivenExample.png, mapped onto riven-card-frame.png (s57)",
+   "url": "https://wiki.warframe.com/images/SplicedRivenExample.png",
+   "bytes": 22153,
+   "sha256": "523e2919355267935825b983983c50492f2316e5aad9dd8c2ff7f8ea7f15330d"
+  },
+  "riven-ice-compact.png": {
+   "source": "riven-ice.png folded as riven-card-compact.png (s57)",
+   "bytes": 15623,
+   "sha256": "624265219455c0e1a4031734d854ee5969022f206e6151f32818e560bfce442e"
   }
  },
  "missing": [

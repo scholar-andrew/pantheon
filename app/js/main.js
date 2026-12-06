@@ -52,10 +52,12 @@ function applyTheme() {
   const theme = THEMES.find(t => t.id === userSettings.theme) || THEMES[0];
   document.documentElement.dataset.theme = theme.id;
   document.documentElement.dataset.motion = userSettings.motion;
+  // (s57) The re-created game screens in the game's colours or the theme's (app/css/game-themed.css).
+  document.documentElement.dataset.gameLook = userSettings.gameLook === 'theme' ? 'theme' : 'game';
   const icon = ICONS.find(i => i.id === userSettings.icon) || ICONS[0];
   const favicon = document.getElementById('favicon');
   if (favicon && !favicon.href.endsWith('/icons/pantheon-' + icon.id + '.ico')) favicon.href = '/icons/pantheon-' + icon.id + '.ico';
-  try { localStorage.setItem('pantheon.look', JSON.stringify({ theme: theme.id, motion: userSettings.motion, icon: icon.id })); } catch (e) { /* storage unavailable */ }
+  try { localStorage.setItem('pantheon.look', JSON.stringify({ theme: theme.id, motion: userSettings.motion, icon: icon.id, gameLook: userSettings.gameLook === 'theme' ? 'theme' : 'game' })); } catch (e) { /* storage unavailable */ }
   // Decoration is fixed markup from THEMES above (no user text), so innerHTML is safe here.
   const fx = document.getElementById('fx');
   fx.innerHTML = theme.decor;
@@ -129,6 +131,12 @@ function renderSettings() {
       el('span', { class: 'name' }, t.name), el('span', { class: 'about' }, t.about), chips));
   }
   const motionRow = el('div', { class: 'choice-row', role: 'radiogroup', 'aria-label': 'Background motion' });
+  // (s57, the owner: "Make an option in settings for all of the re-created menus to match Pantheon's themes")
+  const gameLookRow = el('div', { class: 'choice-row', role: 'radiogroup', 'aria-label': 'Re-created game screens' });
+  for (const [id, name] of [['game', 'As in the game'], ['theme', 'In this theme']]) {
+    const on = (userSettings.gameLook === 'theme' ? 'theme' : 'game') === id;
+    gameLookRow.append(el('button', { class: 'btn ' + (on ? 'btn-main' : 'btn-secondary'), type: 'button', role: 'radio', 'aria-checked': String(on), onclick: () => saveSettings({ gameLook: id }) }, name));
+  }
   for (const m of MOTION) {
     motionRow.append(el('button', { class: 'btn ' + (m.id === userSettings.motion ? 'btn-main' : 'btn-secondary'), type: 'button', role: 'radio', 'aria-checked': String(m.id === userSettings.motion), onclick: () => saveSettings({ motion: m.id }) }, m.name));
   }
@@ -139,6 +147,8 @@ function renderSettings() {
       el('section', { class: 'section' }, el('h2', {}, 'Theme'), el('p', { class: 'dim' }, 'One look for every page.'), themeGrid),
       el('section', { class: 'section' }, el('h2', {}, 'Background motion'),
         el('p', { class: 'dim' }, 'Drifting dust, halos and light. "Follow Windows" turns it off when Windows\' reduce-motion setting is on.'), motionRow),
+      el('section', { class: 'section' }, el('h2', {}, 'Re-created game screens'),
+        el('p', { class: 'dim' }, 'The screens Pantheon draws as the game does (the Helminth and Archon Shards, Nightwave, the Foundry and Void Relics, the 1999 calendar, the Focus tree, the Plexus, the upgrade bench and its questions): in the game\'s own colours, or in this theme\'s. Their layout stays the game\'s either way; greens and reds keep their meaning.'), gameLookRow),
       renderIconAndShortcuts()] },
     { id: 'window', label: 'Window', draw: () => [renderOwnWindow()] },
     { id: 'data', label: 'Data and sites', draw: () => [renderKeepRules(), renderWikiData(), renderOutsideSites()] },
@@ -150,7 +160,7 @@ function renderSettings() {
   // Every switch at a glance: a tile each, on or off, that opens its tab and goes to its section.
   const theme = THEMES.find(t => t.id === userSettings.theme), motion = MOTION.find(m => m.id === userSettings.motion);
   const tiles = [
-    ['Theme', theme ? theme.name : '—', null, 'look', 'Theme'], ['Background motion', motion ? motion.name : '—', null, 'look', 'Background motion'],
+    ['Theme', theme ? theme.name : '—', null, 'look', 'Theme'], ['Background motion', motion ? motion.name : '—', null, 'look', 'Background motion'], ['Re-created game screens', userSettings.gameLook === 'theme' ? 'In this theme' : 'As in the game', null, 'look', 'Re-created game screens'],
     ['Own window', null, userSettings.ownWindow === 'on', 'window', 'Window'], ['Keep running when closed', null, userSettings.keepRunning === 'on', 'window', 'Window'],
     ['Things to keep', String(typeof PantheonGuard !== 'undefined' && PantheonGuard.keepList ? PantheonGuard.keepList(userSettings.keep).length : 0), null, 'data', 'Things to keep'],
     ['WARFRAME Wiki reading', null, userSettings.wikiData !== 'off', 'data', 'WARFRAME Wiki'], ['Trade prices', null, userSettings.marketPrices !== 'off', 'data', 'Trade prices'],
@@ -697,6 +707,14 @@ async function loadWiki() {
     try { if (typeof PantheonWeapon !== 'undefined' && PantheonWeapon.useFinishers) PantheonWeapon.useFinishers(await get('finishers.json')); } catch (e) { /* the finisher cards say so */ }
     // (s53) A gun's charge time and the rounds a shot uses, from the wiki's weapon table; optional.
     try { if (typeof PantheonWeapon !== 'undefined' && PantheonWeapon.useRateFacts) PantheonWeapon.useRateFacts(await get('weapon-rates.json')); } catch (e) { /* the arsenal's rate is used */ }
+    // (s57) The Nightwave acts' names, words, targets and standing from the wiki, for when DE's export is missing; optional.
+    try { if (typeof kairosWikiActs !== 'undefined') kairosWikiActs = await get('nightwave-acts.json'); } catch (e) { /* the acts show their game ids */ }
+    // (s57) How Condition Overload-style bonuses apply, attack by attack (the wiki's catalog); optional: without it every
+    // attack adds the bonus beside the damage mods, the page's rule for an attack it does not list.
+    try { if (typeof PantheonWeapon !== 'undefined' && PantheonWeapon.useConditionOverload) PantheonWeapon.useConditionOverload(await get('condition-overload.json')); } catch (e) { /* every attack adds */ }
+    // (s57) Which mods Conclave takes, both modes or Conclave only (the wiki's mod data), for the Mods screen's GAME MODE
+    // and its marks; optional: without it DE's /PvPMods/ folder stands for Conclave's mods.
+    try { if (typeof gmUseConclave === 'function') gmUseConclave(await get('conclave.json')); } catch (e) { /* the folder rule */ }
     // (s54) What the wiki changed since Pantheon's hand-written maths was last gone over
     // (tools/data/compare_wiki_tables.py writes it after the wiki tables are read again); optional.
     let changes = null;
@@ -1295,11 +1313,9 @@ function renderMuninn() {
     return box;
   };
   tab.resources.push(listSection('Resources', account.resources, ['Name', 'Count'], r => el('tr', {}, el('td', {}, r.name), el('td', {}, r.count.toLocaleString())), 'Filter resources'));
-  tab.mods.push(listSection('Mods and arcanes', account.mods, ['Name', 'Type', 'Copies', 'Best rank'], m => el('tr', {}, el('td', {}, m.name), el('td', {}, m.kind), el('td', {}, String(m.copies)), el('td', {}, String(m.bestRank))), 'Filter mods and arcanes'));
-  tab.mods.push(listSection('Rivens', account.rivens, ['Weapon', 'Rank', 'Rerolls', 'Stats (how good each roll is)'], r => el('tr', {},
-    el('td', {}, r.veiled ? 'Veiled ' + r.type + ' riven' + (r.challenge ? ' (' + r.challenge.progress + '/' + r.challenge.required + ')' : '') : (r.weapon || r.type)),
-    el('td', {}, r.rank == null ? '' : String(r.rank)), el('td', {}, r.rerolls == null ? '' : String(r.rerolls)),
-    el('td', {}, r.buffs.map(b => '+' + b.tag + ' ' + b.roll + '%').concat(r.curses.map(c => '−' + c.tag + ' ' + c.roll + '%')).join(', '))), 'Filter rivens'));
+  // (s57) Mods and Rivens is the game's INVENTORY / MODS screen (app/js/game-mods.js); arcanes, which the game keeps on
+  // a screen of their own, are listed under it.
+  tab.mods.push(listSection('Arcanes', account.mods.filter(m => m.kind === 'Arcane'), ['Name', 'Copies', 'Best rank'], m => el('tr', {}, el('td', {}, m.name), el('td', {}, String(m.copies)), el('td', {}, String(m.bestRank))), 'Filter arcanes'));
   tab.standing.push(listSection('Standing', s.standing, ['Syndicate', 'Rank', 'Standing'], x => el('tr', {}, el('td', {}, x.name), el('td', {}, String(x.rank ?? '')), el('td', {}, x.standing.toLocaleString())), 'Filter syndicates'));
   tab.standing.push(listSection('Intrinsics', s.intrinsics, ['Class', 'Rank'], x => el('tr', {}, el('td', {}, x.name), el('td', {}, String(x.rank))), 'Filter intrinsics'));
   // How the account is loaded (the bar under the title) belongs to the Overview.
@@ -1307,7 +1323,7 @@ function renderMuninn() {
   parts.push(subTabs('muninn', [
     { id: 'overview', label: 'Overview', draw: () => tab.overview },
     { id: 'arsenal', label: 'Arsenal', count: account.arsenal.length, draw: () => tab.arsenal },
-    { id: 'mods', label: 'Mods and Rivens', draw: () => tab.mods },
+    { id: 'mods', label: 'Mods and Rivens', draw: () => (typeof modsScreen === 'function' ? [modsScreen(() => show('muninn'))] : []).concat(tab.mods) },
     { id: 'resources', label: 'Resources', draw: () => tab.resources },
     // (s57, Plan 36) The game's Foundry and Void Relics screens, as seen in the running game (app/js/game-screens.js).
     { id: 'foundry', label: 'Foundry', draw: () => typeof foundryScreen === 'function' ? [foundryScreen(() => show('muninn'))] : [] },

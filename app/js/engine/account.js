@@ -56,6 +56,10 @@
   // their internal name ("TnBayonetMeleeWeapon"). The names are the game's own for the thing, with a word in
   // brackets where two things share one.
   const EXTRA_NAMES = {
+    // (s57) the Tektolyst Artifacts' arcanes (the wiki's arcane data, InternalName -> name)
+    '/Lotus/Upgrades/CosmeticEnhancers/Antiques/StatusChanceOnUltimateHit': 'Zid-An Asheir', '/Lotus/Upgrades/CosmeticEnhancers/Antiques/AmmoEfficencyDuringUltimate': 'Zid-An Haras',
+    '/Lotus/Upgrades/CosmeticEnhancers/Antiques/VoidSlingsOverguardStrip': 'Zid-An Osbok', '/Lotus/Upgrades/CosmeticEnhancers/Antiques/UltimateInvisibilty': 'Zid-An Sek-Eel',
+    '/Lotus/Upgrades/CosmeticEnhancers/Antiques/HeatStatusProcOnUltimateKill': 'Zid-An Uskos',
     '/Lotus/Weapons/Tenno/Bayonet/TnBayonetMeleeWeapon': 'Vinquibus (melee)',
     '/Lotus/Powersuits/Yareli/BoardSuit': 'Merulina', '/Lotus/Powersuits/Temple/ExaltedGuitar': 'Lizzie', '/Lotus/Powersuits/Wraith/SevagothShadowPrime': 'Sevagoth Prime\'s Shadow',
     '/Lotus/Types/Vehicles/Motorcycle/MotorcyclePowerSuit': 'Atomicycle',
@@ -409,11 +413,36 @@
   function upgrades(inv, names) {
     const mods = new Map();
     const rivens = [];
-    const add = (type, rank, count) => {
+    // (s57) added: when the newest copy at each rank was got (unix seconds, the first 8 hex digits of its ItemId or of
+    // the stack's LastAdded id): the game's SORT BY RECENT, newest first. groups: the cards the game's Mods screen
+    // shows for the mod: the unranked stack (RawUpgrades) and, apart from it, the copies with their own ItemId at each
+    // rank (seen in the game's Mods screen, 2026-12-06), and an unranked copy fitted in a build (below):
+    // [{ rank, count, added, stack, installed }].
+    const added = (id) => { const h = String((id && (id.$oid || id.$id)) || id || ''); return /^[0-9a-f]{8}/i.test(h) ? parseInt(h.slice(0, 8), 16) : 0; };
+    // (s57) The copies the game marks installed (a mark under the card, the owner: "that copy of that mod is installed"):
+    // the ItemIds and game paths any build uses (Configs[].Upgrades, any item). Each is a card of its own, a ranked copy
+    // (its ItemId) or an unranked one (the build names it by path; it stays in the RawUpgrades stack). Checked on
+    // 2026-12-06 on four mods against the game. Not explained: of two maxed copies of one mod, both in many builds by
+    // the file, the game marked one (it is not the loadout in use).
+    const usedIds = new Set(), usedPaths = new Set();
+    for (const list of Object.values(inv)) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) for (const c of (item && Array.isArray(item.Configs) ? item.Configs : [])) {
+        for (const ref of (c && Array.isArray(c.Upgrades) ? c.Upgrades : [])) {
+          if (typeof ref !== 'string' || !ref) continue;
+          if (/^\/Lotus\//.test(ref)) usedPaths.add(ref); else usedIds.add(ref);
+        }
+      }
+    }
+    const add = (type, rank, count, when, stack, installed) => {
       const isArcane = /\/CosmeticEnhancers\/(?!Peculiars\/)/.test(type);
-      if (!mods.has(type)) mods.set(type, { type, name: names.label(type), kind: isArcane ? 'Arcane' : 'Mod', ranks: {} });
+      if (!mods.has(type)) mods.set(type, { type, name: names.label(type), kind: isArcane ? 'Arcane' : 'Mod', ranks: {}, added: {}, groups: [] });
       const m = mods.get(type);
       m.ranks[rank] = (m.ranks[rank] || 0) + count;
+      if (when > (m.added[rank] || 0)) m.added[rank] = when;
+      let g = m.groups.find(x => x.rank === rank && x.stack === !!stack && !!x.installed === !!installed);
+      if (!g) m.groups.push(g = installed ? { rank, count: 0, added: 0, stack: false, installed: true } : { rank, count: 0, added: 0, stack: !!stack });
+      g.count += count; if (when > g.added) g.added = when;
     };
     for (const u of inv.Upgrades || []) {
       if (!u || !u.ItemType) continue;
@@ -425,23 +454,44 @@
           compat: fp.compat || null, itemType: u.ItemType, id: (u.ItemId && (u.ItemId.$oid || u.ItemId.$id)) || null,
           veiled: !!fp.challenge,
           challenge: fp.challenge ? { progress: fp.challenge.Progress, required: fp.challenge.Required } : null,
-          rank: orNull(fp.lvl), rerolls: orNull(fp.rerolls), mr: orNull(fp.lvlReq), polarity: fp.pol || null,
+          added: added(u.ItemId), rank: orNull(fp.lvl), rerolls: orNull(fp.rerolls), mr: orNull(fp.lvlReq), polarity: fp.pol || null,
           buffs: (fp.buffs || []).map(b => ({ tag: b.Tag, roll: Math.round(100 * Number(b.Value) / ROLL_MAX), u: Number(b.Value) / ROLL_MAX })),
           curses: (fp.curses || []).map(b => ({ tag: b.Tag, roll: Math.round(100 * Number(b.Value) / ROLL_MAX), u: Number(b.Value) / ROLL_MAX }))
         });
         continue;
       }
-      add(u.ItemType, Number(fp.lvl) || 0, 1);
+      const uid = u.ItemId && (u.ItemId.$oid || u.ItemId.$id);
+      add(u.ItemType, Number(fp.lvl) || 0, 1, added(u.ItemId), false, !!uid && usedIds.has(uid));
     }
+    // (s57) Veiled Rivens no challenge has been taken on yet are kept as stacks in RawUpgrades (the game's "Melee Riven
+    // Mod" and its count); only those under way or unveiled are Upgrades. Both are counted, apart from the Rivens list.
+    const veiled = new Map();
     for (const r of inv.RawUpgrades || []) {
-      if (r && r.ItemType && !/\/Randomized\//.test(r.ItemType)) add(r.ItemType, 0, Number(r.ItemCount) || 0);
+      if (!r || !r.ItemType) continue;
+      if (/\/Randomized\//.test(r.ItemType)) {
+        const v = veiled.get(r.ItemType) || { count: 0, added: 0 };
+        v.count += Number(r.ItemCount) || 0; v.added = Math.max(v.added, added(r.LastAdded)); veiled.set(r.ItemType, v);
+        continue;
+      }
+      add(r.ItemType, 0, Number(r.ItemCount) || 0, added(r.LastAdded), true);
+    }
+    // (s57, the owner: the game's mark under a card "means that copy of that mod is installed") An unranked copy fitted
+    // in a build stays in its RawUpgrades stack, and the build's slot names the mod by its path, not an ItemId. The
+    // game shows that copy as a card of its own (a lone "1" beside the stack), once however many builds and
+    // items use it (one copy may be fitted in many). The stack keeps the rest.
+    for (const type of usedPaths) {
+      const m = mods.get(type), st = m && m.groups.find(g => g.stack);
+      if (!st || st.count < 1) continue;
+      st.count -= 1;
+      m.groups.push({ rank: 0, count: 1, added: st.added, stack: false, installed: true });
+      if (!st.count) m.groups.splice(m.groups.indexOf(st), 1);
     }
     const list = [...mods.values()].map(m => {
       const copies = Object.values(m.ranks).reduce((s, n) => s + n, 0);
       const best = Math.max(...Object.keys(m.ranks).map(Number));
       return Object.assign(m, { copies, bestRank: best });
     }).sort((a, b) => a.name.localeCompare(b.name));
-    return { mods: list, rivens };
+    return { mods: list, rivens, veiledRivens: [...veiled].map(([itemType, v]) => ({ itemType, count: v.count, added: v.added })) };
   }
 
   // The Railjack's reactors (session s31): repaired components are CrewShipWeaponSkins entries whose ItemType is
@@ -628,6 +678,11 @@
       boosters: boosters(inv),
       mods: ups.mods,
       rivens: ups.rivens,
+      veiledRivens: ups.veiledRivens,
+      // (s57) How many Rivens the player may hold, as the Mods screen's "RIVEN CAPACITY: held/most": 15, 30 more at Mastery
+      // Rank 30, and the slots bought or given (RandomModBin.Extra) (wiki, Riven Mods, Inventory Slots, read 2026-12-06).
+      // null when the account file has no RandomModBin (one read before Pantheon kept it).
+      rivenCapacity: inv.RandomModBin && typeof inv.RandomModBin === 'object' ? 15 + (Number(inv.PlayerLevel) >= 30 ? 30 : 0) + (Number(inv.RandomModBin.Extra) || 0) : null,
       // For progress (Lugh) and goals (Ganesha): mastery XP per item ever levelled, quests, star chart nodes, and what
       // the Foundry is building (a blueprint id and when it finishes, unix ms).
       progress: {

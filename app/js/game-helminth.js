@@ -14,7 +14,7 @@
 // PantheonBlocks (shards), PantheonFrameStats and PantheonAbilities.buildStats (the stats panel), the catalogue.
 'use strict';
 
-const gameHelminthState = { tab: 'helminth', view: 'infuse', words: '', feedWords: '', feedFilter: null, frame: null, unlocks: false };
+const gameHelminthState = { tab: 'helminth', view: 'infuse', words: '', feedWords: '', feedFilter: null, frame: null, unlocks: false, infuseFilter: null, feedSort: 'count' };
 const GH_IMG = '/img/helminth/';
 const GH_SHARD_EMBLEM = { Crimson: 'crimson', Amber: 'amber', Azure: 'azure', Emerald: 'emerald', Topaz: 'topaz', Violet: 'violet' };
 function ghImg(name, cls) { return el('img', { class: cls || '', src: GH_IMG + name + '.png', alt: '', decoding: 'async' }); }
@@ -303,7 +303,15 @@ function ghUnlocks(h) {
   }
   return box;
 }
-// filters (FEED): { label, buttons } in place of INFUSE's two.
+// A filter button with the game's icon (s57, cut from a capture into app/img/helminth/filters: orange glyphs, the
+// chosen one red), its name on the label over the row while pointed at.
+function ghFilterButton(icon, name, on, label, pick) {
+  const b = el('button', { class: 'gh-filter gh-filter-pic' + (on ? ' on' : ''), type: 'button', title: name, 'aria-label': name, 'aria-pressed': String(on), onclick: pick },
+    el('span', { class: 'gh-filter-icon', 'aria-hidden': 'true', style: '-webkit-mask-image:url(' + icon + ');mask-image:url(' + icon + ')' }));
+  if (label) { b.addEventListener('mouseenter', () => { label.textContent = name.toUpperCase(); }); b.addEventListener('mouseleave', () => { label.textContent = label.dataset.name; }); }
+  return b;
+}
+// filters: { label, buttons } (INFUSE: ALL and INCOMPLETE; FEED: ALL, the six secretions and Sentient Appetite).
 function ghPanelHead(stage, h, filters) {
   stage.append(ghPos(el('div', { class: 'gh-panel' }), 60, 108, 885, 895),
     ghPos(ghImg('metamorphosis', 'gh-meta-pic'), 98, 203, 110, 110),
@@ -313,21 +321,25 @@ function ghPanelHead(stage, h, filters) {
       el('button', { class: 'gh-meta-b gh-unlocks-btn', type: 'button', 'aria-expanded': String(!!gameHelminthState.unlocks), onclick: () => { gameHelminthState.unlocks = !gameHelminthState.unlocks; ghRedrawHead(); } }, 'VIEW UNLOCKS')), 220, 226),
     ghPos(ghImg('eye', 'gh-eye'), 566, 236, 44, 40),
     ghPos(ghSvg('<svg viewBox="0 0 110 80" width="110" height="80"><path d="M0 40 H40 L60 20 H110 M0 40 H40 L60 60 H110 M50 40 H110 M70 10 H100 M70 70 H100" fill="none" stroke="#ff3500" stroke-opacity=".5" stroke-width="1.5"/></svg>'), 612, 218, 110, 80),
-    ghPos(el('div', { class: 'gh-all' }, filters ? filters.label : 'ALL'), 95, 318));
-  if (filters) filters.buttons.forEach((b, i) => stage.append(ghPos(b, 96 + i * 40, 352, 36, 36)));
+    ghPos(filters.labelEl, 95, 318));
+  filters.buttons.forEach((b, i) => stage.append(ghPos(b, 96 + i * 40, 352, 36, 36)));
   if (gameHelminthState.unlocks) stage.append(ghPos(ghUnlocks(h), 70, 318, 580, 640));
-  else stage.append(ghPos(el('span', { class: 'gh-filter on' }, '∞'), 96, 352, 36, 36), ghPos(el('span', { class: 'gh-filter' }, '◈'), 136, 352, 36, 36));
 }
+function ghFilterLabel(name) { const d = el('div', { class: 'gh-all' }, name); d.dataset.name = name; return d; }
 
 function ghInfuse(stage, redraw) {
   const s = gameHelminthState, h = account.summary.helminth || {};
-  ghPanelHead(stage, h);
+  // (s57, seen in the game) ALL, and INCOMPLETE: the abilities not unlocked yet (their Warframes not subsumed)
+  const infLabel = ghFilterLabel(s.infuseFilter === 'incomplete' ? 'INCOMPLETE' : 'ALL');
+  ghPanelHead(stage, h, { labelEl: infLabel, buttons: [
+    ghFilterButton('/img/mods/tabs/all.png', 'All', s.infuseFilter !== 'incomplete', infLabel, () => { s.infuseFilter = null; redraw(); }),
+    ghFilterButton('/img/helminth/filters/incomplete.png', 'Incomplete', s.infuseFilter === 'incomplete', infLabel, () => { s.infuseFilter = 'incomplete'; redraw(); })] });
   const list = typeof PantheonAbilities !== 'undefined' && typeof wiki !== 'undefined' && wiki && wiki.abilities ? PantheonAbilities.helminth(wiki.abilities) : [];
   const g = PantheonScreens.helminthGrid(list, h.subsumed, account.arsenal);
   const grid = ghPos(el('div', { class: 'gh-grid', role: 'list', 'aria-label': 'Helminth abilities' }), 98, 450, 790, 530);
   const draw = () => {
     const w = s.words.toLowerCase().trim();
-    grid.replaceChildren(...g.list.filter(a => !w || (a.name + ' ' + a.frame).toLowerCase().includes(w)).map(a => el('div', { class: 'gh-tile' + (a.unlocked ? '' : ' locked') + (a.infusedIn.length ? ' infused' : ''), role: 'listitem', tabindex: '0',
+    grid.replaceChildren(...g.list.filter(a => (s.infuseFilter !== 'incomplete' || !a.unlocked) && (!w || (a.name + ' ' + a.frame).toLowerCase().includes(w))).map(a => el('div', { class: 'gh-tile' + (a.unlocked ? '' : ' locked') + (a.infusedIn.length ? ' infused' : ''), role: 'listitem', tabindex: '0',
       title: a.name.toUpperCase() + (a.frame && a.frame !== 'Helminth' ? ' (' + a.frame + ')' : ' (the Helminth\'s own)') + (a.description ? '\n' + a.description : '') + (a.cost != null ? '\nEnergy ' + a.cost : '')
         + (a.augments.length ? '\nAugments: ' + a.augments.join(', ') : '') + (a.unlocked ? '' : '\nNot unlocked: subsume ' + a.frame + '.') + (a.infusedIn.length ? '\nInfused in ' + a.infusedIn.join(', ') + '.' : '') },
       el('span', { class: 'gh-tile-icon' }, a.id ? gameScreenPic(a.id, 'm', '') : null),
@@ -378,18 +390,19 @@ function ghFeed(stage, redraw) {
   const picks = new Map();   // feedKey -> the secretion it is Pantheon's pick for
   for (const p of plan || []) if (p.pick) picks.set(PantheonScreens.feedKey(p.pick.name), p.secretion);
   const kinds = [null].concat(PantheonScreens.FEED_ORDER, ['Sentient Appetite']);
-  const buttons = kinds.map(k => {
-    const sec = k && secs.find(x => PantheonScreens.feedKey(x.name).includes(PantheonScreens.feedKey(k)));
-    return el('button', { class: 'gh-filter' + (s.feedFilter === k ? ' on' : ''), type: 'button', title: k || 'All', 'aria-pressed': String(s.feedFilter === k), onclick: () => { s.feedFilter = k; redraw(); } },
-      k == null ? '∞' : sec ? gameScreenPic(sec.type, 's', '') : k === 'Sentient Appetite' ? '◈' : k[0]);
-  });
-  ghPanelHead(stage, h, { label: (s.feedFilter || 'All').toUpperCase(), buttons });
+  const feedLabel = ghFilterLabel((s.feedFilter || 'All').toUpperCase());
+  const buttons = kinds.map(k => ghFilterButton(k == null ? '/img/mods/tabs/all.png' : '/img/helminth/filters/' + (k === 'Sentient Appetite' ? 'sentient' : k.toLowerCase()) + '.png',
+    k || 'All', s.feedFilter === k, feedLabel, () => { s.feedFilter = k; redraw(); }));
+  ghPanelHead(stage, h, { labelEl: feedLabel, buttons });
   // What the game lists to feed: with the wiki's table, the resources it names; without it, ordinary resources (its
   // list showed Ferrite, Salvage, Nano Spores, Alloy Plate, Rubedo, ...), not shards, Ducats, Cred or relics.
   const feedable = r => /^\/Lotus\/Types\/Items\/(MiscItems|Gems|Plants|Fish)\//.test(r.type) && !/PrimeBucks|Creds?$|Cred[A-Z]|Helminth|VoidTearDrop|Projection/.test(r.type);
   const info = r => (feed ? feed.byKey.get(PantheonScreens.feedKey((gameScreenRow(r.type) || {}).name || r.name || '')) : null) || null;
   const rows = (account.resources || []).filter(r => { const row = gameScreenRow(r.type); return r.count > 0 && row && (feed ? !!info(r) : row.category === 'Resource' && feedable(r)); })
-    .filter(r => !s.feedFilter || (info(r) || {}).secretion === s.feedFilter).sort((a, b) => b.count - a.count);
+    .filter(r => !s.feedFilter || (info(r) || {}).secretion === s.feedFilter);
+  // SORT (the game's menu): NAME, COUNT (most first), MOST FEEDABLE (the most feeds held first)
+  const nameOf = r => (gameScreenRow(r.type) || {}).name || r.name || '', feeds = r => { const f = info(r); return f && f.amount ? Math.floor(r.count / f.amount) : 0; };
+  rows.sort(s.feedSort === 'name' ? (a, b) => nameOf(a).localeCompare(nameOf(b)) : s.feedSort === 'feedable' ? (a, b) => feeds(b) - feeds(a) || b.count - a.count : (a, b) => b.count - a.count);
   const ap = feed ? feed.table.appetite || {} : {};
   const grid = ghPos(el('div', { class: 'gh-grid', role: 'list', 'aria-label': 'Resources' }), 98, 450, 790, 530);
   const draw = () => {
@@ -412,7 +425,9 @@ function ghFeed(stage, redraw) {
   const search = el('input', { class: 'gh-search', type: 'search', placeholder: 'SEARCH...', value: s.feedWords, 'aria-label': 'Search resources' });
   search.addEventListener('input', () => { s.feedWords = search.value; draw(); });
   draw();
-  stage.append(ghPos(el('div', { class: 'gh-sort' }, 'COUNT', el('span', {}, '▼')), 95, 397, 237, 33),
+  const sortPick = el('select', { class: 'gh-sort gh-sort-pick', 'aria-label': 'Sort' }, ...[['name', 'NAME'], ['count', 'COUNT'], ['feedable', 'MOST FEEDABLE']].map(([v, l]) => { const o = el('option', { value: v }, l); if ((s.feedSort || 'count') === v) o.selected = true; return o; }));
+  sortPick.addEventListener('change', () => { s.feedSort = sortPick.value; redraw(); });
+  stage.append(ghPos(sortPick, 95, 397, 237, 33),
     ghPos(el('div', { class: 'gh-search-box' }, search, el('span', { class: 'gh-mag', 'aria-hidden': 'true' }, '⌕')), 640, 397, 238, 33), grid);
   // The six secretions in the game's order (checked in the game, s57): Oxides, Calx, Biotics, Synthetics, Pheromones,
   // Bile; any other after them.

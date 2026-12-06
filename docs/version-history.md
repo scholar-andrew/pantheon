@@ -1,5 +1,91 @@
 # Version history
 
+## 0.1.19 (not released yet)
+- **Muninn > Mods and Rivens is now the game's INVENTORY / MODS screen** (seen in the running game, 2026-12-06):
+  - The counts line (TOTAL, DUPLICATES, RIVEN CAPACITY: the Rivens held of the most you may hold, 15, 30 more at
+    Mastery Rank 30, and the slots bought or given), SEARCH, the game's 21 kind tabs with their icons (Warframe, Aura,
+    Augment, Primary... Riven, Parazon, Tome, Duplicates, Incomplete), SORT BY with all eight of the game's sorts
+    (Recent: newest first; Price: what each card sells for, lowest first) and FILTER (show maxed, rarity, polarity,
+    game mode: universal, only cooperative, only Conclave).
+  - Three rows of the game's compact cards that scroll sideways, each with how many you own, its drain and polarity
+    and its rank; a mod's unranked copies, its copies at each rank, and an unranked copy installed in a build (with
+    the game's mark under it) are separate cards, as in the game. Tome holds the Grimoire's Canticles and Invocations
+    and Grimoire Rivens. Stickers, which the game's Mods screen does not show, are left out. A card pointed at opens
+    as in the game. The game's FUSION, TRANSMUTE, SELL and DISSOLVE are words only: Pantheon changes nothing.
+  - Arcanes, which the game keeps on a screen of their own, are listed under it.
+  - Each tab holds what the game's does (checked tab by tab in the game): WARFRAME lists auras and augments too, a
+    Riven is also under its weapon's tab (PRIMARY, SECONDARY, MELEE, ARCHGUN), DUPLICATES shows every card of a mod
+    you have more than one of, INCOMPLETE every card of a mod with no copy at its top rank. A copy installed in a
+    build, ranked or not, is a card of its own with the game's mark.
+  - GAME MODE works as the game's: ONLY CONCLAVE shows the mods Conclave takes, marked as the game marks them (a
+    diamond for both modes, crossed swords for Conclave only), ONLY COOPERATIVE leaves out the Conclave-only ones, and
+    the counts line and the tabs follow the mode. Which mod is which comes from the wiki's mod data
+    (`tools/data/update_conclave.py`).
+- **The other re-created screens' tabs are the game's icons and do what the game's do** (checked in the game):
+  - Foundry: the 15 kind icons and IN PROGRESS, the open one with its name. A weapon's parts are now under
+    MISCELLANEOUS, as in the game (a Warframe's stay under WARFRAME); baits and Luminous Dye are under FISHING, the
+    Dragon Keys under KEYS, Mutagens and Antigens under MODULAR. Helmets, skins and extractors get their names from two
+    more of DE's files, read with the next game-data update.
+  - Void Relics: the five era icons, the label naming the one open or pointed at, and COLLECTED and RADIANT for that era.
+  - Nightwave Cred Offerings: the game's six categories with their icons (Mods, Appearance, Miscellaneous, Recovered
+    Artifacts, Decorations, Weapons & Weapon Cosmetics), and the sort works (DEFAULT, NAME, PRICE).
+  - Helminth: INFUSE's filters work (ALL, and INCOMPLETE: the abilities not unlocked yet); FEED's are the game's icons,
+    and its sort works (NAME, COUNT, MOST FEEDABLE). The ability and resource pictures are now their full size, as in
+    the game (they had been drawn at a third of it).
+  - Hephaestus's mod tray (the upgrade screen's): the game's filter row over the cards, with only the kinds the
+    fitting mods include (Aura, Augment, Exilus, each polarity), its label naming the filter open or pointed at, and the
+    game's sort (NAME, RANK, DRAIN, POLARITY, RARITY; DRAIN first).
+- **Mod cards wear their kind's own frame, as in the game:**
+  - Antique mods their white, red or blue frame; the Grimoire's Canticles and Invocations their gold Tome frame; the
+    Parazon's Requiem mods (Fass, Lohk, ...) their dark stone card, the antivirus mods (Anti-V, ByteRyte, ...) their
+    cyan card and the Potency mods (Immuno Shield, ...) their portrait card. These frames are cut from the WARFRAME
+    Wiki's card pictures.
+  - Railjack avionics their chrome frame with its crest (WFCD genesis-assets' frame parts).
+  - The Archon set mods (Amar's, Boreal's, Nira's) carry their set's crest, as the other set mods already did.
+  - Rivens on the Mods screen wear the game's own Riven card: its crystal frame, crest, drain tab, MR and reroll bar
+    and rank stars, folded to its top and bottom in the grid as the game does.
+  - A spliced Riven (one with a stat only a Riven Splicer gives: Blast, Viral, Weak Point Damage, Status Damage and the
+    like) wears the game's ice crystals over that frame, shimmering a little, and its spliced stat has a padlock before
+    it and says so when pointed at.
+  - The Tektolyst Artifacts' arcanes (Zid-An Asheir, Haras, Osbok, Sek-Eel and Uskos) sit on their own device, with
+    their names (they showed as guessed names).
+- **Rivens are named and read as the game shows them:**
+  - Each Riven has its game name (the weapon's, then the Riven's own, as "Braton Vexitis"); its stats read as the
+    game's card does ("+12.5% Fire Rate") where they read "+WeaponFireRateMod 18%".
+  - Untouched veiled Rivens are counted, by kind (Melee, Rifle, Pistol and so on); before, only those with a
+    challenge under way were.
+  - A card's corner shows its drain and polarity as the game's does, and a veiled one its challenge.
+- **Nightwave acts are named and show their progress again.** DE has taken its Nightwave file out of its public game data,
+  so every act showed its game id ("SeasonDailyDeployAirSupport"), no standing and no progress:
+  - Acts are now named from their game path, with WFCD's open names (warframe-worldstate-data, MIT licence), and from
+    the wiki's Nightwave/Acts table for an act too new for those: "Air It Out", "Short Circuit", "Mission Complete XVII".
+  - Each tile shows its standing as the game does (1,000 daily, 4,500 weekly, 7,000 elite) and an act under way shows
+    how far it has come ("34/150"), with its bar filled to match.
+  - Pointing at an act shows its name, standing and kind, its words ("Kill 150 Enemies with Electricity Damage") and
+    its progress.
+  - Kairos's act list gets the same names, and the matching icons appear for acts that had none.
+- **Settings > Look > Re-created game screens:** "As in the game" (as before) or "In this theme". In this theme, the
+  screens Pantheon draws as the game does take the theme's own panels, lines, text and accent:
+  - the Helminth and Archon Shards, Nightwave, the Foundry and Void Relics;
+  - the 1999 calendar with its Overrides and POM-2 windows, the Focus tree and the Plexus;
+  - the upgrade bench, its mod tray and the REMOVE ALL question.
+  Their layout stays the game's. Greens and reds keep their meaning, and the game's pictures are unchanged.
+  `tools/make_game_themed_css.py` makes the stylesheet from those screens' own styles.
+- **Condition Overload, Galvanized Aptitude / Savvy / Shot and the like now work as the WARFRAME Wiki's "Condition
+  Overload (Mechanic)" page says, attack by attack** (its catalog of 201 attacks and its stance table ship with
+  Pantheon; `tools/data/update_condition_overload.py` reads them again):
+  - **Explosions:** an explosion no longer gets the bonus; only the enemy hit directly does (Ogris, Tonkor, Kuva Bramma,
+    Acceltra, an Incarnon form's radial attack).
+  - **Projectiles that multiply:** most projectile attacks the page lists multiply the bonus with Serration instead of
+    adding to it (Arca Plasmor, Latron's and Paris's Incarnon forms: ×3.4 where it was ×1.91 with Serration and
+    Galvanized Aptitude at three status types).
+  - **Final multipliers:** where the bonus adds, Eclipse, Hall of Mirrors, Parasitic Link and the like no longer raise it.
+  - **Charged shots and bows:** the bonus comes from the uncharged base (Cernos and Paris charged shots: 50%).
+  - **Exalted weapons:** Artemis Bow takes it from 75 an arrow and Noctua from its fixed 200 and 2,500, not with Ability
+    Strength.
+  - **Stances:** a melee weapon's normal and heavy hits take the stance's share (Blind Justice: 58% on its neutral combo).
+  - Status damage over time no longer takes the bonus: the game calls it "Direct Damage".
+
 ## 0.1.18
 - **Cephalon Metis:** the local AI assistant has a name, Metis, everywhere it shows.
 - **It answers more about your own things.** Questions it could not answer before now have a lookup:

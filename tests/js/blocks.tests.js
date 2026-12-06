@@ -17,12 +17,27 @@
   T('Mod card: Umbral and Sacrificial mods wear the legendary frame with the Umbra crest', () =>
     look(mod('Umbral Fiber', '/Lotus/Upgrades/Mods/Sets/Umbra/WarframeUmbraModB', 'LEGENDARY', { modSet: '/Lotus/Upgrades/Mods/Sets/Umbra/UmbraSetMod', polarity: 'AP_UMBRA' })) === 'legendary/legendary/umbra' &&
     look(mod('Sacrificial Steel', '/Lotus/Upgrades/Mods/Sets/Sacrifice/MeleeSacrificeModB', 'LEGENDARY', { modSet: '/Lotus/Upgrades/Mods/Sets/Sacrifice/SacrificeSetMod', polarity: 'AP_UMBRA' })) === 'legendary/legendary/umbra');
-  T('Mod card: a set mod wears its rarity\'s frame with the set\'s crest; a set with no crest in the core set gets none', () =>
+  T('Mod card: a set mod wears its rarity\'s frame with the set\'s crest (the Archon sets\' too, s57)', () =>
     look(mod('Vigilante Armaments', '/Lotus/Upgrades/Mods/Sets/Vigilante/PrimaryVigilanteArmamentsMod', 'COMMON', { modSet: '/Lotus/Upgrades/Mods/Sets/Vigilante/VigilanteSetMod' })) === 'bronze/bronze/vigilante' &&
     look(mod('Carnis Carapace', '/Lotus/Upgrades/Mods/Sets/Ashen/AshenCarapaceMod', 'UNCOMMON', { modSet: '/Lotus/Upgrades/Mods/Sets/Ashen/AshenSetMod' })) === 'silver/silver/ashen' &&
     look(mod('Augur Secrets', '/Lotus/Upgrades/Mods/Sets/Augur/WarframeAugurSecretsMod', 'RARE', { modSet: '/Lotus/Upgrades/Mods/Sets/Augur/AugurSetMod' })) === 'gold/gold/augur' &&
-    look(mod('Nira\'s Hatred', '/Lotus/Upgrades/Mods/Sets/Nira/NiraHatredMod', 'RARE', { modSet: '/Lotus/Upgrades/Mods/Sets/Nira/NiraSetMod' })) === 'gold/gold/-' &&
+    look(mod('Nira\'s Hatred', '/Lotus/Upgrades/Mods/Sets/Nira/NiraHatredMod', 'RARE', { modSet: '/Lotus/Upgrades/Mods/Sets/Nira/NiraSetMod' })) === 'gold/gold/nira' &&
     B.HEADERS.every(h => P.modHeaderUrl(h)));
+  // (s57, each kind seen in the game's Mods screen) Antique, Tome, the Parazon kinds and Railjack avionics wear frames
+  // of their own; the cut-out ones are drawn whole (FULL_LOOKS) with their kind's label in the frame (FRAME_LABEL).
+  T('Mod card: Antique, Tome, Requiem, antivirus, Potency and Railjack mods wear their own frames', () =>
+    look(mod('Evir-Ti', '/Lotus/Upgrades/Mods/Antiques/X', 'COMMON')) === 'antiquecommon/-/-' &&
+    look(mod('Da-Ren', '/Lotus/Upgrades/Mods/Antiques/Y', 'UNCOMMON')) === 'antiqueuncommon/-/-' &&
+    look(mod('Empazu-Shol', '/Lotus/Upgrades/Mods/Antiques/Z', 'RARE')) === 'antiquerare/-/-' &&
+    look(mod('Fass Canticle', '/Lotus/Upgrades/Grimoire/FassStrikeMod', 'RARE')) === 'tome/-/-' &&
+    look(mod('Fass', '/Lotus/Upgrades/Mods/Immortal/ImmortalSixMod', 'RARE')) === 'requiem/-/-' &&
+    look(mod('Anti-V', '/Lotus/Upgrades/Mods/Immortal/AntivirusSevenMod', 'RARE')) === 'antivirus/-/-' &&
+    look(mod('Immuno Shield', '/Lotus/Upgrades/Mods/DataSpike/Potency/GainAntivirusOnUseMod', 'COMMON')) === 'potency/-/-' &&
+    look(mod('Breach Quanta', '/Lotus/Upgrades/Mods/Railjack/Tactical/BreachRepair', 'COMMON')) === 'avionicbronze/bronze/-' &&
+    look(mod('Artillery Cheap Shot', '/Lotus/Upgrades/Mods/Railjack/Gunnery/ZektiFreeSuperWeaponAmmo', 'RARE')) === 'avionicgold/gold/-' &&
+    look(mod('Zid-An Asheir', '/Lotus/Upgrades/CosmeticEnhancers/Antiques/StatusChanceOnUltimateHit', 'RARE')) === 'gold/gold/-' &&
+    B.FULL_LOOKS.every(l => P.modPartUrl(l, 'frame') && P.modPartUrl(l, 'frametop') && P.modPartUrl(l, 'framebottom')) &&
+    ['avionicbronze', 'avionicsilver', 'avionicgold'].every(l => P.modPartUrl(l, 'frametop') && P.modPartUrl(l, 'framebottom')));
   T('Mod card: Archon, Galvanized, Amalgam, Peculiar and Riven mods are told by name or id, whatever their rarity', () =>
     look(mod('Archon Stretch', '/Lotus/Upgrades/Mods/Warframe/Kahl/KahlAvatarAbilityRangeMod', 'LEGENDARY')) === 'archon/-/-' &&
     look(mod('Galvanized Chamber', '/Lotus/Upgrades/Mods/Rifle/WeaponFireIterationsSPMod', 'RARE')) === 'galvanized/galvanized/-' &&

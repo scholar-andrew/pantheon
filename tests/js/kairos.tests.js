@@ -95,6 +95,20 @@
       !handed.weekly.find(x => x.id === 'aa04').done &&
       K.nightwaveActs(world, { history: [] }, NOW, info) === null && K.nightwaveActs(nwWorld, null, NOW, info) === null;
   });
+  // (s57) With DE's Nightwave export missing from its index, an act is named from its game path (WFCD's names) or
+  // the wiki's table (its icon file), with the target from its words and the standing by kind.
+  T('kairos: an act named from its game path (target from its words, standing by kind), else from the wiki table by its icon and kind; a Permanent Weekly keeps its numeral', () => {
+    const doc = { byPath: { seasondailykillenemieswithelectricity: { name: 'Short Circuit', task: 'Kill 150 Enemies with Electricity Damage' },
+      seasonweeklypermanentcompletemissions17: { name: 'Mission Complete XVII', task: 'Complete any 15 missions' } },
+      acts: { 'Elementary, My Dear': { file: 'ElementaryMyDear.png', task: 'Complete 3 successful Conversions.', kind: 'elite' },
+        'Warning Shot': { file: 'KillEnemies.png', task: 'Kill 200 Enemies', kind: 'daily' }, 'Not a Warning Shot': { file: 'KillEnemies.png', task: 'Kill 1,500 Enemies', kind: 'weekly' } } };
+    const P = '/Lotus/Types/Challenges/Seasons/';
+    const sc = K.actFromWiki(P + 'Daily/SeasonDailyKillEnemiesWithElectricity', doc), mc = K.actFromWiki(P + 'Weekly/SeasonWeeklyPermanentCompleteMissions17', doc);
+    const em = K.actFromWiki(P + 'WeeklyHard/SeasonWeeklyHardElementaryMyDear', doc), ws = K.actFromWiki(P + 'Weekly/SeasonWeeklyPermanentKillEnemies17', doc);
+    return sc.name === 'Short Circuit' && sc.required === 150 && sc.standing === 1000 && mc.name === 'Mission Complete XVII' && mc.required === 15 && mc.standing === 4500
+      && em.name === 'Elementary, My Dear' && em.required === 3 && em.standing === 7000 && ws.name === 'Not a Warning Shot XVII' && ws.required === 1500 && ws.standing === 4500
+      && K.actFromWiki(P + 'Daily/SeasonDailyUnknownThing', doc) === null && K.actFromWiki(P + 'Daily/X', null) === null;
+  });
   T('kairos: the Nightwave tasks tick themselves when the newest daily / every weekly act is done; a hand tick still counts (R147)', () => {
     const none = K.nightwaveActs(nwWorld, { history: [], progress: {} }, NOW, info);
     const all = K.nightwaveActs(nwWorld, { history: ['aa02', 'aa03', 'aa04'].map(id => ({ challenge: 'x', id })),

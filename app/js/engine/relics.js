@@ -25,7 +25,7 @@
   // The relic itself, whatever its refinement: its id without the refinement's suffix.
   function baseOf(id) { return String(id || '').replace(/(Bronze|Silver|Gold|Platinum)$/, ''); }
 
-  // tiles(account, opts) -> { tiles, collected, radiant, total }.
+  // tiles(account, opts) -> { tiles, collected, radiant, total, byEra }.
   //   account: PantheonAccount.buildAccount (resources: [{ type, name, count }]).
   //   opts: { row(id) -> catalogue row or null, relicIds: every relic id the game has (for the totals) }.
   function tiles(account, opts) {
@@ -40,7 +40,21 @@
         vaulted: !!(rr.entry && rr.entry.vaulted) });
     }
     const bases = new Set((o.relicIds || []).map(baseOf));
-    return { tiles: list, collected: new Set(list.map(t => t.base)).size, radiant: new Set(list.filter(t => t.refinement === 'Radiant').map(t => t.base)).size, total: bases.size };
+    // (s57) The game's COLLECTED and RADIANT counts follow the era filter (seen 2026-12-06): byEra[era] = { collected,
+    // radiant, total }, the era of a relic the game has from its name.
+    const byEra = {};
+    for (const e of ERAS) byEra[e] = { collected: 0, radiant: 0, total: 0 };
+    const eraOfBase = new Map();
+    for (const id of o.relicIds || []) {
+      const b = baseOf(id);
+      if (eraOfBase.has(b)) continue;
+      const rr = row(id), e = eraOf(String((rr && rr.name) || ''));
+      eraOfBase.set(b, e);
+      if (byEra[e]) byEra[e].total++;
+    }
+    for (const b of new Set(list.map(t => t.base))) { const e = eraOfBase.get(b) || (list.find(t => t.base === b) || {}).era; if (byEra[e]) byEra[e].collected++; }
+    for (const b of new Set(list.filter(t => t.refinement === 'Radiant').map(t => t.base))) { const e = eraOfBase.get(b) || (list.find(t => t.base === b) || {}).era; if (byEra[e]) byEra[e].radiant++; }
+    return { tiles: list, collected: new Set(list.map(t => t.base)).size, radiant: new Set(list.filter(t => t.refinement === 'Radiant').map(t => t.base)).size, total: bases.size, byEra };
   }
 
   // The tiles an era, a search and a sort show. v: { era: 'All' | one of ERAS, words, sort: 'owned' | 'name' |

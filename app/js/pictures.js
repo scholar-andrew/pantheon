@@ -27,13 +27,19 @@
     galvanized: ['background', 'frametop', 'framebottom', 'sidelight', 'toplight', 'bottomlight'],
     amalgam: ['background', 'frametop', 'framebottom'],
     peculiar: ['frametop', 'framebottom', 'cornerlights'],
+    // (s57) cut from the wiki's card pictures (the frame their cards share) and genesis-assets' Avionic parts
+    antiquecommon: ['frame', 'frametop', 'framebottom', 'background'], antiqueuncommon: ['frame', 'frametop', 'framebottom', 'background'],
+    antiquerare: ['frame', 'frametop', 'framebottom', 'background'], tome: ['frame', 'frametop', 'framebottom', 'background'],
+    potency: ['frame', 'frametop', 'framebottom', 'background'], antivirus: ['frame', 'frametop', 'framebottom', 'background'],
+    requiem: ['frame', 'frametop', 'framebottom', 'background'],
+    avionicbronze: ['frametop', 'framebottom'], avionicsilver: ['frametop', 'framebottom'], avionicgold: ['frametop', 'framebottom'],
     // Archon: no source has this frame as parts; cut from the wiki's finished cards (254 x 373): 'frame' is the whole
     // open card (picture window see-through, body and blank tabs kept), 'background' an 8-row strip of rails and body.
     archon: ['frame', 'frametop', 'framebottom', 'background']
   };
 
   // The crest on top of an Umbral mod's card and of each set mod's card (app/img/core/mod-header-<name>.png).
-  const MOD_HEADERS = ['umbra', 'ashen', 'augur', 'boneblade', 'femur', 'gladiator', 'hawk', 'hunter', 'mecha', 'raptor', 'spider', 'strain', 'synth', 'tek', 'vigilante'];
+  const MOD_HEADERS = ['umbra', 'ashen', 'augur', 'boneblade', 'femur', 'gladiator', 'hawk', 'hunter', 'mecha', 'raptor', 'spider', 'strain', 'synth', 'tek', 'vigilante', 'amar', 'boreal', 'nira'];
 
   // Game things DE's picture list has no picture for, shipped in the core set instead (from the wiki).
   const CORE_PICTURE = { '/Lotus/Powersuits/Wraith/Reaper': 'frame-sevagoth-shadow.png', '/Lotus/Powersuits/Wraith/SevagothShadowPrime': 'frame-sevagoth-prime-shadow.png' };
@@ -56,7 +62,9 @@
   function arcaneBackUrl(rarity) { return CORE + 'arcane-' + arcaneBack(rarity) + '.png'; }
   function arcaneRankUrl(on) { return CORE + (on ? 'arcane-rank-on.png' : 'arcane-rank-off.png'); }
 
-  const api = { CORE_PICTURE, POLARITY_FILE, DAMAGE, ITEMS, MOD_LOOKS, MOD_HEADERS, pictureUrl, polarityUrl, damageUrl, itemUrl, modPartUrl, modHeaderUrl, starUrl, ARCANE_BACKS, arcaneBack, arcaneBackUrl, arcaneRankUrl };
+  // (s57) The Tektolyst Artifacts' arcanes shipped whole (device and symbol): app/img/core/arcane-antique-<id tail>.png.
+  const ANTIQUE_ARCANES = ['StatusChanceOnUltimateHit', 'AmmoEfficencyDuringUltimate', 'VoidSlingsOverguardStrip', 'UltimateInvisibilty', 'HeatStatusProcOnUltimateKill'];
+  const api = { CORE, ANTIQUE_ARCANES, CORE_PICTURE, POLARITY_FILE, DAMAGE, ITEMS, MOD_LOOKS, MOD_HEADERS, pictureUrl, polarityUrl, damageUrl, itemUrl, modPartUrl, modHeaderUrl, starUrl, ARCANE_BACKS, arcaneBack, arcaneBackUrl, arcaneRankUrl };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PantheonPictures = api;
 })();

@@ -232,6 +232,41 @@
   // info(path) -> { name, required, standing } from DE's Nightwave export, or null.
   // Returns { tag, daily: [...], weekly: [...] } with acts { id, short, name, done, progress, required, standing, to },
   // or null without the world state's acts or without the account's act history.
+  // (s57, the owner: "The nightwave challenges aren't labeled correctly nor do they show their progress values") An
+  // act's name, words, target and standing from the WARFRAME Wiki's Nightwave/Acts table (app/data/wiki/
+  // nightwave-acts.json: { acts: { name: { file, task, kind } } }), for when DE's Nightwave export is not in its index
+  // (it was not on 2026-12-06, so every act showed its game id). Paired by the act's game path: its last part without
+  // "SeasonDaily" / "SeasonWeekly[Hard|Permanent]" and a trailing number is the wiki's icon file ("SeasonDailyDeploy
+  // AirSupport" -> DeployAirSupport.png); where acts share an icon, the one of the same kind. The target is the first
+  // number in the words ("Kill 150 Enemies with Heat Damage": 150; none: 1). The standing by kind, as the game's tiles
+  // show it (read in the game, 2026-12-05): daily 1,000, weekly 4,500, elite weekly 7,000. A Permanent Weekly act
+  // carries its numeral ("Mission Complete XVII", from SeasonWeeklyPermanentCompleteMissions17).
+  const NW_STANDING = { daily: 1000, weekly: 4500, elite: 7000 };
+  function roman(n) {
+    let x = Math.floor(Number(n) || 0), out = '';
+    for (const [v, s] of [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]) while (x >= v) { out += s; x -= v; }
+    return out;
+  }
+  function actFromWiki(path, doc) {
+    const acts = doc && doc.acts;
+    if (!acts) return null;
+    const short = String(path || '').split('/').pop();
+    const m = /^Season(Daily|WeeklyHard|WeeklyPermanent|Weekly)?(.*?)(Easy|Medium|Hard)?(\d+)?$/.exec(short);
+    if (!m) return null;
+    const kind = m[1] === 'Daily' ? 'daily' : m[1] === 'WeeklyHard' ? 'elite' : 'weekly';
+    const target = text => { const n = /\d[\d,]*/.exec(String(text || '')); return n ? Number(n[0].replace(/,/g, '')) : 1; };
+    // First by its game path (WFCD's names, doc.byPath: "Short Circuit", "Mission Complete XVII"), which pairs exactly.
+    const named = doc.byPath && doc.byPath[short.toLowerCase()];
+    if (named && named.name) return { name: named.name, task: named.task || '', required: target(named.task), standing: NW_STANDING[kind], kind };
+    const stem = m[2].toLowerCase().replace(/[^a-z0-9]/g, '');
+    const hits = Object.entries(acts).filter(([, a]) => a && a.file && a.file.replace(/\.png$/i, '').toLowerCase().replace(/[^a-z0-9]/g, '') === stem);
+    if (!hits.length) return null;
+    const [name, a] = hits.find(([, x]) => x.kind === kind) || hits[0];
+    const n = /\d[\d,]*/.exec(String(a.task || ''));
+    const permanent = m[1] === 'WeeklyPermanent' && m[4] ? ' ' + roman(m[4]) : '';
+    return { name: name + permanent, task: String(a.task || ''), required: n ? Number(n[0].replace(/,/g, '')) : 1, standing: NW_STANDING[a.kind || kind] || null, kind: a.kind || kind };
+  }
+
   function nightwaveActs(world, nw, now, info) {
     const w = world && world.nightwave;
     if (!w || !Array.isArray(w.acts) || !w.acts.length || !nw || !Array.isArray(nw.history)) return null;
@@ -242,7 +277,7 @@
       const short = String(a.path).split('/').pop(), i = (info && info(a.path)) || {};
       const progress = (nw.progress && nw.progress[short]) || 0, required = i.required || null;
       const act = { id: a.id, short, name: i.name || short, done: !!a.id && doneIds.has(String(a.id).toLowerCase()) && progress >= (required || 1),
-        progress, required, standing: i.standing || null, from: Number(a.from), to: Number(a.to), elite: /WeeklyHard/.test(short) };
+        progress, required, standing: i.standing || null, task: i.task || '', from: Number(a.from), to: Number(a.to), elite: /WeeklyHard/.test(short) };
       (a.daily ? out.daily : out.weekly).push(act);
     }
     out.daily.sort((a, b) => b.from - a.from);
@@ -514,7 +549,7 @@
     return { invasions: invasions, alerts: alerts, goals: goals, projects: projects };
   }
 
-  const api = { missionType, MISSION_TYPES, factionName, sortieCondition, eventName, namesItsKind, dayStart, weekStart, periodStart, periodEnd, span, cycles, timeline, upcoming, checklist, nightwaveActs, fromGame, isAdapter, alerts, agenda, weekPlan, progress, bossName, boosterText, plainCode, TASKS, INCURSIONS_PER_DAY };
+  const api = { actFromWiki, NW_STANDING, missionType, MISSION_TYPES, factionName, sortieCondition, eventName, namesItsKind, dayStart, weekStart, periodStart, periodEnd, span, cycles, timeline, upcoming, checklist, nightwaveActs, fromGame, isAdapter, alerts, agenda, weekPlan, progress, bossName, boosterText, plainCode, TASKS, INCURSIONS_PER_DAY };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonKairos = api;
 })(typeof window !== 'undefined' ? window : globalThis);

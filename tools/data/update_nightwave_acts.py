@@ -48,7 +48,49 @@ def rows(raw):
             yield kind, m.group(1).strip(), re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", m.group(2)).strip(), (m.group(3) or "").strip()
 
 
+NAMES = "https://raw.githubusercontent.com/WFCD/warframe-worldstate-data/master/data/languages.json"
+NAMES_NOTE = ("Nightwave act names and words by their game path: WFCD's warframe-worldstate-data (data/languages.json, "
+              "MIT licence, https://github.com/WFCD/warframe-worldstate-data).")
+
+
+def by_path():
+    """(s57) { "seasondailydeployairsupport": { name, task } }: each Nightwave act by the last part of its game path,
+    from WFCD's warframe-worldstate-data. The wiki's table has no game paths, and DE's Nightwave export is not always in
+    its index (it was not on 2026-12-06): this is what names the acts the world state lists."""
+    data = json.loads(get(NAMES))
+    out = {}
+    for key, v in data.items():
+        if "/challenges/seasons/" in key and isinstance(v, dict) and v.get("value"):
+            out[key.rsplit("/", 1)[-1]] = {"name": str(v["value"]).strip(), "task": str(v.get("desc") or "").strip()}
+    return dict(sorted(out.items()))
+
+
+def add_names():
+    """Adds the acts' names by game path to app/data/wiki/nightwave-acts.json and its source to sources.json, keeping
+    the rest (run with --names; the full run does it too)."""
+    path = os.path.join(OUT, "nightwave-acts.json")
+    with open(path, encoding="utf-8") as f:
+        doc = json.load(f)
+    doc["byPath"] = by_path()
+    doc["_namesLicence"] = NAMES_NOTE
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+    src = os.path.join(OUT, "sources.json")
+    with open(src, encoding="utf-8") as f:
+        old = json.load(f)
+    entry = {"table": "nightwave-acts-names", "page": "WFCD warframe-worldstate-data, data/languages.json (MIT)", "url": NAMES,
+             "readAt": int(time.time() * 1000), "entries": len(doc["byPath"])}
+    old["sources"] = [s for s in old.get("sources", []) if s.get("table") != "nightwave-acts-names"] + [entry]
+    with open(src, "w", encoding="utf-8") as f:
+        json.dump(old, f, ensure_ascii=False, indent=1)
+    print("nightwave act names by game path:", len(doc["byPath"]))
+
+
 def main():
+    import sys
+    if "--names" in sys.argv:
+        add_names()
+        return
     raw = get(PAGE)
     now_ms = int(time.time() * 1000)
     acts, files = {}, {}
@@ -94,6 +136,7 @@ def main():
     print("nightwave acts: %d acts (%d daily, %d weekly, %d elite), %d icons, %d missing: %s" % (
         len(acts), sum(a["kind"] == "daily" for a in acts.values()), sum(a["kind"] == "weekly" for a in acts.values()),
         sum(a["kind"] == "elite" for a in acts.values()), len(got), len(missing), ", ".join(missing[:10])))
+    add_names()
 
 
 if __name__ == "__main__":

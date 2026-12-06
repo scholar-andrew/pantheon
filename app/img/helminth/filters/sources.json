@@ -1,0 +1,38 @@
+{
+ "_licence": "Game art (c) Digital Extremes: the Helminth's INFUSE and FEED filters, cut from captures of the running game (2026-12-06) and made white on transparent for use as masks; Pantheon is free and non-commercial.",
+ "source": "captures of the game, pantheon-notes/design/tabs-compare/helminth-feed-all.png and helminth-infuse-all.png",
+ "files": {
+  "bile.png": {
+   "bytes": 591,
+   "sha256": "9513ccdb371534d7631de74e0352fbca4443b37e68b973ae86035817d1e95a95"
+  },
+  "biotics.png": {
+   "bytes": 551,
+   "sha256": "4c6ea1141fc2cf39a8076366ee3e71f4773437b99630e259866d427ebdbd66d8"
+  },
+  "calx.png": {
+   "bytes": 683,
+   "sha256": "c95e872e6a65ffe1ed6a78915c90dc64a8a7aaede6564f7132bc3925451c9241"
+  },
+  "incomplete.png": {
+   "bytes": 545,
+   "sha256": "9195fdabd613236ed4b0eae1b49cc7458df14ae499cc62ce52aad151bacea15b"
+  },
+  "oxides.png": {
+   "bytes": 698,
+   "sha256": "82484c0f8f66410b01a83b24d56d93c38415dc2103e1b592af7d2884f1b3eb43"
+  },
+  "pheromones.png": {
+   "bytes": 654,
+   "sha256": "157ab2843022a92d4c51f1bad944d125b51a28987fb09728aff4d2a9935b0426"
+  },
+  "sentient.png": {
+   "bytes": 521,
+   "sha256": "94973dcac210a88b2b85f6ee5dd16d49247e60cffab66754a5df28586dcb7aad"
+  },
+  "synthetics.png": {
+   "bytes": 604,
+   "sha256": "efdf238cf4c62377668c4b1ba39daa0349a7782b5fa6c40bb72310c0cc79dd26"
+  }
+ }
+}

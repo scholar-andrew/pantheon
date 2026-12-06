@@ -79,7 +79,9 @@
   const gc0 = W.computeWeapon({ weapon: braton, mods: [{ mod: galvChamber, rank: 0 }] });
   T('Galvanized Chamber, no kills set: multishot 1.8', () => near(gc0.multishot, 1.8));
   const ga = W.computeWeapon({ weapon: braton, mods: [{ mod: galvAptitude, rank: 0 }], conditions: { galvanizedStacks: 2, statusTypes: 3 } });
-  T('Galvanized Aptitude, 2 stacks, 3 status types: +240% damage', () => near(ga.damageBonus, 2.4));
+  // (s57) The bonus is kept apart from the damage mods (status damage over time does not take it) and, on an attack the
+  // wiki does not list, adds beside them: the hit's factor 1 + 2.4.
+  T('Galvanized Aptitude, 2 stacks, 3 status types: +240% damage', () => near(ga.conditionOverload.bonus, 2.4) && near(ga.damageFactor, 3.4) && near(ga.damageBonus, 0) && ga.conditionOverload.mode === 'add');
   T('Galvanized Aptitude: status chance 0.06 x 1.8', () => near(ga.statusChance, 0.108));
 
   // --- bows ---
@@ -541,5 +543,30 @@
     const src = [{ from: 'Adarza Kavat', mods: [{ mod: { name: "Cat's Eye", levelStats: [{ stats: ['Adarza Kavat grants 60% increased critical chance for 10s to allies within 25m every 20s.'] }] }, rank: 3 }] }];
     const g = W.gearGifts(rifle, src), r = W.computeWeapon({ weapon: rifle, mods: [], conditions: {}, extraSum: W.giftSum(g) });
     return g.length === 1 && g[0].met === null && /10 s/.test(g[0].needs) && Math.abs(r.critChance - 0.8) < 1e-9;
+  });
+
+  // (s57) Condition Overload-style bonuses by the WARFRAME Wiki's "Condition Overload (Mechanic)" page: how each attack
+  // takes it (a made-up catalog in the page's shape; the real one is app/data/wiki/condition-overload.json).
+  T('Condition Overload: "add" sits beside Serration and is not raised by final multipliers; "multiply" multiplies; an explosion and a "none" attack get none; a charged shot takes its uncharged share; a fixed base and a stance share count', () => {
+    W.useConditionOverload({ attacks: [
+      { weapons: ['Testgun'], attack: 'Normal Attack', mode: 'multiply', share: 1 },
+      { weapons: ['Homer'], attack: 'Normal Attack', mode: 'none', share: 0 },
+      { weapons: ['Artemis Bow'], attack: 'Uncharged/Charged Attack', mode: 'add', share: 0.3125, fixed: 75 }], stances: { 'Test Stance': { Neutral: 0.5, 'Heavy Attack': 2 } } });
+    const ga2 = { galvanizedStacks: 2, statusTypes: 3 }, mods = [{ mod: serration, rank: 0 }, { mod: galvAptitude, rank: 0 }];
+    const run = (w, extra) => W.computeWeapon(Object.assign({ weapon: w, mods, conditions: ga2 }, extra || {}));
+    const add = run(braton), withFinal = run(braton, { extraSum: { finalDamage: 1 } }), mul = run(Object.assign({}, braton, { name: 'Testgun' }));
+    const none = run(Object.assign({}, braton, { name: 'Homer' })), child = run(Object.assign({}, braton, { coChild: true })), charged = run(Object.assign({}, braton, { coShare: 0.5 }));
+    const plain = W.computeWeapon({ weapon: braton, mods: [{ mod: serration, rank: 0 }] });
+    const artemis = run(Object.assign({}, braton, { name: 'Artemis Bow' })), artemisPlain = W.computeWeapon({ weapon: Object.assign({}, braton, { name: 'Artemis Bow' }), mods: [{ mod: serration, rank: 0 }] });
+    const ok = near(add.damageFactor, 2.65 + 2.4) && near(add.perShot / plain.perShot, (2.65 + 2.4) / 2.65)
+      // Add with a x2 final multiplier: Base x (2.65 x 2 + 2.4), not (2.65 + 2.4) x 2.
+      && near(withFinal.perShot / plain.perShot, (2.65 * 2 + 2.4) / 2.65)
+      && near(mul.perShot / plain.perShot, 1 + 2.4) && mul.conditionOverload.mode === 'multiply'
+      && near(none.perShot, plain.perShot) && none.conditionOverload.mode === 'none' && near(child.perShot, plain.perShot) && /explosion/.test(child.conditionOverload.why)
+      && near(charged.perShot / plain.perShot, (2.65 + 2.4 * 0.5) / 2.65)
+      // Artemis Bow: 75 x 2.4 added to each arrow, whatever its own damage.
+      && near(artemis.perShot - artemisPlain.perShot, 75 * 2.4);
+    W.useConditionOverload({ attacks: [] });
+    return ok;
   });
 })(window.PantheonTest);

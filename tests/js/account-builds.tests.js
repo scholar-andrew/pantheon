@@ -372,4 +372,51 @@
     return c.byFrame.Mesa.stable === false && !c.costs.some(x => x.frame === 'Gara') && !c.costs.some(x => x.frame === 'Nova') && c.lookup('Mesa', 999) === null &&
       bad.conflicts.length === 1 && /Gara/.test(bad.conflicts[0].reason) && !bad.costs.some(x => x.frame === 'Gara');
   });
+  // (s57) Untouched veiled Rivens are stacks in RawUpgrades (the game's "Melee Riven Mod" with its count): counted apart from the
+  // Rivens list, which keeps the ones under way or unveiled; mods in RawUpgrades are counted as before.
+  T('account: veiled Riven stacks are read apart from Rivens and mods', () => {
+    const inv = { Suits: [], RawUpgrades: [{ ItemType: '/Lotus/Upgrades/Mods/Randomized/RawMeleeRandomMod', ItemCount: 7 }, { ItemType: '/Lotus/Upgrades/Mods/Rifle/WeaponDamageAmountMod', ItemCount: 3 }],
+      Upgrades: [{ ItemType: '/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare', ItemId: { $oid: 'r1' }, UpgradeFingerprint: '{"challenge":{"Progress":2,"Required":5}}' }] };
+    const a = A.buildAccount(inv, []);
+    return a.veiledRivens.length === 1 && a.veiledRivens[0].count === 7 && a.rivens.length === 1 && a.rivens[0].veiled
+      && a.mods.some(m => /WeaponDamageAmountMod/.test(m.type) && m.copies === 3) && !a.mods.some(m => /Randomized/.test(m.type));
+  });
+  // (s57) The Mods screen's RECENT sort: when the newest copy at each rank was got, from the time in its ItemId (an
+  // Upgrades copy) or its stack's LastAdded (RawUpgrades), unix seconds. Made-up ids: 0x60000000 and 0x61000000.
+  T('account: each mod rank keeps when its newest copy was got', () => {
+    const inv = { Suits: [], RawUpgrades: [{ ItemType: '/Lotus/Upgrades/Mods/Rifle/WeaponDamageAmountMod', ItemCount: 5, LastAdded: { $oid: '60000000aaaaaaaaaaaaaaaa' } },
+      { ItemType: '/Lotus/Upgrades/Mods/Randomized/RawMeleeRandomMod', ItemCount: 2, LastAdded: { $oid: '61000000aaaaaaaaaaaaaaaa' } }],
+      Upgrades: [{ ItemType: '/Lotus/Upgrades/Mods/Rifle/WeaponDamageAmountMod', ItemId: { $oid: '5f000000bbbbbbbbbbbbbbbb' }, UpgradeFingerprint: '{"lvl":3}' },
+        { ItemType: '/Lotus/Upgrades/Mods/Rifle/WeaponDamageAmountMod', ItemId: { $oid: '61000000cccccccccccccccc' }, UpgradeFingerprint: '{"lvl":3}' }] };
+    const m = A.buildAccount(inv, []).mods.find(x => /WeaponDamageAmountMod/.test(x.type)), v = A.buildAccount(inv, []).veiledRivens[0];
+    // (and the cards the game shows: the unranked stack apart from copies with their own ItemId, at any rank)
+    const g = (rank, stack) => m.groups.find(x => x.rank === rank && x.stack === stack);
+    return m.ranks[0] === 5 && m.ranks[3] === 2 && m.added[0] === 0x60000000 && m.added[3] === 0x61000000 && v.added === 0x61000000
+      && m.groups.length === 2 && g(0, true).count === 5 && g(3, false).count === 2 && g(3, false).added === 0x61000000;
+  });
+  // (s57) An unranked copy fitted in a build stays in its stack and the build names it by path: the game shows it as a
+  // card of its own, once however many slots name it (the owner: that mark means "that copy of that mod is installed").
+  T('account: an unranked copy fitted in builds is one installed card apart from its stack', () => {
+    const P = '/Lotus/Upgrades/Mods/Rifle/WeaponDamageAmountMod';
+    const inv = { Suits: [], RawUpgrades: [{ ItemType: P, ItemCount: 5, LastAdded: { $oid: '60000000aaaaaaaaaaaaaaaa' } }, { ItemType: '/Lotus/Upgrades/Mods/Rifle/WeaponReloadSpeedMod', ItemCount: 2 }],
+      LongGuns: [{ ItemType: '/Lotus/Weapons/Tenno/Rifle/Rifle', ItemId: { $oid: 'g1' }, Configs: [{ Upgrades: [P, '', ''] }, { Upgrades: ['', P] }] }] };
+    const mods = A.buildAccount(inv, []).mods, m = mods.find(x => x.type === P), o = mods.find(x => /WeaponReloadSpeedMod/.test(x.type));
+    const st = m.groups.find(g => g.stack), inst = m.groups.find(g => g.installed);
+    return m.copies === 5 && st.count === 4 && inst.count === 1 && inst.rank === 0 && m.groups.length === 2 && o.groups.length === 1 && !o.groups[0].installed;
+  });
+  // (s57) A ranked copy a build uses (its ItemId in Configs) is a card of its own too, apart from the same rank's others
+  // (in the game: a maxed copy, and a maxed copy of the same mod installed beside it). Made-up ids.
+  T('account: a ranked copy a build uses is its own installed group', () => {
+    const P = '/Lotus/Upgrades/Mods/Rifle/WeaponDamageAmountMod', fp = '{"lvl":10}';
+    const inv = { Suits: [], Upgrades: [{ ItemType: P, ItemId: { $oid: 'aa1' }, UpgradeFingerprint: fp }, { ItemType: P, ItemId: { $oid: 'aa2' }, UpgradeFingerprint: fp }],
+      LongGuns: [{ ItemType: '/Lotus/Weapons/Tenno/Rifle/Rifle', ItemId: { $oid: 'g1' }, Configs: [{ Upgrades: ['aa2'] }] }] };
+    const m = A.buildAccount(inv, []).mods.find(x => x.type === P);
+    return m.copies === 2 && m.groups.length === 2 && m.groups.some(g => g.rank === 10 && g.installed && g.count === 1) && m.groups.some(g => g.rank === 10 && !g.installed && g.count === 1);
+  });
+  // (s57) RIVEN CAPACITY: 15, 30 more at Mastery Rank 30, and the bought or given slots (RandomModBin.Extra); unknown
+  // without RandomModBin. Made-up numbers.
+  T('account: Riven capacity is 15, 30 at MR 30, and the extra slots', () => {
+    const at = (mr, bin) => A.buildAccount(Object.assign({ Suits: [], PlayerLevel: mr }, bin === undefined ? {} : { RandomModBin: bin }), []).rivenCapacity;
+    return at(30, { Extra: 12 }) === 57 && at(29, { Extra: 12 }) === 27 && at(12, {}) === 15 && at(30) === null;
+  });
 })(window.PantheonTest);

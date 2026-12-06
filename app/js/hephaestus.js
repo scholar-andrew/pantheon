@@ -433,6 +433,8 @@ function forgeEngineBuild(idx, w, b) {
   const frameOn = forgeUses('frame', b);
   const build = {
     weapon: forgeStanceForm(idx, w, b.stance),
+    // (s57) The stance by name, for its share of Condition Overload-style bonuses (the wiki's Stances table).
+    stanceName: b.stance && idx.stanceById.get(b.stance.id) ? idx.stanceById.get(b.stance.id).name || '' : '',
     mods: (b.mods || []).map(s => !s ? null : /\/Randomized\//.test(s.id) ? (rivenMod ? { mod: rivenMod, rank: 0 } : (missing++, null)) : slot(s, idx.modById)),
     exilus: slot(b.exilus, idx.modById), arcane: slot(b.arcane, idx.arcaneById), aura: frameOn ? slot(b.aura, idx.auraById) : null, aura2: frameOn && b.twoAuras ? slot(b.aura2, idx.auraById) : null,
     frameArcanes: frameOn ? (b.frameArcanes || []).map(a => { const s = slot(a, idx.arcaneById); return s ? Object.assign(s, { active: a.active !== false, residual: a.residual }) : null; }) : [],

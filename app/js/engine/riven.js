@@ -101,7 +101,35 @@
     return out;
   }
 
-  const api = { ROLL_MAX, DISPOSITION, typeFor, statValue, statRange, kindOf, label, display, fromShown, toShown, toMod, decode };
+  // (s57) A Riven's name after its weapon's, as the game gives it: its buffs ordered by how good each roll is (u), the
+  // best one's prefix, then for three a hyphen and the second's prefix, then the last one's suffix, from DE's entries
+  // (prefixTag, suffixTag): prefix "vexi" + suffix "tis" = Vexitis; with a second prefix, Sati-vexitis. Checked on 13 named
+  // Rivens against the game's Mods screen (2026-12-06). '' when it has fewer than two buffs or an entry is missing.
+  function name(riven, entries) {
+    const byTag = new Map((entries || []).map(e => [e.tag, e]));
+    const parts = ((riven && riven.buffs) || []).map(b => ({ e: byTag.get(b.tag), u: Number(b.u) || 0 }));
+    if (parts.length < 2 || parts.some(p => !p.e || !p.e.prefixTag)) return '';
+    parts.sort((a, b) => b.u - a.u);
+    const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+    return cap(parts[0].e.prefixTag) + (parts.length === 3 ? '-' + parts[1].e.prefixTag : '') + (parts[parts.length - 1].e.suffixTag || '');
+  }
+
+  // (s57, the owner: "any riven that has specific stats is a spliced riven") Since Update 44.1 (2026-10-07) a Riven
+  // Splicer merges two of a Riven's stats into one only splicing gives (wiki, Riven Splicer, read 2026-12-06): the
+  // combined elements, Weak Point damage and critical chance, Ammo Efficiency, reloading while holstered, Status
+  // Damage, four melee stats and damage to Orokin, Techrot and Scaldra. A Riven has one at most. Its tag is in DE's
+  // Riven entries like any other stat; one of these tags marks a spliced Riven (the game draws it with ice crystals).
+  const SPLICED_TAGS = ['WeaponBlastDamageMod', 'WeaponCorrosiveDamageMod', 'WeaponGasDamageMod', 'WeaponMagneticDamageMod', 'WeaponRadiationDamageMod',
+    'WeaponViralDamageMod', 'WeaponWeakpointDamage', 'WeaponWeakpointCriticalChance', 'WeaponAmmoEfficiency', 'WeaponMagazineReloadHolstered',
+    'WeaponStatusDamage', 'WeaponMeleeHeavyAttackDamageMod', 'WeaponMeleeHeavyAttackChargeMod', 'WeaponMeleeParryAngleMod', 'WeaponMeleeSlamDamageMod',
+    'WeaponFactionDamageOrokin', 'WeaponFactionDamageTechrot', 'WeaponFactionDamageScaldra'];
+  // The spliced stat's tag of a Riven (account.js record: { buffs: [{ tag }] }), or null.
+  function splicedTag(riven) {
+    const b = ((riven && riven.buffs) || []).find(x => SPLICED_TAGS.includes(x.tag));
+    return b ? b.tag : null;
+  }
+
+  const api = { ROLL_MAX, DISPOSITION, SPLICED_TAGS, typeFor, statValue, statRange, kindOf, label, display, fromShown, toShown, toMod, decode, name, splicedTag };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonRiven = api;
 })(typeof window !== 'undefined' ? window : globalThis);

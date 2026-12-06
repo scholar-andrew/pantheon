@@ -148,9 +148,15 @@ function kairosProgressSection(world, now) {
 }
 // Nightwave acts (R147): the running acts from the world state, marked done from the account's act history,
 // named from DE's Nightwave export when Mimir has it (catalogue rows of category 'Nightwave act').
+// (s57) DE's export is not always in its index (it was not on 2026-12-06): then the wiki's act table names them
+// (PantheonKairos.actFromWiki over app/data/wiki/nightwave-acts.json, read at start: kairosWikiActs). The wiki's words
+// fill in where DE's entry has none.
+let kairosWikiActs = null;
 function kairosActInfo(path) {
   const row = typeof catalogueById !== 'undefined' && catalogueById ? catalogueById.get(path) : null;
-  return row && row.category === 'Nightwave act' ? { name: row.name, required: row.entry.required || null, standing: row.entry.standing || null } : null;
+  const wikiAct = typeof PantheonKairos !== 'undefined' && PantheonKairos.actFromWiki ? PantheonKairos.actFromWiki(path, kairosWikiActs) : null;
+  if (row && row.category === 'Nightwave act') return { name: row.name, required: row.entry.required || (wikiAct && wikiAct.required) || null, standing: row.entry.standing || (wikiAct && wikiAct.standing) || null, task: row.entry.description || (wikiAct && wikiAct.task) || '' };
+  return wikiAct;
 }
 function kairosNightwave(world, now) {
   const nw = typeof account !== 'undefined' && account ? account.nightwave : null;

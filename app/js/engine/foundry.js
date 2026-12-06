@@ -17,15 +17,21 @@
     Gear: 'Gear', 'Quest or key': 'Keys', Amp: 'Modular' };
 
   // The tab an item falls under: its game path first for the kinds the catalogue does not tell apart, then its
-  // catalogue category. A component goes where the item it is part of goes (parentTab).
+  // catalogue category. A Warframe's component goes under WARFRAME with it (Ash Chassis); every other component (a
+  // weapon's barrel, receiver, handle) under MISCELLANEOUS, as the game's tabs list them (checked tab by tab in the
+  // game, s57 2026-12-06: PRIMARY lists Aeolak, MISCELLANEOUS Aeolak Barrel and Aeolak Receiver).
   function tabOf(id, category, parentTab) {
     const p = String(id || '');
-    if (/\/Fish(ing)?\//i.test(p)) return 'Fishing';
+    // (the game's FISHING tab holds the baits and Luminous Dye, which the catalogue calls gear)
+    if (/\/Fish(ing)?\/|\/FishBait\/|\/FishingBoosts\//i.test(p)) return 'Fishing';
+    // (its MODULAR tab the Infested companions' Mutagens and Antigens; its KEYS tab the Dragon Keys)
+    if (/\/CreaturePetParts\//i.test(p)) return 'Modular';
+    if (/\/Restoratives\/Upgraded\/\w*Key$/i.test(p)) return 'Keys';
     if (/\/(Gems|Mining)\//i.test(p)) return 'Mining';
     if (/Modular|\/SolarisUnited\/|\/Hoverboard|\/OperatorAmplifiers?\/|\/MoaPets?\/|ZanukaPet|\/Kitgun/i.test(p)) return 'Modular';
     if (/\/Ships\/|LandingCraft/i.test(p)) return 'Landing Craft';
     if (/\/(ShipDecos|Skins|Sigils|Glyphs|Emotes|Scarves|Armor)\//i.test(p)) return 'Appearance';
-    if (category === 'Component' && parentTab) return parentTab;
+    if (category === 'Component' && parentTab) return parentTab === 'Warframe' ? 'Warframe' : 'Miscellaneous';
     return BY_CATEGORY[category] || 'Miscellaneous';
   }
 

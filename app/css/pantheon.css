@@ -563,6 +563,11 @@ ul.bench-trait-text { padding-left: 18px; }
 .mc-header-silver { filter: grayscale(1) brightness(1.08); }
 .mc-header-gold { filter: sepia(1) saturate(2.6) hue-rotate(2deg) brightness(1.06); }
 .mc-header-legendary { filter: grayscale(1) brightness(1.55) contrast(1.05); }
+/* (s57) The Archon sets' crests (the wiki's set icons) are darker than genesis' crests: lifted and edged in dark so
+   they stand out over the frame as the game's do, still in the frame's metal. */
+.mc-header.mc-crest-amar, .mc-header.mc-crest-boreal, .mc-header.mc-crest-nira { filter: brightness(1.45) contrast(1.15) drop-shadow(0 0 1.5px rgba(0, 0, 0, .9)); }
+.mc-header-bronze.mc-crest-amar, .mc-header-bronze.mc-crest-boreal, .mc-header-bronze.mc-crest-nira { filter: sepia(.8) saturate(1.5) hue-rotate(-18deg) brightness(1.5) contrast(1.15) drop-shadow(0 0 1.5px rgba(0, 0, 0, .9)); }
+.mc-header-gold.mc-crest-amar, .mc-header-gold.mc-crest-boreal, .mc-header-gold.mc-crest-nira { filter: sepia(.9) saturate(2.2) brightness(1.55) contrast(1.1) drop-shadow(0 0 1.5px rgba(0, 0, 0, .9)); }
 /* What a set mod's set gives, under its open card. */
 .mc-setinfo { width: 0; min-width: 100%; box-sizing: border-box; margin-top: 4px; padding: 7px 9px 8px; border-top: 1px solid var(--line); line-height: 1.3; font-size: var(--fs-0); text-align: left; color: var(--text-dim); }
 .mc-setinfo-name { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent-hot); }
@@ -591,23 +596,38 @@ ul.bench-trait-text { padding-left: 18px; }
 .mc-look-amalgam .mc-top { left: -12.5px; top: -12px; }
 .mc-look-riven .mc-top { left: -12.5px; top: -28px; }
 .mc-look-riven .mc-bottom { top: calc(var(--mc-h) * 1px - 104px); }
-/* Archon: one cut-out frame (254 x 373) when open; top, stretched body and bottom in a slot. */
-.mc-look-archon .mc-frame { left: 1px; top: 0; }
+/* Archon: one cut-out frame (254 x 373) when open; top, stretched body and bottom in a slot.
+   (s57) Antique, Tome and the Parazon kinds (Requiem, antivirus, Potency) the same way (.mc-full): their frames are
+   cut from the wiki's cards (254 x 372, see-through inside), with the panel's fill stretched behind them. */
+.mc-full .mc-frame { left: 1px; top: 0; }
 .mc-look-archon .mc-art { left: 9px; top: 44px; width: 238px; height: 112px; -webkit-mask-image: none; mask-image: none; }
 .mc-look-archon .mc-artimg { left: -9px; top: -72px; }
-.mc-look-archon .mc-top { left: 1px; top: 0; }
-.mc-look-archon .mc-bottom { left: 1px; top: calc(var(--mc-h) * 1px - 43px); }
-.mc-bg-archon { left: 1px; top: 56px; width: 254px; height: calc(var(--mc-h) * 1px - 99px); }
-.mc-bg-archon .mc-bgimg { width: 254px; height: 100%; }
-.mc-look-archon.mc-compact .mc-art { top: 20px; height: 100px; opacity: .7; }
+.mc-full .mc-top { left: 1px; top: 0; }
+.mc-full .mc-bottom { left: 1px; top: calc(var(--mc-h) * 1px - 43px); }
+.mc-bg-full { left: 1px; top: 56px; width: 254px; height: calc(var(--mc-h) * 1px - 99px); }
+.mc-bg-full .mc-bgimg { width: 254px; height: 100%; }
+.mc-open.mc-full:not(.mc-look-archon) .mc-bg-full { left: 12px; top: 38px; width: 232px; height: calc(var(--mc-h) * 1px - 94px); }
+/* (the frame's kind label starts at row 314: the art ends where the words start, and the words end above the label,
+   longer text scrolling as on every card) */
+.mc-open.mc-full:not(.mc-look-archon) .mc-art { left: 14px; top: 40px; width: 228px; height: 158px; }
+.mc-open.mc-full:not(.mc-look-archon) .mc-words { top: 198px; }
+.mc-open.mc-full:not(.mc-look-archon) .mc-text { max-height: 80px; }
+/* (s57, the owner: "why is the image for the requiem mod white instead of red?") DE's picture of a Requiem mod's
+   sigil is white on clear; the game tints it red and lets it glow. */
+.mc-look-requiem .mc-artimg { filter: brightness(.5) sepia(1) saturate(14) hue-rotate(-38deg) brightness(1.15) drop-shadow(0 0 5px rgba(255, 50, 80, .75)); }
+/* (the Potency card's panel is pale, its words dark red, as in the game) */
+.mc-look-potency .mc-name { color: #4a1620; text-shadow: none; } .mc-look-potency .mc-text { color: #6a2a34; text-shadow: none; }
+.mc-full.mc-compact .mc-art { top: 20px; height: 100px; opacity: .7; }
+/* (s57) Railjack: genesis-assets' Avionic parts, whose top carries the crest 8 rows above the usual top */
+.mc-look-avionicbronze .mc-top, .mc-look-avionicsilver .mc-top, .mc-look-avionicgold .mc-top { top: -8px; }
 /* The Archon frame has ten unlit pips baked in (12.44 apart, the first at 71.5, on row 358 of 373): lit ones go over them. */
 .mc-pips-archon { left: 65.3px; right: auto; width: 124.4px; top: 351px; justify-content: flex-start; }
 .mc-pips-archon i { width: 12.44px; } .mc-pips-archon i:not(.on) { background: none; }
 .mc-compact .mc-pips-archon { top: calc(var(--mc-h) * 1px - 22px); }
-.mc-look-archon .mc-drain { right: 26px; top: 23px; }
+.mc-full .mc-drain { right: 26px; top: 23px; }
 .mc-look-archon .mc-compat { top: calc(var(--mc-h) * 1px - 67px); }
 .mc-look-archon .mc-words { top: 172px; }
-.mc-look-archon.mc-compact .mc-words { top: 62px; }
+.mc-full.mc-compact .mc-words { top: 62px; }
 
 /* Arcane card and Archon shard. */
 .arcane-card { display: inline-grid; justify-items: center; gap: 4px; width: 200px; padding: 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); text-align: center; vertical-align: top; }
@@ -1583,6 +1603,22 @@ button.cal-app { cursor: pointer; } button.cal-app:focus-visible { outline: 3px 
 .gsf-tab:hover:not(:disabled) { color: #f2c94c; }
 .gsf-tab[aria-selected="true"] { color: #fff; border-bottom-color: #e9ebeb; font-size: 15px; }
 .gsf-tab:disabled { opacity: .35; cursor: default; }
+.gsf-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
+.gsf-tab-icon { display: block; width: 20px; height: 20px; background: rgb(201, 207, 209); -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.gsf-tab:hover:not(:disabled) .gsf-tab-icon { background: rgb(242, 201, 76); }
+.gsf-tab[aria-selected="true"] .gsf-tab-icon { background: rgb(255, 255, 255); }
+.gsf-tab-name { white-space: nowrap; }
+/* (s57) the upgrade screen's tray filters, as the game's: the open filter's name over a row of icons, and the sort */
+.tray-filters { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 4px 0 6px; }
+.tray-filter-box { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.tray-filter-name { font: 600 13px/1.2 'Pom Roboto', 'Segoe UI', sans-serif; color: #e8a13c; letter-spacing: .04em; }
+.tray-filter-icons { display: flex; gap: 3px; }
+.tray-filter { width: 26px; height: 26px; padding: 3px; border: 1px solid #4a3a22; background: rgba(10, 16, 24, .8); cursor: pointer; display: grid; place-items: center; }
+.tray-filter-icon { display: block; width: 18px; height: 18px; background: #e8a13c; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.tray-filter:hover .tray-filter-icon { background: #ffd21a; }
+.tray-filter.on { border-color: #ff4a1c; background: rgba(255, 74, 28, .2); }
+.tray-filter.on .tray-filter-icon { background: #ff4a1c; }
+.tray-sort { min-width: 130px; }
 .gsf-tools { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; margin-bottom: 10px; }
 .gsf-search { background: #3c3b35; border: 0; border-bottom: 1px solid #6a6a62; color: #e9ebeb; padding: 5px 8px; font: 14px 'Pom Roboto', 'Segoe UI', sans-serif; max-width: 340px; }
 .gsf-hint { font-size: 13px; color: #d7dcdd; text-align: center; }
@@ -1630,6 +1666,11 @@ button.cal-app { cursor: pointer; } button.cal-app:focus-visible { outline: 3px 
 .gsr-eras { display: flex; gap: 4px; margin-bottom: 8px; }
 .gsr-era { background: #161d28; border: 1px solid #4a3a22; color: #e8a13c; font: 600 12px/1 'Pom Roboto', 'Segoe UI', sans-serif; padding: 6px 8px; cursor: pointer; }
 .gsr-era[aria-selected="true"] { border-color: #fd3501; color: #fd3501; }
+.gsr-era { padding: 3px; width: 26px; height: 26px; display: grid; place-items: center; }
+.gsr-era-icon { display: block; width: 18px; height: 18px; background: rgb(232, 161, 60); -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.gsr-era:hover .gsr-era-icon { background: rgb(255, 210, 26); }
+.gsr-era[aria-selected="true"] { background: rgb(253, 53, 1); border-color: rgb(253, 53, 1); }
+.gsr-era[aria-selected="true"] .gsr-era-icon { background: rgb(255, 255, 255); }
 .gsr-tools { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
 .gsr-collected { font-size: 14px; color: #fff; letter-spacing: .3px; } .gsr-collected b { color: #fd3501; font-weight: 400; margin-right: 10px; }
 .gsr-sort, .gsr-search { background: #111a26; color: #f5a52a; border: 0; border-bottom: 1px solid #f5a52a; padding: 4px 6px; font: 14px 'Pom Roboto', 'Segoe UI', sans-serif; }
@@ -1725,6 +1766,11 @@ button.cal-app { cursor: pointer; } button.cal-app:focus-visible { outline: 3px 
 .gh-all { font: 700 22px/1 'Pom Roboto', 'Segoe UI', sans-serif; color: #fd8402; }
 .gh-filter { display: grid; place-items: center; border: 2px solid #fd8402; font-size: 24px; color: #fd8402; background: rgba(20, 24, 32, .8); }
 .gh-filter.on { border-color: #ff3500; color: #ff3500; }
+.gh-filter-pic { padding: 0px; cursor: pointer; }
+.gh-filter-icon { display: block; width: 24px; height: 24px; background: rgb(253, 132, 2); -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.gh-filter-pic:hover .gh-filter-icon { background: rgb(255, 210, 26); }
+.gh-filter.on .gh-filter-icon { background: rgb(255, 53, 0); }
+.gh-sort-pick { appearance: none; cursor: pointer; font: inherit; }
 .gh-sort { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; border-bottom: 2px solid #543617; font-size: 23px; color: #fd8402; background: rgba(14, 22, 34, .7); }
 .gh-sort span { font-size: 18px; }
 .gh-unlocked { text-align: right; font-size: 23px; color: #fd8402; } .gh-unlocked span { color: #ff3500; }
@@ -1736,7 +1782,9 @@ button.cal-app { cursor: pointer; } button.cal-app:focus-visible { outline: 3px 
 .gh-tile { position: relative; background: #111923; outline: none; overflow: hidden; }
 .gh-tile:hover, .gh-tile:focus-visible { background: #1c2836; }
 .gh-tile-icon { position: absolute; left: 15px; top: 10px; width: 150px; height: 142px; display: grid; place-items: center; }
-.gh-tile-icon img { max-width: 150px; max-height: 142px; object-fit: contain; filter: brightness(.88); }
+/* (s57) the picture fills its slot, as the game's does (about 150 px of a 180 px tile): the picture helper's medium
+   size had pinned it at 48 px, a third of the game's (the pictures themselves are 512 px) */
+.gh-tile-icon img { width: 100%; height: 100%; max-width: 150px; max-height: 142px; object-fit: contain; filter: brightness(.88); }
 .gh-tile-name { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 22px; color: #fd8402; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
 .gh-tile.locked .gh-tile-icon, .gh-tile.locked .gh-tile-name { opacity: .35; }
 .gh-infused { position: absolute; left: 0; right: 0; top: 76px; text-align: center; font-size: 22px; color: #fff; white-space: nowrap; overflow: hidden; letter-spacing: .3px;
@@ -1745,7 +1793,7 @@ button.cal-app { cursor: pointer; } button.cal-app:focus-visible { outline: 3px 
 .gh-infused::before { top: 0; } .gh-infused::after { bottom: 0; }
 .gh-tile.infused .gh-tile-name { opacity: .55; }
 .gh-res-count { position: absolute; left: 8px; top: 6px; font-size: 22px; color: #fd8402; z-index: 1; }
-.gh-res .gh-tile-icon { top: 34px; height: 110px; } .gh-res .gh-tile-icon img { max-height: 110px; filter: none; }
+.gh-res .gh-tile-icon { top: 34px; height: 110px; } .gh-res .gh-tile-icon img { max-height: 110px; height: 110px; filter: none; }
 .gh-select { display: flex; align-items: center; gap: 10px; padding-left: 30px; font-size: 24px; color: #fd8402;
   background: linear-gradient(90deg, transparent, rgba(16, 28, 44, .92) 12%, rgba(16, 28, 44, .92)); }
 .gh-i { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #fd8402; color: #141018; font: 700 18px/1 Georgia, serif; }
@@ -1891,6 +1939,7 @@ button.gh-btn:hover { color: #fff; }
 .gn-act .gn-tick { position: absolute; right: 10px; top: 8px; }
 .gn-emblem { position: absolute; left: 44px; top: 24px; } .gn-emblem svg { display: block; }
 .gn-act-standing { position: absolute; left: 0; right: 0; top: 176px; display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 26px; color: #fff; }
+.gn-act-progress { position: absolute; left: 50%; top: 140px; transform: translateX(-50%); padding: 1px 10px; border-radius: 12px; background: rgba(8, 12, 20, 0.8); font-size: 23px; color: rgb(253, 132, 2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gn-act-bar { border: 1.5px solid #c86a10; background: rgba(10, 14, 22, .8); } .gn-act-bar i { display: block; height: 100%; background: #ff8a00; }
 .gn-note { color: #c9b98f; font-size: 22px; }
 .gn-radio { color: #fd8402; }
@@ -1913,3 +1962,81 @@ button.gh-btn:hover { color: #fff; }
    (itemPicture) is its symbol on its rarity's device, as the game draws arcanes: the device fills the picture's width. */
 .pic-arcane { display: inline-grid; place-items: center; container-type: inline-size; overflow: visible; }
 .pic-arcane > .arcane-pic { --arc-w: 100cqw; }
+.gs-mods { background: radial-gradient(at 50% 0px, rgb(31, 42, 56), rgb(17, 24, 33) 70%); color: rgb(233, 226, 208); padding: 14px 20px 12px; border-radius: 6px; font-family: "Pom Roboto", "Segoe UI", sans-serif; }
+.gm-title { font: 700 26px / 1 "Pom Roboto", "Segoe UI", sans-serif; letter-spacing: 0.32em; color: rgb(232, 161, 60); margin-bottom: 12px; }
+.gm-title b { color: rgb(255, 74, 28); font-weight: 700; }
+.gm-panels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 8px; }
+.gm-panel { border: 1px solid rgb(58, 70, 96); background: rgba(14, 22, 34, 0.7); padding: 8px 6px 10px; text-align: center; min-height: 58px; display: flex; flex-direction: column; justify-content: space-between; }
+.gm-panel-title { font: 700 13px / 1.2 "Pom Roboto", "Segoe UI", sans-serif; color: rgb(138, 150, 168); letter-spacing: 0.06em; }
+.gm-panel-words { font-size: 12px; color: rgb(232, 161, 60); }
+.gm-panel.gold { border-color: rgb(184, 88, 10); }
+.gm-panel.gold .gm-panel-title { color: rgb(255, 210, 26); }
+.gm-counts { text-align: center; font-size: 15px; color: rgb(233, 226, 208); padding: 5px 0px; margin-bottom: 6px; border-top: 1px solid rgba(214, 170, 74, 0.45); border-bottom: 1px solid rgba(214, 170, 74, 0.45); white-space: pre; }
+.gm-counts b { color: rgb(255, 74, 28); font-weight: 600; }
+.gm-tools { display: grid; grid-template-columns: minmax(160px, 1fr) auto minmax(160px, 1fr); align-items: end; gap: 12px; margin-bottom: 8px; }
+.gm-tools .gsf-search { background: rgba(10, 16, 24, 0.8); border-width: 0px 0px 2px; border-style: none none solid; border-color: currentcolor currentcolor rgb(255, 74, 28); border-image: none; color: rgb(232, 161, 60); max-width: 260px; }
+.gm-tools .gsf-sort { background: rgba(10, 16, 24, 0.8); color: rgb(232, 161, 60); border-width: 0px 0px 2px; border-style: none none solid; border-color: currentcolor currentcolor rgb(232, 161, 60); border-image: none; min-width: 190px; }
+.gm-tabs-box { text-align: center; }
+.gm-tab-name { font: 600 14px / 1.4 "Pom Roboto", "Segoe UI", sans-serif; color: rgb(232, 161, 60); letter-spacing: 0.04em; }
+.gm-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.gm-tab { width: 30px; height: 30px; padding: 3px; border: 1px solid transparent; background: none; cursor: pointer; display: grid; place-items: center; }
+.gm-tab-icon { display: block; width: 22px; height: 22px; background: rgb(232, 161, 60); -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.gm-tab:hover .gm-tab-icon { background: rgb(255, 210, 26); }
+.gm-tab[aria-selected="true"] { border-color: rgb(255, 74, 28); background: rgba(255, 74, 28, 0.18); }
+.gm-tab[aria-selected="true"] .gm-tab-icon { background: rgb(255, 74, 28); }
+.gm-grid { display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column; grid-auto-columns: max-content; gap: 6px 8px; overflow: auto hidden; padding: 4px 2px 10px; scrollbar-color: rgb(232, 161, 60) rgba(10, 16, 24, 0.6); scrollbar-width: thin; min-height: 120px; }
+.gm-card { position: relative; line-height: 0; border-radius: 6px; cursor: default; }
+.gm-card:focus-visible { outline: rgb(255, 74, 28) solid 2px; outline-offset: 2px; }
+.gm-count { position: absolute; left: 6px; top: 3px; z-index: 2; line-height: 1.3; font-size: 11px; font-weight: 600; color: rgb(255, 255, 255); background: rgba(10, 14, 22, 0.82); border-radius: 3px; padding: 0px 4px; pointer-events: none; }
+.gm-installed { position: absolute; left: 50%; bottom: 1px; transform: translateX(-50%); z-index: 2; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid rgb(233, 226, 208); background: radial-gradient(circle, rgb(233, 226, 208) 0px, rgb(233, 226, 208) 30%, transparent 36%); box-sizing: border-box; pointer-events: none; }
+.gm-riven-open { width: 220px; padding: 12px 12px 10px; border-radius: 8px; color: rgb(244, 240, 255); text-align: center; background: linear-gradient(170deg, rgb(44, 33, 72), rgb(20, 14, 38)); border: 2px solid rgb(180, 142, 240); box-shadow: rgba(0, 0, 0, 0.6) 0px 8px 30px, rgba(190, 150, 255, 0.35) 0px 0px 18px inset; line-height: 1.35; }
+.gm-riven-open-name { font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+.gm-riven-line { font-size: 13px; }
+.gm-riven-line.curse { color: rgb(255, 122, 122); }
+.gm-riven-foot { margin-top: 8px; font-size: 11px; color: rgb(216, 200, 255); border-top: 1px solid rgba(180, 142, 240, 0.5); padding-top: 5px; }
+/* (s57) A Riven card (game-mods.js gmRivenCard): the game's Riven frame drawn at 310 x 400 (the compact one 310 x 151,
+   the card folded to its top and bottom) and zoomed to the grid's 128 px and the open card's 220 px. Places are the
+   frame's own: its window x 41..270, y 41..321; the drain tab x 226..270, y 42..64; the MR bar y 322..348; the rank
+   stars y 367. A spliced Riven has the wiki's ice over the frame, shimmering a little as in the game. */
+.gm-rc { position: relative; width: 310px; height: 400px; line-height: 1.2; text-align: center; color: rgb(201, 163, 245); }
+.gm-rc-open { zoom: 0.8; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, .6)); }
+.gm-rc-compact { height: 151px; zoom: 0.413; }
+.gm-rc-frame, .gm-rc-ice { position: absolute; left: 0; top: 0; width: 310px; height: 100%; pointer-events: none; }
+.gm-rc-ice { animation: gm-rc-ice 4.5s ease-in-out infinite alternate; }
+@keyframes gm-rc-ice { from { filter: brightness(.9); } to { filter: brightness(1.2) saturate(1.15); } }
+@media (prefers-reduced-motion: reduce) { .gm-rc-ice { animation: none; } }
+.gm-rc-win { position: absolute; left: 41px; top: 41px; width: 230px; height: 281px; overflow: hidden; background: linear-gradient(180deg, rgb(42, 33, 64) 0%, rgb(27, 21, 40) 55%, rgb(18, 14, 27) 100%); }
+.gm-rc-compact .gm-rc-win { top: 27px; height: 77px; }
+.gm-rc-art { position: absolute; left: 0; top: 0; width: 100%; height: 66%; object-fit: cover; opacity: .45; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.gm-rc:not(.veiled) .gm-rc-art { opacity: .32; filter: sepia(.6) hue-rotate(215deg) saturate(1.6); }
+.gm-rc-compact .gm-rc-art { height: 100%; opacity: .3; -webkit-mask-image: none; mask-image: none; }
+.gm-rc-words { position: absolute; left: 6px; right: 6px; bottom: 8px; }
+.gm-rc-name { display: block; font-size: 22px; margin-bottom: 2px; color: rgb(205, 168, 248); text-shadow: 0 0 3px #000; }
+.gm-rc-compact .gm-rc-name { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px 16px 0; margin: 0; font-size: 31px; line-height: 1.05; text-shadow: 0 0 4px #000, 0 0 2px #000; }
+.gm-rc-line { font-size: 17px; line-height: 1.2; text-shadow: 0 0 3px #000; }
+.gm-rc-line.curse { color: rgb(255, 122, 122); }
+.gm-rc-line.spliced { color: rgb(236, 232, 244); }
+.gm-rc-drain { position: absolute; left: 232px; top: 43px; width: 36px; height: 20px; display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 17px; font-weight: 600; }
+.gm-rc-compact .gm-rc-drain { top: 29px; font-size: 19px; }
+.gm-rc-drain .sym { width: 13px; height: 13px; }
+.gm-rc-bar { position: absolute; left: 76px; width: 176px; top: 325px; height: 20px; display: flex; justify-content: space-between; align-items: center; font-size: 16px; font-weight: 600; }
+.gm-rc-bar .mid { flex: 1; letter-spacing: .5px; }
+.gm-rc-stars { position: absolute; left: 0; right: 0; top: 367px; display: flex; justify-content: center; gap: 5px; pointer-events: none; }
+.gm-rc-compact .gm-rc-stars { top: 122px; }
+.gm-rc-stars i { width: 7px; height: 7px; border-radius: 50%; background: rgb(56, 72, 94); }
+.gm-rc-stars i.on { background: rgb(200, 245, 255); box-shadow: 0 0 4px 1px rgb(80, 208, 255); }
+.gm-stat-lock { display: inline-block; width: .85em; height: .85em; margin-right: .3em; vertical-align: -.05em; background: currentColor; -webkit-mask: url('/img/core/stat-lock.svg') center / contain no-repeat; mask: url('/img/core/stat-lock.svg') center / contain no-repeat; }
+.gm-filter { position: relative; margin: 6px auto 0px; max-width: 420px; border: 1px solid rgb(184, 88, 10); background: rgba(10, 16, 24, 0.92); padding: 10px 14px; }
+.gm-filter-title { text-align: center; color: rgb(232, 161, 60); font-weight: 700; letter-spacing: 0.06em; margin-bottom: 6px; }
+.gm-filter-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 6px; border: 1px solid rgb(58, 70, 96); margin-bottom: 4px; color: rgb(233, 226, 208); font-size: 13px; }
+.gm-filter-pick { background: transparent; color: rgb(232, 161, 60); border: 0px; font: inherit; }
+.gm-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 12px; }
+.gm-plain-face { width: 128px; height: 66px; border-radius: 6px; box-sizing: border-box; display: grid; place-items: center; padding: 18px 6px 6px; line-height: 1.15; text-align: center; color: rgb(233, 226, 208); font-size: 12px; font-weight: 600; background: linear-gradient(160deg, rgb(58, 46, 34), rgb(30, 24, 18)); border: 2px solid rgb(154, 122, 74); }
+.gm-plain-open { border-color: rgb(154, 122, 74); background: linear-gradient(170deg, rgb(58, 46, 34), rgb(26, 20, 14)); }
+.gm-foot { flex-wrap: wrap; gap: 8px; }
+.gm-filter-btn { font-size: 15px; padding: 3px 12px; }
+@media (max-width: 1100px) {
+  .gm-tools { grid-template-columns: 1fr 1fr; }
+  .gm-tabs-box { grid-column: 1 / -1; order: 3; }
+  .gm-tools .gsf-sort { justify-self: end; }
+}

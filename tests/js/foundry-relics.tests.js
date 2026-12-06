@@ -45,11 +45,13 @@
       gun.description === 'A made-up rifle.' && alloy.name === '20 X Test Alloy' && alloy.reusable && alloy.owned === 75 && alloy.time === '1 MINUTE' && alloy.state === 'ready';
   });
 
-  T('tabs as the game\'s: a component goes with the item it is part of, fishing by its path; Ready to Build; building and ready to claim', () => {
+  // (s57, checked tab by tab in the game: a weapon's parts are under MISCELLANEOUS, a Warframe's under WARFRAME)
+  T('tabs as the game\'s: a weapon\'s component under Miscellaneous, a Warframe\'s with it, fishing, keys and mutagens by path; Ready to Build; building and ready to claim', () => {
     const c = F.cards(recipes, account({ progress: { building: [{ type: '/BP/GunBarrel', doneAt: 50 }] } }), { row, now: 100 });
     const barrel = c.find(x => x.plainName === 'Testgun Barrel'), bait = c.find(x => x.plainName === 'Test Bait');
     const ready = F.view(c, { tab: 'Ready to Build' }).map(x => x.plainName);
-    return barrel.tab === 'Primary' && barrel.state === 'claim' && bait.tab === 'Fishing' && ready.join() === 'Test Alloy,Test Bait,Testgun Barrel' &&
+    return barrel.tab === 'Miscellaneous' && F.tabOf('/S/Chassis', 'Component', 'Warframe') === 'Warframe' && F.tabOf('/Lotus/Types/Game/FishBait/X', 'Gear') === 'Fishing' &&
+      F.tabOf('/Lotus/Types/Restoratives/Upgraded/HealthDebuffKey', 'Gear') === 'Keys' && F.tabOf('/P/CreaturePetParts/Deimos/MutagenA', 'Secondary') === 'Modular' && barrel.state === 'claim' && bait.tab === 'Fishing' && ready.join() === 'Test Alloy,Test Bait,Testgun Barrel' &&
       F.cards(recipes, account({ progress: { building: [{ type: '/BP/GunBarrel', doneAt: 500 }] } }), { row, now: 100 }).find(x => x.plainName === 'Testgun Barrel').state === 'building';
   });
 
@@ -78,6 +80,11 @@
     const owned = R.view(r.tiles, {}), meso = R.view(r.tiles, { era: 'Meso', sort: 'refinement' });
     return r.tiles.length === 3 && r.collected === 2 && r.radiant === 1 && r.total === 3 && owned[0].name === 'Lith W4 Relic' && owned[0].count === 40 &&
       meso.length === 2 && meso[0].refinement === 'Radiant' && R.view(r.tiles, { words: 'w4' }).length === 1 && R.eraOf('Requiem I Relic') === 'Requiem';
+  });
+  // (s57, seen in the game: COLLECTED and RADIANT follow the era filter)
+  T('relics: the collected and Radiant counts for each era', () => {
+    const e = R.tiles(account(), { row, relicIds: ['/P/T1VoidProjectionV13Bronze', '/P/T1VoidProjectionV13Platinum', '/P/T0VoidProjectionW4Bronze', '/P/T4VoidProjectionI1Bronze'] }).byEra;
+    return e.Meso.collected === 1 && e.Meso.radiant === 1 && e.Meso.total === 1 && e.Lith.collected === 1 && e.Lith.radiant === 0 && e.Requiem.collected === 0 && e.Requiem.total === 1 && e.Axi.total === 0;
   });
 
   T('a relic\'s rewards by rarity with each refinement\'s chance, how many are owned and their Ducats; trace costs and the Void Trace cap', () => {

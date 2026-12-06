@@ -1,0 +1,90 @@
+{
+ "_licence": "Game art (c) Digital Extremes: the kind tabs' icons of the game's INVENTORY / MODS screen, cut from a capture of the running game (2026-12-06) and made white on transparent for use as masks; Pantheon is free and non-commercial.",
+ "source": "capture of the game's Mods screen, pantheon-notes/design/mods-compare/main.png",
+ "files": {
+  "all.png": {
+   "bytes": 501,
+   "sha256": "50a7c24f10dd9401d0ab4aec2ba15d42105bbcd8c7cfb47193a4f61111409707"
+  },
+  "antique.png": {
+   "bytes": 880,
+   "sha256": "e8224c80794f58e8e6e7fe8377a680422992c24c8d1cd43409c10ee59bfb1312"
+  },
+  "archgun.png": {
+   "bytes": 622,
+   "sha256": "eccbfd29da7cc4f7b0dc94f59f334f89acd6bc0c75268e34134ce4870044766a"
+  },
+  "archmelee.png": {
+   "bytes": 567,
+   "sha256": "14271d685e22dbf5dae2bfc38f922eac36f2de0eb6b4b3429d294bf7320a4056"
+  },
+  "augment.png": {
+   "bytes": 480,
+   "sha256": "07c4444c4c522e4b4d3aa8a04e358243426d42eae5bf77964db81675549aa69b"
+  },
+  "aura.png": {
+   "bytes": 801,
+   "sha256": "f14a1d96f76a4bddc675457fc5a764ac8cd43b548ac639fc9c502fd52c7d7d5c"
+  },
+  "beast.png": {
+   "bytes": 526,
+   "sha256": "2f428aaf831c4e2469dcc19d107ea8d4d2ad9c0e22817b36dcaf54278f52d6d4"
+  },
+  "duplicates.png": {
+   "bytes": 291,
+   "sha256": "58e48eac0c4ae035273ca51dc8979ff5b6c86dadd89804fd9239689a622e940f"
+  },
+  "exilus.png": {
+   "bytes": 660,
+   "sha256": "c9f8db7ef32d7b57643d7fef505a75d1083c39d05733dd6ebe25652853a49c1e"
+  },
+  "incomplete.png": {
+   "bytes": 616,
+   "sha256": "d58a023aa3219daa226e46fe6596fb4da3409cef6b91a27badb83537f4f2bb48"
+  },
+  "melee.png": {
+   "bytes": 672,
+   "sha256": "67c2ab98b399c6e1d541517403d407eeb3cda2de441a3a0e35e1e19f8ff77a0f"
+  },
+  "parazon.png": {
+   "bytes": 500,
+   "sha256": "f7bc3a6dfe3f1c129d6a3c583558bdd11e5b2eed708bc9d2d6b82a00b8652378"
+  },
+  "primary.png": {
+   "bytes": 608,
+   "sha256": "b61cc3eaced17ab37878cfc6815cffcb78b669cfa2cedd32aae14d238cfa6693"
+  },
+  "railjack.png": {
+   "bytes": 712,
+   "sha256": "6d9879ffff4c295ab08dd4239b14b3691ed82a4dadd51b33eb737424344d3867"
+  },
+  "riven.png": {
+   "bytes": 581,
+   "sha256": "1ca3f0ec6d3c203e9ba030b6ec848cb8779999549879389ddd1d179d57be2f98"
+  },
+  "robotic.png": {
+   "bytes": 718,
+   "sha256": "ecff4a44947b7be8d249230d299aafbda4fae78f32e2e702d798d902b7fbd58f"
+  },
+  "secondary.png": {
+   "bytes": 658,
+   "sha256": "9606a2788730f6850a3dfecd7f121d8ca2584b58c437d093bfd800cce6cc57eb"
+  },
+  "stance.png": {
+   "bytes": 536,
+   "sha256": "1952e8f6bcd2f257a071951bc6726f3b528914dfd8c5cb4ba7304e79e2b4a6f7"
+  },
+  "tome.png": {
+   "bytes": 539,
+   "sha256": "94c0554062e198c3b75f0834ec1661791d953ff9130129d7905a29a60f51053a"
+  },
+  "vehicles.png": {
+   "bytes": 760,
+   "sha256": "7c164dac831f971fab85fed161283541380f4ffef8d97068909792f67999f297"
+  },
+  "warframe.png": {
+   "bytes": 687,
+   "sha256": "4b8e120844ca864c2e7c8acf600d73dbbbeef1242b85e44fb71230d49af55287"
+  }
+ }
+}

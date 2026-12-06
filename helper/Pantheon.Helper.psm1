@@ -391,6 +391,8 @@ function Update-PantheonDeDropsWatch {
 
 $script:Themes = @('vitruvian', 'pantheon', 'nocturne', 'dune', 'tide', 'wash', 'quiet')
 $script:MotionModes = @('auto', 'reduced', 'full')
+# (s57) The re-created game screens: in the game's own colours, or in the theme's (app/css/game-themed.css).
+$script:GameLooks = @('game', 'theme')
 
 # s47: the player's own boosters, entered by hand in the page's header (they cannot be read from anywhere): which kind,
 # when it was started and when it ends (unix ms). The kinds are the page's (app/js/engine/boosters.js, KINDS).
@@ -423,7 +425,7 @@ function ConvertTo-PantheonBoosters {
 function Get-PantheonUserSettings {
     # Defaults merged with %APPDATA%\Pantheon\settings.json (or PANTHEON_CONFIG). Unknown or bad values fall back to defaults.
     param($Settings)
-    $result = [ordered]@{ theme = 'vitruvian'; motion = 'auto'; account = $null; alecaframe = 'on'; eelog = 'off'   # EE.log is opt-in (planning Q10)
+    $result = [ordered]@{ theme = 'vitruvian'; motion = 'auto'; gameLook = 'game'; account = $null; alecaframe = 'on'; eelog = 'off'   # EE.log is opt-in (planning Q10)
         news = 'on'; newsBackfillMonths = 12; newsRegularHours = 6; newsAnticipationMinutes = 10; newsAlerts = 'off'
         icon = 'tile'; shortcutsAt = $null   # Session 6: icon style; when the shortcuts were made (once, then by the Settings button)
         boosters = @()
@@ -458,6 +460,7 @@ function Get-PantheonUserSettings {
             $saved = [System.IO.File]::ReadAllText($path, $script:Utf8NoBom) | ConvertFrom-Json
             if ($saved.PSObject.Properties.Name -contains 'theme' -and $script:Themes -contains $saved.theme) { $result.theme = [string]$saved.theme }
             if ($saved.PSObject.Properties.Name -contains 'motion' -and $script:MotionModes -contains $saved.motion) { $result.motion = [string]$saved.motion }
+            if ($saved.PSObject.Properties.Name -contains 'gameLook' -and $script:GameLooks -contains $saved.gameLook) { $result.gameLook = [string]$saved.gameLook }
             if ($saved.PSObject.Properties.Name -contains 'account' -and [string]$saved.account -match '^[0-9a-f]{64}$') { $result.account = [string]$saved.account }
             if ($saved.PSObject.Properties.Name -contains 'alecaframe' -and @('on', 'off') -contains $saved.alecaframe) { $result.alecaframe = [string]$saved.alecaframe }
             if ($saved.PSObject.Properties.Name -contains 'eelog' -and @('on', 'off') -contains $saved.eelog) { $result.eelog = [string]$saved.eelog }
@@ -1134,6 +1137,7 @@ function Invoke-PantheonApi {
                 switch ($p.Name) {
                     'theme' { if ($script:Themes -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown theme' }; return }; $changes.theme = [string]$p.Value }
                     'motion' { if ($script:MotionModes -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown motion setting' }; return }; $changes.motion = [string]$p.Value }
+                    'gameLook' { if ($script:GameLooks -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown game screen look' }; return }; $changes.gameLook = [string]$p.Value }
                     'alecaframe' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.alecaframe = [string]$p.Value }
                     'eelog' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.eelog = [string]$p.Value }
                     'icon' { if ((Get-PantheonIconStyles) -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown icon' }; return }; $changes.icon = [string]$p.Value }

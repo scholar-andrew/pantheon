@@ -61,10 +61,18 @@ function foundryScreen(redraw) {
   // While something is being built the game puts one more tab first, IN PROGRESS (read in the game, s57).
   const busy = all.some(c => c.state === 'building' || c.state === 'claim');
   if (s.tab === 'Building' && !busy) s.tab = 'All';
+  // (s57, seen tab by tab in the game) Each tab is the game's icon (cut from a capture: app/img/foundry/tabs); the open
+  // one opens out to show its name ("∞ ALL", "READY TO BUILD"), the others name themselves when pointed at.
+  const GSF_ICON = { All: 'all', Building: 'building', 'Ready to Build': 'ready', Warframe: 'warframe', Primary: 'primary', Secondary: 'secondary', Melee: 'melee',
+    Archwing: 'archwing', Companion: 'companion', 'Landing Craft': 'landing', Appearance: 'appearance', Gear: 'gear', Keys: 'key', Modular: 'modular',
+    Fishing: 'fishing', Mining: 'mining', Miscellaneous: 'misc' };
   const tabs = el('div', { class: 'gsf-tabs', role: 'tablist', 'aria-label': 'Kinds' }, ...['All'].concat(busy ? ['Building'] : [], PantheonFoundry.TABS).map(t => {
-    const n = t === 'All' ? all.length : PantheonFoundry.view(all, { tab: t }).length;
-    return el('button', { class: 'gsf-tab', type: 'button', role: 'tab', 'aria-selected': String(s.tab === t), disabled: n || t === 'All' ? null : '', title: (t === 'Building' ? 'In progress' : t) + ' (' + n + ')',
-      onclick: () => { s.tab = t; redraw(); } }, t === 'All' ? '∞ ALL' : t === 'Building' ? 'IN PROGRESS' : t.toUpperCase());
+    const n = t === 'All' ? all.length : PantheonFoundry.view(all, { tab: t }).length, label = t === 'All' ? 'ALL' : t === 'Building' ? 'IN PROGRESS' : t.toUpperCase();
+    const icon = '/img/foundry/tabs/' + GSF_ICON[t] + '.png';
+    return el('button', { class: 'gsf-tab' + (s.tab === t ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(s.tab === t), 'aria-label': label + ', ' + n,
+      disabled: n || t === 'All' ? null : '', title: label + ' (' + n + ')', onclick: () => { s.tab = t; redraw(); } },
+      el('span', { class: 'gsf-tab-icon', 'aria-hidden': 'true', style: '-webkit-mask-image:url(' + icon + ');mask-image:url(' + icon + ')' }),
+      s.tab === t ? el('span', { class: 'gsf-tab-name' }, label) : null);
   }));
   const search = el('input', { class: 'gsf-search', type: 'search', placeholder: 'SEARCH...', value: s.words, 'aria-label': 'Search blueprints' });
   search.addEventListener('input', () => { s.words = search.value; draw(); });
@@ -124,8 +132,19 @@ function relicScreen(redraw) {
     const shown = PantheonRelics.view(r.tiles, s);
     grid.replaceChildren(...(shown.length ? shown.slice(0, 300).map(t => relicTile(t, t.id === s.selected, () => { s.selected = t.id; s.refinement = t.refinement; redraw(); })) : [el('p', { class: 'gsr-none' }, 'No relics here.')]));
   };
-  const eras = el('div', { class: 'gsr-eras', role: 'tablist', 'aria-label': 'Eras' }, ...['All'].concat(PantheonRelics.ERAS).map(e => el('button', {
-    class: 'gsr-era', type: 'button', role: 'tab', 'aria-selected': String(s.era === e), title: e === 'All' ? 'All' : e + ' Era', onclick: () => { s.era = e; redraw(); } }, e === 'All' ? '∞' : e)));
+  // (s57, seen in the game) The era filters are the game's icons (app/img/relics/eras), the label over them names the
+  // open one ("LITH ERA", "REQUIEM"), or the one pointed at, and the counts follow it.
+  const eraName = e => e === 'All' ? 'ALL' : e === 'Requiem' ? 'REQUIEM' : e.toUpperCase() + ' ERA';
+  const eraLabel = el('div', { class: 'gsr-era-label' }, eraName(s.era));
+  const eras = el('div', { class: 'gsr-eras', role: 'tablist', 'aria-label': 'Eras' }, ...['All'].concat(PantheonRelics.ERAS).map(e => {
+    const icon = '/img/relics/eras/' + e.toLowerCase() + '.png';
+    const b = el('button', { class: 'gsr-era', type: 'button', role: 'tab', 'aria-selected': String(s.era === e), 'aria-label': eraName(e), title: eraName(e), onclick: () => { s.era = e; redraw(); } },
+      el('span', { class: 'gsr-era-icon', 'aria-hidden': 'true', style: '-webkit-mask-image:url(' + icon + ');mask-image:url(' + icon + ')' }));
+    b.addEventListener('mouseenter', () => { eraLabel.textContent = eraName(e); });
+    b.addEventListener('mouseleave', () => { eraLabel.textContent = eraName(s.era); });
+    return b;
+  }));
+  const counts = s.era !== 'All' && r.byEra && r.byEra[s.era] ? r.byEra[s.era] : r;
   const search = el('input', { class: 'gsr-search', type: 'search', placeholder: 'SEARCH...', value: s.words, 'aria-label': 'Search relics' });
   search.addEventListener('input', () => { s.words = search.value; draw(); });
   const sort = el('select', { class: 'gsr-sort', 'aria-label': 'Sort by' }, ...[['owned', 'OWNED'], ['name', 'NAME'], ['refinement', 'REFINEMENT']].map(([k, label]) => {
@@ -135,9 +154,9 @@ function relicScreen(redraw) {
   const inner = el('div', { class: 'gs-inner gs-relics' },
     el('div', { class: 'gsr-head' }, el('span', { class: 'gsr-h1' }, 'VOID RELICS'), el('span', { class: 'gsr-h2' }, '/REFINEMENT')),
     el('div', { class: 'gsr-left' },
-      el('div', { class: 'gsr-era-label' }, s.era === 'All' ? 'ALL' : s.era.toUpperCase() + ' ERA'), eras,
+      eraLabel, eras,
       el('div', { class: 'gsr-tools' },
-        el('span', { class: 'gsr-collected' }, 'COLLECTED ', el('b', {}, r.collected + '/' + r.total), '  RADIANT ', el('b', {}, r.radiant + '/' + r.total)),
+        el('span', { class: 'gsr-collected' }, 'COLLECTED ', el('b', {}, counts.collected + '/' + counts.total), '  RADIANT ', el('b', {}, counts.radiant + '/' + counts.total)),
         sort, search),
       grid),
     relicPanel(selected, s, redraw));

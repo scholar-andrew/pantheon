@@ -1,0 +1,74 @@
+{
+ "_licence": "Game art (c) Digital Extremes: the Foundry's kind tabs' icons, cut from captures of the running game (2026-12-06) and made white on transparent for use as masks; Pantheon is free and non-commercial.",
+ "source": "captures of the game, pantheon-notes/design/tabs-compare/foundry-all.png (the ALL icon is the Mods screen's)",
+ "files": {
+  "all.png": {
+   "bytes": 501,
+   "sha256": "50a7c24f10dd9401d0ab4aec2ba15d42105bbcd8c7cfb47193a4f61111409707"
+  },
+  "appearance.png": {
+   "bytes": 748,
+   "sha256": "b9db5d7c49046b1313acfbe175989c105c5a73c141d27da2a7fb7969b4bd7acd"
+  },
+  "archwing.png": {
+   "bytes": 785,
+   "sha256": "e0c036521596753c3ec7e752889e3adc9072ea9c768fa0f6020cbbda4aa6ffbb"
+  },
+  "building.png": {
+   "bytes": 616,
+   "sha256": "8775641973327b19debc22ee1c7413ddf4307f87566d7b0e1a6e1b8ec37bd4e7"
+  },
+  "companion.png": {
+   "bytes": 566,
+   "sha256": "d8cc19fd4f4bcfa5e8c5f6b92889566fe98c9e189416c0d30ab3950bbd1f75fb"
+  },
+  "fishing.png": {
+   "bytes": 628,
+   "sha256": "a6fba82c2653bdcfc80ae64a3621479b90db6390433030620f766301d1f118fd"
+  },
+  "gear.png": {
+   "bytes": 727,
+   "sha256": "2b6aa904e656bc682ec5a3576ee700ad7e5bb8f8f6631cc9463ae291791f46b4"
+  },
+  "key.png": {
+   "bytes": 621,
+   "sha256": "f8bc84935bffd0b049a92c13fca5c908f38b472b8d8e79fd409f7f64bcc7ce85"
+  },
+  "landing.png": {
+   "bytes": 469,
+   "sha256": "cfedd83568e46441224f5feeb7e0993d7815ccdce5925f9644eaf4c00dc6183c"
+  },
+  "melee.png": {
+   "bytes": 644,
+   "sha256": "08f32a84ed3fb8f810bd77243e609fe3dbcff4ab648e4166d5246ef4f77b3fdc"
+  },
+  "mining.png": {
+   "bytes": 503,
+   "sha256": "09d794ef581882d9325365efba8a82c7f6c5c8d40d9d086422526adf6ecad9aa"
+  },
+  "misc.png": {
+   "bytes": 699,
+   "sha256": "cd57b0b02b18c1be622a5a3f2a2febc24240306cd5c1df7cfa89affe3524eb98"
+  },
+  "modular.png": {
+   "bytes": 561,
+   "sha256": "ca98ae7a7363beff21ab07242aaaeab4bd8b30cbc7b08c5974fd11fe0a6551f1"
+  },
+  "primary.png": {
+   "bytes": 649,
+   "sha256": "1713a2615a9c564debef046439e3149eff0c890bf6339b86db8868448585e448"
+  },
+  "ready.png": {
+   "bytes": 688,
+   "sha256": "3046c8d3f0540aa18fedaba58fc1c9616b843f0273d876828982d54d06273152"
+  },
+  "secondary.png": {
+   "bytes": 614,
+   "sha256": "5098cb4f8ad20d58019a54ccaac95ac59af975ced62b424eebdc6ea785647fd5"
+  },
+  "warframe.png": {
+   "bytes": 715,
+   "sha256": "9dd00d6795959ab2ee76648cdb34491d50b09c55b507279353b75dcf3229c879"
+  }
+ }
+}

@@ -274,6 +274,14 @@ try {
     Test-Check 'malformed settings body refused' { (Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $setAuth -Body '{not json').Status -eq 400 }
     Test-Check 'refused change left the saved theme alone' { ((Invoke-TestRequest -Path '/api/settings' -Headers $setAuth).Body | ConvertFrom-Json).settings.theme -eq 'nocturne' }
     Test-Check 'settings need the token' { (Invoke-TestRequest -Path '/api/settings').Status -eq 401 }
+    # (s57) The re-created game screens: as in the game at first; "theme" kept; anything else refused.
+    Test-Check 'game screens look: "game" at first, "theme" saved and read back, an unknown look refused' {
+        $gl = Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $setAuth -Body '{"gameLook":"theme"}'
+        $glBad = (Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $setAuth -Body '{"gameLook":"neon"}').Status
+        $glNow = ((Invoke-TestRequest -Path '/api/settings' -Headers $setAuth).Body | ConvertFrom-Json).settings.gameLook
+        [void](Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $setAuth -Body '{"gameLook":"game"}')
+        $s0.settings.gameLook -eq 'game' -and $gl.Status -eq 200 -and $glBad -eq 400 -and $glNow -eq 'theme'
+    }
     # s47: the player's own boosters, entered by hand (made-up times).
     Test-Check 'boosters: none to begin with; a list of your own is saved, read back and replaced; a bad one is refused and changes nothing' {
         $none = @($s0.settings.boosters).Count

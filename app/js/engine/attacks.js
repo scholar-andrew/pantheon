@@ -74,6 +74,20 @@
       if (src && Number(src.arsenalReload) > 0) o.arsenalReload = Number(src.arsenalReload);
       return o;
     };
+    // (s57) What the Condition Overload-style bonus needs to know of each attack (PantheonWeapon.conditionOverloadRule):
+    // its name; whether it hangs off another hit (an explosion: the bonus only on the enemy hit directly, counted with
+    // that hit); and for a charged shot with an uncharged one beside it, the uncharged base's share (the bonus is taken
+    // from it: a Cernos' charged shot 50%, by the wiki's numbers for both).
+    const isCharged = n => /charged/i.test(n || '') && !/uncharged/i.test(n || ''), isUncharged = n => /uncharged|quick/i.test(n || '');
+    const coFacts = (a, ai, g) => {
+      const o = { coAttack: a.src.name || g[0].src.name || '' };
+      if (ai > 0 || a.src.parent != null) o.coChild = true;
+      else if (isCharged(a.src.name)) {
+        const un = groups.find(g2 => g2 !== g && isUncharged(g2[0].src.name));
+        if (un && total(a.dmg) > 0) o.coShare = Math.min(1, total(un[0].dmg) / total(a.dmg));
+      }
+      return o;
+    };
     const modes = groups.map((g, gi) => {
       const fromDe = gi === deIndex;
       const out = g.map((a, ai) => {
@@ -102,7 +116,7 @@
             criticalChance: pick('critChance', weapon.criticalChance), criticalMultiplier: pick('critMultiplier', weapon.criticalMultiplier),
             procChance: pick('statusChance', weapon.procChance), multishot: pick('multishot', weapon.multishot || 1),
             fireRate: fromDe ? weapon.fireRate : (g[0].src.fireRate != null ? Number(g[0].src.fireRate) : weapon.fireRate)
-          }, groundFacts(a.src), ownFacts(a.src))
+          }, groundFacts(a.src), ownFacts(a.src), coFacts(a, ai, g))
         };
       });
       return { name: g[0].src.name || ('Mode ' + (gi + 1)), fromDe, attacks: out };

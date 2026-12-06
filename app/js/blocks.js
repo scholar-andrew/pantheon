@@ -11,7 +11,14 @@
   const RARITY_LOOK = { COMMON: 'bronze', UNCOMMON: 'silver', RARE: 'gold', LEGENDARY: 'legendary' };
   // Looks whose core set has a background of its own; the others borrow one (BORROWED) or carry it in the frame (Archon).
   const OWN_BACKGROUND = ['bronze', 'silver', 'gold', 'legendary', 'galvanized', 'amalgam'];
-  const HEADERS = ['umbra', 'ashen', 'augur', 'boneblade', 'femur', 'gladiator', 'hawk', 'hunter', 'mecha', 'raptor', 'spider', 'strain', 'synth', 'tek', 'vigilante'];
+  const HEADERS = ['umbra', 'ashen', 'augur', 'boneblade', 'femur', 'gladiator', 'hawk', 'hunter', 'mecha', 'raptor', 'spider', 'strain', 'synth', 'tek', 'vigilante',
+    'amar', 'boreal', 'nira'];
+  // (s57) Looks drawn as one cut-out frame when open (and its top and bottom in a slot), as the Archon look is; those
+  // with their kind's label in the frame (ANY, TOME, PARAZON, POTENCY) hide the card's own.
+  const FULL_LOOKS = ['archon', 'antiquecommon', 'antiqueuncommon', 'antiquerare', 'tome', 'potency', 'antivirus', 'requiem'];
+  const FRAME_LABEL = ['antiquecommon', 'antiqueuncommon', 'antiquerare', 'tome', 'potency', 'antivirus', 'requiem'];
+  const ANTIQUE_LOOK = { COMMON: 'antiquecommon', UNCOMMON: 'antiqueuncommon', RARE: 'antiquerare' };
+  const AVIONIC_LOOK = { COMMON: 'avionicbronze', UNCOMMON: 'avionicsilver', RARE: 'avionicgold', LEGENDARY: 'avionicgold' };
 
   // Which card a mod wears, told from DE's export (its id, name, rarity and set). Returns { look (the frame),
   // background (the look whose background picture goes behind it; null when the frame carries its own), header (the
@@ -22,11 +29,19 @@
   //   Amalgam      id has /DualSource/ or name "Amalgam ..."         amalgam
   //   Peculiar     id has /Peculiars/                                peculiar frame over its rarity's background
   //   Umbral       set .../Sets/Umbra/ or /Sets/Sacrifice/, or Umbra polarity: legendary with the Umbra crest
-  //   Set mods     set .../Sets/<Name>/: the rarity's frame with that set's crest (none for Amar, Boreal, Nira)
+  //   Set mods     set .../Sets/<Name>/: the rarity's frame with that set's crest (Amar, Boreal and Nira's cut from the
+  //                wiki's cards, s57)
+  //   (s57, each kind seen in the game's Mods screen, 2026-12-06; frames cut from the wiki's card pictures, the
+  //   pixels a kind's cards share: tools are in the design notes, frames-in-game.md)
+  //   Antique      id has /Antiques/ (not an arcane): white (Common), red (Uncommon) or blue (Rare) frame
+  //   Tome         id has /Grimoire/: the Canticles' gold honeycomb frame
+  //   Requiem      id has /Immortal/Immortal: the dark stone Parazon card (Fass, Lohk, ...)
+  //   Antivirus    id has /Immortal/Antivirus: the cyan Parazon card (Anti-V, ByteRyte, ...)
+  //   Potency      id has /DataSpike/Potency/: the portrait Parazon card (Immuno Shield, ...)
+  //   Railjack     id has /Railjack/ or /CrewShip/: genesis-assets' Avionic frame parts in the rarity's metal
   //   Primed       name "Primed ...": legendary (the export lists Primed Chamber as Rare)
   //   the rest     by rarity: Common bronze, Uncommon silver, Rare gold, Legendary legendary
-  // Not told apart (drawn by rarity): Requiem (Parazon) mods and Railjack avionics, which have frames of their own in
-  // the game that the core set lacks; flawed (starter) mods, which look cracked in the game.
+  // Not told apart (drawn by rarity): flawed (starter) mods, which look cracked in the game.
   function modLook(mod) {
     const id = String((mod && mod.uniqueName) || ''), name = String((mod && mod.name) || '');
     const rarity = RARITY_LOOK[mod && mod.rarity];
@@ -34,6 +49,12 @@
     const set = /\/Sets\/([A-Za-z]+)\//.exec(String((mod && mod.modSet) || '') || id);
     if (/\/Randomized\//.test(id) || (mod && mod.riven === true)) return { look: 'riven', background: 'legendary', header: null, sure: true };
     if (/^Archon /.test(name) || /\/Warframe\/Kahl\//.test(id)) return { look: 'archon', background: null, header: null, sure: true };
+    if (/\/Upgrades\/Mods\/Antiques\//.test(id) || (/\/Antiques\//.test(id) && !/\/CosmeticEnhancers\//.test(id))) return { look: ANTIQUE_LOOK[mod && mod.rarity] || 'antiquecommon', background: null, header: null, sure: true };
+    if (/\/Grimoire\//.test(id)) return { look: 'tome', background: null, header: null, sure: true };
+    if (/\/Immortal\/Antivirus/.test(id)) return { look: 'antivirus', background: null, header: null, sure: true };
+    if (/\/Immortal\/Immortal/.test(id)) return { look: 'requiem', background: null, header: null, sure: true };
+    if (/\/DataSpike\/Potency\//.test(id)) return { look: 'potency', background: null, header: null, sure: true };
+    if (/\/Railjack\/|\/CrewShip/.test(id)) return { look: AVIONIC_LOOK[mod && mod.rarity] || 'avionicbronze', background: byRarity, header: null, sure: !!rarity };
     if (/^Galvanized /.test(name)) return { look: 'galvanized', background: 'galvanized', header: null, sure: true };
     if (/\/DualSource\//.test(id) || /^Amalgam /.test(name)) return { look: 'amalgam', background: 'amalgam', header: null, sure: true };
     if (/\/Peculiars\//.test(id)) return { look: 'peculiar', background: byRarity, header: null, sure: true };
@@ -284,7 +305,7 @@
     return false;
   }
 
-  const api = { RARITY_LOOK, OWN_BACKGROUND, HEADERS, SHARD_ID, SHARD_GIVES, shardGives, TAB_KEY, modLook, maxRank, statLines, modCardModel, setBonus, arcaneModel, shardId, shardHaloId, shardName, FACTION_EMBLEM, factionEmblem, factionEmblemId, syndicateEmblemId, SYNDICATE_NAMES,
+  const api = { RARITY_LOOK, OWN_BACKGROUND, HEADERS, FULL_LOOKS, FRAME_LABEL, SHARD_ID, SHARD_GIVES, shardGives, TAB_KEY, modLook, maxRank, statLines, modCardModel, setBonus, arcaneModel, shardId, shardHaloId, shardName, FACTION_EMBLEM, factionEmblem, factionEmblemId, syndicateEmblemId, SYNDICATE_NAMES,
     gridPlan, slotLabel, gridFromBuild, capacityModel, pickTab, rememberedTab, rememberTab, tabByKey, dropIntoSlots };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.PantheonBlocks = api;
@@ -336,11 +357,14 @@ function modCard(mod, rank, opts) {
   // (A look can lack a part: the native append would write the word "null" for it.)
   const put = (...nodes) => inner.append(...nodes.filter(Boolean));
   const archon = m.look === 'archon';
+  // (s57) A look drawn as one cut-out frame (Archon, Antique, Tome and the Parazon kinds): no side lights, drain backer
+  // or kind tab of its own; the label is in the frame (but Archon's).
+  const full = B.FULL_LOOKS.includes(m.look), framed = B.FRAME_LABEL.includes(m.look);
   // The drain tab and the "fits" tab: the look's own, else its rarity's (Galvanized, Amalgam and Peculiar have none).
   const trim = P.modPartUrl(m.look, 'lowertab') ? m.look : (B.RARITY_LOOK[mod && mod.rarity] || 'bronze');
   // Behind everything: the background, then the mod's own art.
   if (m.background) inner.append(el('div', { class: 'mc-bg mc-bg-' + m.background }, part(m.background, 'background', 'mc-bgimg')));
-  if (archon && compact) inner.append(el('div', { class: 'mc-bg mc-bg-archon' }, part('archon', 'background', 'mc-bgimg')));
+  if (full && (compact || !archon)) inner.append(el('div', { class: 'mc-bg mc-bg-full' }, part(m.look, 'background', 'mc-bgimg')));
   const artSrc = P.pictureUrl(mod && mod.uniqueName);
   if (artSrc) {
     const art = el('img', { class: 'mc-artimg', src: artSrc, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
@@ -348,16 +372,16 @@ function modCard(mod, rank, opts) {
     inner.append(el('div', { class: 'mc-art' }, art));
   }
   // The frame.
-  if (archon && !compact) put(part('archon', 'frame', 'mc-frame'));
+  if (full && !compact) put(part(m.look, 'frame', 'mc-frame'));
   else put(part(m.look, 'frametop', 'mc-top'), part(m.look, 'framebottom', 'mc-bottom'));
-  if (!archon) put(part(m.look, 'sidelight', 'mc-side mc-side-l'), part(m.look, 'sidelight', 'mc-side mc-side-r'));
+  if (!full) put(part(m.look, 'sidelight', 'mc-side mc-side-l'), part(m.look, 'sidelight', 'mc-side mc-side-r'));
   // A set's crest wears the colour of the card's frame (bronze, silver, gold, the white of a legendary one).
-  if (m.header) put(el('img', { class: 'mc-header' + (m.headerTone ? ' mc-header-' + m.headerTone : ''), src: P.modHeaderUrl(m.header), alt: '', draggable: 'false' }));
+  if (m.header) put(el('img', { class: 'mc-header mc-crest-' + m.header + (m.headerTone ? ' mc-header-' + m.headerTone : ''), src: P.modHeaderUrl(m.header), alt: '', draggable: 'false' }));
   // Drain and the mod's own polarity, top right, coloured by how it fits its slot.
   if (m.drain || m.polarity) {
     const how = !m.drain ? '' : m.drain.fit === 'match' ? 'matches the slot: half drain' : m.drain.fit === 'mismatch' ? 'another polarity than the slot: a quarter more drain' : '';
     inner.append(el('div', { class: 'mc-drain mc-fit-' + (m.drain ? m.drain.fit : 'neutral'), title: m.drain ? (m.drain.value < 0 ? 'Adds ' + (-m.drain.value) + ' capacity' : 'Drain ' + m.drain.value) + (how ? ' (' + how + ')' : '') : '' },
-      archon ? null : part(trim, 'toprightbacker', 'mc-backer'),
+      full ? null : part(trim, 'toprightbacker', 'mc-backer'),
       el('span', { class: 'mc-drain-in' }, m.drain ? el('b', {}, m.drain.text) : null, polaritySymbol(m.polarity))));
   }
   const text = el('div', { class: 'mc-words' }, el('div', { class: 'mc-name' }, m.name));
@@ -382,12 +406,12 @@ function modCard(mod, rank, opts) {
       }, 50);
     };
     scrollText = { start, stop };
-    if (m.compat) inner.append(el('div', { class: 'mc-compat' }, archon ? null : part(trim, 'lowertab', 'mc-tab'), el('span', {}, m.compat)));
+    if (m.compat && !framed) inner.append(el('div', { class: 'mc-compat' }, full ? null : part(trim, 'lowertab', 'mc-tab'), el('span', {}, m.compat)));
   }
   inner.append(text);
   if (m.maxRank > 0) inner.append(cardPips(m.rank, m.maxRank, archon ? 'mc-pips-archon' : ''));
   const label = m.name + (m.maxRank ? ', rank ' + m.rank + ' of ' + m.maxRank : '') + (m.drain ? ', ' + (m.drain.value < 0 ? 'adds ' + (-m.drain.value) + ' capacity' : 'drain ' + m.drain.value) : '');
-  const card = el('div', { class: 'modcard ' + (compact ? 'mc-compact' : 'mc-open') + ' mc-look-' + m.look + (m.header ? ' mc-has-header' : ''), role: 'img', 'aria-label': label, style: '--mc-s:' + (width / 256).toFixed(4) }, inner);
+  const card = el('div', { class: 'modcard ' + (compact ? 'mc-compact' : 'mc-open') + ' mc-look-' + m.look + (full ? ' mc-full' : '') + (m.header ? ' mc-has-header' : ''), role: 'img', 'aria-label': label, style: '--mc-s:' + (width / 256).toFixed(4) }, inner);
   if (compact) card.title = m.name + (m.lines.length ? '\n' + m.lines.join('\n') : '');
   if (scrollText) { card.scrollText = scrollText; card.addEventListener('mouseenter', scrollText.start); card.addEventListener('mouseleave', scrollText.stop); }
   return card;
@@ -413,6 +437,14 @@ function setBonusPanel(mod, pieces, sets) {
 // width: px of the device (150; 92 compact).
 function arcanePicture(arcane, width) {
   const P = PantheonPictures, a = PantheonBlocks.arcaneModel(arcane, 0), w = Number(width) || 150;
+  // (s57, the owner: "the antique arcanes ... their unique arcane icon frames") A Tektolyst Artifact's arcane (the
+  // Zid-An five, /CosmeticEnhancers/Antiques/) sits on a device of its own in the game: the wiki's picture of each is
+  // that device with its symbol, shipped whole (app/img/core/arcane-antique-<id>.png).
+  const antique = /\/CosmeticEnhancers\/Antiques\/([A-Za-z]+)$/.exec(String((arcane && arcane.uniqueName) || ''));
+  if (antique && P.ANTIQUE_ARCANES && P.ANTIQUE_ARCANES.includes(antique[1])) {
+    return el('span', { class: 'arcane-pic arcane-pic-antique', style: '--arc-w:' + w + 'px' },
+      el('img', { class: 'arcane-back', src: P.CORE + 'arcane-antique-' + antique[1] + '.png', alt: '', draggable: 'false' }));
+  }
   const box = el('span', { class: 'arcane-pic', style: '--arc-w:' + w + 'px' }, el('img', { class: 'arcane-back', src: P.arcaneBackUrl(a.rarity), alt: '', draggable: 'false' }));
   const src = P.pictureUrl(arcane && arcane.uniqueName);
   if (src) {
@@ -843,6 +875,8 @@ function trayCard(it, onPick) {
 // dropped on the tray), removable(key) (whether that slot's thing may be taken off this way) }.
 // Items that carry their DE entry (item, with rank and kind) are drawn as the game's collection: compact cards in two
 // rows that scroll sideways (the mouse wheel scrolls them too), more drawn as the rows are scrolled.
+// (s57) Each tray's filter and sort, kept while the page is open (by the tray's label).
+const TRAY_STATE = new Map();
 function modTray(o) {
   const box = el('input', { class: 'field field-small', type: 'search', placeholder: 'Find a mod', 'aria-label': 'Find a ' + (o.label || 'mod').toLowerCase().replace(/s$/, '') + ' to put on a slot', value: o.query ? o.query.get() : '' });
   const cards = (o.items || []).length > 0 && o.items.every(x => x.item);
@@ -855,9 +889,29 @@ function modTray(o) {
     drawn += next.length;
     list.append(...next.map(x => trayCard(x, o.onPick)));
   };
+  // (s57, seen in the game's upgrade screen, 2026-12-06) Over the cards, the game's filter row: ALL, then only the kinds
+  // the fitting mods include, in its order (AURA, AUGMENT, EXILUS, the polarities, RIVEN), its label naming the open
+  // filter or the one pointed at; and its SORT (NAME, RANK, DRAIN, POLARITY, RARITY; DRAIN first).
+  const st = TRAY_STATE.get(o.label || 'Mods') || { filter: 'all', sort: 'drain' };
+  TRAY_STATE.set(o.label || 'Mods', st);
+  const kindsOf = x => {
+    const m = x.item || {}, k = new Set(), c = String(m.compatName || '').trim(), id = String(m.uniqueName || x.id || '');
+    if (m.type === 'AURA' || /^AURA$/i.test(c)) k.add('aura');
+    if ((m.type === 'WARFRAME' && c && !/^(WARFRAME|ANY|AURA)$/i.test(c)) || /AugmentCard$/.test(id)) k.add('augment');
+    if (m.isUtility) k.add('exilus');
+    if (m.polarity) k.add(m.polarity);
+    if (/\/Randomized\//.test(id) || x.riven) k.add('riven');
+    return k;
+  };
+  const RAR = { COMMON: 1, UNCOMMON: 2, RARE: 3, LEGENDARY: 4 };
+  const drainOf = x => Math.abs(Number((x.item || {}).baseDrain) || 0) + (Number(x.rank) || 0);
+  const SORTS = { name: (a, b) => 0, rank: (a, b) => (b.rank || 0) - (a.rank || 0), drain: (a, b) => drainOf(b) - drainOf(a),
+    polarity: (a, b) => String((a.item || {}).polarity || '').localeCompare(String((b.item || {}).polarity || '')),
+    rarity: (a, b) => (RAR[(b.item || {}).rarity] || 0) - (RAR[(a.item || {}).rarity] || 0) };
   const fill = () => {
     const words = plain(box.value).split(/\s+/).filter(Boolean);
-    shown = o.items.filter(x => !(o.taken && o.taken.has(x.id)) && words.every(q => plain(x.name).includes(q)));
+    shown = o.items.filter(x => !(o.taken && o.taken.has(x.id)) && words.every(q => plain(x.name).includes(q)) && (!cards || st.filter === 'all' || kindsOf(x).has(st.filter)));
+    if (cards) shown.sort((a, b) => (SORTS[st.sort] || SORTS.drain)(a, b) || String(a.name).localeCompare(String(b.name)));
     if (!shown.length) { list.replaceChildren(el('span', { class: 'dim' }, 'Nothing that fits matches.')); return; }
     if (cards) { list.replaceChildren(); drawn = 0; list.scrollLeft = 0; more(); return; }
     list.replaceChildren(...shown.slice(0, 80).map(x => trayMod(x, o.onPick)),
@@ -868,10 +922,34 @@ function modTray(o) {
     list.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && list.scrollWidth > list.clientWidth) { list.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
   }
   box.addEventListener('input', () => { if (o.query) o.query.set(box.value); fill(); });
+  let filterRow = null;
+  if (cards) {
+    const P = PantheonPictures, have = new Set();
+    for (const x of o.items) for (const k of kindsOf(x)) have.add(k);
+    const FILTERS = [['aura', 'AURA', P.CORE + 'tray-aura.png'], ['augment', 'AUGMENT', P.CORE + 'tray-augment.png'], ['exilus', 'EXILUS', P.CORE + 'tray-exilus.png'],
+      ...['AP_ATTACK', 'AP_DEFENSE', 'AP_TACTIC', 'AP_POWER', 'AP_WARD', 'AP_PRECEPT', 'AP_UMBRA', 'AP_ANY'].map(p => [p, String(P.POLARITY_FILE[p] || p).toUpperCase(), P.polarityUrl(p)]),
+      ['riven', 'RIVEN', P.CORE + 'tray-riven.png']].filter(f => have.has(f[0]));
+    if (st.filter !== 'all' && !have.has(st.filter)) st.filter = 'all';
+    const nameOf = k => k === 'all' ? 'ALL' : (FILTERS.find(f => f[0] === k) || [0, 'ALL'])[1];
+    const label = el('div', { class: 'tray-filter-name' }, nameOf(st.filter));
+    const btn = (k, name, icon) => {
+      const b = el('button', { class: 'tray-filter' + (st.filter === k ? ' on' : ''), type: 'button', title: name, 'aria-label': name, 'aria-pressed': String(st.filter === k),
+        onclick: () => { st.filter = k; for (const n of filterRow.querySelectorAll('.tray-filter')) { const on = n === b; n.classList.toggle('on', on); n.setAttribute('aria-pressed', String(on)); } label.textContent = name; fill(); } },
+        el('span', { class: 'tray-filter-icon', 'aria-hidden': 'true', style: '-webkit-mask-image:url(' + icon + ');mask-image:url(' + icon + ')' }));
+      b.addEventListener('mouseenter', () => { label.textContent = name; });
+      b.addEventListener('mouseleave', () => { label.textContent = nameOf(st.filter); });
+      return b;
+    };
+    const sort = el('select', { class: 'field field-small tray-sort', 'aria-label': 'Sort the mods' }, ...[['name', 'NAME'], ['rank', 'RANK'], ['drain', 'DRAIN'], ['polarity', 'POLARITY'], ['rarity', 'RARITY']].map(([v, l]) => {
+      const opt = el('option', { value: v }, l); if (st.sort === v) opt.selected = true; return opt; }));
+    sort.addEventListener('change', () => { st.sort = sort.value; fill(); });
+    filterRow = el('div', { class: 'tray-filters' }, el('div', { class: 'tray-filter-box' }, label,
+      el('div', { class: 'tray-filter-icons', role: 'group', 'aria-label': 'Filter the mods' }, btn('all', 'ALL', P.CORE + '../mods/tabs/all.png'), ...FILTERS.map(f => btn(f[0], f[1], f[2])))), sort);
+  }
   fill();
   // o.onRemoveAll: the game's REMOVE ALL (it asks first); o.removeAllWhat: what it takes off, in words ('mods').
   const tray = el('div', { class: 'tray' + (cards ? ' tray-collection' : ''), role: 'group', 'aria-label': (o.label || 'Mods') + ' to put on a slot' },
-    el('div', { class: 'tray-head' }, el('b', {}, o.label || 'Mods'), box, o.onRemoveAll ? removeAllButton(o.onRemoveAll, o.removeAllWhat) : null, el('span', { class: 'dim' }, 'Drag onto a slot, or click for the first empty slot that takes it. Drag between slots to move or swap. Drag a slot’s card here to take it off.')), list);
+    el('div', { class: 'tray-head' }, el('b', {}, o.label || 'Mods'), box, o.onRemoveAll ? removeAllButton(o.onRemoveAll, o.removeAllWhat) : null, el('span', { class: 'dim' }, 'Drag onto a slot, or click for the first empty slot that takes it. Drag between slots to move or swap. Drag a slot’s card here to take it off.')), filterRow, list);
   dropTarget(tray, { cls: 'tray-drop', accept: what => what.slot != null && (!o.removable || o.removable(what.slot)), drop: what => o.onRemove(what.slot) });
   return tray;
 }

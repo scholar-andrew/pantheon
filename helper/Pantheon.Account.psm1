@@ -35,6 +35,7 @@ $script:KeptFields = @(
     'Antiques', 'FocusLoadouts', 'UseAdultOperatorLoadout',
     'FusionTreasures',   # (s57) Ayatan sculptures and stars, with the sockets filled: the Endo they sell for (Seshat)
     'SeasonChallengeHistory', 'ChallengeProgress',   # R147: Nightwave acts done and progress on them
+    'RandomModBin',   # (s57) the Riven slots bought or given ({ Extra }): the Mods screen's RIVEN CAPACITY
     'Boosters',   # (s57) the player's own boosters and Relay blessings: { ItemType, ExpiryDate (unix seconds) }, one per kind
     'CrewShips', 'CrewShipWeaponSkins',   # s31: the Railjack's fitted parts and the repaired ones' rolls (reactor battle stats)
     # s39 (plan 21): what the game shows done for the Kairos checklist. Sortie and Archon Hunt missions and rewards

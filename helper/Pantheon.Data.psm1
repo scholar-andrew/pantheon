@@ -14,10 +14,12 @@ Set-StrictMode -Version 2.0
 
 $script:DataUtf8 = New-Object System.Text.UTF8Encoding($false)
 $script:DataMaxBytes = 64MB
-$script:DefaultWanted = @('ExportWarframes', 'ExportWeapons', 'ExportUpgrades', 'ExportRelicArcane', 'ExportResources', 'ExportRecipes', 'ExportKeys', 'ExportRegions', 'ExportSentinels', 'ExportGear', 'ExportSortieRewards', 'ExportNightwave')
+$script:DefaultWanted = @('ExportWarframes', 'ExportWeapons', 'ExportUpgrades', 'ExportRelicArcane', 'ExportResources', 'ExportRecipes', 'ExportKeys', 'ExportRegions', 'ExportSentinels', 'ExportGear', 'ExportSortieRewards', 'ExportNightwave', 'ExportCustoms', 'ExportDrones')
 # Files the game data works without: a failure is a warning and never holds back the update. ExportNightwave
 # (the running season's acts, R147) is missing from the index between seasons.
-$script:OptionalWanted = @('ExportNightwave')
+# (s57) ExportCustoms and ExportDrones only name things the Foundry shows (helmets, skins, extractors); without them
+# those cards show DE's own ids.
+$script:OptionalWanted = @('ExportNightwave', 'ExportCustoms', 'ExportDrones')
 
 function Initialize-PantheonLzma {
     if (-not ('Pantheon.Lzma' -as [type])) {

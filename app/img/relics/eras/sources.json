@@ -1,0 +1,30 @@
+{
+ "_licence": "Game art (c) Digital Extremes: the Void Relics screen's era filters, cut from captures of the running game (2026-12-06) and made white on transparent for use as masks; Pantheon is free and non-commercial.",
+ "source": "captures of the game, pantheon-notes/design/tabs-compare/relics-0-all.png and relics-1-lith.png",
+ "files": {
+  "all.png": {
+   "bytes": 545,
+   "sha256": "747d7bf1d942f49242af79fad4e68b004f18391b33dc0027d693013fe2983d01"
+  },
+  "axi.png": {
+   "bytes": 684,
+   "sha256": "6b46239f3d198f6acbcee434eef0c94f9d1597f395a1c09ca60910ada983d49a"
+  },
+  "lith.png": {
+   "bytes": 698,
+   "sha256": "bfabeeb38d7e3397f4fcb2acb38b59c93945f047198fcc87a092c5be77454e12"
+  },
+  "meso.png": {
+   "bytes": 647,
+   "sha256": "65cc92c01a4292e54688cd2a567d5e3ea0e29cf2b4250181dee92fffcce5dbd8"
+  },
+  "neo.png": {
+   "bytes": 689,
+   "sha256": "301b0ca1294efed5793b1a4ce04ea7beed46564baa4d5d43d14da2ebe1f832e4"
+  },
+  "requiem.png": {
+   "bytes": 808,
+   "sha256": "5aace30ebe33a2a38c703ae80eaf182ebd1eaf7767aa7ef83cd15fcbb68cd29d"
+  }
+ }
+}

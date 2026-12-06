@@ -12,7 +12,7 @@
 // rewards), Ebisu's shop table (the Cred Offerings: PantheonShops.tiles through ebisuContext), PantheonScreens.
 'use strict';
 
-const gameNightwaveState = { view: 'acts', cat: 'all', words: '', hideOwned: false };
+const gameNightwaveState = { view: 'acts', cat: 'all', words: '', hideOwned: false, sort: 'default' };
 let gameNightwaveTable = null;   // app/data/wiki/nightwave.json's seasons; false when it could not be read
 // (s57, the owner: "Fix the icons for the acts. Check the wiki for them.") Each act's emblem as the game draws it, from
 // the WARFRAME Wiki's Nightwave/Acts page (tools/data/update_nightwave_acts.py: app/data/wiki/nightwave-acts.json and
@@ -146,13 +146,15 @@ function gnActs(stage, redraw, season, table, world) {
     const x = 417 + (i % 5) * 238, y = 497 + Math.floor(i / 5) * 238;
     const share = a.done ? 1 : a.required ? Math.min(1, a.progress / a.required) : 0;
     stage.append(ghPos(el('div', { class: 'gn-act' + (a.done ? ' done' : ''), tabindex: '0',
-      title: a.name.toUpperCase() + '\n' + (a.standing ? a.standing.toLocaleString() + ' standing · ' : '') + (daily ? 'Daily' : a.elite ? 'Elite Weekly' : /Permanent/.test(a.short || '') || /\s[IVXLC]+$/.test(a.name || '') ? 'Permanent Weekly' : 'Weekly') + (a.required ? '\n' + a.progress + ' / ' + a.required : '') + (a.done ? '\nDone' : '') },
+      title: a.name.toUpperCase() + '\n' + (a.standing ? a.standing.toLocaleString() + ' standing · ' : '') + (daily ? 'Daily' : a.elite ? 'Elite Weekly' : /Permanent/.test(a.short || '') || /\s[IVXLC]+$/.test(a.name || '') ? 'Permanent Weekly' : 'Weekly') + (a.task ? '\n' + a.task : '') + (a.required ? '\n' + Math.min(a.progress, a.required).toLocaleString() + ' / ' + a.required.toLocaleString() : '') + (a.done ? '\nDone' : '') },
       a.done ? gnDoneBg() : ghSvg('<svg viewBox="0 0 228 217" width="228" height="217"><polygon points="114,14 214,110 114,206 14,110" fill="none" stroke="#2a3a50" stroke-width="1.5"/></svg>', 'gn-act-bg'),
       gnImg(daily ? 'kind-daily' : a.elite ? 'kind-elite' : 'kind-weekly', 'gn-kind'),
       daily && !a.done ? el('span', { class: 'gn-left' }, gnLeft(a.to - now)) : null,
       // done: the tick in its ring (an act under way shows only its bar filling, as in the game)
       a.done ? gnTick(38) : null,
       (() => { const f = gnActIconFile(icons, a); return f ? el('span', { class: 'gn-act-icon', 'aria-hidden': 'true', style: '-webkit-mask-image:url(' + GN_IMG + 'acts/' + encodeURIComponent(f) + ');mask-image:url(' + GN_IMG + 'acts/' + encodeURIComponent(f) + ')' }) : gnEmblem(a.short || a.name, a.done); })(),
+      // (s57, the owner: progress values on the tiles) how far an act under way has come, over its standing
+      !a.done && a.required > 1 ? el('span', { class: 'gn-act-progress' }, Math.min(a.progress, a.required).toLocaleString() + '/' + a.required.toLocaleString()) : null,
       a.done ? null : el('span', { class: 'gn-act-standing' }, gnImg('standing', 'gn-st'), a.standing ? a.standing.toLocaleString() : '—')), x, y, 228, 217),
       ghPos(el('span', { class: 'gn-act-bar' }, el('i', { style: 'width:' + (share * 100).toFixed(1) + '%' })), x, y + 217, 228, 7));
   });
@@ -173,6 +175,34 @@ function gnRewardPic(t, season) {
   return hit ? gameScreenPic(hit, 'l', t.reward) : null;
 }
 
+// The game's Cred Offerings category for a ware (s57, its six categories seen in the game, 2026-12-06), from the ware's
+// game path: Mods; Appearance (Warframe helmets, armour, syandanas); Recovered Artifacts (Nitain, Kuva, Catalyst and
+// Reactor, the Warframe and landing-craft blueprints, Wolf Beacon); Decorations (ship decorations); Weapons & Weapon
+// Cosmetics (weapon blueprints and skins, a seasonal skin whose first word is a weapon's name, melee dangles);
+// Miscellaneous (the rest: glyphs, sigils, emotes, emblems, the Drifter's and companions' cosmetics).
+let gnWeaponNames = null;
+function gnCredKind(t) {
+  const id = String((t.ids && t.ids[0]) || ''), r = id ? gameScreenRow(id) : null, name = String((t.ware && t.ware.name) || '');
+  if (r && r.category === 'Mod') return 'mods';
+  if (/\/ShipDecos\/|\/QuartersWallpapers\//.test(id)) return 'decorations';
+  if (/\/MiscItems\/(Alertium|Kuva|OrokinCatalyst|OrokinReactor)$|\/WarframeRecipes\/|\/LandingCraftRecipes\/|\/Consumable\/AssassinBait/.test(id)) return 'artifacts';
+  if (/\/Recipes\/Helmets\/|\/Skins\/Armor\/|\/Skins\/Scarves\//.test(id)) return 'appearance';
+  if (/\/Recipes\/Weapons\/|\/Skins\/MeleeDangles\//.test(id)) return 'weapons';
+  // (a blueprint that builds a weapon: Dark Sword Blueprint is filed outside /Recipes/Weapons/)
+  const built = r && r.entry && r.entry.resultType ? gameScreenRow(r.entry.resultType) : null;
+  if (built && /^(Primary|Secondary|Melee|Arch-gun|Arch-melee|Companion weapon)$/.test(built.category)) return 'weapons';
+  if (/\b(Polearm|Sword|Dagger|Glaive|Staff|Scythe|Rifle|Pistol|Shotgun|Bow)\b.*\bSkin$/i.test(name)) return 'weapons';
+  if (/\/Upgrades\/Skins\/(Halloween|Nightwave)\/.*Skin$/.test(id)) {
+    if (!gnWeaponNames && typeof catalogueById !== 'undefined' && catalogueById) {
+      gnWeaponNames = new Set();
+      for (const [, row] of catalogueById) if (row && /^(Primary|Secondary|Melee|Arch-gun|Arch-melee|Companion weapon)$/.test(row.category)) gnWeaponNames.add(String(row.name).toLowerCase());
+    }
+    const first = name.split(' ')[0].toLowerCase();
+    if (gnWeaponNames && gnWeaponNames.has(first)) return 'weapons';
+  }
+  return 'misc';
+}
+
 // CRED OFFERINGS: the season's wares as the game's tiles (owned count with a tick, or the price in Cred; the picture
 // or the mod's card; the name), with its kinds, sort and search, the time to the weekly refresh, and HIDE OWNED.
 function gnCred(stage, redraw) {
@@ -182,18 +212,34 @@ function gnCred(stage, redraw) {
     if (typeof ebisuShops !== 'undefined' && ebisuShops === null && typeof ebisuLoadShops === 'function') ebisuLoadShops().then(() => redraw());
     if (typeof ebisuShops !== 'undefined' && ebisuShops && typeof ebisuReport === 'function') tiles = PantheonShops.tiles('NightwaveShop', ebisuContext(ebisuReport()));
   } catch (e) { tiles = []; }
-  const kindOf = t => { const r = t.ids && t.ids[0] ? gameScreenRow(t.ids[0]) : null; const c = r ? r.category : ''; return t.isBlueprint ? 'blueprints' : c === 'Mod' ? 'mods' : c === 'Resource' || c === 'Component' ? 'resources' : 'other'; };
-  const KINDS = [['all', '∞', 'All'], ['resources', '▬', 'Resources'], ['blueprints', '▤', 'Blueprints'], ['mods', '◆', 'Mods'], ['other', '✦', 'Other']];
+  const kindOf = t => gnCredKind(t);
+  // (s57, seen in the game: the category icons and their names, cut from a capture into app/img/nightwave/cred)
+  const KINDS = [['all', 'All'], ['mods', 'Mods'], ['appearance', 'Appearance'], ['misc', 'Miscellaneous'], ['artifacts', 'Recovered Artifacts'],
+    ['decorations', 'Decorations'], ['weapons', 'Weapons & Weapon Cosmetics']];
   const words = s.words.toLowerCase().trim();
   // The game lists only what is on sale: the wares always on sale and the rotation in stock now. Ebisu's table knows the
   // first; rotating wares whose turn it cannot tell ('unknown') are left out rather than shown as if on sale.
   const onSale = tiles.filter(t => t.state === 'perm' || t.state === 'now');
   const shown = onSale.filter(t => (s.cat === 'all' || kindOf(t) === s.cat) && (!words || String(t.ware.name).toLowerCase().includes(words)) && !(s.hideOwned && (t.owned || t.count > 0)));
-  stage.append(ghPos(el('div', { class: 'gh-all' }, (KINDS.find(k => k[0] === s.cat) || KINDS[0])[2].toUpperCase()), 95, 112));
-  KINDS.forEach(([k, glyph, label], i) => stage.append(ghPos(el('button', { class: 'gh-filter' + (s.cat === k ? ' on' : ''), type: 'button', title: label, 'aria-pressed': String(s.cat === k), onclick: () => { s.cat = k; redraw(); } }, glyph), 96 + i * 40, 145, 36, 36)));
+  // SORT: DEFAULT (the shop's own order), NAME, PRICE (lowest first), as the game's menu
+  if (s.sort === 'name') shown.sort((a, b) => String(a.ware.name).localeCompare(String(b.ware.name)));
+  else if (s.sort === 'price') shown.sort((a, b) => (Number(a.ware.cost) || 0) - (Number(b.ware.cost) || 0) || String(a.ware.name).localeCompare(String(b.ware.name)));
+  const catName = k => (KINDS.find(x => x[0] === k) || KINDS[0])[1].toUpperCase();
+  const catLabel = el('div', { class: 'gh-all' }, catName(s.cat));
+  stage.append(ghPos(catLabel, 95, 112));
+  KINDS.forEach(([k, label], i) => {
+    const icon = '/img/nightwave/cred/' + k + '.png';
+    const b = el('button', { class: 'gh-filter gh-filter-pic' + (s.cat === k ? ' on' : ''), type: 'button', title: label, 'aria-label': label, 'aria-pressed': String(s.cat === k), onclick: () => { s.cat = k; redraw(); } },
+      el('span', { class: 'gh-filter-icon', 'aria-hidden': 'true', style: '-webkit-mask-image:url(' + icon + ');mask-image:url(' + icon + ')' }));
+    b.addEventListener('mouseenter', () => { catLabel.textContent = catName(k); });
+    b.addEventListener('mouseleave', () => { catLabel.textContent = catName(s.cat); });
+    stage.append(ghPos(b, 96 + i * 40, 145, 36, 36));
+  });
   const search = el('input', { class: 'gh-search', type: 'search', placeholder: 'SEARCH...', value: s.words, 'aria-label': 'Search the Cred Offerings' });
   search.addEventListener('change', () => { s.words = search.value; redraw(); });
-  stage.append(ghPos(el('div', { class: 'gh-sort' }, 'DEFAULT', el('span', {}, '▼')), 1400, 150, 235, 33),
+  const sortPick = el('select', { class: 'gh-sort gh-sort-pick', 'aria-label': 'Sort' }, ...[['default', 'DEFAULT'], ['name', 'NAME'], ['price', 'PRICE']].map(([v, l]) => { const o = el('option', { value: v }, l); if ((s.sort || 'default') === v) o.selected = true; return o; }));
+  sortPick.addEventListener('change', () => { s.sort = sortPick.value; redraw(); });
+  stage.append(ghPos(sortPick, 1400, 150, 235, 33),
     ghPos(el('div', { class: 'gh-search-box' }, search, el('span', { class: 'gh-mag', 'aria-hidden': 'true' }, '⌕')), 1650, 150, 235, 33));
   const grid = ghPos(el('div', { class: 'gn-wares', role: 'list', 'aria-label': 'Cred Offerings' }), 96, 202, 1800, 650);
   for (const t of shown) {

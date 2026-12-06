@@ -650,8 +650,11 @@
     if (sum.platedRound && w.magazineSize) sum.damage += sum.platedRound * 0.15 * Math.sqrt(5 * Math.max(1, Math.round(Number(w.magazineSize) * (1 + sum.magazine))));
     // An Acuity mod sets multishot back to the weapon's own, whatever else is fitted (wiki Primary Acuity).
     if (sum.multishotLocked) sum.multishot = 0;
-    // Condition Overload-style bonus adds to base damage mods (codex 15b).
-    sum.damage += damagePerStatus * (Number(conds.statusTypes) || 0);
+    // (s57) Condition Overload-style bonus: per status type on the target, applied by this attack's rule (adding beside
+    // the damage mods, multiplying, or none; conditionOverloadRule). It was added to the damage mods for every attack.
+    // It is the game's "Direct Damage": status damage over time is worked out without it (damageBonus below).
+    const coBonus = damagePerStatus * (Number(conds.statusTypes) || 0);
+    const coRule = coBonus > 0 ? conditionOverloadRule(w) : { mode: 'add', share: 1, fixed: null, why: '' };
 
     // Set bonuses that change weapon numbers (ExportModSet text for the piece count):
     // Gladiator "N% Melee Critical Chance per Combo Multiplier" joins Blood Rush (wiki Critical Hit);
@@ -717,10 +720,18 @@
     base.forEach((v, i) => { const t = D.slotType(i); if (v && !PHYSICAL.includes(t) && !PRIMARY.includes(t)) types[t] = (types[t] || 0) + v; });
     for (const [t, v] of Object.entries(elements)) types[t] = (types[t] || 0) + v;
     const preTotal = Object.values(types).reduce((a, b) => a + b, 0);
-    const mult = 1 + sum.damage;
+    // (s57) The hit's factor before the final multipliers, with the Condition Overload-style bonus by its rule. A stance
+    // carries the page's share for its neutral combo (build.stanceName). "add": the bonus joins beside the damage mods and
+    // is not raised by the final multipliers, so here it is divided by them (the hit is factor x final multipliers).
+    const coShare = coRule.share * (isMelee(w) ? coStanceShare(build.stanceName, 'Neutral') : 1);
+    const coOn = coBonus > 0 && coRule.mode !== 'none' && coShare > 0;
+    const mult = !coOn || coRule.fixed ? 1 + sum.damage : coRule.mode === 'multiply' ? (1 + sum.damage) * (1 + coBonus * coShare) : 1 + sum.damage + coBonus * coShare / (1 + sum.finalDamage);
     const perType = {};
     for (const [t, v] of Object.entries(types)) perType[t] = quantize(v, baseTotal) * mult * (1 + sum.finalDamage);
     let perShot = Object.values(perType).reduce((a, b) => a + b, 0);
+    // A bonus from a fixed number (Artemis Bow's 75 an arrow, Noctua's 200): that number x the bonus, spread over the
+    // hit's types as they stand.
+    if (coOn && coRule.fixed && perShot > 0) { const k = 1 + coRule.fixed * coBonus / perShot; for (const t of Object.keys(perType)) perType[t] *= k; perShot *= k; }
     // (Narin's Sangodae: an extra hit of Cold worth a share of the whole hit.)
     // (s52) An ability's damage of one type: like an elemental mod (a share of the base damage, raised by the damage
     // mods and multipliers as the rest is), then a second hit as a share of the whole hit before any second hit.
@@ -766,11 +777,15 @@
     // x combo multiplier. The heavy multiplier is DE's heavyAttackDamage / totalDamage (Fragor 1,200 / 200 = x6 as on the wiki).
     // Crit chance from True Steel variants and melee rivens counts twice on heavies. Wind-up time / (1 + wind-up speed) is
     // assumed (the wiki gives no formula). Heavy Attack Efficiency keeps that share of combo, capped at 90%.
+    // (s57) A heavy attack's damage-mod bracket, with the Condition Overload-style bonus by its rule and the stance's
+    // share for heavy attacks (perShot / mult is the hit with its final multipliers, which the "add" bonus is not raised by).
+    const coHeavy = coOn && !coRule.fixed ? coBonus * coRule.share * coStanceShare(build.stanceName, 'Heavy Attack') : 0;
+    const heavyBracket = extra => (coRule.mode === 'multiply' ? (1 + sum.damage + extra) * (1 + coHeavy) : 1 + sum.damage + extra + coHeavy / (1 + sum.finalDamage));
     let heavy = null;
     const mf = ground ? meleeFacts(w) : null;
     if (ground && mf.heavy) {
       const heavyMultiplier = mf.heavy;
-      const perHit = (perShot / mult) * (1 + sum.damage + sum.heavyDamage) * heavyMultiplier * combo;
+      const perHit = (perShot / mult) * heavyBracket(sum.heavyDamage) * heavyMultiplier * combo;
       const hcc = (Number(w.criticalChance) || 0) * (1 + sum.critChance + sum.critChanceHeavyExtra + comboCrit) + sum.critChanceFlat;
       const efficiency = Math.min(0.9, sum.heavyEfficiency);
       const hits = combo >= 2 ? (combo - 1) * 20 : 0;
@@ -786,7 +801,7 @@
       // mods; Dreamer's Wrath multiplies the chance and adds to critical damage mods; Discipline's Merit makes it every
       // N hits. Condition's Perfection's status chance is added to status chance mods (the page does not say how).
       if (sum.tennokai) {
-        const tPerHit = (perShot / mult) * (1 + sum.damage + sum.heavyDamage + sum.tennokaiDamage) * heavyMultiplier * combo;
+        const tPerHit = (perShot / mult) * heavyBracket(sum.heavyDamage + sum.tennokaiDamage) * heavyMultiplier * combo;
         const tCritMultiplier = critMultiplier + baseCritMultiplier * sum.tennokaiCritDamage;
         const chance = sum.tennokaiEvery ? 1 / sum.tennokaiEvery : Math.min(1, 0.15 * (1 + sum.tennokaiChance));
         heavy.tennokai = { perHit: tPerHit, critMultiplier: tCritMultiplier, avgHit: tPerHit * (1 + hcc * (tCritMultiplier - 1)), chance, every: sum.tennokaiEvery || null,
@@ -881,7 +896,7 @@
         multiplier: sm, slamDamage: sum.slamDamage, radius: mf.slamRadius,
         hit: perShot * sm * (1 + sum.slamDamage), edge: 0.5,
         heavyMultiplier: hsm, heavyRadius: mf.heavySlamRadius, heavyEdge: 0.7,
-        heavyHit: hsm ? (perShot / mult) * (1 + sum.damage + sum.heavyDamage) * hsm * combo * (1 + sum.slamDamage) : null
+        heavyHit: hsm ? (perShot / mult) * heavyBracket(sum.heavyDamage) * hsm * combo * (1 + sum.slamDamage) : null
       };
       slam.avgHit = slam.hit * avgCrit;
       slam.heavyAvgHit = slam.heavyHit == null ? null : slam.heavyHit * avgCrit;
@@ -891,7 +906,7 @@
 
     return {
       baseTotal, preTotal, preTypes: types, perType, perShot, multishot, critChance, critMultiplier, avgCrit, statusChance, fireRate, arsenalFireRate, chargeTime: chargeTime ? chargeTime / Math.max(0.05, 1 + sum.fireRate + sum.chargeRate) : 0, ammoCost,
-      magazine, reload, statusWeights, factions, damageBonus: sum.damage, statusDuration: sum.statusDuration, statusDamage: sum.statusDamage, bleedDamage: sum.bleedDamage, bleedDuration: sum.bleedDuration, finalMultiplier: 1 + sum.finalDamage, dotExtra: sum.dotExtra, punchThroughAdded: sum.punchThrough, blastRadius: sum.blastRadius, fireRateLocked,
+      magazine, reload, statusWeights, factions, damageBonus: sum.damage, damageFactor: mult, conditionOverload: { bonus: coBonus, mode: coOn ? coRule.mode : 'none', share: coOn ? coShare : 0, fixed: coOn ? coRule.fixed : null, why: coRule.why }, statusDuration: sum.statusDuration, statusDamage: sum.statusDamage, bleedDamage: sum.bleedDamage, bleedDuration: sum.bleedDuration, finalMultiplier: 1 + sum.finalDamage, dotExtra: sum.dotExtra, punchThroughAdded: sum.punchThrough, blastRadius: sum.blastRadius, fireRateLocked,
       // (The weapon's own punch through comes from the wiki table when the page has it: build.weaponPunchThrough.)
       punchThrough: (Number(build.weaponPunchThrough) || 0) + sum.punchThrough, punchThroughKnown: build.weaponPunchThrough != null,
       // (Statuses applied on every projectile whatever the status chance: Narin's Sangodae gives one Cold.)
@@ -1242,6 +1257,62 @@
   // (s54) Bursts a second of each burst weapon in that table, by game id (PantheonAttacks.burstRates takes them for a
   // weapon with one attack, which the attacks table does not hold).
   function burstFacts() { return BURST_FACTS; }
+
+  // ---- (s57) Condition Overload-style bonuses, attack by attack (app/data/wiki/condition-overload.json, the WARFRAME
+  // Wiki's "Condition Overload (Mechanic)" page, read 2026-12-06; pantheon-notes/developer/condition-overload.md) ----
+  // The bonus (Condition Overload, Galvanized Aptitude / Savvy / Shot, Cedo...) is per status type on the target and
+  // applies one of three ways, which the page lists attack by attack:
+  //   add      (most hitscan attacks, the intended way): Base x [(1 + damage mods) x final multipliers + bonus x share];
+  //            the final multipliers (Eclipse, Hall of Mirrors, Parasitic Link...) do not raise the bonus;
+  //   multiply (most projectile attacks): Base x (1 + damage mods) x (1 + bonus x share) x final multipliers;
+  //   none     (the radius of an explosion, some homing shots): no bonus.
+  // share: the bonus as a share of the attack's base (a bow's charged shot takes it from its uncharged base: 50%).
+  // fixed: a bonus that scales off a fixed number, not with Ability Strength (Artemis Bow 75 an arrow, Noctua 200).
+  // An attack the page does not list is "add" at a share of 1, as the page says.
+  let CO_TABLE = new Map(), CO_STANCES = {};
+  function useConditionOverload(doc) {
+    const m = new Map();
+    for (const a of (doc && doc.attacks) || []) for (const w of a.weapons || []) {
+      const k = String(w).toLowerCase().trim();
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push({ attack: String(a.attack || ''), mode: a.mode === 'multiply' || a.mode === 'none' ? a.mode : 'add', share: Number.isFinite(Number(a.share)) ? Number(a.share) : 1, fixed: Number(a.fixed) > 0 ? Number(a.fixed) : null, note: a.note || '' });
+    }
+    CO_TABLE = m; CO_STANCES = (doc && doc.stances) || {};
+  }
+  // The kind of an attack by its name, to pair Pantheon's attacks with the page's ("Main-fire", "Normal Attack" and
+  // "Direct Hit" are the normal attack; "Alt-fire"; "Charged Attack"; "Incarnon Form Radial Attack").
+  function coAttackKind(name) {
+    const n = String(name || '').toLowerCase();
+    if (/incarnon/.test(n)) return /radial|explosion|aoe/.test(n) ? 'incarnon radial' : 'incarnon';
+    if (/radial|explosion|aoe/.test(n)) return 'radial';
+    if (/alt/.test(n)) return 'alt';
+    if (/uncharged\/charged/.test(n)) return 'normal';
+    if (/uncharged|quick/.test(n)) return 'uncharged';
+    if (/charged/.test(n)) return 'charged';
+    if (/heavy/.test(n)) return 'heavy';
+    return 'normal';
+  }
+  // The rule for one attack record: { mode, share, fixed, why }. The record may carry coAttack (its attack's name),
+  // coChild (an explosion or other part that hangs off a hit) and coShare (a charged shot: its uncharged base's share),
+  // set by PantheonAttacks.splitAttacks.
+  function conditionOverloadRule(w) {
+    const name = String((w && w.name) || '').toLowerCase().trim(), attack = (w && w.coAttack) || 'Normal Attack', kind = coAttackKind(attack);
+    const listed = CO_TABLE.get(name) || [];
+    const hit = listed.find(x => x.attack.toLowerCase() === String(attack).toLowerCase()) || listed.find(x => coAttackKind(x.attack) === kind);
+    // A radial attack the page lists with a share "only on the target directly hit" (Braton's Incarnon radial attack): as
+    // any explosion, its area gets none and the bonus counts with the direct hit.
+    if (hit && /only receives? CO[- ]bonus on target directly hit/i.test(hit.note)) return { mode: 'none', share: 0, fixed: null, why: 'the wiki: ' + (w.name || '') + '\'s ' + hit.attack + ' gets it only on the enemy hit directly, counted with the hit' };
+    if (hit) return { mode: hit.mode, share: hit.share, fixed: hit.fixed, why: 'the wiki lists ' + (w.name || '') + '\'s ' + hit.attack + ' as ' + (hit.mode === 'none' ? 'getting none' : hit.mode === 'multiply' ? 'multiplying' : 'adding') + (hit.share !== 1 ? ' at ' + Math.round(hit.share * 100) + '% of its base' : '') + (hit.fixed ? ', from a fixed ' + hit.fixed : '') };
+    if (w && w.coChild) return { mode: 'none', share: 0, fixed: null, why: 'an explosion gets it only on the enemy hit directly, counted with the hit' };
+    if (w && Number(w.coShare) > 0 && Number(w.coShare) < 1) return { mode: 'add', share: Number(w.coShare), fixed: null, why: 'a charged shot takes it from its uncharged base (' + Math.round(Number(w.coShare) * 100) + '%)' };
+    return { mode: 'add', share: 1, fixed: null, why: '' };
+  }
+  // A stance's share of the expected bonus for one kind of combo (the page's Stances table; 1 when not listed).
+  function coStanceShare(stance, column) {
+    const s = stance && CO_STANCES[stance];
+    const v = s ? Number(s[column]) : NaN;
+    return Number.isFinite(v) && v > 0 ? v : 1;
+  }
   let MELEE_FACTS = new Map();
   function useMeleeFacts(table) {
     const t = table && (table.data || table), m = new Map();
@@ -1569,7 +1640,7 @@
       // checked against the game; what a hit deals is the rows' sum (perShot).
       // (s54) Not on a melee weapon: its Total is the rows' sum (an Ack & Brunt, 2026-11-29: Templar's Wrath
       // +150, rows 47.8 + 47.8 + 382.7 + 287, Total shown 765.4).
-      { key: 'damage', label: 'Total damage', unit: '', value: (r.preTotal + (melee ? 0 : Number(calm.weapon && calm.weapon.evolutionBaseDamage) || 0)) * (1 + r.damageBonus) * r.multishot * (full ? r.finalMultiplier || 1 : 1) },
+      { key: 'damage', label: 'Total damage', unit: '', value: (r.preTotal + (melee ? 0 : Number(calm.weapon && calm.weapon.evolutionBaseDamage) || 0)) * (r.damageFactor || 1 + r.damageBonus) * r.multishot * (full ? r.finalMultiplier || 1 : 1) },
       { key: 'critChance', label: 'Critical chance', unit: '%', value: r.critChance * 100 },
       { key: 'critMultiplier', label: 'Critical multiplier', unit: 'x', value: r.critMultiplier },
       { key: 'statusChance', label: 'Status chance', unit: '%', value: r.statusChance * 100 },
@@ -1628,7 +1699,7 @@
   function arsenalDamage(build, full) {
     const r = computeWeapon(full ? fullBuild(build) : arsenalBuild(build));
     return Object.entries(r.preTypes || {}).filter(([, v]) => v > 0)
-      .map(([type, v]) => ({ type, value: v * (1 + r.damageBonus) * (full ? r.finalMultiplier || 1 : 1) }))
+      .map(([type, v]) => ({ type, value: v * (r.damageFactor || 1 + r.damageBonus) * (full ? r.finalMultiplier || 1 : 1) }))
       .sort((a, b) => TYPES.indexOf(a.type) - TYPES.indexOf(b.type));
   }
   function kataCompare(expected, typed) {
@@ -1733,7 +1804,7 @@
     return { same: !onlyPicture.length && !onlyBuild.length, onlyPicture, onlyBuild, complete };
   }
 
-  const api = { TYPES, DT_TAG, SUM_ZERO, SHELL_RELOAD, WEAPON_SHARDS, gearGifts, giftSum, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, arcaneSlotFits, arcaneSlotCount, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, simulacrumSpawn, quantCritMultiplier, settings, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts, burstFacts };
+  const api = { TYPES, DT_TAG, SUM_ZERO, SHELL_RELOAD, WEAPON_SHARDS, gearGifts, giftSum, shardsFor, shardSum, READ_ONLY, auditMod, auditMods, auditPattern, auraFits, parseStatLines, hitNumbers, parseHitNumber, matchHits, modConflicts, useIncompatible, useArcaneTypes, arcaneType, useWeaponClasses, useAreaWeapons, RESIDUAL_ELEMENTS, arcaneRule, arcaneStacksMeaning, conditionalTimes, FRAME_PASSIVES, framePassive, passiveForFrame, arcaneFits, arcaneSlotFits, arcaneSlotCount, frameArcaneFits, frameArcaneTarget, kataExpected, arsenalDamage, arsenalBuild, fullBuild, kataCompare, kataFromArsenal, kataName, kataModsDiffer, kataTags, kataRecipe, kataRerun, parseStatLine, baneFor, bypasses, modEffects, computeWeapon, combineElements, quantize, scaleEnemy, simulacrumSpawn, quantCritMultiplier, settings, typeMultiplier, versusTarget, weaponClass, isMelee, hasCombo, modFits, useMeleeFacts, meleeFacts, useFinishers, finisherRow, useRateFacts, useConditionOverload, conditionOverloadRule, coAttackKind, coStanceShare, burstFacts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonWeapon = api;
 })(typeof window !== 'undefined' ? window : globalThis);

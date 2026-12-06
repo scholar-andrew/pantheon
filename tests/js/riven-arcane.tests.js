@@ -191,4 +191,20 @@
       near(r(dread, on).critMultiplier, base.critMultiplier * 2.75) && r(snap, on).perType.Toxin > 0 && !r(snap, off).perType.Toxin && near(r(snap, on).statusChance, base.statusChance * 1.5) &&
       near(r(ace, on).fireRate, base.fireRate * 1.5);
   });
+  // (s57) A Riven's name: buffs by how good each roll is, the best one's prefix, then the second's for three, then the
+  // last one's suffix (checked against named Rivens on the game's Mods screen). Made-up syllables.
+  // (s57) A spliced Riven: one of its buffs is a stat only a Riven Splicer gives (a combined element, Weak Point
+  // damage, Status Damage, ...); a curse never is. Made-up Rivens.
+  T('riven splicing: a buff only splicing gives marks a spliced Riven; ordinary buffs and curses do not', () =>
+    R.splicedTag({ buffs: [{ tag: 'WeaponCritDamageMod' }, { tag: 'WeaponBlastDamageMod' }, { tag: 'WeaponElectricityDamageMod' }] }) === 'WeaponBlastDamageMod' &&
+    R.splicedTag({ buffs: [{ tag: 'WeaponFireRateMod' }, { tag: 'WeaponToxinDamageMod' }], curses: [{ tag: 'WeaponViralDamageMod' }] }) === null &&
+    R.splicedTag({ buffs: [{ tag: 'WeaponStatusDamage' }] }) === 'WeaponStatusDamage' && R.splicedTag(null) === null && R.SPLICED_TAGS.length === 18);
+  T('riven name: two buffs give the best prefix and the other suffix; three give best prefix, second prefix, last suffix; missing parts give none', () => {
+    const E = [{ tag: 'WeaponFireRateMod', prefixTag: 'vexi', suffixTag: 'nok' }, { tag: 'WeaponZoomFovMod', prefixTag: 'hera', suffixTag: 'tis' },
+      { tag: 'WeaponProcTimeMod', prefixTag: 'deci', suffixTag: 'tox' }, { tag: 'WeaponFireIterationsMod', prefixTag: 'sati', suffixTag: 'can' }];
+    const two = { buffs: [{ tag: 'WeaponZoomFovMod', u: 0.06 }, { tag: 'WeaponFireRateMod', u: 0.18 }] };
+    const three = { buffs: [{ tag: 'WeaponProcTimeMod', u: 0.12 }, { tag: 'WeaponFireRateMod', u: 0.25 }, { tag: 'WeaponFireIterationsMod', u: 0.95 }] };
+    return R.name(two, E) === 'Vexitis' && R.name(three, E) === 'Sati-vexitox' && R.name({ buffs: [{ tag: 'WeaponZoomFovMod', u: 1 }] }, E) === ''
+      && R.name({ buffs: [{ tag: 'X', u: 1 }, { tag: 'WeaponZoomFovMod', u: 0 }] }, E) === '';
+  });
 })(window.PantheonTest);
