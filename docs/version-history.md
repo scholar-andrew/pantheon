@@ -1,6 +1,6 @@
 # Version history
 
-## 0.1.17 (not released yet)
+## 0.1.17
 - Checked against your account and the running game, and fixed:
   - **Archon Shards:** each shard sits in its own slot, as in the game. Before, a Warframe with one shard in the third
     slot showed it in the first.
