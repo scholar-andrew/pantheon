@@ -1,5 +1,18 @@
 # Version history
 
+## 0.1.24 (not released yet)
+- Trades read from the game's log (mission tracking) are more exact: copies of one item listed on several lines
+  are added up, credits count as credits rather than an item, a mod's or arcane's rank is shown apart from its
+  name, the platform symbols in some lines are dropped, and a cancelled trade is shown as cancelled.
+- Seshat's "Get prices" is much quicker: Prime parts are priced from the daily list of Prime prices WFCD
+  publishes (yesterday's average on warframe.market), one download kept for twelve hours, instead of one
+  request a part. Parts the list doesn't have are still asked from warframe.market.
+- Mission tracking marks a mission you leave with the menu's Abort as aborted (leaving a relay or other hub the
+  same way still counts as just leaving).
+- Mission tracking follows missions you join in progress (named from the game's cached mission name, and marked
+  as joined in progress), and reads a mission's details when you are in someone else's squad rather than hosting.
+  Both use the log lines other tools read from real logs; neither has been seen on a real log here yet.
+
 ## 0.1.23
 - Archon Shards on weapons follow the game's rules more closely. A Violet shard's Primary Electricity bonus grows
   by 10% (15% Tauforged) for each Crimson, Azure or Violet shard fitted and combines with your mods' elements. A

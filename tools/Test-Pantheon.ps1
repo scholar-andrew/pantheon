@@ -1842,6 +1842,79 @@ try {
     Test-Check 'EE.log: a hub keeps its name, planet and hub; screens used are counted per place' { $h = $eeS.activities[3]; $h.name -eq 'Maroo''s Bazaar' -and $h.planet -eq 'Mars' -and $h.hub -eq 'MarsHUB' -and ($eeS.activities[1].screens | Where-Object { $_.name -eq 'ProjectionRewardChoice' }).count -eq 1 }
     Test-Check 'EE.log: inventory refreshes from DE are timed' { @($eeS.inventoryRefreshes).Count -eq 2 -and $eeS.inventoryRefreshes[1] -eq ($eeStart + 740000) }
     Test-Check 'EE.log: trades keep items, counts, platinum and outcome' { $t1 = $eeS.trades[0]; $t2 = $eeS.trades[1]; $t1.outcome -eq 'done' -and $t1.platinumGot -eq 25 -and $t1.platinumGave -eq 0 -and ($t1.gave | Where-Object { $_.name -eq 'Lith A1 Relic' }).count -eq 2 -and $t2.outcome -eq 'failed' -and $t2.platinumGave -eq 10 -and ($t2.got | Where-Object { $_.name -eq 'Neurodes' }).count -eq 5 }
+    # s58: the trade cases other tools' parsers handle (planning note 38): copies added up, Credits as a currency,
+    # platform glyphs dropped, a rank in brackets, a cancelled trade. A made-up log; the glyphs are built in code.
+    $g = [string][char]0xE000; $gm = [string][char]0x00EE + [char]0x0080 + [char]0x0080
+    $tLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "10.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to accept this trade? You are offering`n" +
+        "Arcane Energize (Rank 5)`nVitus Essence x 2`nVitus Essence`n$g$g`nCredits x 4000`nand will receive from Trader$g the following:`n" +
+        "Platinum x 45`n, leftItem=/Menu/Confirm_Item_Ok, rightItem=/Menu/Confirm_Item_Cancel)`n" +
+        "15.000 Script [Info]: Dialog.lua: Dialog::CreateOk(description=The trade was successful!, leftItem=/Menu/Confirm_Item_Ok)`n" +
+        "20.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to accept this trade? You are offering`n" +
+        "Primed Flow (R10)$gm`nAyatan Anasa Sculpture (A)`nand will receive from Trader2 the following:`nPlatinum x 100`n, leftItem=/Menu/Confirm_Item_Ok, rightItem=/Menu/Confirm_Item_Cancel)`n" +
+        "25.000 Script [Info]: Dialog.lua: Dialog::CreateOk(description=The trade was cancelled, leftItem=/Menu/Confirm_Item_Ok)`n"
+    $tS = ConvertFrom-PantheonEeLog -Text $tLog
+    $tA = $tS.trades[0]; $tB = $tS.trades[1]
+    Test-Check 'EE.log trades: copies of one item on several lines are added up; a glyph-only line is no item' { $v = @($tA.gave | Where-Object { $_.name -eq 'Vitus Essence' }); $v.Length -eq 1 -and $v[0]['count'] -eq 3 -and @($tA.gave).Length -eq 2 }
+    Test-Check 'EE.log trades: Credits are a currency, not an item; platinum still counts' { $tA.creditsGave -eq 4000 -and $tA.creditsGot -eq 0 -and $tA.platinumGot -eq 45 -and -not ($tA.gave | Where-Object { $_.name -match 'Credits' }) }
+    Test-Check 'EE.log trades: a rank in brackets is read off the name; brackets without a number stay in it' { $e = @($tA.gave | Where-Object { $_.name -eq 'Arcane Energize' })[0]; $p = @($tB.gave | Where-Object { $_.name -eq 'Primed Flow' })[0]; $e['rank'] -eq 5 -and $p['rank'] -eq 10 -and @($tB.gave | Where-Object { $_.name -eq 'Ayatan Anasa Sculpture (A)' }).Length -eq 1 }
+    Test-Check 'EE.log trades: platform glyphs (and their latin-1 form) are dropped; a cancelled trade is cancelled and moves nothing' { $names = @(@($tA.gave) + @($tB.gave) | ForEach-Object { $_['name'] }); $names.Length -eq 4 -and @($names | Where-Object { $_ -notmatch '^[\x20-\x7E]+$' }).Length -eq 0 -and $tA.outcome -eq 'done' -and $tB.outcome -eq 'cancelled' }
+    # s58: the menu's "Abort" ends a mission as aborted; leaving a hub the same way ("Abort: in hub", as on the
+    # owner's log) does not; an outcome already written wins; the evidence extract keeps the line. A made-up log.
+    $abLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "12.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "100.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Hydron (Sedna)`n" +
+        "110.000 Sys [Info]: /Lotus/Levels/Proc/Grineer/GrineerGalleonDefense/MadeUpTile.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "115.000 Net [Info]: GameRulesImpl - changing state from SS_WAITING_FOR_PLAYERS to SS_STARTED`n" +
+        "300.000 Script [Info]: TopMenu.lua: Abort: (1)`n" +
+        "300.000 Net [Info]: GameRulesImpl - changing state from SS_STARTED to SS_ENDING`n" +
+        "300.000 Net [Info]: GameRulesImpl - changing state from SS_ENDING to SS_ENDED`n" +
+        "310.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "400.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Maroo's Bazaar (Mars)`n" +
+        "410.000 Sys [Info]: /Lotus/Levels/Proc/Hub/RelayStationHubMain/MadeUpRelay.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "500.000 Script [Info]: TopMenu.lua: Abort: in hub (1)`n" +
+        "510.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "600.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Mantle (Earth)`n" +
+        "610.000 Sys [Info]: /Lotus/Levels/Proc/Grineer/GrineerForestCaptureCaves/MadeUpCave.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "700.000 Script [Info]: EndOfMatch.lua: Mission Succeeded`n" +
+        "705.000 Script [Info]: TopMenu.lua: Abort: (1)`n" +
+        "710.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n"
+    $abS = ConvertFrom-PantheonEeLog -Text $abLog
+    $abKinds = ($abS.activities | ForEach-Object { $_.kind }) -join ','
+    $abHub = @($abS.activities | Where-Object { $_.kind -eq 'hub' })[0]
+    Test-Check 'EE.log: the menu''s Abort makes a mission aborted; "Abort: in hub" leaves a hub without an outcome; a written outcome wins' {
+        $abKinds -eq 'orbiter,mission,orbiter,hub,orbiter,mission,orbiter' -and $abS.missions[0].outcome -eq 'aborted' -and $abS.missions[0].outcomeAt -gt $abS.missions[0].startedAt -and
+            $null -eq $abHub.outcome -and $abS.missions[1].outcome -eq 'succeeded' -and (Get-PantheonEeEvidence -Text $abLog) -match 'TopMenu\.lua: Abort: \(1\)'
+    }
+    # s58: a mission joined in progress (lines as in WFHelper's tests from real logs): no "Mission name:" and no "Host
+    # loading"; the cached name names it, the join marks it, and the squad member's "Client loaded" settings (after
+    # the level loaded) fill in its type and enemy levels. Then a normal start as a squad member ("Client loaded"
+    # before the level). Made-up log; the evidence extract reads back to the same.
+    $jLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "12.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "100.000 Script [Info]: ThemedSquadOverlay.lua: Cached mission name=Apollo (Lua) - Arbitration (SolNode308)`n" +
+        "105.000 Script [Info]: ThemedSquadOverlay.lua: LoadLevelMsg received. Client joining mission in-progress: {""name"":""SolNode308_EliteAlert""}`n" +
+        "110.000 Sys [Info]: /Lotus/Levels/Proc/Orokin/OrokinMoonDisruption/MadeUpTile.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "112.000 Script [Info]: Client loaded {""name"":""SolNode308_EliteAlert""} with MissionInfo:`n" +
+        "info={`n    missionType=MT_ARTIFACT`n    faction=FC_SENTIENT`n    location=SolNode308`n    minEnemyLevel=60`n    maxEnemyLevel=80`n}`n" +
+        "400.000 Script [Info]: EndOfMatch.lua: Mission Succeeded`n" +
+        "410.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "500.000 Script [Info]: ThemedSquadOverlay.lua: Cached mission name=Hydron (Sedna) (SolNode177)`n" +
+        "500.500 Script [Info]: ThemedSquadOverlay.lua: Mission name: Hydron (Sedna)`n" +
+        "501.000 Script [Info]: Client loaded {""name"":""SolNode177""} with MissionInfo:`n" +
+        "info={`n    missionType=MT_DEFENSE`n    faction=FC_GRINEER`n    location=SolNode177`n    minEnemyLevel=34`n    maxEnemyLevel=38`n}`n" +
+        "510.000 Sys [Info]: /Lotus/Levels/Proc/Grineer/GrineerGalleonDefense/MadeUpTile.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "900.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n"
+    $jS = ConvertFrom-PantheonEeLog -Text $jLog
+    $jA = $jS.missions[0]; $jB = $jS.missions[1]
+    $jR = ConvertFrom-PantheonEeLog -Text (Get-PantheonEeEvidence -Text $jLog)
+    Test-Check 'EE.log: a mission joined in progress is named by the cached name, marked joined, and gets the squad member''s settings; a normal squad start reads "Client loaded" like "Host loading"' {
+        @($jS.missions).Count -eq 2 -and $jA.name -eq 'Apollo' -and $jA.planet -eq 'Lua' -and $jA.mode -eq 'Arbitration' -and $jA.node -eq 'SolNode308' -and $jA.joinedInProgress -eq $true -and
+            $jA.missionType -eq 'MT_ARTIFACT' -and $jA.minEnemyLevel -eq 60 -and $jA.outcome -eq 'succeeded' -and
+            $jB.name -eq 'Hydron' -and $jB.node -eq 'SolNode177' -and $jB.missionType -eq 'MT_DEFENSE' -and $jB.maxEnemyLevel -eq 38 -and -not $jB.joinedInProgress -and
+            $null -eq $jS.activities[2].node -and
+            $jR.missions[0].joinedInProgress -eq $true -and $jR.missions[0].missionType -eq 'MT_ARTIFACT' -and $jR.missions[1].missionType -eq 'MT_DEFENSE'
+    }
     Test-Check 'EE.log: no chat, trade partner or other player name is kept' { ($eeS | ConvertTo-Json -Depth 8) -notmatch 'SomeTrader|AnotherTrader|SomeOtherPlayer|hello there' }
     Test-Check 'EE.log: a log with no session start yet gives nothing' { $null -eq (ConvertFrom-PantheonEeLog -Text '1.0 Sys [Info]: nothing here') }
     # An alert, shaped like the owner's 200k Kuva alert (2026-11-23): "- ALERT" name suffix, "_Alert" node,
@@ -2817,6 +2890,32 @@ info={
             $again.price.median -eq 5.5 -and $logged1 -eq $logged0 -and $odd.problem -ne '' -and $null -eq $odd.price -and $paused.problem -match 'ten minutes' -and $off.setting -eq 'off' -and $null -eq $off.price -and
             (Invoke-TestRequest -Path '/api/market/price' -Method 'POST' -Body '{"name":"Braton Prime Barrel"}').Status -eq 401 -and
             (Get-PantheonMarketUrlName -Name "Kavasa Prime Buckle") -eq 'kavasa_prime_buckle' -and (Get-PantheonMarketUrlName -Name 'a/b') -eq ''
+    }
+    Test-Check 's58: trade prices: a Prime part in the daily list (made-up rows) is priced from it, with or without "Blueprint", bad rows dropped; anything else asks per item; the list is kept; off skips it' {
+        Import-Module (Join-Path $repoRoot 'helper\Pantheon.Market.psm1') -Force
+        $pSet = [pscustomobject]@{ DataRoot = (Join-Path $scratch 'prime-list-data') }
+        $pList = Join-Path $scratch 'prime-list.json'
+        [System.IO.File]::WriteAllText($pList, '[{"name":"Frost Prime Set","yesterday_vol":"57","today_vol":"27","custom_avg":"69.6"},{"name":"Zephyr Prime Chassis Blueprint","yesterday_vol":"28","custom_avg":"6.2"},{"name":"Bad Prime Part","yesterday_vol":"3","custom_avg":"lots"},{"name":"<script>","custom_avg":"5"},{"name":"Huge Prime Part","custom_avg":"9999999"}]', (New-Object System.Text.UTF8Encoding($false)))
+        $keep = $env:PANTHEON_PRIME_PRICES; $env:PANTHEON_PRIME_PRICES = $pList
+        try {
+            $now = 1800000000000
+            $f = Get-PantheonMarketPrice -Settings $pSet -Name 'Frost Prime Set' -NowMs $now -Setting 'on'
+            $z = Get-PantheonMarketPrice -Settings $pSet -Name 'Zephyr Prime Chassis' -NowMs $now -Setting 'on'
+            $br = Get-PantheonMarketPrice -Settings $pSet -Name 'Braton Prime Barrel' -NowMs $now -Setting 'on'
+            $bad = Get-PantheonMarketPrice -Settings $pSet -Name 'Bad Prime Part' -NowMs $now -Setting 'on'
+            $keptList = Join-Path $pSet.DataRoot 'market\_prime-list.json'
+            $keptText = Get-Content $keptList -Raw
+            Remove-Item $pList
+            Import-Module (Join-Path $repoRoot 'helper\Pantheon.Market.psm1') -Force
+            $again = Get-PantheonMarketPrice -Settings $pSet -Name 'Frost Prime Set' -NowMs ($now + 3600000) -Setting 'on'
+            $env:PANTHEON_PRIME_PRICES = 'off'
+            $off = Get-PantheonMarketPrice -Settings $pSet -Name 'Zephyr Prime Chassis Blueprint' -NowMs $now -Setting 'on'
+        } finally { $env:PANTHEON_PRIME_PRICES = $keep; Import-Module (Join-Path $repoRoot 'helper\Pantheon.Market.psm1') -Force }
+        $f.known -and $f.price.median -eq 69.6 -and $f.price.volume -eq 57 -and $f.price.days -eq 1 -and $f.price.from -eq 'daily' -and $f.credit -match 'WFCD' -and
+            $z.price.median -eq 6.2 -and $br.price.median -eq 5.5 -and -not $br.price.Contains('from') -and $bad.known -eq $false -and
+            -not (Test-Path (Join-Path $pSet.DataRoot 'market\frost_prime_set.json')) -and $keptText -notmatch 'script|lots|9999999' -and $keptText -match 'frost prime set' -and
+            $again.price.median -eq 69.6 -and $off.price.from -ne 'daily' -and @(ConvertTo-PantheonPrimeList -Parsed @(@{ name = 'Ash Prime Set'; custom_avg = 40 })).Count -eq 1 -and
+            $(try { [void](ConvertTo-PantheonPrimeList -Parsed ([pscustomobject]@{ a = 1 })); $false } catch { $true })
     }
     Test-Check 's47: schedules: a time the file does not reach gives nothing; a row out of place is found by its time; ''off'' fetches nothing' {
         Import-Module (Join-Path $repoRoot 'helper\Pantheon.Schedules.psm1') -Force

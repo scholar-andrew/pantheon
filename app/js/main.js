@@ -365,7 +365,7 @@ function renderOutsideSites() {
   };
   return el('section', { class: 'section' }, el('h2', {}, 'Trade prices'),
     onOff('marketPrices', 'Let Seshat ask warframe.market for trade prices', [
-      'On at first, and nothing is asked until you press "Get prices" in Seshat. Then each spare Prime part is asked about by name, one at a time, and the answer kept for six hours.',
+      'On at first, and nothing is asked until you press "Get prices" in Seshat. Then Pantheon downloads WFCD\'s daily list of Prime prices (kept for twelve hours) and asks warframe.market by name, one at a time, only about parts the list doesn\'t have (kept for six hours).',
       'Nothing about you or your account is sent: a request only names the item. Off: the button is greyed out.']));
 }
 // Settings > Things to keep (s52; the owner: keep-rules are the player's to set). Names of Warframes, weapons or mods
@@ -1374,8 +1374,8 @@ function playLogParts() {
       el('div', { class: 'table-wrap' }, t)];
     const trades = sess.trades || [];
     if (trades.length) {
-      const side = (arr, plat) => [(arr || []).map(i => i.name + (i.count > 1 ? ' ×' + i.count : '')).join(', '), plat ? plat + ' platinum' : ''].filter(Boolean).join(', ') || 'nothing';
-      kids.push(el('h4', {}, 'Trades'), el('ul', {}, ...trades.map(tr => el('li', {}, formatLocal(tr.at) + ' · ' + tr.outcome + ' · gave ' + side(tr.gave, tr.platinumGave) + ' · got ' + side(tr.got, tr.platinumGot)))));
+      const side = (arr, plat, credits) => [(arr || []).map(i => i.name + (i.rank != null ? ' (rank ' + i.rank + ')' : '') + (i.count > 1 ? ' ×' + i.count : '')).join(', '), plat ? plat + ' platinum' : '', credits ? Number(credits).toLocaleString() + ' credits' : ''].filter(Boolean).join(', ') || 'nothing';
+      kids.push(el('h4', {}, 'Trades'), el('ul', {}, ...trades.map(tr => el('li', {}, formatLocal(tr.at) + ' · ' + tr.outcome + ' · gave ' + side(tr.gave, tr.platinumGave, tr.creditsGave) + ' · got ' + side(tr.got, tr.platinumGot, tr.creditsGot)))));
     }
     out.push(el('section', { class: 'card section' }, ...kids));
   }

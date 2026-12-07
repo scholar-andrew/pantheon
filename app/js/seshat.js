@@ -200,7 +200,8 @@ function renderSeshat() {
     const shown = seshatSellAll ? worth.rows : worth.rows.slice(0, 40);
     for (const r of shown) { const p = seshatPrices[r.name]; t.append(el('tr', {}, el('td', {}, pic(r.id), ' ' + r.name), el('td', {}, ganeshaNumber(r.free) + (r.count > r.free ? ' of ' + ganeshaNumber(r.count) : '')),
       el('td', {}, r.each != null ? (Math.round(r.each * 10) / 10).toLocaleString('en-US') + ' platinum' : r.asked ? 'no trades found' : '—'), el('td', {}, r.each != null ? ganeshaNumber(r.worth) + ' platinum' : '—'),
-      el('td', { class: 'dim' }, p ? ganeshaNumber(p.volume) + ' sold, ' + ganeshaNumber(p.low) + ' to ' + ganeshaNumber(p.high) + ' platinum' : ''))); }
+      el('td', { class: 'dim', title: p && p.from === 'daily' ? 'Yesterday\'s average on warframe.market, from the daily list WFCD publishes' : null },
+        p ? (p.from === 'daily' ? ganeshaNumber(p.volume) + ' sold yesterday (daily average)' : ganeshaNumber(p.volume) + ' sold, ' + ganeshaNumber(p.low) + ' to ' + ganeshaNumber(p.high) + ' platinum') : ''))); }
     // (Redesign, s57) What the spare parts are worth: the total large, the most valuable as bars; the table under a box.
     const priced = worth.rows.filter(r => r.each != null).sort((a, b) => b.worth - a.worth);
     if (priced.length && typeof PantheonCharts !== 'undefined') sellParts.push(

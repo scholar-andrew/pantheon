@@ -22,7 +22,8 @@
 # - Trades are written as the accept dialog ("Are you sure you want to accept this trade? You are offering
 #   ... and will receive from <name> the following: ...") then "The trade was successful!" (the two lines
 #   AlecaFrame's trade popup keys on). The item list format inside the dialog is the commonly documented one
-#   ("Name", "Name x N", "Platinum x N") and is NOT yet confirmed on the owner's log [?].
+#   ("Name", "Name x N", "Platinum x N"), one item a line; not yet seen on the owner's log, but the same format
+#   other tools' parsers and their tests from real logs read (planning note 38, 2026-12-07).
 # - Invasions (owner's three Telesto runs, 2026-11-24): the node carries "_InvasionDefender" or
 #   "_InvasionAttacker" (the side the player fights for), the mission name ends " - INVASION (Grineer)", and the
 #   settings carry "invasionId=<24 hex>", the world state's invasion id. The "Host loading {...}" line also has a
@@ -52,7 +53,9 @@ $script:EeInfoStartRx = [regex]'\G[^\r\n]*\r?\n\s*info=\{'
 $script:EeLineRx = '(?m)^\s*(\d+\.\d+)\s(?:' +
         '.*?(?<level>/Lotus/Levels/[^\s(]+)\(\d+\) finished loading resources' +
         '|.*?Mission name: (?<mname>.+?) \((?<planet>[^)\r\n]+)\)(?: - (?<msuffix>[^\r\n]+?))?\s*$' +
-        '|.*?Host loading \{[^}\r\n]*"name":"(?<host>[^"]+)"(?:[^}\r\n]*"quest":"(?<quest>[^"\r\n]*)")?' +
+        '|.*?(?:Host loading|(?<client>Client loaded)) \{[^}\r\n]*"name":"(?<host>[^"]+)"(?:[^}\r\n]*"quest":"(?<quest>[^"\r\n]*)")?' +
+        '|.*?Cached mission name=(?<cname>.+?) \((?<cplanet>[^)\r\n]+)\)(?: - (?<csuffix>[^\r\n(]+?))? \((?<cnode>[A-Za-z][A-Za-z0-9_]*)\)\s*$' +
+        '|.*?Client joining mission in-progress: \{[^}\r\n]*"name":"(?<joinnode>[^"]+)"' +
         '|.*?for mission (?<mtype>MT_\w+) with location (?<loc>\S+)' +
         '|.*?HMSG_JOIN:.*?location=(?<hub>\S+)' +
         '|.*?Init town game rules - hub level name: (?<town>\S+)' +
@@ -60,6 +63,7 @@ $script:EeLineRx = '(?m)^\s*(\d+\.\d+)\s(?:' +
         '|.*?(?<inv>OnInventoryResults)' +
         '|.*?Subscribing for /Lotus/Interface/(?<iface>[A-Za-z0-9_/]+)\.swf' +
         '|.*?EndOfMatch\.lua: Mission (?<outcome>Succeeded|Failed|Aborted)' +
+        '|.*?TopMenu\.lua: Abort: (?<abort>[^\r\n]*)' +
         '|.*?NotifyTagMultiple\(MISSION_REWARD_CREDITS\): (?<credits>\d+)' +
         '|.*?SyndicateXP base for mission: (?<synd>\d+)' +
         '|.*?Weapon in slot (?<slot>\w+) with ID (?<wid>[0-9a-fA-F]{24}) has gained (?<wxp>\d+) XP' +
@@ -128,20 +132,37 @@ function Read-PantheonEeLogText {
 }
 
 function ConvertFrom-PantheonEeTradeItems {
-    # "Name", "Name x N", "Platinum x N" lines -> @{ items = @(@{ name; count }); platinum }
+    # "Name", "Name x N", "Platinum x N", "Credits x N" lines -> @{ items = @(@{ name; count; rank }); platinum; credits }
+    # The game writes one item a line, a stack as "Name x N", and a non-stacking item once a line for each copy
+    # (format confirmed by WFHelper's tests from real logs and QuantFrame's parser, read 2026-12-07; planning note
+    # 38). Copies of one item are added up. A mod's or arcane's rank comes in brackets after its name; any number
+    # in the brackets is taken as the rank (the exact wording is not confirmed on the owner's log [?]); brackets
+    # without a number (a fish's size, an Ayatan's state) stay part of the name. Platform glyphs (the game's
+    # private-use characters, or their latin-1 form when read as bytes) are dropped, and a line of only glyphs is
+    # no item.
     param([string]$Block)
     $items = New-Object System.Collections.ArrayList
-    $plat = [long]0
+    $byKey = @{}
+    $plat = [long]0; $credits = [long]0
     foreach ($raw in ($Block -split "`r?`n")) {
-        $line = ($raw -replace '^\s*\d+\.\d+\s+\S+\s+\[\w+\]:\s*', '').Trim().TrimEnd(',').Trim()
+        $line = ($raw -replace '^\s*\d+\.\d+\s+\S+\s+\[\w+\]:\s*', '')
+        $line = ($line -replace '[\uE000-\uF8FF]', '' -replace '\u00EE[\u0080-\u00BF][\u0080-\u00BF]', '').Trim().TrimEnd(',').Trim()
         if (-not $line -or $line -match '^:$') { continue }
-        $name = $line; $count = [long]1
+        $name = $line; $count = [long]1; $rank = $null
         $m = [regex]::Match($line, '^(.*?)\s*[xX]\s*(\d+)$')
         if ($m.Success -and $m.Groups[1].Value.Trim()) { $name = $m.Groups[1].Value.Trim(); $count = [long]$m.Groups[2].Value }
+        $r = [regex]::Match($name, '^(.*\S)\s*\(\D*?(\d+)\D*?\)$')
+        if ($r.Success) { $name = $r.Groups[1].Value.Trim(); $rank = [int]$r.Groups[2].Value }
         if ($name -match '^(?i)platinum$') { $plat += $count; continue }
-        [void]$items.Add([ordered]@{ name = $name; count = $count })
+        if ($name -match '^(?i)credits$') { $credits += $count; continue }
+        $key = $name.ToLowerInvariant() + '|' + $rank
+        if ($byKey.ContainsKey($key)) { $byKey[$key].count += $count; continue }
+        $item = [ordered]@{ name = $name; count = $count }
+        if ($null -ne $rank) { $item.rank = $rank }
+        $byKey[$key] = $item
+        [void]$items.Add($item)
     }
-    return [pscustomobject]@{ items = @($items); platinum = $plat }
+    return [pscustomobject]@{ items = @($items); platinum = $plat; credits = $credits }
 }
 
 function ConvertFrom-PantheonEeLog {
@@ -164,7 +185,7 @@ function ConvertFrom-PantheonEeLog {
     $refreshes = New-Object System.Collections.ArrayList
     $activities = New-Object System.Collections.ArrayList
     $cur = $null
-    $pending = @{ name = $null; planet = $null; node = $null; info = $null; sp = @(); mode = $null; alertNode = $false; side = $null; quest = $null }
+    $pending = @{ name = $null; planet = $null; node = $null; info = $null; sp = @(); mode = $null; alertNode = $false; side = $null; quest = $null; joined = $false }
     $lastT = $startMs
     $squadNow = 1
     $awaiting = $null; $awaitingUntil = [long]0   # the mission whose end-of-mission results may still come
@@ -174,6 +195,67 @@ function ConvertFrom-PantheonEeLog {
         if (-not $a) { return }
         if ($a.missionStartedAt) { $a.inMissionMs += ($t - $a.missionStartedAt); $a.missionStartedAt = $null }
         $a.endedAt = $t; $a.durationMs = $t - $a.startedAt
+    }
+    # A place's settings block (and what was pending from the lines before it) into its fields. Used when the place
+    # starts, and (s58) when a squad member's "Client loaded" settings come after the level has loaded.
+    $applyInfo = {
+        param($c, $info, $pend)
+        if ($info) {
+            if ($info.Contains('missionType')) { $c.missionType = [string]$info['missionType'] }
+            if ($info.Contains('faction')) { $c.faction = [string]$info['faction'] }
+            if ($info.Contains('gameRules')) { $c.gameRules = [string]$info['gameRules'] }
+            if ($info.Contains('minEnemyLevel')) { $c.minEnemyLevel = $info['minEnemyLevel'] }
+            if ($info.Contains('maxEnemyLevel')) { $c.maxEnemyLevel = $info['maxEnemyLevel'] }
+            if ($info.Contains('tier')) { $c.tier = $info['tier'] }
+            # Missions don't write a faction (hubs do); the enemy spec names it (e.g. ForestGrineerSquadOne).
+            if (-not $c.faction) {
+                $spec = (@('enemySpec', 'extraEnemySpec', 'vipAgent') | Where-Object { $info.Contains($_) } | ForEach-Object { [string]$info[$_] }) -join ' '
+                $fm = [regex]::Match($spec, '(?i)(Grineer|Corpus|Infested|Corrupted|Orokin|Sentient|Narmer|Murmur|Scaldra|Techrot|Anarch)')
+                if ($fm.Success) { $c.faction = (Get-Culture).TextInfo.ToTitleCase($fm.Groups[1].Value.ToLowerInvariant()) }
+            }
+            $mr = $(if ($info.Contains('missionReward') -and $info['missionReward'] -is [System.Collections.IDictionary]) { $info['missionReward'] } else { $null })
+            if ($mr -and $mr.Contains('randomizedItems')) { $c.rewardDeck = [string]$mr['randomizedItems'] }
+            # A fixed reward (alerts, some events): credits and counted items the mission always gives, e.g.
+            # missionReward={ credits=10000 countedItems={ ItemCount=200000 ItemType=/Lotus/.../Kuva } }.
+            # The first item reward EE.log gives; random drops are still not written.
+            if ($mr -and ($mr.Contains('credits') -or $mr.Contains('countedItems') -or $mr.Contains('items'))) {
+                $fixedItems = New-Object System.Collections.ArrayList
+                foreach ($key in 'countedItems', 'items') {
+                    if (-not $mr.Contains($key)) { continue }
+                    $v = $mr[$key]
+                    $list = $(if ($v -is [System.Collections.IDictionary]) { @($v) } else { @($v) })
+                    foreach ($e in $list) {
+                        if ($e -is [System.Collections.IDictionary] -and $e.Contains('ItemType')) { [void]$fixedItems.Add([ordered]@{ itemType = [string]$e['ItemType']; count = $(if ($e.Contains('ItemCount')) { [long]$e['ItemCount'] } else { [long]1 }) }) }
+                        elseif ($e -is [string] -and $e -match '^/') { [void]$fixedItems.Add([ordered]@{ itemType = $e; count = [long]1 }) }
+                    }
+                }
+                $c.fixedReward = [ordered]@{ credits = $(if ($mr.Contains('credits')) { [long]$mr['credits'] } else { $null }); items = @($fixedItems) }
+            }
+            if ($info.Contains('maxWaveNum')) { $c.maxWaves = [int]$info['maxWaveNum'] }
+            # Nightmare: the settings say nightmare=1 (with periodicMissionTag=NightmareRegionN), even when the
+            # mission name line is missing.
+            if ($info.Contains('nightmare') -and [string]$info['nightmare'] -eq '1' -and -not $c.mode) { $c.mode = 'Nightmare' }
+            # The settings name the node without suffixes; prefer it.
+            if ($info.Contains('location') -and [string]$info['location'] -match '^[A-Za-z0-9]+$') { $c.node = [string]$info['location'] }
+            if ($info.Contains('alertId') -or $info.Contains('alertTag')) {
+                $c.alert = [ordered]@{ id = $(if ($info.Contains('alertId')) { [string]$info['alertId'] } else { $null }); tag = $(if ($info.Contains('alertTag')) { [string]$info['alertTag'] } else { $null }) }
+            }
+            # R146 4a: an invasion names the world state's invasion; the node's suffix says which side.
+            if ($info.Contains('invasionId') -and [string]$info['invasionId'] -match '^[0-9a-fA-F]{24}$') {
+                $c.invasion = [ordered]@{ id = ([string]$info['invasionId']).ToLowerInvariant(); side = $pend.side; reward = $null }
+            }
+        }
+        if (-not $c.invasion -and $pend.side) { $c.invasion = [ordered]@{ id = $null; side = $pend.side; reward = $null } }
+        if (-not $c.alert -and $pend.alertNode) { $c.alert = [ordered]@{ id = $null; tag = $null } }
+        if ($info) {
+            # Steel Path marker 3 of 3: the Steel Path level auras in the settings.
+            if ($info.Contains('levelAuras') -and (@($info['levelAuras']) -join ' ') -match 'HardMode') { $c.steelPathEvidence += 'level auras' }
+        }
+        # Steel Path (confirmed on the owner's own normal and Steel Path runs of Mantle, Earth, 2026-11-23):
+        # the mission name ends " - THE STEEL PATH", the node carries "_Hard", and the settings carry the
+        # HardMode level auras (enemies +100, difficulty 1, tier 1). Any one is enough; a mission with none of
+        # them is a normal run. Places that are not missions get no answer.
+        if (@($c.steelPathEvidence).Count -gt 0) { $c.steelPath = $true } elseif ($c.node) { $c.steelPath = $false }
     }
     foreach ($m in [regex]::Matches($Text, $rx)) {
         $t = & $at $m.Groups[1].Value
@@ -203,66 +285,12 @@ function ConvertFrom-PantheonEeLog {
                 alert = $null; fixedReward = $null; maxWaves = $null; mode = $pending.mode; invasion = $null; quest = $pending.quest
                 outcome = $null; outcomeAt = $null; creditsReward = $null; standingXp = $null; used = @(); squadMax = $squadNow
                 inMissionMs = [long]0; missionStartedAt = $null; screens = @{} }
-            if ($info) {
-                if ($info.Contains('missionType')) { $cur.missionType = [string]$info['missionType'] }
-                if ($info.Contains('faction')) { $cur.faction = [string]$info['faction'] }
-                if ($info.Contains('gameRules')) { $cur.gameRules = [string]$info['gameRules'] }
-                if ($info.Contains('minEnemyLevel')) { $cur.minEnemyLevel = $info['minEnemyLevel'] }
-                if ($info.Contains('maxEnemyLevel')) { $cur.maxEnemyLevel = $info['maxEnemyLevel'] }
-                if ($info.Contains('tier')) { $cur.tier = $info['tier'] }
-                # Missions don't write a faction (hubs do); the enemy spec names it (e.g. ForestGrineerSquadOne).
-                if (-not $cur.faction) {
-                    $spec = (@('enemySpec', 'extraEnemySpec', 'vipAgent') | Where-Object { $info.Contains($_) } | ForEach-Object { [string]$info[$_] }) -join ' '
-                    $fm = [regex]::Match($spec, '(?i)(Grineer|Corpus|Infested|Corrupted|Orokin|Sentient|Narmer|Murmur|Scaldra|Techrot|Anarch)')
-                    if ($fm.Success) { $cur.faction = (Get-Culture).TextInfo.ToTitleCase($fm.Groups[1].Value.ToLowerInvariant()) }
-                }
-                $mr = $(if ($info.Contains('missionReward') -and $info['missionReward'] -is [System.Collections.IDictionary]) { $info['missionReward'] } else { $null })
-                if ($mr -and $mr.Contains('randomizedItems')) { $cur.rewardDeck = [string]$mr['randomizedItems'] }
-                # A fixed reward (alerts, some events): credits and counted items the mission always gives, e.g.
-                # missionReward={ credits=10000 countedItems={ ItemCount=200000 ItemType=/Lotus/.../Kuva } }.
-                # The first item reward EE.log gives; random drops are still not written.
-                if ($mr -and ($mr.Contains('credits') -or $mr.Contains('countedItems') -or $mr.Contains('items'))) {
-                    $fixedItems = New-Object System.Collections.ArrayList
-                    foreach ($key in 'countedItems', 'items') {
-                        if (-not $mr.Contains($key)) { continue }
-                        $v = $mr[$key]
-                        $list = $(if ($v -is [System.Collections.IDictionary]) { @($v) } else { @($v) })
-                        foreach ($e in $list) {
-                            if ($e -is [System.Collections.IDictionary] -and $e.Contains('ItemType')) { [void]$fixedItems.Add([ordered]@{ itemType = [string]$e['ItemType']; count = $(if ($e.Contains('ItemCount')) { [long]$e['ItemCount'] } else { [long]1 }) }) }
-                            elseif ($e -is [string] -and $e -match '^/') { [void]$fixedItems.Add([ordered]@{ itemType = $e; count = [long]1 }) }
-                        }
-                    }
-                    $cur.fixedReward = [ordered]@{ credits = $(if ($mr.Contains('credits')) { [long]$mr['credits'] } else { $null }); items = @($fixedItems) }
-                }
-                if ($info.Contains('maxWaveNum')) { $cur.maxWaves = [int]$info['maxWaveNum'] }
-                # Nightmare: the settings say nightmare=1 (with periodicMissionTag=NightmareRegionN), even when the
-                # mission name line is missing.
-                if ($info.Contains('nightmare') -and [string]$info['nightmare'] -eq '1' -and -not $cur.mode) { $cur.mode = 'Nightmare' }
-                # The settings name the node without suffixes; prefer it.
-                if ($info.Contains('location') -and [string]$info['location'] -match '^[A-Za-z0-9]+$') { $cur.node = [string]$info['location'] }
-                if ($info.Contains('alertId') -or $info.Contains('alertTag')) {
-                    $cur.alert = [ordered]@{ id = $(if ($info.Contains('alertId')) { [string]$info['alertId'] } else { $null }); tag = $(if ($info.Contains('alertTag')) { [string]$info['alertTag'] } else { $null }) }
-                }
-                # R146 4a: an invasion names the world state's invasion; the node's suffix says which side.
-                if ($info.Contains('invasionId') -and [string]$info['invasionId'] -match '^[0-9a-fA-F]{24}$') {
-                    $cur.invasion = [ordered]@{ id = ([string]$info['invasionId']).ToLowerInvariant(); side = $pending.side; reward = $null }
-                }
-            }
-            if (-not $cur.invasion -and $pending.side) { $cur.invasion = [ordered]@{ id = $null; side = $pending.side; reward = $null } }
-            if (-not $cur.alert -and $pending.alertNode) { $cur.alert = [ordered]@{ id = $null; tag = $null } }
-            if ($info) {
-                # Steel Path marker 3 of 3: the Steel Path level auras in the settings.
-                if ($info.Contains('levelAuras') -and (@($info['levelAuras']) -join ' ') -match 'HardMode') { $cur.steelPathEvidence += 'level auras' }
-            }
-            # Steel Path (confirmed on the owner's own normal and Steel Path runs of Mantle, Earth, 2026-11-23):
-            # the mission name ends " - THE STEEL PATH", the node carries "_Hard", and the settings carry the
-            # HardMode level auras (enemies +100, difficulty 1, tier 1). Any one is enough; a mission with none of
-            # them is a normal run. Places that are not missions get no answer.
-            if (@($cur.steelPathEvidence).Count -gt 0) { $cur.steelPath = $true } elseif ($cur.node) { $cur.steelPath = $false }
+            & $applyInfo $cur $info $pending
+            if ($pending.joined) { $cur.joinedInProgress = $true }
             [void]$activities.Add($cur)
             # Only a place that can end with results waits for them (a hub's settings say MT_PVP: it does not).
             if (@('mission', 'openworld') -contains $fam -or (Test-PantheonEeMissionEvidenceOwn $cur)) { $awaiting = $cur; $awaitingUntil = [long]::MaxValue }
-            $pending = @{ name = $null; planet = $null; node = $null; info = $null; sp = @(); mode = $null; alertNode = $false; side = $null; quest = $null }
+            $pending = @{ name = $null; planet = $null; node = $null; info = $null; sp = @(); mode = $null; alertNode = $false; side = $null; quest = $null; joined = $false }
             continue
         }
         if ($m.Groups['town'].Success) {
@@ -317,11 +345,69 @@ function ConvertFrom-PantheonEeLog {
             if ($m.Groups['quest'].Success -and $m.Groups['quest'].Value.Trim()) { $pending.quest = $m.Groups['quest'].Value.Trim() }
             # The mission's settings block written right after this line: "info={ ... }" (nested blocks inside).
             $pending.info = Get-PantheonEeInfoBlock -Text $Text -From $m.Groups['host'].Index
+            # s58: a squad member (not the host) gets "Client loaded {...} with MissionInfo:" instead of "Host
+            # loading" (WFHelper's tests from real logs; never on the owner's log, who hosted every run so far
+            # [?]). When it comes after the mission's level has already loaded (a mission joined in progress), the
+            # settings go to that mission (started at most two minutes before, still running, settings not read)
+            # instead of waiting for the next place.
+            if ($m.Groups['client'].Success -and $cur -and @('mission', 'openworld') -contains $cur.family -and -not $cur.ended -and -not $cur.info -and ($t - $cur.startedAt) -le 120000) {
+                if ($pending.node) { $cur.node = $pending.node }
+                if ($pending.quest) { $cur.quest = $pending.quest }
+                if ($pending.mode -and -not $cur.mode) { $cur.mode = $pending.mode }
+                foreach ($e in @($pending.sp)) { if ($e -and @($cur.steelPathEvidence) -notcontains $e) { $cur.steelPathEvidence += $e } }
+                $cur.info = $pending.info
+                if ($pending.joined) { $cur.joinedInProgress = $true }
+                & $applyInfo $cur $pending.info $pending
+                $pending = @{ name = $null; planet = $null; node = $null; info = $null; sp = @(); mode = $null; alertNode = $false; side = $null; quest = $null; joined = $false }
+            }
+            continue
+        }
+        if ($m.Groups['cname'].Success) {
+            # s58: "Cached mission name=Elara (Jupiter) - Archon Hunt (SolNode100)" (on the owner's log, with a hub
+            # too: "Kronia Relay (Saturn) (SaturnHUB)"). It comes before "Mission name:", which wins; a mission
+            # joined in progress writes no "Mission name:" (WFHelper), so this names it.
+            if (-not $pending.name) {
+                $pending.name = $m.Groups['cname'].Value.Trim(); $pending.planet = $m.Groups['cplanet'].Value.Trim()
+                if ($m.Groups['csuffix'].Success) {
+                    $suffix = $m.Groups['csuffix'].Value.Trim(); $pending.mode = $suffix
+                    if ($suffix -eq 'THE STEEL PATH' -and @($pending.sp) -notcontains 'mission name') { $pending.sp += 'mission name' }
+                }
+            }
+            if (-not $pending.node) {
+                $cn = $m.Groups['cnode'].Value
+                if ($cn -match '^((?:SolNode|ClanNode|SettlementNode|CrewBattleNode|EventNode|PvpNode)\d+)_[A-Za-z][A-Za-z0-9_]*$') { $cn = $Matches[1] }
+                $pending.node = $cn
+            }
+            continue
+        }
+        if ($m.Groups['joinnode'].Success) {
+            # s58: "Client joining mission in-progress: {"name":"SolNode308_EliteAlert"}" (WFHelper's tests from real
+            # logs): the player joined a squad whose mission had already started. The mission is marked so.
+            $jn = $m.Groups['joinnode'].Value
+            if ($jn -match '^((?:SolNode|ClanNode|SettlementNode|CrewBattleNode|EventNode|PvpNode)\d+)_[A-Za-z][A-Za-z0-9_]*$') { $jn = $Matches[1] }
+            # Written after the mission's level loaded: it belongs to that mission, not to the next place.
+            if ($cur -and @('mission', 'openworld') -contains $cur.family -and -not $cur.ended -and ($t - $cur.startedAt) -le 120000) {
+                $cur.joinedInProgress = $true
+                if (-not $cur.node) { $cur.node = $jn }
+                continue
+            }
+            $pending.joined = $true
+            if (-not $pending.node) { $pending.node = $jn }
             continue
         }
         if ($m.Groups['inv'].Success) { [void]$refreshes.Add($t); continue }
         if ($m.Groups['squad'].Success) { $squadNow = [int]$m.Groups['squad'].Value; if ($cur -and $squadNow -gt $cur.squadMax) { $cur.squadMax = $squadNow }; continue }
         if (-not $cur) { continue }
+        # s58: "Abort" from the game's menu (WFHelper's run parser ends a run on it; planning note 38). On the
+        # owner's log (2026-12-07) it was written as "TopMenu.lua: Abort: in hub (1)" when leaving a hub, so only
+        # an abort away from the orbiter, hubs, dry dock and dojo, and not "in hub", makes a mission aborted, and
+        # only when the mission has no outcome yet.
+        if ($m.Groups['abort'].Success) {
+            if (@('ship', 'hub', 'drydock', 'dojo') -notcontains $cur.family -and $m.Groups['abort'].Value -notmatch '^\s*in hub' -and -not $cur.outcome) {
+                $cur.outcome = 'aborted'; $cur.outcomeAt = $t; $cur.ended = $true; $cur.resultLines++
+            }
+            continue
+        }
         # Layer 1: end-of-mission results belong to the mission that earned them. While the player is in a
         # place that is not a mission (the orbiter, a hub, the dry dock) and the last mission's end screen is
         # still open (a grace period after leaving it), they go to that mission, wherever the game writes them.
@@ -372,17 +458,17 @@ function ConvertFrom-PantheonEeLog {
 
     $trades = New-Object System.Collections.ArrayList
     $tradeRx = '(?ms)^\s*(\d+\.\d+)[^\r\n]*?Dialog::CreateOkCancel\(description=Are you sure you want to accept this trade\?\s*You are offering:?(.*?)and will receive from .*? the following:?(.*?), leftItem='
-    $outRx = [regex]'(?m)^\s*(\d+\.\d+)[^\r\n]*?(The trade was successful|The trade failed|accept this trade\?)'
+    $outRx = [regex]'(?m)^\s*(\d+\.\d+)[^\r\n]*?(The trade was successful|The trade failed|The trade was cancell?ed|accept this trade\?)'
     foreach ($m in [regex]::Matches($Text, $tradeRx)) {
         $gave = ConvertFrom-PantheonEeTradeItems -Block $m.Groups[2].Value
         $got = ConvertFrom-PantheonEeTradeItems -Block $m.Groups[3].Value
         $outcome = 'open'; $doneAt = $null
         $next = $outRx.Match($Text, $m.Index + $m.Length)
         if ($next.Success -and $next.Groups[2].Value -ne 'accept this trade?') {
-            $outcome = $(if ($next.Groups[2].Value -eq 'The trade was successful') { 'done' } else { 'failed' })
+            $outcome = $(if ($next.Groups[2].Value -eq 'The trade was successful') { 'done' } elseif ($next.Groups[2].Value -match 'cancel') { 'cancelled' } else { 'failed' })
             $doneAt = & $at $next.Groups[1].Value
         }
-        [void]$trades.Add([ordered]@{ at = (& $at $m.Groups[1].Value); doneAt = $doneAt; outcome = $outcome; gave = @($gave.items); got = @($got.items); platinumGave = $gave.platinum; platinumGot = $got.platinum })
+        [void]$trades.Add([ordered]@{ at = (& $at $m.Groups[1].Value); doneAt = $doneAt; outcome = $outcome; gave = @($gave.items); got = @($got.items); platinumGave = $gave.platinum; platinumGot = $got.platinum; creditsGave = $gave.credits; creditsGot = $got.credits })
     }
 
     return [pscustomobject]@{ startedAt = $startMs; endedAt = $lastT; build = $build; displayName = $who; inventoryRefreshes = @($refreshes); activities = @($activities); missions = @($missions); trades = @($trades)
@@ -548,7 +634,8 @@ function Get-PantheonEeEvidence {
         elseif ($g['mname'].Success) { $line = "$s Script [Info]: Mission name: $($g['mname'].Value) ($($g['planet'].Value))" + $(if ($g['msuffix'].Success) { ' - ' + $g['msuffix'].Value } else { '' }) }
         elseif ($g['host'].Success) {
             $q = $(if ($g['quest'].Success) { ',"quest":"' + $g['quest'].Value + '"' } else { '' })
-            $line = "$s Script [Info]: Host loading {""name"":""$($g['host'].Value)""$q} with MissionInfo:"
+            $word = $(if ($g['client'].Success) { 'Client loaded' } else { 'Host loading' })
+            $line = "$s Script [Info]: $word {""name"":""$($g['host'].Value)""$q} with MissionInfo:"
             $block = Get-PantheonEeInfoBlockText -Text $Text -From $g['host'].Index
             if ($block) { $line += "`n" + $block }
         }
@@ -559,6 +646,9 @@ function Get-PantheonEeEvidence {
         elseif ($g['inv'].Success) { $line = "$s Sys [Info]: OnInventoryResults" }
         elseif ($g['iface'].Success) { $line = "$s Input [Info]: Subscribing for /Lotus/Interface/$($g['iface'].Value).swf" }
         elseif ($g['outcome'].Success) { $line = "$s Script [Info]: EndOfMatch.lua: Mission $($g['outcome'].Value)" }
+        elseif ($g['abort'].Success) { $line = "$s Script [Info]: TopMenu.lua: Abort: $($g['abort'].Value)" }
+        elseif ($g['cname'].Success) { $line = "$s Script [Info]: ThemedSquadOverlay.lua: Cached mission name=$($g['cname'].Value) ($($g['cplanet'].Value))" + $(if ($g['csuffix'].Success) { ' - ' + $g['csuffix'].Value } else { '' }) + " ($($g['cnode'].Value))" }
+        elseif ($g['joinnode'].Success) { $line = "$s Script [Info]: ThemedSquadOverlay.lua: LoadLevelMsg received. Client joining mission in-progress: {""name"":""$($g['joinnode'].Value)""}" }
         elseif ($g['credits'].Success) { $line = "$s Script [Info]: EndOfMatch.lua: NotifyTagMultiple(MISSION_REWARD_CREDITS): $($g['credits'].Value)" }
         elseif ($g['synd'].Success) { $line = "$s Sys [Info]: SyndicateXP base for mission: $($g['synd'].Value)" }
         elseif ($g['slot'].Success) { $line = "$s Sys [Info]: Weapon in slot $($g['slot'].Value) with ID $($g['wid'].Value) has gained $($g['wxp'].Value) XP" }
@@ -822,6 +912,7 @@ function ConvertTo-PantheonMissionRecord {
         steelPath = $Activity.steelPath; steelPathEvidence = @($Activity.steelPathEvidence)
         alert = $Activity.alert; fixedReward = $Activity.fixedReward; maxWaves = $Activity.maxWaves; mode = $Activity.mode
         invasion = (Get-PantheonEeField $Activity 'invasion'); quest = (Get-PantheonEeField $Activity 'quest')
+        joinedInProgress = [bool](Get-PantheonEeField $Activity 'joinedInProgress')   # s58: joined a squad mid-mission
         checks = @(Get-PantheonEeField $Activity 'checks' | Where-Object { $_ })   # layer 2 (and 3, 4 at the ledger)
         squadMax = $Activity.squadMax; outcome = $Activity.outcome; outcomeAt = $Activity.outcomeAt; creditsReward = $Activity.creditsReward; standingXp = $Activity.standingXp
         used = @($Activity.used); usage = (Get-PantheonMissionUsage -Used $Activity.used)
