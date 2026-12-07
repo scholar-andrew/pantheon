@@ -1,6 +1,6 @@
 # Version history
 
-## 0.1.24 (not released yet)
+## 0.1.24
 - Trades read from the game's log (mission tracking) are more exact: copies of one item listed on several lines
   are added up, credits count as credits rather than an item, a mod's or arcane's rank is shown apart from its
   name, the platform symbols in some lines are dropped, and a cancelled trade is shown as cancelled.
