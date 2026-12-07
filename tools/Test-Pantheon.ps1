@@ -2841,6 +2841,31 @@ info={
             $bad.ok -eq $false -and (ConvertTo-PantheonInvigorationName -Value 'ab') -eq '' -and (ConvertTo-PantheonInvigorationName -Value 'Good-Name.1#42') -eq 'Good-Name.1' -and
             $null -eq (ConvertTo-PantheonInvigorationAnswer -Value ('{"suits":["/Lotus/Powersuits/Volt/VoltBaseSuit","../x","/Lotus/Powersuits/A/B"],"offensiveUpgrades":[],"defensiveUpgrades":[]}' | ConvertFrom-Json))
     }
+    Test-Check 's57: invigorations: the name goes to the page only as its CRC-32; Pantheon''s own prediction is kept for this week or the next, once per set of offers, and a bad one is refused' {
+        $nSet = [pscustomobject]@{ DataRoot = (Join-Path $scratch 'inv-native') }
+        $nKey = 'cd' * 32
+        New-Item -ItemType Directory -Path (Join-Path $nSet.DataRoot ('accounts\' + $nKey)) -Force | Out-Null
+        $w0 = 1391990400000L + 600L * 604800000L + 5000
+        $P = '/Lotus/Powersuits/'
+        $from = @(($P + 'Volt/VoltBaseSuit'), ($P + 'Mag/MagBaseSuit'), ($P + 'Rhino/RhinoBaseSuit'))
+        $mk = { param($week, $suits) [pscustomobject]@{ week = $week; from = $from; suits = $suits
+            offensive = @('/Lotus/Upgrades/Invigorations/Offensive/OffensiveInvigorationPrimaryCritChance', '/Lotus/Upgrades/Invigorations/Offensive/OffensiveInvigorationMeleeCritChance', '/Lotus/Upgrades/Invigorations/Offensive/OffensiveInvigorationPowerDuration')
+            utility = @('/Lotus/Upgrades/Invigorations/Utility/UtilityInvigorationHealth', '/Lotus/Upgrades/Invigorations/Utility/UtilityInvigorationStatusResistance', '/Lotus/Upgrades/Invigorations/Utility/UtilityInvigorationReloadSpeed') } }
+        $first = @(($P + 'Nyx/NyxBaseSuit'), ($P + 'IronFrame/IronFrameBaseSuit'), ($P + 'Loki/LokiBaseSuit'))
+        $other = @(($P + 'Ash/AshBaseSuit'), ($P + 'Nova/NovaBaseSuit'), ($P + 'Frost/FrostBaseSuit'))
+        $c = @{ Settings = $nSet; Key = $nKey; Setting = 'off'; NowMs = $w0; Week = 600; Offers = $from }
+        $none = Get-PantheonInvigorations @c -TypedName ''
+        $kept = Get-PantheonInvigorations @c -TypedName 'Tenno.Test_1' -Native (& $mk 601 $first)
+        $twice = Get-PantheonInvigorations @c -TypedName 'Tenno.Test_1' -Native (& $mk 601 $other)
+        $far = Get-PantheonInvigorations @c -TypedName 'Tenno.Test_1' -Native (& $mk 603 $first)
+        $past = Get-PantheonInvigorations @c -TypedName 'Tenno.Test_1' -Native (& $mk 599 $first)
+        $badNat = & $mk 600 $first; $badNat.offensive = @('/Lotus/Upgrades/Invigorations/Offensive/Nope'); $bad = Get-PantheonInvigorations @c -TypedName 'Tenno.Test_1' -Native $badNat
+        $stored = Get-Content (Join-Path $nSet.DataRoot ('accounts\' + $nKey + '\invigorations.json')) -Raw
+        (Get-PantheonCrc32 -Text 'Tenno.Test_1') -eq 682573766L -and (Get-PantheonCrc32 -Text '') -eq 0L -and $null -eq $none.nameCrc -and $kept.nameCrc -eq 682573766L -and
+            $kept.weeks['601'].native.suits[1] -eq $first[1] -and $kept.weeks['601'].native.from[2] -eq $from[2] -and $kept.weeks['601'].native.at -eq $w0 -and @($kept.weeks['601'].native.utility).Count -eq 3 -and
+            $twice.weeks['601'].native.suits[0] -eq $first[0] -and -not $far.weeks.Contains('603') -and -not $past.weeks.Contains('599') -and $null -eq $bad.weeks['600'].native -and
+            $stored -match 'IronFrameBaseSuit' -and $stored -notmatch 'Tenno' -and $stored -notmatch '682573766'
+    }
     Test-Check 's47: invigorations: the routes need POST and the token, refuse an unknown account, and the two settings take only what they should' {
         $g = Invoke-TestRequest -Path '/api/invigorations' -Headers $auth
         $noTok = Invoke-TestRequest -Path '/api/invigorations' -Method 'POST' -Body '{}'

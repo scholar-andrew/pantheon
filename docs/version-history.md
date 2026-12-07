@@ -1,5 +1,18 @@
 # Version history
 
+## 0.1.20 (not released yet)
+- **Pantheon predicts the Helminth's invigoration offers itself** (Muninn > Helminth > Next invigorations), on this
+  PC. It uses the game's published rule: the week, your in-game name and last week's three Warframes, over every
+  Warframe in Digital Extremes' own game data. Pantheon refreshes that data when the game updates, so a new Warframe
+  joins the draw by itself. Your name stays on this PC.
+  - Why: browse.wf's prediction can miss a Warframe because its copy of the game data lacks Narin. Rolled over the
+    current game data, the weeks it missed come out as the game offered them.
+  - Each prediction is kept and checked against what the game offers when its week comes. Earlier weeks are worked
+    out afterwards and marked as such. A wrong one, or a game-data change that alters a kept answer, is shown as a
+    warning.
+  - Asking browse.wf is now an optional second opinion, under "How this is worked out". Its answer is shown beside
+    Pantheon's, with a warning if the two differ.
+
 ## 0.1.19
 - **Muninn > Mods and Rivens is now the game's INVENTORY / MODS screen** (seen in the running game, 2026-12-06):
   - The counts line (TOTAL, DUPLICATES, RIVEN CAPACITY: the Rivens held of the most you may hold, 15, 30 more at

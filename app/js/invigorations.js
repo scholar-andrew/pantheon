@@ -1,12 +1,22 @@
 // "Next invigorations" under Muninn's Helminth section (session s47; the owner's request and his yes to the lookup).
-// The offers the account shows, browse.wf's prediction of the ones after them, and how far to trust it: what the
-// page says is worked out by PantheonInvigorations.judge (app/js/engine/invigorations.js) from the helper's record
-// of every week's real offers beside every prediction (/api/invigorations; helper/Pantheon.Invigorations.psm1).
-// Asking browse.wf sends the player's in-game name and the three Warframes offered before to its server, so it is
-// off until switched on here, and says so. Uses main.js's api(), userSettings, account, catalogue and dom.js's el().
+// The offers the account shows, the ones after them, and how far to trust that: what the page says is worked out by
+// PantheonInvigorations.judge (app/js/engine/invigorations.js) from the helper's record of every week's real offers
+// beside every prediction (/api/invigorations; helper/Pantheon.Invigorations.psm1).
+// (s57) Pantheon works the offers out itself (PantheonInvigorations.predict, over the Warframes in DE's game data,
+// gameFiles.ExportWarframes, so a new Warframe joins by itself with the game-data update), from the CRC-32 of the name
+// the helper gives; nothing is sent anywhere. It sends its prediction for the coming week back to the helper to keep.
+// Asking browse.wf as well (its server gets the in-game name and the three Warframes offered before) stays off until
+// switched on, as a second opinion. Uses main.js's api(), userSettings, account, catalogue, gameFiles and dom.js's el().
 'use strict';
 
-const invigorationUi = { state: null, forKey: '', forSig: '', loading: false, asking: false, problem: '', suits: null, suitsFor: null };
+const invigorationUi = { state: null, forKey: '', forSig: '', loading: false, asking: false, problem: '', suits: null, suitsFor: null, pool: null, poolFor: null, keptSig: '' };
+// The Warframes in the game's draw, from DE's game data (the same list Pantheon refreshes when the game updates).
+function invigorationPool() {
+  const rows = typeof gameFiles !== 'undefined' && gameFiles && gameFiles.ExportWarframes && gameFiles.ExportWarframes.ExportWarframes;
+  if (!rows) return [];
+  if (invigorationUi.poolFor !== rows) { invigorationUi.pool = PantheonInvigorations.pool(rows); invigorationUi.poolFor = rows; }
+  return invigorationUi.pool;
+}
 
 function invigorationFacts(h) { return { week: h && h.invigorationWeek != null ? h.invigorationWeek : null, offers: (h && h.invigorationOfferTypes) || [] }; }
 function invigorationRedraw() { if (typeof current !== 'undefined' && current === 'muninn' && typeof show === 'function') show('muninn'); }
@@ -19,10 +29,15 @@ function invigorationSuitName(id) {
   }
   return invigorationUi.suits.get(id) || '';
 }
-async function invigorationCall(path, h) {
+async function invigorationCall(path, h, native) {
   const f = invigorationFacts(h), key = userSettings && userSettings.account;
   if (!key) return null;
-  return api(path, { method: 'POST', headers: { 'X-Pantheon-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ key, week: f.week, offers: f.offers }) });
+  return api(path, { method: 'POST', headers: { 'X-Pantheon-Token': TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ key, week: f.week, offers: f.offers }, native ? { native } : {})) });
+}
+// Pantheon's prediction for the coming week, kept by the helper (once per week and set of offers) so that it can be
+// held against what the game offers when that week comes.
+async function invigorationKeep(h, native) {
+  try { const answer = await invigorationCall('/api/invigorations', h, native); if (answer && answer.ok) { invigorationUi.state = answer; invigorationRedraw(); } } catch (e) { /* kept next time */ }
 }
 async function invigorationLoad(h) {
   invigorationUi.loading = true;
@@ -61,7 +76,11 @@ function invigorationPanel(h) {
     out.push(el('p', { class: 'dim' }, !key ? 'Import an account first.' : invigorationUi.problem || 'Reading…'));
     return el('section', { class: 'section' }, ...out);
   }
-  const j = PantheonInvigorations.judge(st, { suitName: invigorationSuitName, buffName: id => { const v = PantheonAccount.invigorationOf(id); return v && v.known ? v.name : ''; } });
+  const j = PantheonInvigorations.judge(st, { suits: invigorationPool(), suitName: invigorationSuitName, buffName: id => { const v = PantheonAccount.invigorationOf(id); return v && v.known ? v.name : ''; } });
+  if (j.prediction && !j.prediction.kept) {
+    const ks = key + '|' + j.target.week + '|' + j.prediction.raw.suits.join(',');
+    if (invigorationUi.keptSig !== ks) { invigorationUi.keptSig = ks; invigorationKeep(h, Object.assign({ week: j.target.week, from: j.prediction.from }, j.prediction.raw)); }
+  }
   const weekStart = w => new Date(1391990400000 + w * 604800000).toLocaleDateString(undefined, { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 
   out.push(el('p', {}, el('strong', {}, 'Your account shows: '), j.now.offers.length ? j.now.offers.map(x => x.name).join(', ') + (j.now.weeksOld === 0 ? ' (this week\'s)' : j.now.weeksOld === 1 ? ' (last week\'s: this week\'s load when you open the Helminth\'s Invigorations)' : ' (' + j.now.weeksOld + ' weeks old)') : 'no offers yet'));
@@ -72,27 +91,30 @@ function invigorationPanel(h) {
     for (const x of j.prediction.suits) t.append(el('tr', {}, el('td', {}, x.name), el('td', {}, x.offensive), el('td', {}, x.utility)));
     out.push(el('p', {}, el('strong', {}, 'Predicted for ' + j.target.when + ' (from ' + weekStart(j.target.week) + '): ')), el('div', { class: 'table-wrap' }, t),
       el('p', { class: 'inv-trust inv-trust-' + j.trust }, j.trustText),
-      el('p', { class: 'dim' }, 'A prediction by browse.wf, not from the game. Asked ' + (j.prediction.askedAt ? formatLocal(j.prediction.askedAt) : 'earlier') + '.'));
+      el('p', { class: 'dim' }, 'Worked out by Pantheon on this PC, as the game rolls the offers, over the ' + invigorationPool().length + ' Warframes in the game data. Not from the game itself.'));
+    if (j.browse) out.push(el('p', { class: j.browse.agrees === false ? 'inv-warning' : 'dim' }, 'browse.wf said ' + j.browse.suits.join(', ') + (j.browse.agrees === false ? ': a different answer (its copy of the game data may lack a newer Warframe).' : ': the same.')));
   } else if (j.target) {
-    out.push(el('p', { class: 'dim' }, 'No prediction for ' + j.target.when + ' yet.'));
+    out.push(el('p', { class: 'dim' }, j.whyNone || 'No prediction for ' + j.target.when + ' yet.'));
   }
   if (j.record.checked) {
     out.push(plainDetails('muninn.invigorationRecord', 'Earlier predictions against the game (' + j.record.right + ' of ' + j.record.checked + ' right)',
-      el('ul', {}, ...j.record.rows.slice(-12).reverse().map(r => el('li', {}, 'Week of ' + weekStart(r.week) + ': ' + (r.right ? 'right' : 'wrong') + ' · said ' + r.predicted.map(id => invigorationSuitName(id) || id.split('/').pop()).join(', ') + (r.right ? '' : ' · the game offered ' + r.actual.map(id => invigorationSuitName(id) || id.split('/').pop()).join(', '))))) ));
+      el('ul', {}, ...j.record.rows.slice(-12).reverse().map(r => el('li', {}, 'Week of ' + weekStart(r.week) + ': ' + (r.right ? 'right' : 'wrong') + (r.how === 'afterwards' ? ' (worked out afterwards)' : '') + ' · said ' + r.predicted.map(id => invigorationSuitName(id) || id.split('/').pop()).join(', ') + (r.right ? '' : ' · the game offered ' + r.actual.map(id => invigorationSuitName(id) || id.split('/').pop()).join(', '))))) ));
   }
 
-  // The switch, the name and the button. Nothing is sent until the switch is on and the button is pressed.
+  // The name (Pantheon's own prediction needs it; it stays on this PC), then browse.wf's switch and button. Nothing is
+  // sent until the switch is on and the button is pressed.
   const on = st.setting === 'on';
-  const toggle = el('button', { class: 'btn ' + (on ? 'btn-main' : 'btn-secondary'), type: 'button', 'aria-pressed': String(on), onclick: () => invigorationSet({ invigorationLookup: on ? 'off' : 'on' }, h) }, on ? 'Lookup is on' : 'Switch the lookup on');
+  const toggle = el('button', { class: 'btn ' + (on ? 'btn-main' : 'btn-secondary'), type: 'button', 'aria-pressed': String(on), onclick: () => invigorationSet({ invigorationLookup: on ? 'off' : 'on' }, h) }, on ? 'Asking browse.wf is allowed' : 'Allow asking browse.wf');
   const nameBox = el('input', { class: 'field field-small', type: 'text', maxlength: '24', value: (userSettings && userSettings.invigorationName) || '', placeholder: st.nameFrom === 'profile' ? 'from your public profile' : 'your in-game name', 'aria-label': 'Your in-game name' });
   const saveName = el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => invigorationSet({ invigorationName: nameBox.value.trim() }, h) }, 'Save name');
-  const ask = el('button', { class: 'btn btn-main', type: 'button', onclick: () => invigorationAsk(h) }, invigorationUi.asking ? 'Asking…' : j.prediction ? 'Ask again' : 'Ask browse.wf for ' + (j.target ? j.target.when + '\'s' : 'the next'));
+  const ask = el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => invigorationAsk(h) }, invigorationUi.asking ? 'Asking…' : j.browse ? 'Ask browse.wf again' : 'Ask browse.wf too');
   if (!j.canAsk || invigorationUi.asking) ask.disabled = true;
-  out.push(el('div', { class: 'inv-controls' }, toggle, nameBox, saveName, ask));
-  if (!j.canAsk && j.whyNot) out.push(el('p', { class: 'dim' }, j.whyNot));
+  out.push(el('div', { class: 'inv-controls' }, nameBox, saveName));
   if (invigorationUi.problem) out.push(el('p', { class: 'inv-warning', role: 'alert' }, invigorationUi.problem));
-  out.push(plainDetails('muninn.invigorationHow', 'What this sends, and how it is checked',
-    el('p', { class: 'dim' }, 'The game does not publish next week\'s offers. The community site browse.wf can work them out on its server from your in-game name and the three Warframes you were offered before. Pressing the button sends exactly those to browse.wf (the name' + (st.nameFrom === 'profile' ? ' from your public profile' : st.nameFrom === 'typed' ? ' you typed' : '') + ', three Warframe ids, and whether they are this week\'s), once per week. Nothing else about your account is sent, and nothing is sent while the lookup is off.'),
-    el('p', { class: 'dim' }, 'Pantheon keeps every prediction and, when its week comes, holds it against the offers your account then shows. Until one has been checked this way, a prediction is unproven. If one turns out wrong, or was made from other offers than your account shows, Pantheon says so above.')));
+  out.push(plainDetails('muninn.invigorationHow', 'How this is worked out, and how it is checked',
+    el('p', { class: 'dim' }, 'The game does not publish next week\'s offers, but it rolls them by a fixed rule: from the week, your in-game name and the three Warframes offered the week before (they cannot come again), over every Warframe in the game. Pantheon rolls them the same way on this PC, with the Warframes in Digital Extremes\' own game data, which Pantheon refreshes when the game updates, so a new Warframe is counted as soon as it is in the game. Your name' + (st.nameFrom === 'profile' ? ' (from your public profile)' : st.nameFrom === 'typed' ? ' (as you typed it)' : '') + ' stays on this PC. The method is the one the community site browse.wf worked out and published.'),
+    el('p', { class: 'dim' }, 'Pantheon keeps each prediction and, when its week comes, holds it against the offers your account then shows; for weeks before that, it works them out afterwards from the week before\'s offers. If one turns out wrong, or the game data changes the answer, Pantheon says so above.'),
+    el('p', { class: 'dim' }, 'A second opinion: browse.wf can work the offers out on its server. Asking it sends your in-game name, the three Warframe ids and whether they are this week\'s, once per week; nothing else, and nothing while this is off.'),
+    el('div', { class: 'inv-controls' }, toggle, ask), !j.canAsk && j.whyNot ? el('p', { class: 'dim' }, j.whyNot) : null));
   return el('section', { class: 'section' }, ...out);
 }

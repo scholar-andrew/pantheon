@@ -12,6 +12,10 @@
 # What it refuses: a lookup with the setting off, without a usable name or without three offers; an answer that is
 # not three Warframes with three offensive and three utility invigorations (game ids of exactly that shape).
 # Tests: PANTHEON_INVIGORATIONS points at a made-up answer file ('off': never ask).
+# (s57) Pantheon now works the offers out itself, on this PC (app/js/engine/invigorations.js): the page gets only a
+# CRC-32 of the name (nameCrc, what the game's roll uses; never the name), and sends back its prediction for the coming
+# week, which is kept ("native", once per week and set of offers) so it can be held against what the game then offers.
+# Nothing is sent anywhere for that. Asking browse.wf stays as it was: off unless switched on.
 
 Set-StrictMode -Version 2.0
 
@@ -25,6 +29,7 @@ $script:InvWeekMs = 604800000L
 $script:InvKeepWeeks = 60
 $script:InvRetryMs = 3600000L
 $script:InvTried = @{}
+$script:InvCrcTable = $null
 
 function Get-PantheonInvigorationWeek { param([long]$NowMs) return [long][Math]::Floor(($NowMs - $script:InvWeekZeroMs) / $script:InvWeekMs) }
 
@@ -62,6 +67,21 @@ function Get-PantheonInvigorationName {
     return @{ name = ''; from = '' }
 }
 
+function Get-PantheonCrc32 {
+    # CRC-32 (the zlib one) of a string's UTF-8 bytes, as a number 0..4294967295.
+    param([string]$Text)
+    # Worked in [long]: Windows PowerShell reads 0xEDB88320 and 0xFFFFFFFF as negative Int32s.
+    $poly = 3988292384L; $all = 4294967295L
+    if (-not $script:InvCrcTable) {
+        $t = New-Object 'long[]' 256
+        for ($n = 0; $n -lt 256; $n++) { $c = [long]$n; for ($k = 0; $k -lt 8; $k++) { if ($c -band 1L) { $c = $poly -bxor ($c -shr 1) } else { $c = $c -shr 1 } }; $t[$n] = $c }
+        $script:InvCrcTable = $t
+    }
+    $crc = $all
+    foreach ($b in $script:InvUtf8.GetBytes($Text)) { $crc = $script:InvCrcTable[[int](($crc -bxor [long]$b) -band 255L)] -bxor ($crc -shr 8) }
+    return ($crc -bxor $all)
+}
+
 function ConvertTo-PantheonInvigorationSuits {
     # Three different Warframe ids, or $null.
     param($Value)
@@ -87,7 +107,7 @@ function Read-PantheonInvigorationHistory {
             if ($stored) {
                 foreach ($p in @($stored.PSObject.Properties | Sort-Object { [long]$_.Name } | Select-Object -Last $script:InvKeepWeeks)) {
                     if ($p.Name -notmatch '^\d{1,6}$') { continue }
-                    $entry = [ordered]@{ actual = $null; seenAt = 0L; predicted = $null }
+                    $entry = [ordered]@{ actual = $null; seenAt = 0L; predicted = $null; native = $null }
                     $actual = ConvertTo-PantheonInvigorationSuits -Value (Get-PantheonInvProp $p.Value 'actual')
                     if ($actual) { $entry.actual = @($actual); $s = 0L; [void][long]::TryParse([string](Get-PantheonInvProp $p.Value 'seenAt'), [ref]$s); $entry.seenAt = $s }
                     $pred = ConvertTo-PantheonInvigorationAnswer -Value (Get-PantheonInvProp $p.Value 'predicted')
@@ -99,7 +119,14 @@ function Read-PantheonInvigorationHistory {
                         $pred.from = $(if ($from) { @($from) } else { @() })
                         $entry.predicted = $pred
                     }
-                    if ($entry.actual -or $entry.predicted) { $weeks[$p.Name] = $entry }
+                    $nat = ConvertTo-PantheonInvigorationAnswer -Value (Get-PantheonInvProp $p.Value 'native')
+                    if ($nat) {
+                        $src = Get-PantheonInvProp $p.Value 'native'
+                        $from = ConvertTo-PantheonInvigorationSuits -Value (Get-PantheonInvProp $src 'from')
+                        $a = 0L; [void][long]::TryParse([string](Get-PantheonInvProp $src 'at'), [ref]$a)
+                        if ($from) { $nat.from = @($from); $nat.at = $a; $entry.native = $nat }
+                    }
+                    if ($entry.actual -or $entry.predicted -or $entry.native) { $weeks[$p.Name] = $entry }
                 }
             }
         } catch { $weeks = [ordered]@{} }
@@ -137,7 +164,9 @@ function Get-PantheonInvigorations {
     # Notes what the account shows this time (the offers of the week they were rolled for) and returns everything
     # the page needs to show and judge a prediction. Asks nobody.
     # -Week / -Offers: InfestedFoundry.InvigorationIndex and InvigorationSuitOfferings as the page read them.
-    param($Settings, [string]$Key, $Week, $Offers, [string]$Setting, [string]$TypedName, [long]$NowMs)
+    # -Native (s57): Pantheon's own prediction from the page, { week, suits, offensive, utility, from }, kept for its
+    # week (this one or the next) unless one made from the same offers is kept already.
+    param($Settings, [string]$Key, $Week, $Offers, [string]$Setting, [string]$TypedName, [long]$NowMs, $Native = $null)
     if (-not (Test-PantheonInvigorationKey -Key $Key) -or -not (Test-Path -LiteralPath (Join-Path (Join-Path $Settings.DataRoot 'accounts') $Key) -PathType Container)) { return [ordered]@{ ok = $false; error = 'Unknown account' } }
     $weeks = Read-PantheonInvigorationHistory -Settings $Settings -Key $Key
     $suits = ConvertTo-PantheonInvigorationSuits -Value $Offers
@@ -146,14 +175,29 @@ function Get-PantheonInvigorations {
     $nowWeek = Get-PantheonInvigorationWeek -NowMs $NowMs
     if ($suits -and $w -ge 0 -and $w -le $nowWeek) {
         $k = [string]$w
-        if (-not $weeks.Contains($k)) { $weeks[$k] = [ordered]@{ actual = $null; seenAt = 0L; predicted = $null } }
+        if (-not $weeks.Contains($k)) { $weeks[$k] = [ordered]@{ actual = $null; seenAt = 0L; predicted = $null; native = $null } }
         if (-not $weeks[$k].actual -or (@($weeks[$k].actual) -join '|') -ne ($suits -join '|')) {
             $weeks[$k].actual = @($suits); $weeks[$k].seenAt = $NowMs
             Save-PantheonInvigorationHistory -Settings $Settings -Key $Key -Weeks $weeks
         }
     }
+    if ($null -ne $Native) {
+        $nat = ConvertTo-PantheonInvigorationAnswer -Value $Native
+        $from = ConvertTo-PantheonInvigorationSuits -Value (Get-PantheonInvProp $Native 'from')
+        $nw = -1L; if ([string](Get-PantheonInvProp $Native 'week') -match '^\d{1,6}$') { $nw = [long][string](Get-PantheonInvProp $Native 'week') }
+        if ($nat -and $from -and ($nw -eq $nowWeek -or $nw -eq $nowWeek + 1)) {
+            $k = [string]$nw
+            if (-not $weeks.Contains($k)) { $weeks[$k] = [ordered]@{ actual = $null; seenAt = 0L; predicted = $null; native = $null } }
+            $had = $weeks[$k].native
+            if (-not $had -or (@($had.from) -join '|') -ne (@($from) -join '|')) {
+                $nat.from = @($from); $nat.at = $NowMs; $weeks[$k].native = $nat
+                Save-PantheonInvigorationHistory -Settings $Settings -Key $Key -Weeks $weeks
+            }
+        }
+    }
     $name = Get-PantheonInvigorationName -Settings $Settings -Key $Key -Typed $TypedName
     return [ordered]@{ ok = $true; setting = $(if ($Setting -eq 'on') { 'on' } else { 'off' }); hasName = [bool]$name.name; nameFrom = $name.from
+        nameCrc = $(if ($name.name) { Get-PantheonCrc32 -Text $name.name } else { $null })
         week = $nowWeek; account = [ordered]@{ week = $(if ($w -ge 0) { $w } else { $null }); offers = $(if ($suits) { @($suits) } else { @() }) }; weeks = $weeks }
 }
 
@@ -202,11 +246,11 @@ function Invoke-PantheonInvigorationLookup {
     } catch { }
     if ($problem) { $script:InvTried[$tryKey] = $NowMs; return (& $fail ('browse.wf could not be asked: ' + $problem)) }
     $answer.askedAt = $NowMs; $answer.peek = $peek; $answer.from = @($suits)
-    if (-not $weeks.Contains($forWeek)) { $weeks[$forWeek] = [ordered]@{ actual = $null; seenAt = 0L; predicted = $null } }
+    if (-not $weeks.Contains($forWeek)) { $weeks[$forWeek] = [ordered]@{ actual = $null; seenAt = 0L; predicted = $null; native = $null } }
     $weeks[$forWeek].predicted = $answer
     Save-PantheonInvigorationHistory -Settings $Settings -Key $Key -Weeks $weeks
     $state.weeks = $weeks; $state.asked = $true
     return $state
 }
 
-Export-ModuleMember -Function Get-PantheonInvigorations, Invoke-PantheonInvigorationLookup, ConvertTo-PantheonInvigorationName, ConvertTo-PantheonInvigorationAnswer, Get-PantheonInvigorationWeek
+Export-ModuleMember -Function Get-PantheonCrc32, Get-PantheonInvigorations, Invoke-PantheonInvigorationLookup, ConvertTo-PantheonInvigorationName, ConvertTo-PantheonInvigorationAnswer, Get-PantheonInvigorationWeek
