@@ -575,7 +575,7 @@ function frameForgeDraw() {
     const onWeapons = PantheonWeapon.WEAPON_SHARDS.filter(z => !F.SHARDS.some(s => s.colour === z.colour && s.stat === z.stat));
     // (Each with what it gives, in numbers: a tauforged one's when this slot's shard is tauforged.)
     const gives = s => B.shardGives({ colour: s.colour, stat: s.stat, tauforged: !!(cur && cur.tauforged) }).words;
-    const all = F.SHARDS.map(s => ({ colour: s.colour, stat: s.stat, label: s.colour + ': ' + gives(s) })).concat(onWeapons.map(z => ({ colour: z.colour, stat: z.stat, label: z.colour + ': ' + gives(z) + ' (acts on weapons' + (z.sum ? '' : '; ' + (z.note || 'not counted yet')) + ')' })));
+    const all = F.SHARDS.map(s => ({ colour: s.colour, stat: s.stat, label: s.colour + ': ' + gives(s) })).concat(onWeapons.map(z => ({ colour: z.colour, stat: z.stat, label: z.colour + ': ' + gives(z) + ' (acts on weapons' + (z.sum || z.rule ? '' : '; ' + (z.note || 'not counted yet')) + ')' })));
     const at = cur ? all.findIndex(s => s.colour === cur.colour && s.stat === cur.stat) : -1;
     const sel = el('select', { class: 'field', 'aria-label': 'Archon shard ' + (i + 1) }, el('option', { value: '' }, '\u2014 empty \u2014'), ...all.map((s, k) => el('option', { value: String(k) }, s.label)),
       cur && at < 0 ? el('option', { value: 'kept' }, cur.colour + ': ' + B.shardGives(cur).words + ' (not counted)') : null);
@@ -848,7 +848,7 @@ function frameForgeDraw() {
         frameArcanes: frameForge.arcanes.map(a => { const d = a && idx.arcaneById.get(a.id); return d && PantheonWeapon.frameArcaneFits(d, w) ? { mod: d, rank: a.rank, active: true } : null; }),
         aura: auraDef && PantheonWeapon.auraFits(auraDef, w) ? { mod: auraDef, rank: frameForge.aura.rank } : null,
         // (s52: with the Warframe's own ability buffs that are ticked under the numbers, as on a loadout's weapon.)
-        extraSum: forgeExtraSum(PantheonWeapon.shardSum(frameForge.shards.filter(Boolean), w).sum, frameForgeAbilityBuffs(idx, f), w),
+        extraSum: forgeExtraSum(PantheonWeapon.shardSum(frameForge.shards.filter(Boolean), w, { maxEnergy: mainStats && mainStats.measured && mainStats.measured.detail && mainStats.measured.detail.frameStats && mainStats.measured.detail.frameStats.stats ? mainStats.measured.detail.frameStats.stats.energy : null }).sum, frameForgeAbilityBuffs(idx, f), w),
         conditions: { galvanizedStacks: 0, statusTypes: 0, arcaneStacks: 0, comboMultiplier: 1, setPieces: {}, aiming: false, weakPoint: false, triggered: false } };
       stats = weaponStatsBox(w, wb, st, redraw, [(mine ? 'Rank ' + mine.rank + ' (from your arsenal).' : 'Rank 30.') + (w.exalted && !w.exalted.plain ? ' Its damage is the ability\'s at its top rank (' + (Math.round(w.exalted.base * 10) / 10).toLocaleString('en') + ' a hit) times ' + f.name + '\'s Ability Strength in this build (' + Math.round(w.exalted.strength * 100) + '%), then these mods.'
         : ' The weapon\'s own numbers with these mods, as an upgrade screen lists them: ' + f.name + '\'s Ability Strength is not in them.') + ' "All on" also counts ' + f.name + '\'s arcanes and aura that buff it.'
@@ -910,7 +910,7 @@ function frameForgeDraw() {
         // The Warframe's own Archon shards that act on this exalted weapon (nothing to set here: they are fitted on the
         // Warframe above).
         const acting = PantheonWeapon.shardsFor(w), mineShards = frameForge.shards.filter(sh => sh && acting.some(z => z.colour === sh.colour && z.stat === sh.stat));
-        const wordsOf = sh => { const z = acting.find(y => y.colour === sh.colour && y.stat === sh.stat); return z.words + (sh.tauforged ? ' (Tauforged: half as much again)' : '') + (z.sum ? '' : ' \u00b7 ' + (z.note || 'not counted yet')); };
+        const wordsOf = sh => { const z = acting.find(y => y.colour === sh.colour && y.stat === sh.stat); return z.words + (sh.tauforged ? ' (Tauforged: half as much again)' : '') + (z.sum || z.rule ? '' : ' \u00b7 ' + (z.note || 'not counted yet')); };
         return el('div', { class: 'extra-shards', role: 'group', 'aria-label': f.name + '\'s Archon shards that act on ' + x.name },
           el('div', { class: 'bg-more-title' }, 'Archon shards from ' + f.name),
           mineShards.length ? el('div', { class: 'extra-shard-list' }, ...mineShards.map(sh => el('span', { class: 'extra-shard' }, shardPicture(sh, 's'), el('span', {}, wordsOf(sh)))))

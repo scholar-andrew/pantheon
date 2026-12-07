@@ -1,5 +1,12 @@
 # Version history
 
+## 0.1.23 (not released yet)
+- Archon Shards on weapons follow the game's rules more closely. A Violet shard's Primary Electricity bonus grows
+  by 10% (15% Tauforged) for each Crimson, Azure or Violet shard fitted and combines with your mods' elements. A
+  Violet shard's melee critical damage doubles when the Warframe has more than 500 energy (it says so when the
+  energy isn't known). A Topaz shard's secondary critical chance counts when the enemy has Heat status. Shards
+  that do nothing for the weapon in hand are listed apart.
+
 ## 0.1.22
 - The home page's account card shows your glyph (the one you chose in the game, read from your account) and your
   Mastery Rank insignia beside the rank. Before the account is read again, it shows the Warframe with the most

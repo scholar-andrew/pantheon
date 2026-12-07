@@ -530,6 +530,8 @@
     // damagePerStatusType joins the per-status bonus below.
     const extra = build.extraSum || null;
     if (extra) for (const k of Object.keys(extra)) if (k in sum) sum[k] += Number(extra[k]) || 0;
+    // (s58) A Topaz shard's critical chance is built by kills: counted with the other triggered effects only.
+    if (extra && Number(extra.critChanceIfTriggered) > 0 && (build.conditions || {}).triggered) sum.critChance += Number(extra.critChanceIfTriggered);
     const physical = { Impact: 0, Puncture: 0, Slash: 0 };
     // (s54) The earliest slot in which a mod raises each physical type, and the Tau damage the mods add: a Tau mod
     // with a physical mod makes one of Tau's combinations (PantheonDamage.TAU_RULE).
@@ -684,6 +686,14 @@
       innate.push({ type: build.valence.element, amount: baseTotal * build.valence.percent / 100 });
       // The Kuva/Tenet/Coda bonus counts as an elemental bonus for its DoT (wiki Gas: Valence Formation applies).
       elementBonus[build.valence.element] = (elementBonus[build.valence.element] || 0) + build.valence.percent / 100;
+    }
+    // (s58) An element from outside the mods (a Violet Archon shard's Electricity, extra.shardElements): it joins a mod
+    // that adds the same element, else goes with the innate group in Heat > Cold > Electricity > Toxin order
+    // (Overframe.gg's notes, 2026-12-07; the wiki: "Electricity will combine with Mods"). Not checked in the game.
+    for (const [type, v] of Object.entries((extra && extra.shardElements) || {})) {
+      if (!PRIMARY.includes(type) || !(Number(v) > 0)) continue;
+      innate.push({ type, amount: elementBase * Number(v) });
+      elementBonus[type] = (elementBonus[type] || 0) + Number(v);
     }
     for (const inn of innate) {
       const joined = elementOrder.find(e => e.type === inn.type);
@@ -1562,12 +1572,41 @@
     { colour: 'Crimson', stat: 'Primary Status Chance', category: 'LongGuns', sum: { statusChance: 0.25 }, words: '+25% status chance on primary weapons' },
     { colour: 'Crimson', stat: 'Secondary Critical Chance', category: 'Pistols', sum: { critChance: 0.25 }, words: '+25% critical chance on secondary weapons' },
     { colour: 'Crimson', stat: 'Melee Critical Damage', category: 'Melee', sum: { critDamage: 0.25 }, words: '+25% melee critical damage' },
-    { colour: 'Violet', stat: 'Melee Critical Damage', category: 'Melee', sum: { critDamage: 0.25 }, words: '+25% melee critical damage', note: 'doubled with 500 max energy or more: the doubling is not counted' },
-    { colour: 'Violet', stat: 'Primary Electricity Damage', category: 'LongGuns', sum: null, words: 'more Electricity damage on primary weapons', note: 'not counted yet' },
+    // (s58) The three below are worked out by `rule` (shardRule) from the other shards, the Warframe's max energy and the
+    // build's "triggered" setting, as the wiki's Archon Shard page gives them (read 2026-12-07): "+30% (+45%) Primary
+    // Electricity Damage. Gain an additional +10% (+15%) per Crimson, Azure, or Violet Archon Shard equipped. Electricity
+    // will combine with Mods."; "+25% (+37.5%) Melee Critical Damage. When Max Energy is over 500, the damage boost
+    // doubles" (501 or more); Topaz "+1% (1.5%) Secondary Critical Chance every time you kill an enemy affected by Heat
+    // Status. Max 50% (75%)", each shard its own. Overframe.gg's notes of 2026-12-07 agree. Exalted weapons take them
+    // too: an exalted weapon's record carries its wiki slot's category (PantheonAbilities.exaltedWeapon).
+    { colour: 'Violet', stat: 'Melee Critical Damage', category: 'Melee', rule: 'violetMelee', words: '+25% melee critical damage, doubled when the Warframe has over 500 max energy' },
+    { colour: 'Violet', stat: 'Primary Electricity Damage', category: 'LongGuns', rule: 'violetElectricity', words: '+30% Electricity on primary weapons, +10% more for each Crimson, Azure or Violet shard on the Warframe' },
     { colour: 'Emerald', stat: 'Toxin Status Damage', category: null, sum: null, words: 'more damage from Toxin status effects', note: 'not counted yet' },
     { colour: 'Emerald', stat: 'Corrosive Status Stacks', category: null, sum: null, words: 'more stacks of Corrosive on an enemy', note: 'not counted yet' },
-    { colour: 'Topaz', stat: 'Secondary Critical Chance on Heat kills', category: 'Pistols', sum: null, words: 'secondary critical chance that builds with Heat kills', note: 'not counted yet' }
+    { colour: 'Topaz', stat: 'Secondary Critical Chance on Heat kills', category: 'Pistols', rule: 'topazHeat', words: '+1% secondary critical chance for each kill of an enemy with Heat status, up to +50%' }
   ];
+  // What a rule shard adds: { sum, words } or { why } (not counted). sh: the shard; k: 1 or 1.5 (Tauforged);
+  // all: every shard on the Warframe; ctx: { maxEnergy (number, or null when not known) }.
+  function shardRule(def, sh, k, all, ctx) {
+    const pc = x => Math.round(x * 1000) / 10 + '%';
+    if (def.rule === 'violetElectricity') {
+      // Every Crimson, Azure or Violet shard counts, this one too (the wiki: "per ... Shard equipped").
+      const n = (all || []).filter(x => x && /^(Crimson|Azure|Violet)$/.test(x.colour)).length;
+      const v = (0.30 + 0.10 * n) * k;
+      return { sum: { shardElements: { Electricity: v } }, words: '+' + pc(v) + ' Electricity (' + pc(0.30 * k) + ' and ' + pc(0.10 * k) + ' for each of the ' + n + ' Crimson, Azure or Violet shards); it combines with the mods\' elements' };
+    }
+    if (def.rule === 'violetMelee') {
+      const e = ctx && ctx.maxEnergy != null && Number.isFinite(Number(ctx.maxEnergy)) ? Number(ctx.maxEnergy) : null;
+      const twice = e != null && e > 500, v = 0.25 * k * (twice ? 2 : 1);
+      return { sum: { critDamage: v }, words: '+' + pc(v) + ' melee critical damage' + (e == null ? ' (doubled over 500 max energy; the Warframe\'s energy is not known here, so not doubled)' : twice ? ' (doubled: ' + Math.round(e) + ' max energy)' : ' (not doubled: ' + Math.round(e) + ' max energy, it needs over 500)') };
+    }
+    if (def.rule === 'topazHeat') {
+      // Built by kills, so counted with the triggered effects ("All on"), at its most.
+      const v = 0.50 * k;
+      return { sum: { critChanceIfTriggered: v }, words: 'up to +' + pc(v) + ' secondary critical chance after ' + Math.round(v / (0.01 * k)) + ' kills of enemies with Heat status (counted when triggered effects are on)' };
+    }
+    return { why: def.note || 'not counted yet' };
+  }
   // The shards that can act on this weapon.
   // (s54) What the rest of a loadout gives a weapon: a mod on another weapon or on the companion whose words name
   // this kind of weapon or "you". The game's Arsenal counts them (read on a player's loadouts, 2026-11-29: Tenacious
@@ -1606,17 +1645,33 @@
     const cat = (weapon || {}).productCategory;
     return WEAPON_SHARDS.filter(x => !x.category || x.category === cat);
   }
-  // What a set of fitted shards ([{ colour, stat, tauforged } or null]) adds for this weapon:
-  // { sum (engine sums), counted: [{ shard, words }], notCounted: [{ shard, why }] }.
-  function shardSum(shards, weapon) {
-    const fits = shardsFor(weapon), out = { sum: {}, counted: [], notCounted: [] };
+  // What a set of fitted shards ([{ colour, stat, tauforged } or null], all the Warframe's) adds for this weapon:
+  // { sum (engine sums; sum.shardElements: { element: fraction } for computeWeapon's element order, and
+  // sum.critChanceIfTriggered, counted only with triggered effects on), counted: [{ shard, words }],
+  // notCounted: [{ shard, why }] (act on this weapon, not worked out), elsewhere: [shard] (do nothing for it) }.
+  // ctx: { maxEnergy } (the Warframe's max energy, for Violet's doubling; leave out when not known).
+  function shardSum(shards, weapon, ctx) {
+    const fits = shardsFor(weapon), out = { sum: {}, counted: [], notCounted: [], elsewhere: [] };
+    const add = (sum, mult) => {
+      for (const [key, v] of Object.entries(sum)) {
+        if (v && typeof v === 'object') { const o = out.sum[key] = Object.assign({}, out.sum[key]); for (const [t, x] of Object.entries(v)) o[t] = (o[t] || 0) + x * mult; }
+        else out.sum[key] = (out.sum[key] || 0) + v * mult;
+      }
+    };
     for (const sh of shards || []) {
       if (!sh) continue;
       const def = fits.find(x => x.colour === sh.colour && x.stat === sh.stat);
-      if (!def) { out.notCounted.push({ shard: sh, why: 'does nothing for this weapon' }); continue; }
-      if (!def.sum) { out.notCounted.push({ shard: sh, why: def.note || 'not counted yet' }); continue; }
+      if (!def) { out.elsewhere.push(sh); continue; }
       const k = sh.tauforged ? 1.5 : 1;
-      for (const [key, v] of Object.entries(def.sum)) out.sum[key] = (out.sum[key] || 0) + v * k;
+      if (def.rule) {
+        const r = shardRule(def, sh, k, shards, ctx);
+        if (!r.sum) { out.notCounted.push({ shard: sh, why: r.why }); continue; }
+        add(r.sum, 1);
+        out.counted.push({ shard: sh, words: r.words + (sh.tauforged ? ' (Tauforged: half as much again)' : '') });
+        continue;
+      }
+      if (!def.sum) { out.notCounted.push({ shard: sh, why: def.note || 'not counted yet' }); continue; }
+      add(def.sum, k);
       out.counted.push({ shard: sh, words: def.words + (sh.tauforged ? ' (Tauforged: half as much again)' : '') + (def.note ? '; ' + def.note : '') });
     }
     return out;

@@ -256,7 +256,9 @@ function forgePerkTiers(w) { return w && typeof PantheonIncarnon !== 'undefined'
 // forge, or a saved build.
 function forgeHas(key, f) {
   f = f || forge;
-  return key === 'evo' ? (f.perks || []).some(Boolean) : key === 'frame' ? !!(f.aura || (f.twoAuras && f.aura2) || (f.frameArcanes || []).some(Boolean) || (f.frameFrom && (f.frameFrom.gifts || []).length)) : (f.shards || []).some(Boolean);
+  return key === 'evo' ? (f.perks || []).some(Boolean) : key === 'frame' ? !!(f.aura || (f.twoAuras && f.aura2) || (f.frameArcanes || []).some(Boolean) || (f.frameFrom && (f.frameFrom.gifts || []).length))
+    // (s58) A shard counts here only if it acts on some weapon: the Warframe's others are kept for Violet's count.
+    : (f.shards || []).some(s => s && PantheonWeapon.WEAPON_SHARDS.some(z => z.colour === s.colour && z.stat === s.stat));
 }
 function forgeUses(key, f) { f = f || forge; const u = f.use ? f.use[key] : null; return u === true || u === false ? u : forgeHas(key, f); }
 // The evolutions chosen on your own weapon, read from your account (its SkillTree), as perk ids; null when the
@@ -441,7 +443,7 @@ function forgeEngineBuild(idx, w, b) {
     modSets: idx.modSets, framePassive: b.framePassive || '', framePassiveActive: Number(b.framePassiveActive) || 0, weaponClassName: forgeOwnSlots(w).class || '', weaponPunchThrough: forgeOwnPunchThrough(w),
     valence: b.valence && b.valence.element ? b.valence : null,
     unmet: Array.isArray(b.unmet) ? b.unmet : [], frameStats: frameOn && b.frameStats ? b.frameStats : null,   // plan 29: fitted items whose condition the loadout cannot meet (forgeNeedsAudit)
-    extraSum: forgeExtraSum(PantheonWeapon.shardSum(forgeUses('shards', b) ? b.shards : [], w).sum, frameOn ? b.abilityBuffs : null, w, frameOn && b.frameFrom ? b.frameFrom.gifts : null),
+    extraSum: forgeExtraSum(PantheonWeapon.shardSum(forgeUses('shards', b) ? b.shards : [], w, { maxEnergy: frameOn && b.frameStats ? b.frameStats.energy : null }).sum, frameOn ? b.abilityBuffs : null, w, frameOn && b.frameFrom ? b.frameFrom.gifts : null),
     conditions: Object.assign({ galvanizedStacks: 0, statusTypes: 0, arcaneStacks: 0, comboMultiplier: 1, setPieces: {}, aiming: false, weakPoint: false, triggered: false, weakPointShare: 0, weakPointMultiplier: 3, weakPointHead: true }, b.conditions)
   };
   return { build, missing };
@@ -766,8 +768,12 @@ function forgeFromFrame(idx, w, frameCfg, frame) {
   const aura = auraDef && PantheonWeapon.auraFits(auraDef, w) ? { id: auraDef.uniqueName, rank: Math.min(Number(frameCfg.aura.rank) || 0, Number(auraDef.fusionLimit) || 0) } : null;
   forge.aura = aura; forge.aura2 = null;
   const shardFits = PantheonWeapon.shardsFor(w);
-  const shards = ((frame && frame.shards) || []).filter(x => x && shardFits.some(f => f.colour === x.colour && f.stat === x.stat)).slice(0, 5);
-  forge.shards = Array.from({ length: 5 }, (_, i) => (shards[i] ? { colour: shards[i].colour, stat: shards[i].stat, tauforged: !!shards[i].tauforged } : null));
+  // (s58) All five of the Warframe's shards are kept, not only those that act on this weapon: a Violet shard's
+  // Electricity grows with every Crimson, Azure and Violet shard on the Warframe. Those that do nothing here are
+  // shown as such and left out of the numbers (PantheonWeapon.shardSum's `elsewhere`).
+  const allShards = ((frame && frame.shards) || []).filter(x => x && x.colour).slice(0, 5);
+  const shards = allShards.filter(x => shardFits.some(f => f.colour === x.colour && f.stat === x.stat));
+  forge.shards = Array.from({ length: 5 }, (_, i) => (allShards[i] ? { colour: allShards[i].colour, stat: allShards[i].stat, tauforged: !!allShards[i].tauforged } : null));
   // Which Warframe and config these came from, for the check of what each item needs (not saved with a build).
   forge.frameKit = frame ? { type: frame.type, name: frame.name, id: frame.id || null, helminth: frameCfg.helminth || null,
     items: frameCfg.mods.concat([frameCfg.exilus, frameCfg.aura], frameCfg.arcanes || []).filter(Boolean).map(s => s.type) } : null;
@@ -1442,7 +1448,7 @@ function renderHephaestus() {
     if (!melee && shown.attacks.some(a => a.types.length)) notes.push('Each damage type is for one projectile; a total counts multishot.');
     if (typeof PantheonAttacks !== 'undefined' && PantheonAttacks.STANCE_FORMS && PantheonAttacks.STANCE_FORMS[w.uniqueName]) { const fm = forgeStanceForm(idx, w, forge.stance)._form;
       notes.push(fm ? 'In its ' + fm + ' form, from the stance in its stance slot: the normal attack is that form\'s (the wiki\'s numbers); the slam rows are still the Dual Swords form\'s.' : 'In its Dual Swords form. Put a Heavy Blade stance in the stance slot to see its Heavy Blade form.'); }
-    const shardNote = PantheonWeapon.shardSum(forgeUses('shards') ? forge.shards : [], w);
+    const shardNote = PantheonWeapon.shardSum(forgeUses('shards') ? forge.shards : [], w, { maxEnergy: forgeUses('frame') && forge.frameStats ? forge.frameStats.energy : null });
     if (shardNote.counted.length) notes.push('Archon shards counted: ' + shardNote.counted.map(x => x.shard.colour + ' (' + x.words + ')').join('; ') + '.');
     if (shardNote.notCounted.length) notes.push('Archon shards fitted but not in these numbers: ' + shardNote.notCounted.map(x => x.shard.colour + ' ' + x.shard.stat + ' (' + x.why + ')').join('; ') + '.');
     const chosen = forgeUses('evo') ? forgeChosenPerks(w, forge.perks).filter(Boolean) : [];
@@ -1575,7 +1581,7 @@ function renderHephaestus() {
     for (let i = 0; i < 5; i++) editors['shard' + i] = () => {
       const cur = forge.shards[i], at = cur ? shardFits.findIndex(x => x.colour === cur.colour && x.stat === cur.stat) : -1;
       const sel = el('select', { class: 'field', 'aria-label': 'Archon shard ' + (i + 1) }, el('option', { value: '' }, '\u2014 empty \u2014'),
-        ...shardFits.map((x, k) => el('option', { value: String(k) }, x.colour + ': ' + PantheonBlocks.shardGives({ colour: x.colour, stat: x.stat, tauforged: !!(cur && cur.tauforged) }).words + (x.sum ? '' : ' (' + (x.note || 'not counted yet') + ')'))),
+        ...shardFits.map((x, k) => el('option', { value: String(k) }, x.colour + ': ' + PantheonBlocks.shardGives({ colour: x.colour, stat: x.stat, tauforged: !!(cur && cur.tauforged) }).words + (x.sum || x.rule ? '' : ' (' + (x.note || 'not counted yet') + ')'))),
         cur && at < 0 ? el('option', { value: 'kept' }, cur.colour + ': ' + cur.stat + ' (does nothing for this weapon)') : null);
       sel.value = cur ? (at < 0 ? 'kept' : String(at)) : '';
       sel.addEventListener('change', () => { if (sel.value === 'kept') return; const x = shardFits[Number(sel.value)]; forge.shards[i] = sel.value !== '' && x ? { colour: x.colour, stat: x.stat, tauforged: !!(cur && cur.tauforged) } : null; drawSlots(); recompute(); });
@@ -2235,7 +2241,7 @@ function renderHephaestus() {
       framePassive: forge.framePassive || '', framePassiveActive: forge.framePassiveActive || 0, weaponClassName: forgeOwnSlots(w).class || '', weaponPunchThrough: forgeOwnPunchThrough(w),
       valence: forge.valence.element ? forge.valence : null,
       // The Warframe's Archon shards that act on this weapon, counted like mods.
-      extraSum: forgeExtraSum(PantheonWeapon.shardSum(liveShards, w).sum, frameOn ? forge.abilityBuffs : null, w, frameOn && forge.frameFrom ? forge.frameFrom.gifts : null),
+      extraSum: forgeExtraSum(PantheonWeapon.shardSum(liveShards, w, { maxEnergy: frameOn && forge.frameStats ? forge.frameStats.energy : null }).sum, frameOn ? forge.abilityBuffs : null, w, frameOn && forge.frameFrom ? forge.frameFrom.gifts : null),
       conditions: forge.conditions
     };
     // Weapons with several attacks (a rocket's hit and explosion, alt fire...): each attack separately, then added up.

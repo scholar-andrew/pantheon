@@ -131,7 +131,36 @@
     const braton = { name: 'B', damagePerShot: [10, 10, 10], totalDamage: 30, criticalChance: 0.2, criticalMultiplier: 2, procChance: 0.2, fireRate: 5, productCategory: 'LongGuns', magazineSize: 30, reloadTime: 2, multishot: 1 };
     const with1 = W.computeWeapon({ weapon: braton, mods: [], extraSum: W.shardSum([{ colour: 'Crimson', stat: 'Primary Status Chance' }], braton).sum });
     return forRifle.includes('Crimson Primary Status Chance') && !forRifle.includes('Crimson Melee Critical Damage') && forRifle.includes('Emerald Toxin Status Damage') && W.shardsFor(pistol).some(x => x.stat === 'Secondary Critical Chance') &&
-      near(a.sum.statusChance, 0.625) && a.counted.length === 2 && a.notCounted.length === 2 && near(m.sum.critDamage, 0.5) && near(with1.statusChance, 0.25) && Object.keys(W.shardSum([], rifle).sum).length === 0;
+      // (s58) The Violet one now counts (+30% and +10% for each of the 4 Crimson/Violet shards = 70% Electricity); the
+      // melee one does nothing for a rifle and is listed apart.
+      near(a.sum.statusChance, 0.625) && a.counted.length === 3 && a.notCounted.length === 0 && a.elsewhere.length === 1 && near(a.sum.shardElements.Electricity, 0.7) &&
+      near(m.sum.critDamage, 0.5) && near(with1.statusChance, 0.25) && Object.keys(W.shardSum([], rifle).sum).length === 0;
+  });
+  T('Weapon Archon shards (s58, wiki Archon Shard): Violet Electricity grows with Crimson/Azure/Violet shards and combines with the mods; Violet melee doubles over 500 energy; Topaz counts when triggered; exalted weapons take them', () => {
+    const W = window.PantheonWeapon, sword = { productCategory: 'Melee' };
+    const vm = [{ colour: 'Violet', stat: 'Melee Critical Damage' }];
+    // Doubled only over 500 max energy (501 and up); a Tauforged one 37.5%, doubled 75%; unknown energy: not doubled.
+    const at500 = W.shardSum(vm, sword, { maxEnergy: 500 }).sum.critDamage, at501 = W.shardSum(vm, sword, { maxEnergy: 501 }).sum.critDamage;
+    const tau = W.shardSum([{ colour: 'Violet', stat: 'Melee Critical Damage', tauforged: true }], sword, { maxEnergy: 700 }).sum.critDamage, unknown = W.shardSum(vm, sword);
+    // Electricity: one Violet and two Azure = 30% + 3 x 10% = 60%; a Tauforged Violet alone = 45% + 15% = 60%; Amber and Emerald don't count.
+    const braton = { name: 'B', damagePerShot: [10, 10, 10], totalDamage: 30, criticalChance: 0.2, criticalMultiplier: 2, procChance: 0.2, fireRate: 5, productCategory: 'LongGuns', magazineSize: 30, reloadTime: 2, multishot: 1 };
+    const three = [{ colour: 'Violet', stat: 'Primary Electricity Damage' }, { colour: 'Azure', stat: 'Armor' }, { colour: 'Azure', stat: 'Max Health' }, { colour: 'Amber', stat: 'Casting Speed' }];
+    const e3 = W.shardSum(three, braton), eT = W.shardSum([{ colour: 'Violet', stat: 'Primary Electricity Damage', tauforged: true }, { colour: 'Emerald', stat: 'Toxin Status Damage' }], braton);
+    // On the Braton (30 damage): 60% Electricity = 18 Electricity; with a +90% Cold mod first, Cold 27 and Electricity 18 make Magnetic 45.
+    const r = W.computeWeapon({ weapon: braton, mods: [], extraSum: e3.sum });
+    const cold = { name: 'Cold mod', compatName: 'Rifle', levelStats: [{ stats: ['+90% <DT_FREEZE_COLOR>Cold'] }] };
+    const rc = W.computeWeapon({ weapon: braton, mods: [{ mod: cold, rank: 0 }], extraSum: e3.sum });
+    // Topaz: up to +50% secondary critical chance, counted only with triggered effects on (and never in the arsenal's view).
+    const pistol = { name: 'P', damagePerShot: [10, 10, 10], totalDamage: 30, criticalChance: 0.2, criticalMultiplier: 2, procChance: 0.2, fireRate: 5, productCategory: 'Pistols', magazineSize: 30, reloadTime: 2, multishot: 1 };
+    const tz = W.shardSum([{ colour: 'Topaz', stat: 'Secondary Critical Chance on Heat kills' }], pistol).sum;
+    const off = W.computeWeapon({ weapon: pistol, mods: [], extraSum: tz }), on = W.computeWeapon({ weapon: pistol, mods: [], extraSum: tz, conditions: { triggered: true } });
+    // An exalted weapon's record takes its wiki slot's category, so the secondary shards reach Regulators.
+    const reg = window.PantheonAbilities.exaltedWeapon({ weapons: {} }, [{ uniqueName: '/Made/Up/Regulators', name: 'Regulators', totalDamage: 10 }], { name: 'Regulators', id: '/Made/Up/Regulators', slot: 'Secondary' }).weapon;
+    return near(at500, 0.25) && near(at501, 0.5) && near(tau, 0.75) && near(unknown.sum.critDamage, 0.25) && /not known/.test(unknown.counted[0].words) &&
+      near(e3.sum.shardElements.Electricity, 0.6) && e3.elsewhere.length === 3 && near(eT.sum.shardElements.Electricity, 0.6) && eT.notCounted.length === 1 &&
+      // (the arsenal's 1/32 steps of the base damage move these by under a point)
+      Math.abs((r.perType.Electricity || 0) - 18) < 1 && Math.abs((rc.perType.Magnetic || 0) - 45) < 1.5 && !(rc.perType.Electricity > 0) &&
+      near(off.critChance, 0.2) && near(on.critChance, 0.3) && W.shardsFor(reg).some(x => x.stat === 'Secondary Critical Chance');
   });
   T('Build grid: Archon shard slots are a row of five that says so (drawn as hexagons in a V), with a title when one is given', () => {
     const g = buildGrid({ kind: 'gun', mods: [], shards: [null, { colour: 'Crimson', stat: 'x' }, null, null, null], shardsTitle: 'Archon shards on your Warframe', onSlot: () => {} });
