@@ -1,6 +1,6 @@
 # Version history
 
-## 0.1.21 (not released yet)
+## 0.1.21
 - Next invigorations fills in your in-game name by itself: the name you last logged in with, from the game's log
   on this PC (when mission tracking is on). A name you type still comes first. The name stays on this PC.
 - The weeks there are dated on your own clock (the reset is Monday 00:00 UTC: Sunday afternoon in the Americas).
