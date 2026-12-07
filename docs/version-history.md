@@ -1,5 +1,12 @@
 # Version history
 
+## 0.1.21 (not released yet)
+- Next invigorations fills in your in-game name by itself: the name you last logged in with, from the game's log
+  on this PC (when mission tracking is on). A name you type still comes first. The name stays on this PC.
+- The weeks there are dated on your own clock (the reset is Monday 00:00 UTC: Sunday afternoon in the Americas).
+- Fixed: Muninn's Connect (sign in at warframe.com to fill in your account id) always said you were not signed
+  in: Pantheon misread the browser's list of cookies. It reads the id again.
+
 ## 0.1.20
 - **Pantheon predicts the Helminth's invigoration offers itself** (Muninn > Helminth > Next invigorations), on this
   PC. It uses the game's published rule: the week, your in-game name and last week's three Warframes, over every

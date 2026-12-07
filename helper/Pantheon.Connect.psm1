@@ -154,10 +154,12 @@ function Invoke-PantheonCdp {
     $ws = New-Object System.Net.WebSockets.ClientWebSocket
     $ct = [System.Threading.CancellationToken]::None
     try {
-        $ws.ConnectAsync([Uri]$WebSocketUrl, $ct).GetAwaiter().GetResult()
+        # [void]: GetResult() hands back a VoidTaskResult, which would otherwise join the function's output and
+        # turn the answer into an array (s57: the cookies then read as none, "not signed in").
+        [void]$ws.ConnectAsync([Uri]$WebSocketUrl, $ct).GetAwaiter().GetResult()
         $cmd = '{"id":1,"method":"' + $Method + '"}'
         $send = New-Object System.ArraySegment[byte] (, ($script:ConnectUtf8.GetBytes($cmd)))
-        $ws.SendAsync($send, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
+        [void]$ws.SendAsync($send, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).GetAwaiter().GetResult()
         $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSec)
         $buffer = New-Object 'System.ArraySegment[byte]' (, (New-Object byte[] 65536))
         while ([DateTime]::UtcNow -lt $deadline) {

@@ -53,10 +53,13 @@ function ConvertTo-PantheonInvigorationName {
 }
 
 function Get-PantheonInvigorationName {
-    # The name to ask with and where it is from: the one typed in the settings, else the account's public profile.
-    param($Settings, [string]$Key, [string]$Typed)
+    # The name to ask with and where it is from: the one typed in the settings, else the name the account last
+    # logged in with (the game's EE.log, read on this PC; s57), else the account's public profile.
+    param($Settings, [string]$Key, [string]$Typed, [string]$Logged = '')
     $n = ConvertTo-PantheonInvigorationName -Value $Typed
     if ($n) { return @{ name = $n; from = 'typed' } }
+    $n = ConvertTo-PantheonInvigorationName -Value $Logged
+    if ($n) { return @{ name = $n; from = 'log' } }
     if ($Key -match '^[0-9a-f]{64}$') {
         $path = Join-Path (Join-Path (Join-Path $Settings.DataRoot 'accounts') $Key) 'source-de-profile.json'
         if (Test-Path -LiteralPath $path) {
@@ -166,7 +169,8 @@ function Get-PantheonInvigorations {
     # -Week / -Offers: InfestedFoundry.InvigorationIndex and InvigorationSuitOfferings as the page read them.
     # -Native (s57): Pantheon's own prediction from the page, { week, suits, offensive, utility, from }, kept for its
     # week (this one or the next) unless one made from the same offers is kept already.
-    param($Settings, [string]$Key, $Week, $Offers, [string]$Setting, [string]$TypedName, [long]$NowMs, $Native = $null)
+    # -LoggedName: the name in the game's log for this account, used when none is typed (s57).
+    param($Settings, [string]$Key, $Week, $Offers, [string]$Setting, [string]$TypedName, [long]$NowMs, $Native = $null, [string]$LoggedName = '')
     if (-not (Test-PantheonInvigorationKey -Key $Key) -or -not (Test-Path -LiteralPath (Join-Path (Join-Path $Settings.DataRoot 'accounts') $Key) -PathType Container)) { return [ordered]@{ ok = $false; error = 'Unknown account' } }
     $weeks = Read-PantheonInvigorationHistory -Settings $Settings -Key $Key
     $suits = ConvertTo-PantheonInvigorationSuits -Value $Offers
@@ -195,8 +199,10 @@ function Get-PantheonInvigorations {
             }
         }
     }
-    $name = Get-PantheonInvigorationName -Settings $Settings -Key $Key -Typed $TypedName
+    $name = Get-PantheonInvigorationName -Settings $Settings -Key $Key -Typed $TypedName -Logged $LoggedName
+    # nameFound: a name Pantheon found by itself (not typed), for the page to fill its box with; it stays on this PC.
     return [ordered]@{ ok = $true; setting = $(if ($Setting -eq 'on') { 'on' } else { 'off' }); hasName = [bool]$name.name; nameFrom = $name.from
+        nameFound = $(if ($name.from -eq 'log' -or $name.from -eq 'profile') { $name.name } else { '' })
         nameCrc = $(if ($name.name) { Get-PantheonCrc32 -Text $name.name } else { $null })
         week = $nowWeek; account = [ordered]@{ week = $(if ($w -ge 0) { $w } else { $null }); offers = $(if ($suits) { @($suits) } else { @() }) }; weeks = $weeks }
 }
@@ -205,12 +211,12 @@ function Invoke-PantheonInvigorationLookup {
     # Asks browse.wf for the next offers after the account's (this week's when the account's are last week's, next
     # week's when they are this week's) and keeps the answer. One request per week and set of offers; a failed try
     # is not repeated within the hour.
-    param($Settings, [string]$Key, $Week, $Offers, [string]$Setting, [string]$TypedName, [long]$NowMs)
-    $state = Get-PantheonInvigorations -Settings $Settings -Key $Key -Week $Week -Offers $Offers -Setting $Setting -TypedName $TypedName -NowMs $NowMs
+    param($Settings, [string]$Key, $Week, $Offers, [string]$Setting, [string]$TypedName, [long]$NowMs, [string]$LoggedName = '')
+    $state = Get-PantheonInvigorations -Settings $Settings -Key $Key -Week $Week -Offers $Offers -Setting $Setting -TypedName $TypedName -NowMs $NowMs -LoggedName $LoggedName
     if (-not $state.ok) { return $state }
     $fail = { param($why) $state.problem = $why; return $state }
     if ($state.setting -ne 'on') { return (& $fail 'The lookup is switched off') }
-    $name = Get-PantheonInvigorationName -Settings $Settings -Key $Key -Typed $TypedName
+    $name = Get-PantheonInvigorationName -Settings $Settings -Key $Key -Typed $TypedName -Logged $LoggedName
     if (-not $name.name) { return (& $fail 'Pantheon does not know your in-game name: type it in, or connect your public profile') }
     $suits = @($state.account.offers)
     if ($suits.Count -ne 3 -or $null -eq $state.account.week) { return (& $fail 'Your account shows no three invigoration offers to start from') }

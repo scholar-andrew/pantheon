@@ -138,7 +138,7 @@
 
     // Pantheon's own.
     const from = offers;
-    if (crc == null) out.whyNone = 'Pantheon needs your in-game name to work the offers out (type it below, or connect your public profile).';
+    if (crc == null) out.whyNone = 'Pantheon needs your in-game name to work the offers out: type it below. (It finds it by itself in the game’s log once mission tracking is on and you have played, or from your public profile.)';
     else if (!suits.length) out.whyNone = 'The game data is not loaded yet.';
     else {
       const p = predict(crc, targetWeek, from, suits);

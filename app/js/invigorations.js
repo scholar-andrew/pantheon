@@ -81,7 +81,8 @@ function invigorationPanel(h) {
     const ks = key + '|' + j.target.week + '|' + j.prediction.raw.suits.join(',');
     if (invigorationUi.keptSig !== ks) { invigorationUi.keptSig = ks; invigorationKeep(h, Object.assign({ week: j.target.week, from: j.prediction.from }, j.prediction.raw)); }
   }
-  const weekStart = w => new Date(1391990400000 + w * 604800000).toLocaleDateString(undefined, { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
+  // When the week starts on this PC's clock (the game's reset is Monday 00:00 UTC: Sunday afternoon in the Americas).
+  const weekStart = w => new Date(1391990400000 + w * 604800000).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
   out.push(el('p', {}, el('strong', {}, 'Your account shows: '), j.now.offers.length ? j.now.offers.map(x => x.name).join(', ') + (j.now.weeksOld === 0 ? ' (this week\'s)' : j.now.weeksOld === 1 ? ' (last week\'s: this week\'s load when you open the Helminth\'s Invigorations)' : ' (' + j.now.weeksOld + ' weeks old)') : 'no offers yet'));
   for (const w of j.warnings) out.push(el('p', { class: 'inv-warning', role: 'alert' }, el('b', {}, 'Check this. '), w));
@@ -105,14 +106,18 @@ function invigorationPanel(h) {
   // sent until the switch is on and the button is pressed.
   const on = st.setting === 'on';
   const toggle = el('button', { class: 'btn ' + (on ? 'btn-main' : 'btn-secondary'), type: 'button', 'aria-pressed': String(on), onclick: () => invigorationSet({ invigorationLookup: on ? 'off' : 'on' }, h) }, on ? 'Asking browse.wf is allowed' : 'Allow asking browse.wf');
-  const nameBox = el('input', { class: 'field field-small', type: 'text', maxlength: '24', value: (userSettings && userSettings.invigorationName) || '', placeholder: st.nameFrom === 'profile' ? 'from your public profile' : 'your in-game name', 'aria-label': 'Your in-game name' });
+  // The box shows the typed name, else the one Pantheon found itself (the game's log, or the public profile).
+  const typed = (userSettings && userSettings.invigorationName) || '';
+  const found = !typed && st.nameFound ? st.nameFound : '';
+  const nameBox = el('input', { class: 'field field-small', type: 'text', maxlength: '24', value: typed || found, placeholder: 'your in-game name', 'aria-label': 'Your in-game name' });
   const saveName = el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => invigorationSet({ invigorationName: nameBox.value.trim() }, h) }, 'Save name');
   const ask = el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => invigorationAsk(h) }, invigorationUi.asking ? 'Asking…' : j.browse ? 'Ask browse.wf again' : 'Ask browse.wf too');
   if (!j.canAsk || invigorationUi.asking) ask.disabled = true;
-  out.push(el('div', { class: 'inv-controls' }, nameBox, saveName));
+  out.push(el('div', { class: 'inv-controls' }, nameBox, saveName,
+    found ? el('span', { class: 'dim' }, st.nameFrom === 'log' ? 'Found in the game’s log on this PC.' : 'From your public profile.') : null));
   if (invigorationUi.problem) out.push(el('p', { class: 'inv-warning', role: 'alert' }, invigorationUi.problem));
   out.push(plainDetails('muninn.invigorationHow', 'How this is worked out, and how it is checked',
-    el('p', { class: 'dim' }, 'The game does not publish next week\'s offers, but it rolls them by a fixed rule: from the week, your in-game name and the three Warframes offered the week before (they cannot come again), over every Warframe in the game. Pantheon rolls them the same way on this PC, with the Warframes in Digital Extremes\' own game data, which Pantheon refreshes when the game updates, so a new Warframe is counted as soon as it is in the game. Your name' + (st.nameFrom === 'profile' ? ' (from your public profile)' : st.nameFrom === 'typed' ? ' (as you typed it)' : '') + ' stays on this PC. The method is the one the community site browse.wf worked out and published.'),
+    el('p', { class: 'dim' }, 'The game does not publish next week\'s offers, but it rolls them by a fixed rule: from the week, your in-game name and the three Warframes offered the week before (they cannot come again), over every Warframe in the game. Pantheon rolls them the same way on this PC, with the Warframes in Digital Extremes\' own game data, which Pantheon refreshes when the game updates, so a new Warframe is counted as soon as it is in the game. Your name' + (st.nameFrom === 'profile' ? ' (from your public profile)' : st.nameFrom === 'log' ? ' (the one you last logged in with, from the game’s log on this PC)' : st.nameFrom === 'typed' ? ' (as you typed it)' : '') + ' stays on this PC. The method is the one the community site browse.wf worked out and published.'),
     el('p', { class: 'dim' }, 'Pantheon keeps each prediction and, when its week comes, holds it against the offers your account then shows; for weeks before that, it works them out afterwards from the week before\'s offers. If one turns out wrong, or the game data changes the answer, Pantheon says so above.'),
     el('p', { class: 'dim' }, 'A second opinion: browse.wf can work the offers out on its server. Asking it sends your in-game name, the three Warframe ids and whether they are this week\'s, once per week; nothing else, and nothing while this is off.'),
     el('div', { class: 'inv-controls' }, toggle, ask), !j.canAsk && j.whyNot ? el('p', { class: 'dim' }, j.whyNot) : null));

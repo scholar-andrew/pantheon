@@ -1779,6 +1779,11 @@ try {
     $cCancel = Invoke-TestRequest -Path '/api/connect/cancel' -Method 'POST' -Headers $auth
     Test-Check 'connect cancel closes the session and deletes the throwaway profile' { $cCancel.Status -eq 200 -and -not (Test-Path (Join-Path $env:PANTHEON_HOME 'connect-browser')) }
     Test-Check 'the connect routes need the token' { (Invoke-TestRequest -Path '/api/connect/start' -Method 'POST').Status -eq 401 -and (Invoke-TestRequest -Path '/api/connect/finish' -Method 'POST').Status -eq 401 -and (Invoke-TestRequest -Path '/api/connect/cancel' -Method 'POST').Status -eq 401 }
+    Test-Check 's57: connect: a DevTools call returns the answer alone (no task result left in the output: the cookies read as none, "not signed in"), and the user-info cookie as warframe.com sets it (user_id, URL-encoded JSON) gives the id' {
+        $bare = @(Get-ChildItem (Join-Path $repoRoot 'helper') -Filter '*.psm1' | Select-String -Pattern '\.GetAwaiter\(\)\.GetResult\(\)' | Where-Object { $_.Line -notmatch '^\s*(\[void\]|\$\w+\s*=)' })
+        $cookie = [Uri]::EscapeDataString('{"user_id":"5a5a5a5aaaaaaaaaaaaa0002","site_language":"en","display_name":"MadeUpTenno","mastery_rank":3,"game_platform":"pc"}')
+        $bare.Count -eq 0 -and (ConvertFrom-PantheonUserInfoCookie -Value $cookie).best -eq '5a5a5a5aaaaaaaaaaaaa0002'
+    }
     Test-Check 'connect: the throwaway browser is launched read-only of the user real browser (own user-data-dir, warframe.com only, in the module source)' { $src = Get-Content (Join-Path $repoRoot 'helper\Pantheon.Connect.psm1') -Raw; $src -match '--user-data-dir=' -and $src -match 'warframe\.com/user' -and $src -notmatch 'taskkill' }
     Test-Check 'browsers: the supported set is the Chromium ones, ranked, and never Firefox' { $names = Get-PantheonBrowserNames; $names -contains 'Google Chrome' -and $names -contains 'Microsoft Edge' -and $names -contains 'Brave' -and $names -contains 'Vivaldi' -and $names -contains 'Opera' -and $names -contains 'Chromium' -and -not ($names -contains 'Firefox') }
     Test-Check 'browser ranking: Chrome beats Edge beats Brave beats Opera when several are installed' { (Select-PantheonBrowserByName -Names @('Opera', 'Brave', 'Microsoft Edge', 'Google Chrome')).name -eq 'Google Chrome' -and (Select-PantheonBrowserByName -Names @('Opera', 'Brave', 'Microsoft Edge')).name -eq 'Microsoft Edge' -and (Select-PantheonBrowserByName -Names @('Opera', 'Brave')).name -eq 'Brave' -and (Select-PantheonBrowserByName -Names @('Opera', 'Vivaldi')).name -eq 'Vivaldi' }
@@ -2841,7 +2846,7 @@ info={
             $bad.ok -eq $false -and (ConvertTo-PantheonInvigorationName -Value 'ab') -eq '' -and (ConvertTo-PantheonInvigorationName -Value 'Good-Name.1#42') -eq 'Good-Name.1' -and
             $null -eq (ConvertTo-PantheonInvigorationAnswer -Value ('{"suits":["/Lotus/Powersuits/Volt/VoltBaseSuit","../x","/Lotus/Powersuits/A/B"],"offensiveUpgrades":[],"defensiveUpgrades":[]}' | ConvertFrom-Json))
     }
-    Test-Check 's57: invigorations: the name goes to the page only as its CRC-32; Pantheon''s own prediction is kept for this week or the next, once per set of offers, and a bad one is refused' {
+    Test-Check 's57: invigorations: the name is the typed one, else the one in the game''s log, and the page gets its CRC-32; Pantheon''s own prediction is kept for this week or the next, once per set of offers, and a bad one is refused' {
         $nSet = [pscustomobject]@{ DataRoot = (Join-Path $scratch 'inv-native') }
         $nKey = 'cd' * 32
         New-Item -ItemType Directory -Path (Join-Path $nSet.DataRoot ('accounts\' + $nKey)) -Force | Out-Null
@@ -2855,13 +2860,16 @@ info={
         $other = @(($P + 'Ash/AshBaseSuit'), ($P + 'Nova/NovaBaseSuit'), ($P + 'Frost/FrostBaseSuit'))
         $c = @{ Settings = $nSet; Key = $nKey; Setting = 'off'; NowMs = $w0; Week = 600; Offers = $from }
         $none = Get-PantheonInvigorations @c -TypedName ''
+        $logged = Get-PantheonInvigorations @c -TypedName '' -LoggedName 'Tenno.Test_1#77'
+        $typedWins = Get-PantheonInvigorations @c -TypedName 'Other.Test' -LoggedName 'Tenno.Test_1'
         $kept = Get-PantheonInvigorations @c -TypedName 'Tenno.Test_1' -Native (& $mk 601 $first)
         $twice = Get-PantheonInvigorations @c -TypedName 'Tenno.Test_1' -Native (& $mk 601 $other)
         $far = Get-PantheonInvigorations @c -TypedName 'Tenno.Test_1' -Native (& $mk 603 $first)
         $past = Get-PantheonInvigorations @c -TypedName 'Tenno.Test_1' -Native (& $mk 599 $first)
         $badNat = & $mk 600 $first; $badNat.offensive = @('/Lotus/Upgrades/Invigorations/Offensive/Nope'); $bad = Get-PantheonInvigorations @c -TypedName 'Tenno.Test_1' -Native $badNat
         $stored = Get-Content (Join-Path $nSet.DataRoot ('accounts\' + $nKey + '\invigorations.json')) -Raw
-        (Get-PantheonCrc32 -Text 'Tenno.Test_1') -eq 682573766L -and (Get-PantheonCrc32 -Text '') -eq 0L -and $null -eq $none.nameCrc -and $kept.nameCrc -eq 682573766L -and
+        (Get-PantheonCrc32 -Text 'Tenno.Test_1') -eq 682573766L -and (Get-PantheonCrc32 -Text '') -eq 0L -and $null -eq $none.nameCrc -and $none.nameFound -eq '' -and $kept.nameCrc -eq 682573766L -and
+            $logged.nameFrom -eq 'log' -and $logged.nameFound -eq 'Tenno.Test_1' -and $logged.nameCrc -eq 682573766L -and $typedWins.nameFrom -eq 'typed' -and $typedWins.nameFound -eq '' -and
             $kept.weeks['601'].native.suits[1] -eq $first[1] -and $kept.weeks['601'].native.from[2] -eq $from[2] -and $kept.weeks['601'].native.at -eq $w0 -and @($kept.weeks['601'].native.utility).Count -eq 3 -and
             $twice.weeks['601'].native.suits[0] -eq $first[0] -and -not $far.weeks.Contains('603') -and -not $past.weeks.Contains('599') -and $null -eq $bad.weeks['600'].native -and
             $stored -match 'IronFrameBaseSuit' -and $stored -notmatch 'Tenno' -and $stored -notmatch '682573766'
