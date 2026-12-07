@@ -1,6 +1,6 @@
 # Version history
 
-## 0.1.23 (not released yet)
+## 0.1.23
 - Archon Shards on weapons follow the game's rules more closely. A Violet shard's Primary Electricity bonus grows
   by 10% (15% Tauforged) for each Crimson, Azure or Violet shard fitted and combines with your mods' elements. A
   Violet shard's melee critical damage doubles when the Warframe has more than 500 energy (it says so when the
