@@ -1,6 +1,6 @@
 # Version history
 
-## 0.1.22 (not released yet)
+## 0.1.22
 - The home page's account card shows your glyph (the one you chose in the game, read from your account) and your
   Mastery Rank insignia beside the rank. Before the account is read again, it shows the Warframe with the most
   affinity, now named as such. The 52 insignia (ranks 0 to 51) come from the WARFRAME Wiki
