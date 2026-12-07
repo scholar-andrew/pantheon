@@ -1,6 +1,6 @@
 # Version history
 
-## 0.1.20 (not released yet)
+## 0.1.20
 - **Pantheon predicts the Helminth's invigoration offers itself** (Muninn > Helminth > Next invigorations), on this
   PC. It uses the game's published rule: the week, your in-game name and last week's three Warframes, over every
   Warframe in Digital Extremes' own game data. Pantheon refreshes that data when the game updates, so a new Warframe
