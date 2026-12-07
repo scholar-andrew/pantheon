@@ -145,6 +145,8 @@
 .today-tile:hover, .today-goal:hover, .today-tile:focus-visible, .today-goal:focus-visible { border-color: var(--accent); outline: none; }
 .today-tile .today-tile-pic { position: absolute; top: 8px; right: 8px; }
 .today-tile-pic img { width: 44px; height: 44px; object-fit: contain; }
+/* (s57) The Mastery Rank insignia before "Mastery 35" on the account card. */
+.today-tile .today-mr { height: 1.25em; width: auto; vertical-align: -0.22em; margin-right: 6px; }
 .today-goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; margin: 0 0 14px; }
 .today-goal { display: flex; gap: 10px; align-items: flex-start; }
 .today-goal .today-tile-pic { float: none; margin: 0; order: -1; }

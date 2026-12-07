@@ -1,5 +1,11 @@
 # Version history
 
+## 0.1.22 (not released yet)
+- The home page's account card shows your glyph (the one you chose in the game, read from your account) and your
+  Mastery Rank insignia beside the rank. Before the account is read again, it shows the Warframe with the most
+  affinity, now named as such. The 52 insignia (ranks 0 to 51) come from the WARFRAME Wiki
+  (`tools/data/update_mastery_insignia.py`).
+
 ## 0.1.21
 - Next invigorations fills in your in-game name by itself: the name you last logged in with, from the game's log
   on this PC (when mission tracking is on). A name you type still comes first. The name stays on this PC.

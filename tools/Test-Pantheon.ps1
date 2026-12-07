@@ -2286,6 +2286,20 @@ info={
     $nwHist = @(Get-ChildItem (Join-Path $nwSet.DataRoot "accounts\$nwKey\history") -Filter '*.json' | Sort-Object { [long]$_.BaseName } | ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json })
     $nwKeys = { param($r) @($r.changes.PSObject.Properties.Name | Where-Object { $_ -like 'nwact|*' }) }
     $nwInvSaved = Get-Content (Join-Path $nwSet.DataRoot "accounts\$nwKey\inventory.json") -Raw | ConvertFrom-Json
+    Test-Check 's57: the chosen glyph is kept from the inventory for the home page; the Mastery Rank insignia are all there, as their sources.json says' {
+        $gSet = [pscustomobject]@{ DataRoot = (Join-Path $scratch 'glyph') }
+        $gInv = $(New-TestInventoryJson) | ConvertFrom-Json
+        $gInv | Add-Member -NotePropertyName ActiveAvatarImageType -NotePropertyValue '/Lotus/Types/StoreItems/AvatarImages/MadeUpGlyph'
+        [void](Import-PantheonInventory -Settings $gSet -Text ($gInv | ConvertTo-Json -Depth 8 -Compress) -Source 'json')
+        $gKey = @(Get-ChildItem (Join-Path $gSet.DataRoot 'accounts') -Directory)[0].Name
+        $gSaved = Get-Content (Join-Path $gSet.DataRoot "accounts\$gKey\inventory.json") -Raw | ConvertFrom-Json
+        $mDir = Join-Path $repoRoot 'app\img\mastery'
+        $mSrc = Get-Content (Join-Path $mDir 'sources.json') -Raw | ConvertFrom-Json
+        $mBad = @($mSrc.files.PSObject.Properties | Where-Object { $f = Join-Path $mDir $_.Name; -not (Test-Path $f) -or (Get-FileHash $f -Algorithm SHA256).Hash.ToLowerInvariant() -ne $_.Value.sha256 })
+        $today = Get-Content (Join-Path $repoRoot 'app\js\today.js') -Raw
+        $gSaved.ActiveAvatarImageType -eq '/Lotus/Types/StoreItems/AvatarImages/MadeUpGlyph' -and $mBad.Count -eq 0 -and @($mSrc.files.PSObject.Properties).Count -eq ([int]$mSrc.highest + 1) -and
+            $today -match ('TODAY_INSIGNIA_HIGHEST = ' + [int]$mSrc.highest + ';')
+    }
     Test-Check 'R147: Nightwave acts done enter history only after a snapshot already listed acts; a season change removes nothing' {
         # Import 2 (acts read for the first time) changes nothing else, so it writes no record: 1, 3 and 4 do.
         $nwHist.Count -eq 3 -and @(& $nwKeys $nwHist[0]).Count -eq 0 -and @(& $nwKeys $nwHist[1]).Count -eq 1 -and @(& $nwKeys $nwHist[1])[0] -eq 'nwact|SeasonWeeklyPermanentKillEximus16#001900160000000000000212' -and

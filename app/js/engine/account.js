@@ -590,6 +590,8 @@
     const activeSchool = Object.entries(FOCUS_PATH).find(([k]) => new RegExp('/' + k + '/').test(inv.FocusAbility || ''));
     return {
       mr: orNull(inv.PlayerLevel),
+      // (s57) the glyph the player has chosen in the game (a /Lotus/... id), for the home page; '' when none.
+      glyph: typeof inv.ActiveAvatarImageType === 'string' && /^\/Lotus\/[A-Za-z0-9_/]{1,200}$/.test(inv.ActiveAvatarImageType) ? inv.ActiveAvatarImageType : '',
       credits: Number(inv.RegularCredits) || 0,
       endo: Number(inv.FusionPoints) || 0,
       platinum: (Number(inv.PremiumCredits) || 0) + (Number(inv.PremiumCreditsFree) || 0),

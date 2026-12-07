@@ -419,4 +419,9 @@
     const at = (mr, bin) => A.buildAccount(Object.assign({ Suits: [], PlayerLevel: mr }, bin === undefined ? {} : { RandomModBin: bin }), []).rivenCapacity;
     return at(30, { Extra: 12 }) === 57 && at(29, { Extra: 12 }) === 27 && at(12, {}) === 15 && at(30) === null;
   });
+  // (s57) The glyph the player shows, for the home page: a game id or ''. Made-up ids.
+  T('account: the chosen glyph is kept as its game id; anything else is no glyph', () => {
+    const g = v => A.buildAccount(Object.assign({ Suits: [], PlayerLevel: 4 }, v === undefined ? {} : { ActiveAvatarImageType: v }), []).summary.glyph;
+    return g('/Lotus/Types/StoreItems/AvatarImages/MadeUpGlyph') === '/Lotus/Types/StoreItems/AvatarImages/MadeUpGlyph' && g() === '' && g('<b>') === '' && g(5) === '' && g('/Lotus/../x') === '';
+  });
 })(window.PantheonTest);

@@ -6,6 +6,9 @@
 // mission log); sends nothing anywhere.
 'use strict';
 
+// The highest Mastery Rank with an insignia in app/img/mastery (its sources.json says the same).
+const TODAY_INSIGNIA_HIGHEST = 51;
+
 // The day's resets and rotations on a line of the next 24 hours: a dot for each, its name above or below by turns.
 // items: [{ name, to }] (unix ms), soonest first.
 function todayTimeline(items, now) {
@@ -79,12 +82,20 @@ function renderToday() {
   out.push(el('div', { class: 'hero today-hero' }, ringBox, resetBox));
 
   // ---- At a glance: tiles that lead to their pages ----
-  const tile = (page, title, value, note, picture) => el('button', { class: 'figure today-tile no-names', type: 'button', onclick: () => show(page), 'aria-label': title + ': ' + value + '. Open ' + page },
-    picture ? el('span', { class: 'today-tile-pic' }, picture) : null, el('span', { class: 'figure-name' }, title), el('span', { class: 'figure-value' }, value), note ? el('span', { class: 'figure-note' }, note) : null);
+  // valuePic: a small picture before the value (the Mastery Rank insignia); the label stays the plain value.
+  const tile = (page, title, value, note, picture, valuePic) => el('button', { class: 'figure today-tile no-names', type: 'button', onclick: () => show(page), 'aria-label': title + ': ' + value + '. Open ' + page },
+    picture ? el('span', { class: 'today-tile-pic' }, picture) : null, el('span', { class: 'figure-name' }, title), el('span', { class: 'figure-value' }, valuePic || null, value), note ? el('span', { class: 'figure-note' }, note) : null);
   const tiles = [];
   if (account) {
+    // (s57, the owner's choice) The account card shows the glyph the player has chosen in the game, and the
+    // Mastery Rank insignia beside the rank (app/img/mastery, from the wiki: tools/data/update_mastery_insignia.py).
+    // Without a glyph (an account read before 0.1.22), the Warframe with the most affinity, named as such.
+    const mr = account.summary.mr, glyph = account.summary.glyph;
     const frames = account.arsenal.filter(a => a.source === 'Suits').sort((a, b) => (b.xp || 0) - (a.xp || 0));
-    tiles.push(tile('muninn', 'Your account', account.summary.mr != null ? 'Mastery ' + account.summary.mr : (currentAccountMeta() || {}).name || 'Imported', account.arsenal.length + ' items', frames[0] ? pic(frames[0].picture || frames[0].type, frames[0].name) : null));
+    const corner = glyph ? pic(glyph, 'Your glyph') : frames[0] ? pic(frames[0].picture || frames[0].type, 'Most played: ' + frames[0].name) : null;
+    const insignia = mr != null && mr >= 0 && mr <= TODAY_INSIGNIA_HIGHEST
+      ? el('img', { class: 'today-mr', src: '/img/mastery/rank-' + mr + '.png', alt: '', title: 'Mastery Rank ' + mr + (mr > 30 ? ' (Legendary ' + (mr - 30) + ')' : '') }) : null;
+    tiles.push(tile('muninn', 'Your account', mr != null ? 'Mastery ' + mr : (currentAccountMeta() || {}).name || 'Imported', account.arsenal.length + ' items', corner, insignia));
   } else tiles.push(tile('muninn', 'Your account', 'Not loaded', 'Load it in Muninn'));
   if (standing) {
     const worth = standing.rep.factions.reduce((t, r) => t + r.stashValue, 0) + standing.rep.flexible.reduce((t, x) => t + x.value, 0);

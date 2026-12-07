@@ -1,0 +1,319 @@
+{
+ "_licence": "Game art (c) Digital Extremes. Copies of the Mastery Rank insignia on the WARFRAME Wiki's Mastery Rank page (wiki.warframe.com, CC BY-NC-SA 3.0), 64 px wide. Pantheon is free and non-commercial.",
+ "_source": "tools/data/update_mastery_insignia.py, 2026-12-07",
+ "highest": 51,
+ "files": {
+  "rank-0.png": {
+   "rank": 0,
+   "wikiFile": "Unranked.png",
+   "bytes": 292,
+   "sha256": "831ae56bef1575ddb74a995d13f3e233f425b0177bbf4743f352fef11886ee55"
+  },
+  "rank-1.png": {
+   "rank": 1,
+   "wikiFile": "IconRank1.png",
+   "bytes": 6346,
+   "sha256": "2d20addeba93dc95067ba636057a35f45c3af9b88f83f4b4f9f440214888f0f8"
+  },
+  "rank-2.png": {
+   "rank": 2,
+   "wikiFile": "IconRank2.png",
+   "bytes": 6628,
+   "sha256": "b5760235dee35eb73ab66f4eddcdd1f95b86d03d24cdd4b524eb87fb93e1ddf8"
+  },
+  "rank-3.png": {
+   "rank": 3,
+   "wikiFile": "IconRank3.png",
+   "bytes": 6770,
+   "sha256": "80fa0c46f2e009b35700fd240d412660e7147ee0b7011a7e5a8df78f92ecaa89"
+  },
+  "rank-4.png": {
+   "rank": 4,
+   "wikiFile": "IconRank4.png",
+   "bytes": 6629,
+   "sha256": "5181e23432a53d519819930a255a978e515d78b1becbcefa47e29b7687779bd9"
+  },
+  "rank-5.png": {
+   "rank": 5,
+   "wikiFile": "IconRank5.png",
+   "bytes": 7026,
+   "sha256": "50d2deba54bb47e3b3685f21d7e91c2aa0e508dc30fb7428c03f29fe334dbdb6"
+  },
+  "rank-6.png": {
+   "rank": 6,
+   "wikiFile": "IconRank6.png",
+   "bytes": 7227,
+   "sha256": "567985d1dacd21087359b01243c7e03fa25bc2a946bc07971f64b9224f9bf19e"
+  },
+  "rank-7.png": {
+   "rank": 7,
+   "wikiFile": "IconRank7.png",
+   "bytes": 6816,
+   "sha256": "2b9b5bbb585a135957b8fe36fc9140d5fefa3242c60d672dac7f931bdef0ce0e"
+  },
+  "rank-8.png": {
+   "rank": 8,
+   "wikiFile": "IconRank8.png",
+   "bytes": 7211,
+   "sha256": "c096faa8c1cda326a78bf39692d5ff47975662ad78d27a2b8a730f9fad813964"
+  },
+  "rank-9.png": {
+   "rank": 9,
+   "wikiFile": "IconRank9.png",
+   "bytes": 7451,
+   "sha256": "cf20ec81d12d5e5b149e8c4e9efbd195449866acc54bacb76c691335de822d3b"
+  },
+  "rank-10.png": {
+   "rank": 10,
+   "wikiFile": "IconRank10.png",
+   "bytes": 6950,
+   "sha256": "fc49de74874a94c9544cb8f6f9c234079e70135cb5fcd1c8896d55309d22735e"
+  },
+  "rank-11.png": {
+   "rank": 11,
+   "wikiFile": "IconRank11.png",
+   "bytes": 7378,
+   "sha256": "df715f825d4a4020cefb12c7ae5c425e83adcc83499d190f7adcb5d636083ce3"
+  },
+  "rank-12.png": {
+   "rank": 12,
+   "wikiFile": "IconRank12.png",
+   "bytes": 7561,
+   "sha256": "ac153fddf4ef0e1d31ecbcfa525ecd069e5b7e249eb7517ef1eb742a29d5885e"
+  },
+  "rank-13.png": {
+   "rank": 13,
+   "wikiFile": "IconRank13.png",
+   "bytes": 6670,
+   "sha256": "5f2df8f0f5d058e057f8f526875b09eaa5a5166869c32e76d869726a6ceae515"
+  },
+  "rank-14.png": {
+   "rank": 14,
+   "wikiFile": "IconRank14.png",
+   "bytes": 7297,
+   "sha256": "0696286d7271e9d931bea9cbd35a9d5124fd65d6d74e1d48b6b3cd84be8b0ae5"
+  },
+  "rank-15.png": {
+   "rank": 15,
+   "wikiFile": "IconRank15.png",
+   "bytes": 7651,
+   "sha256": "56f2b2dea1bc028716cc984f0d86c4a27f8ac3202f8bb26361cee3c03e6b429d"
+  },
+  "rank-16.png": {
+   "rank": 16,
+   "wikiFile": "IconRank16.png",
+   "bytes": 7077,
+   "sha256": "6a320063ac125074cc4de77fd352d4e6f32b1c8233f98ee88f7c27fcf9b93974"
+  },
+  "rank-17.png": {
+   "rank": 17,
+   "wikiFile": "IconRank17.png",
+   "bytes": 7686,
+   "sha256": "a0cc6f9112b7e2964e8adf6709b57f36659906016ed3697238d9876fcb52a3ab"
+  },
+  "rank-18.png": {
+   "rank": 18,
+   "wikiFile": "IconRank18.png",
+   "bytes": 8195,
+   "sha256": "d0cad14dc22720497dac721f74149cd74e07fc61d248ed92a68d1bf4e3aa8f88"
+  },
+  "rank-19.png": {
+   "rank": 19,
+   "wikiFile": "IconRank19.png",
+   "bytes": 7237,
+   "sha256": "c9acbe3a5fb23f9c3e28c8e5ec004fa68273cd455c302c348b2da6a7c54934c6"
+  },
+  "rank-20.png": {
+   "rank": 20,
+   "wikiFile": "IconRank20.png",
+   "bytes": 7787,
+   "sha256": "9fd2cd6cb653c4d53c432d11c10c594be5e4002fde506c9fb3763b7832949214"
+  },
+  "rank-21.png": {
+   "rank": 21,
+   "wikiFile": "IconRank21.png",
+   "bytes": 8330,
+   "sha256": "636d8dbe54a8ba1994c30d1a2886cd9f97de5a162746739ac4297911713d0bba"
+  },
+  "rank-22.png": {
+   "rank": 22,
+   "wikiFile": "IconRank22.png",
+   "bytes": 6916,
+   "sha256": "78812e3556621e2dadab26354a4a077c244f1afe9e3a91a42656f350f0753916"
+  },
+  "rank-23.png": {
+   "rank": 23,
+   "wikiFile": "IconRank23.png",
+   "bytes": 7392,
+   "sha256": "8ea7bc06affdeaaf14f00da83686370728f8d725f5185f0b9d8545390621da3e"
+  },
+  "rank-24.png": {
+   "rank": 24,
+   "wikiFile": "IconRank24.png",
+   "bytes": 7815,
+   "sha256": "428e167714947cd76fb48879354bfb995c529b5c92ba44083afa0ac684fe31ef"
+  },
+  "rank-25.png": {
+   "rank": 25,
+   "wikiFile": "IconRank25.png",
+   "bytes": 7069,
+   "sha256": "1d8abbd3974a1fed172718e236b36de8669ad94fff52385ab1b6f1b43dc6e2b1"
+  },
+  "rank-26.png": {
+   "rank": 26,
+   "wikiFile": "IconRank26.png",
+   "bytes": 7689,
+   "sha256": "4353a4b3191290ea9575974d2d59621b50234c586452d80136cc83a184489798"
+  },
+  "rank-27.png": {
+   "rank": 27,
+   "wikiFile": "IconRank27.png",
+   "bytes": 8272,
+   "sha256": "4cd21032f198f1fdb96313dac2311eab78d243c86efc6352207811a20bed29d9"
+  },
+  "rank-28.png": {
+   "rank": 28,
+   "wikiFile": "IconRank28.png",
+   "bytes": 7253,
+   "sha256": "98e3607684aa39c3f11828ef3642903f302340a6f6df42e8d2d51f1950f20cb5"
+  },
+  "rank-29.png": {
+   "rank": 29,
+   "wikiFile": "IconRank29.png",
+   "bytes": 7792,
+   "sha256": "4b57ae00ab1e70e5ff619881077165218b434e6d6013016be465bf84e84912b6"
+  },
+  "rank-30.png": {
+   "rank": 30,
+   "wikiFile": "IconRank30.png",
+   "bytes": 8287,
+   "sha256": "4adc9257f808eab68e9f8c766c5a4d4aef250d3d0aed294261cbc93cefc183d4"
+  },
+  "rank-31.png": {
+   "rank": 31,
+   "wikiFile": "IconRank31.png",
+   "bytes": 7216,
+   "sha256": "441fcea8f5b5411677e74620b3370c7298300ac5f2eabe8bce8e6c6b2bbfbe09"
+  },
+  "rank-32.png": {
+   "rank": 32,
+   "wikiFile": "IconRank32.png",
+   "bytes": 7795,
+   "sha256": "c2c09b2ff77d2080b5ef5582acc5ad293652329842623eb603b63220759bba2b"
+  },
+  "rank-33.png": {
+   "rank": 33,
+   "wikiFile": "IconRank33.png",
+   "bytes": 8299,
+   "sha256": "c2ae73c3864bc5cf90b83874b922d0e8e1d5b16a51c17958e23ee72baa7eb77c"
+  },
+  "rank-34.png": {
+   "rank": 34,
+   "wikiFile": "IconRank34.png",
+   "bytes": 7179,
+   "sha256": "6975f670796943f6053526b67cb72eb7d8e09f65f0c2a1b9233d7fd8587b3392"
+  },
+  "rank-35.png": {
+   "rank": 35,
+   "wikiFile": "IconRank35.png",
+   "bytes": 7779,
+   "sha256": "ce860c95644834c68431f53dfea562a0b6f94d740a94e97bec628e226c15113d"
+  },
+  "rank-36.png": {
+   "rank": 36,
+   "wikiFile": "IconRank36.png",
+   "bytes": 8367,
+   "sha256": "1418b78e5a63ca03f5cfe6ea38267ecf3649c71fddd91abfac5b282d7db52ace"
+  },
+  "rank-37.png": {
+   "rank": 37,
+   "wikiFile": "IconRank37.png",
+   "bytes": 7579,
+   "sha256": "3fb2e9908e63d7a4fa10a292cc1243b2465616bd228ca487dffe352e8073986d"
+  },
+  "rank-38.png": {
+   "rank": 38,
+   "wikiFile": "IconRank38.png",
+   "bytes": 8175,
+   "sha256": "e4c991851324b33bf9b13b844875a76ced29c8ae590bafb6c6dcbf7e91275f2d"
+  },
+  "rank-39.png": {
+   "rank": 39,
+   "wikiFile": "IconRank39.png",
+   "bytes": 8729,
+   "sha256": "ce8096d977f2e3521335a3d1f6576254123e41cb0f41bd09a8333d69e75fbc6b"
+  },
+  "rank-40.png": {
+   "rank": 40,
+   "wikiFile": "IconRank40.png",
+   "bytes": 7452,
+   "sha256": "84e0375445e4eef29479a50a89b9aee7dd82fc5b2005bc7b56940c9a05f4a34e"
+  },
+  "rank-41.png": {
+   "rank": 41,
+   "wikiFile": "IconRank41.png",
+   "bytes": 7906,
+   "sha256": "996d11eb379155097b0e9609a623cba1bddd44ba37df689a39801fb5ee873e9e"
+  },
+  "rank-42.png": {
+   "rank": 42,
+   "wikiFile": "IconRank42.png",
+   "bytes": 8420,
+   "sha256": "be561cf4c2ea7bb51f211a1427d0e9597e5ed79f99ce08a22584b843448f876c"
+  },
+  "rank-43.png": {
+   "rank": 43,
+   "wikiFile": "IconRank43.png",
+   "bytes": 7617,
+   "sha256": "8acdd3e83d500060d02eb32b36e056d8d5cf92981275b916fe66634e68aeda85"
+  },
+  "rank-44.png": {
+   "rank": 44,
+   "wikiFile": "IconRank44.png",
+   "bytes": 8077,
+   "sha256": "a31d900a8112aa791868a52a3dd4ca1e3b505e28393ffa8ba68ec5034544d25d"
+  },
+  "rank-45.png": {
+   "rank": 45,
+   "wikiFile": "IconRank45.png",
+   "bytes": 8696,
+   "sha256": "d2efa89647b1450eea92096b2e4a62308b8c3370d04ac5fb7b201b8da47d222a"
+  },
+  "rank-46.png": {
+   "rank": 46,
+   "wikiFile": "IconRank46.png",
+   "bytes": 7227,
+   "sha256": "21b76675a90055d9b3861b84518eb0f81807b5ac86df604da06b38456da14a98"
+  },
+  "rank-47.png": {
+   "rank": 47,
+   "wikiFile": "IconRank47.png",
+   "bytes": 7718,
+   "sha256": "9e923b536504a43e4bdba0f62e9973a461604931d423d05c3fe08808fe427766"
+  },
+  "rank-48.png": {
+   "rank": 48,
+   "wikiFile": "IconRank48.png",
+   "bytes": 8214,
+   "sha256": "df86e13486ce75ec96eae504f024c46793f72b9922559fedc907c81e0a55ae24"
+  },
+  "rank-49.png": {
+   "rank": 49,
+   "wikiFile": "IconRank49.png",
+   "bytes": 7273,
+   "sha256": "ad4802f498bb79185b3726d507909c5d443afdcb5abd2a23897bd34be0b9db47"
+  },
+  "rank-50.png": {
+   "rank": 50,
+   "wikiFile": "IconRank50.png",
+   "bytes": 7765,
+   "sha256": "fce7b451499e654413ab6c7fc34a5670b49bd0eac1b7b41e4c4d736cd6026da7"
+  },
+  "rank-51.png": {
+   "rank": 51,
+   "wikiFile": "IconRank51.png",
+   "bytes": 8177,
+   "sha256": "a7d725e0bc39ed8cb9261294259c71fd1016fa86fec6876a501cae6044830e6f"
+  }
+ }
+}
