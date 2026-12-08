@@ -1,6 +1,6 @@
 # Version history
 
-## 0.1.25 (not released yet)
+## 0.1.25
 - Lachesis shows what each Defense, Disruption and Spy mission's objective came to: the wave reached and the
   enemies sent in, the conduits held (with rounds, Demolysts killed and the score), or the vaults cracked and
   failed; on the last mission, in a column of its own in the Missions list, and per mode (best and average wave, the share of conduits
