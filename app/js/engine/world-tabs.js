@@ -14,6 +14,7 @@
 //   Archon Hunt's missions were done; invasionMine(id) -> { runs, needed, earned, side } (your wins in an invasion);
 //   schedule: the helper's /api/schedules ({ arbitrations: [{ from, to, node }], incursions: { from, to, nodes } }),
 //   browse.wf's arbitration and Steel Path incursion schedules.
+//   arbitrationBonus: { at, node, suit, weapons } the game's log wrote for the Arbitration (s58), or null.
 // Each tab: { id, name, count, allDone, note, to, rows }. A row: { text, detail, to, from, done, group, hard, bar,
 //   counted } and, where they apply, `arb` ('now' | 'next': an arbitration), `sides` (an invasion's attacker and
 //   defender), `stance` (a syndicate mission's syndicate).
@@ -143,9 +144,20 @@
     const sched = o.schedule || {};
     const missionAt = code => [(o.nodeMission && o.nodeMission(code)) || '', faction(code)].filter(Boolean).join(' - ');
     const arbs = (sched.arbitrations || []).filter(a => a && a.node && Number(a.to) > now).slice(0, 2);
+    // (s58, plan 40 phase 4) The bonus Warframe and weapons, from the game's log (o.arbitrationBonus: { at, node,
+    // suit, weapons }), shown on the arbitration it was written for: same node, written while it ran.
+    const bonusOf = a => {
+      const b = o.arbitrationBonus;
+      if (!b || b.node !== a.node || !b.suit || !(Number(b.at) >= Number(a.from) - 3600000 && Number(b.at) < Number(a.to))) return '';
+      const nm = id => (o.itemName && o.itemName(id)) || String(id).split('/').pop();
+      const weps = (Array.isArray(b.weapons) ? b.weapons : []).map(nm).filter(Boolean);
+      // Each player gets a bonus of their own (the wiki, 2026-12-08; the log wrote other suits for the owner's squad
+      // mates), so it is "your" bonus.
+      return 'your bonus: ' + nm(b.suit) + (weps.length ? ', ' + weps.join(', ') : '') + ' (from the game log; each player gets their own)';
+    };
     arbs.forEach(a => {
       const on = !(Number(a.from) > now);
-      out.alerts.push(row((on ? 'Arbitration' : 'Next arbitration') + (missionAt(a.node) ? ': ' + missionAt(a.node) : ''), [node(a.node), 'tier ' + arbitrationTier(a.node) + ' (S best, F worst)', 'schedule from browse.wf'].filter(Boolean).join(' · '),
+      out.alerts.push(row((on ? 'Arbitration' : 'Next arbitration') + (missionAt(a.node) ? ': ' + missionAt(a.node) : ''), [node(a.node), 'tier ' + arbitrationTier(a.node) + ' (S best, F worst)', bonusOf(a), 'schedule from browse.wf'].filter(Boolean).join(' · '),
         { to: on ? Number(a.to) : 0, from: on ? 0 : Number(a.from), counted: on, tier: arbitrationTier(a.node), arb: on ? 'now' : 'next' }));
     });
     // Baro Ki'Teer: where he is and how long he stays (counted while he is here).

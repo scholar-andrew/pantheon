@@ -170,10 +170,15 @@ function ebisuCard(r, rep, ctx) {
   const head = el('div', { class: 'syn-head' },
     ebisuEmblem(r.tag, r.name, 'm'),
     el('div', { class: 'syn-title' }, el('strong', {}, r.name),
-      el('span', { class: 'dim' }, r.maxRank > 0 ? 'Rank ' + r.rank + ' of ' + r.maxRank + (r.hostile ? ' · hostile to you' : '') : r.noStanding ? '' : 'No ranks'),
+      el('span', { class: 'dim' }, r.maxRank > 0 ? 'Rank ' + r.rank + ' of ' + r.maxRank + (r.hostile ? ' · hostile to you' : '') + (r.pledged ? ' · pledged' : '') : r.noStanding ? '' : 'No ranks'),
       // (Redesign, s57) The ranks as pips: lit up to yours (none lit when hostile).
       r.maxRank > 0 ? el('span', { class: 'rank-pips', role: 'img', 'aria-label': 'Rank ' + r.rank + ' of ' + r.maxRank }, ...Array.from({ length: r.maxRank }, (_, k) => el('i', { class: !r.hostile && k < r.rank ? 'on' : '' }))) : null));
   const kids = [head];
+  // (s58, plan 39 B) A free gift earned at a rank and not taken yet, and a Relay syndicate whose initiation is not
+  // done; both read from the inventory, their meaning not yet checked in the game (shown only when they apply).
+  const gifts = r.giftsWaiting || [];
+  if (gifts.length) kids.push(el('p', { class: 'ok' }, 'Free gift not taken for rank ' + gifts.join(', ') + ': pick it from ' + r.name + '\'s offerings. [?]'));
+  if (r.initiated === false) kids.push(el('p', { class: 'dim' }, 'Not initiated with ' + r.name + ' yet. [?]'));
   if (!r.noStanding) {
     if (r.rankLimit != null && r.rankLimit !== 0) kids.push(el('div', { class: 'syn-line' }, ebisuBar(Math.abs(r.rankStanding), Math.abs(r.rankLimit), 'Standing in this rank'),
       el('span', {}, ebisuNumber(r.rankStanding) + ' / ' + ebisuNumber(r.rankLimit) + (r.maxRank > 0 ? ' in this rank' : ''))));
@@ -232,6 +237,11 @@ function ebisuStandingTab(rep) {
       el('div', { class: 'hero-num' }, el('b', {}, ebisuNumber(worth)), el('span', {}, 'standing')),
       el('div', { class: 'hero-sub' }, rep.dailyCap > 0 ? 'About ' + Math.round(worth / rep.dailyCap * 10) / 10 + ' days of the daily limit, across every syndicate. Medallions skip the limit.' : 'Across every syndicate.'))));
   if (rep.capIsEstimated) parts.push(el('p', { class: 'dim', role: 'status' }, 'Your inventory was last read before today\'s reset, so "left today" assumes the full limit until the next read.'));
+  // (s58, plan 39 B) The syndicate you are pledged to and the trades left today, from the inventory.
+  const sumE = typeof account !== 'undefined' && account && account.summary ? account.summary : null;
+  if (sumE && (sumE.pledged || sumE.tradesLeft != null)) parts.push(el('p', {},
+    sumE.pledged ? [el('b', {}, 'Pledged to: '), sumE.pledged + '. '] : null,
+    sumE.tradesLeft != null ? [el('b', {}, 'Trades left today: '), ebisuNumber(sumE.tradesLeft) + (rep.capIsEstimated ? ' as of the last read, before the reset; it has refilled since.' : '.')] : null));
 
   // The tips, in the order the rules give them.
   if (rep.tips.length) {

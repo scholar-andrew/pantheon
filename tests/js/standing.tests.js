@@ -129,4 +129,15 @@
     return g.join('|') === 'Relay syndicates=3|Hub factions:Plains of Eidolon=1|Hub factions:Höllvania=1|Other syndicates=4|Operations=1|New=2' &&
       S.round1(0.25) === 0.2 && S.round1(0.35) === 0.4 && S.round1(11.56) === 11.6 && S.round1(0.081) === 0.1 && S.report(null, null).factions.length === 0 && S.report({}, CONFIG).dailyCap === 16000;
   });
-})(window.PantheonTest);
+  // (s58, plan 39 B) The pledged syndicate, a Relay syndicate's initiation and free gifts earned but not taken. Made-up values.
+  T('standing: pledged syndicate, Relay initiation and free gifts not taken', () => {
+    const r = run({ SupportedSyndicate: 'VeilTag', Affiliations: [
+      { Tag: 'MeridianTag', Standing: 295449, Title: 5, Initiated: true, FreeFavorsEarned: [1, 2, 3, 4, 5], FreeFavorsUsed: [1, 2, 4, 5] },
+      { Tag: 'VeilTag', Standing: 41000, Title: 2, Initiated: true, FreeFavorsEarned: [-1, 1, 2], FreeFavorsUsed: [-1, 1, 2] },
+      { Tag: 'CetusTag', Standing: 60000, Title: 3, FreeFavorsEarned: [1, 2, 3] }] });
+    const row = n => r.factions.find(x => x.name === n);
+    const plain = run().factions.find(x => x.name === 'Red Veil');
+    return row('Red Veil').pledged && !row('Steel Meridian').pledged && row('Steel Meridian').giftsWaiting.join() === '3' && row('Red Veil').giftsWaiting.length === 0 &&
+      row('Steel Meridian').initiated === true && row('New Loka').initiated === false && row('Ostrons').initiated === null && row('Ostrons').giftsWaiting.join() === '1,2,3' &&
+      plain.pledged === false && plain.giftsWaiting.length === 0;
+  });})(window.PantheonTest);

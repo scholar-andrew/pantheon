@@ -47,6 +47,47 @@
     LPS_TACTICAL: 'Railjack Tactical', LPS_PILOTING: 'Railjack Piloting', LPS_GUNNERY: 'Railjack Gunnery', LPS_ENGINEERING: 'Railjack Engineering', LPS_COMMAND: 'Railjack Command',
     LPS_DRIFT_COMBAT: 'Drifter Combat', LPS_DRIFT_RIDING: 'Drifter Riding', LPS_DRIFT_OPPORTUNITY: 'Drifter Opportunity', LPS_DRIFT_ENDURANCE: 'Drifter Endurance'
   };
+  // (s58, plan 39 B) Unspent intrinsic points: PlayerSkills.LPP_SPACE (Railjack) and LPP_DRIFTER (Drifter) hold them
+  // in thousandths (checked on a real file against the points the game's intrinsics screen shows).
+  // Raising a class to rank n costs n points [?]. null when the file has neither.
+  function intrinsicPoints(inv) {
+    const ps = inv.PlayerSkills;
+    if (!ps || typeof ps !== 'object' || (ps.LPP_SPACE == null && ps.LPP_DRIFTER == null)) return null;
+    const side = (pool, drifter) => {
+      const points = Math.floor((Number(ps[pool]) || 0) / 1000);
+      const next = Object.keys(INTRINSICS).filter(k => /_DRIFT_/.test(k) === drifter && ps[k] != null && Number(ps[k]) < 10)
+        .map(k => ({ name: INTRINSICS[k], to: Number(ps[k]) + 1, cost: Number(ps[k]) + 1 })).sort((a, b) => a.cost - b.cost);
+      return { points, next, affordable: next.filter(n => n.cost <= points).map(n => n.name) };
+    };
+    return { railjack: side('LPP_SPACE', false), drifter: side('LPP_DRIFTER', true) };
+  }
+  // (s58, plan 39 B) The inventory's slot bins: Slots is the free slots left, Extra the slots bought or given (the
+  // owner's file: the Warframes held plus Slots came to Extra plus the 2 starting slots). held: what the lists hold
+  // (null when Pantheon does not keep that list). RandomModBin (Rivens) is read apart, as rivenCapacity.
+  const SLOT_BINS = [
+    ['SuitBin', 'Warframes', ['Suits']], ['WeaponBin', 'Weapons', ['LongGuns', 'Pistols', 'Melee']],
+    ['SentinelBin', 'Companions', ['Sentinels', 'KubrowPets', 'MoaPets']], ['SpaceSuitBin', 'Archwings', ['SpaceSuits']],
+    ['SpaceWeaponBin', 'Archwing weapons', ['SpaceGuns', 'SpaceMelee']], ['MechBin', 'Necramechs', ['MechSuits']],
+    ['OperatorAmpBin', 'Amps', ['OperatorAmps']], ['CrewShipSalvageBin', 'Railjack salvage', null],
+    ['CrewMemberBin', 'Railjack crew', null], ['PveBonusLoadoutBin', 'Loadouts', null]
+  ];
+  // What the market sells a slot for, where the price is well known (platinum, slots per purchase); the others say none.
+  const SLOT_PRICES = { SuitBin: { platinum: 20, slots: 1 }, WeaponBin: { platinum: 12, slots: 2 } };
+  // Which bin a catalogue category takes a slot from.
+  const SLOT_OF_CATEGORY = { Warframe: 'SuitBin', Primary: 'WeaponBin', Secondary: 'WeaponBin', Melee: 'WeaponBin', Companion: 'SentinelBin',
+    Archwing: 'SpaceSuitBin', 'Arch-gun': 'SpaceWeaponBin', 'Arch-melee': 'SpaceWeaponBin', Necramech: 'MechBin', Amp: 'OperatorAmpBin' };
+  function slotBins(inv) {
+    const out = SLOT_BINS.filter(([k]) => inv[k] && typeof inv[k] === 'object').map(([key, label, lists]) => ({
+      key, label, free: Number(inv[key].Slots) || 0, bought: Number(inv[key].Extra) || 0,
+      held: lists ? lists.reduce((n, l) => n + (Array.isArray(inv[l]) ? inv[l].length : 0), 0) : null, price: SLOT_PRICES[key] || null }));
+    return out.length ? out : null;
+  }
+  // The bin a thing of this catalogue category needs a free slot in, from summary.slots; null when it needs none or
+  // the account file has no bins.
+  function slotFor(slots, category) {
+    const key = SLOT_OF_CATEGORY[category];
+    return key && Array.isArray(slots) ? slots.find(b => b.key === key) || null : null;
+  }
 
   function oid(v) { return v && typeof v === 'object' ? (v.$oid || '') : String(v || ''); }
   function parseJson(text) { try { return typeof text === 'string' ? JSON.parse(text) : (text || {}); } catch (e) { return {}; } }
@@ -391,6 +432,16 @@
           // is Evolution I), the chosen option counted from 0 (PantheonIncarnon.fromSkillTree reads it).
           skillTree: typeof item.SkillTree === 'string' && /^\d{1,8}$/.test(item.SkillTree) ? item.SkillTree : null,
           id: (item.ItemId && (item.ItemId.$oid || item.ItemId.$id)) || null,
+          // (s58, plan 39 B) Config slots: every item has 3 of each kind; ModSlotPurchases and
+          // CustomizationSlotPurchases count the ones bought (read on a real file: an item with 2 bought has 5
+          // Configs). null when none were bought.
+          configSlots: (Number(item.ModSlotPurchases) > 0 || Number(item.CustomizationSlotPurchases) > 0)
+            ? { mods: 3 + (Number(item.ModSlotPurchases) || 0), modsBought: Number(item.ModSlotPurchases) || 0,
+                looks: 3 + (Number(item.CustomizationSlotPurchases) || 0), looksBought: Number(item.CustomizationSlotPurchases) || 0 }
+            : null,
+          // (s58, plan 39 B) A weapon with a second mode is two items that name each other (AltWeaponModeId = the
+          // other one's ItemId, e.g. a rifle and its bayonet): the other item's id, or null.
+          altMode: (item.AltWeaponModeId && (item.AltWeaponModeId.$oid || item.AltWeaponModeId.$id)) || null,
           builds: equipped(item, g.key, index, names)
         });
         } catch (e) { /* left out */ }
@@ -620,6 +671,12 @@
       operator: operatorGear(inv),
       railjack: railjack(inv),
       intrinsics: Object.entries(inv.PlayerSkills || {}).filter(([k]) => INTRINSICS[k]).map(([k, v]) => ({ name: INTRINSICS[k], rank: Number(v) || 0 })),
+      intrinsicPoints: intrinsicPoints(inv),
+      // (s58, plan 39 B) Free slots per kind, trades left today (as of the read; the game resets it daily) and the
+      // syndicate the player is pledged to. null when the account file has none (read before Pantheon kept them).
+      slots: slotBins(inv),
+      tradesLeft: inv.TradesRemaining != null && Number.isFinite(Number(inv.TradesRemaining)) ? Number(inv.TradesRemaining) : null,
+      pledged: typeof inv.SupportedSyndicate === 'string' && inv.SupportedSyndicate ? syndicateName(inv.SupportedSyndicate) : null,
       standing: (inv.Affiliations || []).map(a => ({
         name: syndicateName(a.Tag),
         rank: orNull(a.Title), standing: Number(a.Standing) || 0
@@ -678,6 +735,16 @@
       nightwave: nightwave(inv),
       kairos: kairosFacts(inv),
       boosters: boosters(inv),
+      // (s58, plan 39 C and D) the Codex's adversaries, Lugh's progress lines, the beasts' genetics, the Railjack crew,
+      // the Specters, the market wishlist and Duviri's run count (null where the file has none: read before s58).
+      adversaries: adversaries(inv, names),
+      adversaryExtras: adversaryExtras(inv, names),
+      records: progressLines(inv, names),
+      beasts: beasts(inv, names),
+      crew: crew(inv),
+      specters: specters(inv),
+      wishlist: wishlist(inv),
+      duviri: inv.DuviriInfo && typeof inv.DuviriInfo === 'object' ? { runs: Number(inv.DuviriInfo.NumCompletions) || 0 } : null,
       mods: ups.mods,
       rivens: ups.rivens,
       veiledRivens: ups.veiledRivens,
@@ -818,7 +885,11 @@
       choices: list(e.Choices).map(String),
       tiers: list(e.PendingRewards).map(p => ({ xp: num(p.RequiredTotalXp) || 0, items: list(p.Rewards).map(r => String(r.StoreItem || r.ItemType || '')).filter(Boolean) })) }));
     const descent = list(i.DescentRewards).map(d => ({ category: String(d.Category || ''), expiry: dateMs(d.Expiry), floorClaimed: num(d.FloorClaimed) || 0,
-      floors: list(d.PendingRewards).map(p => num(p.FloorCheckpoint) || 0).filter(n => n > 0) }));
+      floors: list(d.PendingRewards).map(p => num(p.FloorCheckpoint) || 0).filter(n => n > 0),
+      // (s58) what each Infernum pays this week (the tower's reward medallions; FloorCheckpoint is the Infernum): [{ floor, items: [{ id, count }] }]
+      rewards: list(d.PendingRewards).map(p => ({ floor: num(p.FloorCheckpoint) || 0, items: list(p.Rewards).map(r => ({ id: String(r.StoreItem || r.ItemType || ''), count: num(r.ItemCount) || 1 })).filter(r => r.id) })).filter(r => r.floor > 0),
+      // (s58) the protoframe boons picked this week (the game's short names)
+      boons: list(d.SelectedUpgrades).filter(x => typeof x === 'string' && /^[A-Za-z0-9_]{1,60}$/.test(x)) }));
     const periodic = list(i.PeriodicMissionCompletions).map(p => ({ tag: String(p.tag || p.Tag || ''), at: dateMs(p.date || p.Date) })).filter(p => p.tag && p.at);
     const vendors = list(i.RecentVendorPurchases).map(v => ({ vendor: String(v.VendorType || ''),
       bought: list(v.PurchaseHistory).map(h => ({ expiry: dateMs(h.Expiry), count: num(h.NumPurchased) || 1 })) })).filter(v => v.vendor);
@@ -1065,7 +1136,137 @@
     return out;
   }
 
-  const api = { buildAccount, loadoutsWith, SHARD_BUFFS, shardBuffName, railjack, describeChanges, pickChanges, features, valence, shards, lensOf, fittings, rankOf, gameWeek, invigorationState, invigoration, invigorationOf, invigorationActive, infusions, infusionCosts, INVIGORATIONS, presets, vehicles, parazon, nightwave, nightwaveSeason, syndicateName, actName, buildNames, kairosFacts };
+  // ---------- (s58, plan 39 C and D) the inventory's records the game shows on its own screens ----------
+  // A Kuva Lich's or a Sister's element follows the Warframe it was made with (its progenitor); Prime and Umbra the
+  // same as the base frame (wiki, Kuva Lich / Progenitor, read 2026-12-08). Keys: the base frame's name, lower case.
+  const PROGENITOR_ELEMENT = (function () {
+    const t = { Impact: 'Baruuk Dante Gauss Grendel Rhino Sevagoth Sirius Wukong Zephyr', Heat: 'Chroma Ember Inaros Jade Kullervo Nezha Protea Temple Uriel Vauban Wisp',
+      Cold: 'Frost Gara Hildryn Koumei Narin Revenant Styanax Titania Trinity', Electricity: 'Banshee Caliban Excalibur Follie Gyre Limbo Nova Valkyr Volt',
+      Toxin: 'Atlas Dagath Ivara Khora Nekros Nidus Nokko Oberon Oraxia Saryn', Magnetic: 'Citrine Cyte-09 Harrow Hydroid Lavos Mag Mesa Xaku Yareli',
+      Radiation: 'Ash Equinox Garuda Loki Mirage Nyx Octavia Qorvex Voruna' };
+    const out = {};
+    for (const el of Object.keys(t)) for (const f of t[el].split(' ')) out[f.toLowerCase()] = el;
+    return out;
+  })();
+  function progenitorElement(frameName) {
+    const base = String(frameName || '').replace(/\s+(Prime|Umbra)$/i, '').replace(/^Excalibur Umbra$/i, 'Excalibur').trim().toLowerCase();
+    return PROGENITOR_ELEMENT[base] || (base === 'sirius & orion' ? 'Impact' : null);
+  }
+  const ADVERSARY_KINDS = [
+    { kind: 'kuva', label: 'Kuva Lich', match: /\/KuvaLich\// },
+    { kind: 'sister', label: 'Sisters of Parvos', match: /\/Lawyers\// },
+    { kind: 'coda', label: 'Technocyte Coda', match: /\/InfestedLich\// }];
+  // The adversaries met (NemesisHistory), newest first, as the Codex's Adversaries list shows them:
+  //   [{ kind: kuva|sister|coda, progenitor (the frame's name), element, birthNode, rank (the game's Rank + 1: the
+  //     Codex shows 5 for Rank 4 [?]), status: Vanquished|Converted|Traded, weakened, at (unix ms), previousOwners,
+  //     faction (a Coda's: FC_*) }].
+  // k true is vanquished, false converted (checked on one: the Codex showed the first one converted) [?]. The name,
+  // the weapon and its bonus come from the game's own tables and the adversary's fingerprint: not in Pantheon's data.
+  function adversaries(inv, names) {
+    const list = Array.isArray(inv && inv.NemesisHistory) ? inv.NemesisHistory : [];
+    const out = [];
+    for (const n of list) {
+      if (!n || typeof n !== 'object') continue;
+      const manifest = String(n.manifest || '');
+      const k = ADVERSARY_KINDS.find(x => x.match.test(manifest));
+      if (!k) continue;
+      const suit = typeof n.KillingSuit === 'string' ? n.KillingSuit : '';
+      const frame = suit ? ((names && names.name(suit)) || tail(suit)) : null;
+      const status = n.Traded === true ? 'Traded' : n.k === false ? 'Converted' : 'Vanquished';
+      out.push({ kind: k.kind, progenitor: frame, element: k.kind === 'coda' ? null : progenitorElement(frame), birthNode: typeof n.BirthNode === 'string' ? n.BirthNode : null,
+        rank: Number.isFinite(Number(n.Rank)) ? Number(n.Rank) + 1 : null, status, weakened: n.Weakened === true, at: dateMs(n.d),
+        previousOwners: Number(n.PrevOwners) || 0, faction: typeof n.Faction === 'string' ? n.Faction : null });
+    }
+    return out.sort((a, b) => b.at - a.at);
+  }
+  // The rest of the adversary records: the Requiem relics held, the death marks on the player (bosses' language
+  // paths) and the weapons left behind on adversaries given up (store paths).
+  function adversaryExtras(inv, names) {
+    const i = inv || {}, label = p => (names ? names.label(p) : tail(p));
+    const relics = (Array.isArray(i.KuvaKeys) ? i.KuvaKeys : []).filter(r => r && r.ItemType).map(r => String(r.ItemType));
+    const relicCounts = {};
+    for (const r of relics) relicCounts[r] = (relicCounts[r] || 0) + 1;
+    return {
+      relics: Object.keys(relicCounts).map(id => ({ id, name: label(id), count: relicCounts[id] })),
+      deathMarks: (Array.isArray(i.DeathMarks) ? i.DeathMarks : []).filter(x => typeof x === 'string').map(p => tail(p).replace(/^Boss/, '').replace(/([a-z])([A-Z])/g, '$1 $2')),
+      abandoned: (Array.isArray(i.NemesisAbandonedRewards) ? i.NemesisAbandonedRewards : []).filter(x => typeof x === 'string').map(p => ({ id: p, name: label(p) }))
+    };
+  }
+  // A path's last part as words: "CollectibleSeriesOne" -> "Collectible Series One".
+  const words = p => tail(p).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+  // Where a bounty's path says it was taken [?] (the folder after /Gameplay/).
+  const BOUNTY_PLACES = { Eidolon: 'Cetus (Plains of Eidolon)', Venus: 'Fortuna (Orb Vallis)', InfestedMicroplanet: 'Necralisk (Cambion Drift)', Deimos: 'Necralisk (Cambion Drift)',
+    Zariman: 'Chrysalith (Zariman)', EntratiLab: 'Sanctum Anatomica', Duviri: 'Duviri', NokkoColony: 'Nokko\'s colony' };
+  const CHAIN_NAMES = { EudicoHeists: 'Profit-Taker heists (Fortuna)', NokkoColony: 'Nokko\'s colony jobs [?]' };
+  // Lugh's progress lines from the account's records:
+  //   collectibles: [{ id, name, scanned, needed }] (CollectibleSeries: Count of ReqScans),
+  //   research: [{ id, name, scans, done }] (Simaris' research targets, LibraryPersonalProgress),
+  //   bounties: [{ place, done (bounties with every stage done), stages }], chains: [{ name, jobs }] (job chains done),
+  //   factionScores (12 numbers, meaning not known [?]), handlerPoints [?].
+  function progressLines(inv, names) {
+    const i = inv || {}, label = p => (names && names.name(p)) || words(p);
+    const collectibles = (Array.isArray(i.CollectibleSeries) ? i.CollectibleSeries : []).filter(c => c && c.CollectibleType)
+      .map(c => ({ id: String(c.CollectibleType), name: label(String(c.CollectibleType)), scanned: Number(c.Count) || 0, needed: Number(c.ReqScans) || 0 }));
+    const research = (Array.isArray(i.LibraryPersonalProgress) ? i.LibraryPersonalProgress : []).filter(r => r && r.TargetType)
+      .map(r => ({ id: String(r.TargetType), name: label(String(r.TargetType)), scans: Number(r.Scans) || 0, done: r.Completed === true }));
+    const byPlace = new Map();
+    for (const j of Array.isArray(i.CompletedJobs) ? i.CompletedJobs : []) {
+      if (!j || typeof j.JobId !== 'string') continue;
+      const m = /\/Gameplay\/([A-Za-z]+)\//.exec(j.JobId), place = m ? (BOUNTY_PLACES[m[1]] || m[1]) : 'Other';
+      const st = Array.isArray(j.StageCompletions) ? j.StageCompletions : [];
+      const r = byPlace.get(place) || { place, done: 0, stages: 0 };
+      r.stages += st.filter(x => Number(x) > 0).length;
+      if (st.length && st.every(x => Number(x) > 0)) r.done++;
+      byPlace.set(place, r);
+    }
+    const chains = (Array.isArray(i.CompletedJobChains) ? i.CompletedJobChains : []).filter(c => c && c.LocationTag)
+      .map(c => ({ name: CHAIN_NAMES[c.LocationTag] || words(String(c.LocationTag)), jobs: Array.isArray(c.Jobs) ? c.Jobs.length : 0 }));
+    return { collectibles, research, bounties: Array.from(byPlace.values()).sort((a, b) => b.done - a.done), chains,
+      factionScores: Array.isArray(i.FactionScores) ? i.FactionScores.map(Number).filter(Number.isFinite) : [],
+      handlerPoints: Number.isFinite(Number(i.HandlerPoints)) ? Number(i.HandlerPoints) : null };
+  }
+  // The Kubrows and Kavats with their genetics (KubrowPets' Details), without the names the player gave them:
+  //   [{ type, male, puppy, puppyDaysLeft, size, imprintsLeft, collar, inStasis, hatchedAt, infested,
+  //      dominant: { personality, body, pattern }, recessive: { ... } }].
+  function beasts(inv, names) {
+    const out = [];
+    const trait = (t, k) => (t && typeof t[k] === 'string' && t[k] ? words(t[k]).replace(/ (Kubrow|Catbrow) Pet( Power Suit| Body Type)?$| Kubrow Pet Body Type$| Catbrow Pet Body Type$/, '').replace(/ Power Suit$/, '') : null);
+    const traits = t => ({ personality: trait(t, 'Personality'), body: trait(t, 'BodyType'), pattern: trait(t, 'FurPattern') });
+    for (const p of Array.isArray(inv && inv.KubrowPets) ? inv.KubrowPets : []) {
+      const d = p && p.Details;
+      if (!d || typeof d !== 'object') continue;
+      out.push({ type: String(p.ItemType || ''), id: oid(p.ItemId) || null, kind: names ? names.label(String(p.ItemType || '')) : tail(p.ItemType),
+        male: d.IsMale === true, puppy: d.IsPuppy === true, puppyDaysLeft: Number(d.PuppyDaysLeft) || 0, size: Number.isFinite(Number(d.Size)) ? Number(d.Size) : null,
+        imprintsLeft: Number.isFinite(Number(d.PrintsRemaining)) ? Number(d.PrintsRemaining) : null, collar: d.HasCollar === true,
+        inStasis: d.Status === 'STATUS_STASIS', hatchedAt: dateMs(d.HatchDate), infested: !!(d.InfestationDate || d.InfestationDays || d.InfestationType),
+        dominant: traits(d.DominantTraits), recessive: traits(d.RecessiveTraits) });
+    }
+    return out;
+  }
+  // The Railjack crew (CrewMembers): [{ syndicate (from the generator's name), role (AssignedRole, a number [?]),
+  // skills: { piloting, gunnery, engineering, combat, survivability } (points spent), xp }].
+  const CREW_SYNDICATES = { Perrin: 'The Perrin Sequence', Arbiters: 'Arbiters of Hexis', SteelMeridian: 'Steel Meridian', CephalonSuda: 'Cephalon Suda', NewLoka: 'New Loka', RedVeil: 'Red Veil' };
+  function crew(inv) {
+    return (Array.isArray(inv && inv.CrewMembers) ? inv.CrewMembers : []).filter(c => c && c.ItemType).map(c => {
+      const m = /\/([A-Za-z]+?)CrewMemberGenerator([A-Za-z]*)$/.exec(String(c.ItemType)), se = c.SkillEfficiency || {};
+      const pts = k => Number(se[k] && se[k].Assigned) || 0;
+      return { syndicate: m ? (CREW_SYNDICATES[m[1]] || words(m[1])) : null, grade: m && m[2] ? m[2] : null, role: Number.isFinite(Number(c.AssignedRole)) ? Number(c.AssignedRole) : null,
+        skills: { piloting: pts('PILOTING'), gunnery: pts('GUNNERY'), engineering: pts('ENGINEERING'), combat: pts('COMBAT'), survivability: pts('SURVIVABILITY') }, xp: Number(c.XP) || 0 };
+    });
+  }
+  // Specters' loadouts (SpectreLoadouts): [{ type (the Specter item), frame, primary, secondary, melee }] (store paths).
+  function specters(inv) {
+    return (Array.isArray(inv && inv.SpectreLoadouts) ? inv.SpectreLoadouts : []).filter(s => s && s.ItemType).map(s => ({ type: String(s.ItemType),
+      frame: typeof s.Suits === 'string' ? s.Suits : null, primary: typeof s.LongGuns === 'string' ? s.LongGuns : null,
+      secondary: typeof s.Pistols === 'string' ? s.Pistols : null, melee: typeof s.Melee === 'string' ? s.Melee : null }));
+  }
+  // The market wishlist: the store paths the player marked, and the item each is (the store path without StoreItems).
+  function wishlist(inv) {
+    return (Array.isArray(inv && inv.Wishlist) ? inv.Wishlist : []).filter(p => typeof p === 'string' && /^\/Lotus\/[A-Za-z0-9_/]{1,200}$/.test(p))
+      .map(p => ({ store: p, id: p.replace('/Lotus/Types/StoreItems/', '/Lotus/Types/').replace('/Lotus/StoreItems/', '/Lotus/') }));
+  }
+
+  const api = { buildAccount, loadoutsWith, adversaries, adversaryExtras, progenitorElement, progressLines, beasts, crew, specters, wishlist, SHARD_BUFFS, shardBuffName, railjack, describeChanges, pickChanges, features, valence, shards, lensOf, fittings, rankOf, gameWeek, invigorationState, invigoration, invigorationOf, invigorationActive, infusions, infusionCosts, INVIGORATIONS, presets, vehicles, parazon, nightwave, nightwaveSeason, syndicateName, actName, buildNames, kairosFacts, slotFor, intrinsicPoints, slotBins };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonAccount = api;
 })(typeof window !== 'undefined' ? window : globalThis);

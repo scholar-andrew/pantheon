@@ -72,6 +72,10 @@
     const leftFor = field => (stale || !has(I, field) ? cap : Math.min(num(I[field]), cap));
     const days = v => (cap > 0 ? round1(v / cap) : 0);
 
+    const freeGiftsWaiting = a => {
+      const used = new Set((a && Array.isArray(a.FreeFavorsUsed) ? a.FreeFavorsUsed : []).map(Number));
+      return (a && Array.isArray(a.FreeFavorsEarned) ? a.FreeFavorsEarned : []).map(Number).filter(n => Number.isFinite(n) && !used.has(n)).sort((x, y) => x - y);
+    };
     const rows = [];
     for (const f of C.factions || []) {
       const a = aff.get(f.tag);
@@ -127,7 +131,14 @@
         items, stashValue: stash, usable, wasted: stash - usable,
         daysToCap: days(room), daysToUseUp: isRelay ? 0 : days(stash), timesOverMax: room > 0 ? round1(stash / room) : null,
         stashInDaysOfLimit: days(stash), daysToCapAfterStash: days(Math.max(0, room - usable)), roomBeforeRankUp,
-        note: f.note || null, tradeInVendor: f.tradeInVendor || null
+        note: f.note || null, tradeInVendor: f.tradeInVendor || null,
+        // (s58, plan 39 B) The syndicate the player is pledged to (SupportedSyndicate); whether a Relay syndicate's
+        // initiation is done (Affiliations[].Initiated [?]: Relay syndicates never joined lack it; null for the
+        // others, whose entries mostly lack it); the ranks whose free gift is earned but not taken
+        // (FreeFavorsEarned minus FreeFavorsUsed [?]).
+        pledged: !!I.SupportedSyndicate && I.SupportedSyndicate === f.tag,
+        initiated: isRelay ? !!(a && a.Initiated === true) : null,
+        giftsWaiting: freeGiftsWaiting(a)
       });
     }
 

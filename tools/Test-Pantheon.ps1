@@ -1915,7 +1915,152 @@ try {
             $null -eq $jS.activities[2].node -and
             $jR.missions[0].joinedInProgress -eq $true -and $jR.missions[0].missionType -eq 'MT_ARTIFACT' -and $jR.missions[1].missionType -eq 'MT_DEFENSE'
     }
-    Test-Check 'EE.log: no chat, trade partner or other player name is kept' { ($eeS | ConvertTo-Json -Depth 8) -notmatch 'SomeTrader|AnotherTrader|SomeOtherPlayer|hello there' }
+    # s58 (plan 40): what the objective came to. Lines in the shape of the owner's log (2026-12-07), numbers and
+    # names made up: a Spy run (the vault status after each vault; the last is the total), a Disruption run (one
+    # conduit lost), a Defense run (wave 2 written twice counts once), and a mission with no "Mission name:" and no
+    # settings, named and typed by MissionIntro and OnStateStarted. The player's name on an EndOfMatch line never
+    # reaches the evidence.
+    $oLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "12.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "100.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Elara (Jupiter)`n" +
+        "101.000 Script [Info]: Host loading {""name"":""SolNode100""} with MissionInfo:`n" +
+        "info={`n    missionType=MT_INTEL`n    location=SolNode100`n}`n" +
+        "105.000 Sys [Info]: /Lotus/Levels/Proc/Corpus/MadeUpSpy.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "150.000 Script [Info]: Intel.lua: Spy: Vault 1 data console hacked.`n" +
+        "150.000 Script [Info]: Intel.lua: Spy: Vault Status: 3 total, 1 cracked, 0 failed.`n" +
+        "200.000 Script [Info]: Intel.lua: Spy: Vault Status: 3 total, 2 cracked, 1 failed.`n" +
+        "300.000 Script [Info]: ExtractionTimer.lua: EOM: All players extracting`n" +
+        "300.500 Script [Info]: EndOfMatch.lua: Mission Succeeded`n" +
+        "300.500 Script [Info]: EndOfMatch.lua: EndOfMatch.lua: GiveMissionRewards. success=true`n" +
+        "300.600 Script [Info]: EndOfMatch.lua: MadeUpTenno - IsInTrigger=true`n" +
+        "310.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "400.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Ananke (Saturn)`n" +
+        "401.000 Script [Info]: Host loading {""name"":""SolNode73""} with MissionInfo:`n" +
+        "info={`n    missionType=MT_ARTIFACT`n    location=SolNode73`n}`n" +
+        "405.000 Sys [Info]: /Lotus/Levels/Proc/Corpus/MadeUpDisruption.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "420.000 Script [Info]: SentientArtifactMission.lua: Disruption: Starting defense for artifact 1`n" +
+        "430.000 Script [Info]: SentientArtifactMission.lua: Disruption: Boss Killed for artifact 1`n" +
+        "430.000 Script [Info]: SentientArtifactMission.lua: Disruption: Completed defense for artifact 1`n" +
+        "440.000 Script [Info]: SentientArtifactMission.lua: Disruption: Starting defense for artifact 2`n" +
+        "450.000 Script [Info]: SentientArtifactMission.lua: Disruption: Starting defense for artifact 3`n" +
+        "460.000 Script [Info]: SentientArtifactMission.lua: Disruption: Boss Killed for artifact 3`n" +
+        "460.000 Script [Info]: SentientArtifactMission.lua: Disruption: Completed defense for artifact 3`n" +
+        "470.000 Script [Info]: SentientArtifactMission.lua: Disruption: State change: ARTIFACT_ROUND_DONE`n" +
+        "470.000 Script [Info]: SentientArtifactMission.lua: Disruption: Total score is 321`n" +
+        "500.000 Script [Info]: EndOfMatch.lua: Mission Succeeded`n" +
+        "510.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "600.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Hydron (Sedna)`n" +
+        "601.000 Script [Info]: Host loading {""name"":""SolNode177""} with MissionInfo:`n" +
+        "info={`n    missionType=MT_DEFENSE`n    location=SolNode177`n}`n" +
+        "605.000 Sys [Info]: /Lotus/Levels/Proc/Grineer/MadeUpDefense.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "610.000 Script [Info]: WaveDefend.lua: Defense wave: 1`n" +
+        "610.000 Script [Info]: WaveDefend.lua: Starting wave 1, spawning a total of 61 tier-0 enemies (29 simultaneous, 0% chance of eximus)`n" +
+        "650.000 Script [Info]: WaveDefend.lua: Defense wave: 2`n" +
+        "650.000 Script [Info]: WaveDefend.lua: Starting wave 2, spawning a total of 70 tier-0 enemies (30 simultaneous, 2.5% chance of eximus)`n" +
+        "651.000 Script [Info]: WaveDefend.lua: Starting wave 2, spawning a total of 70 tier-0 enemies (30 simultaneous, 2.5% chance of eximus)`n" +
+        "690.000 Script [Info]: WaveDefend.lua: Defense wave: 3`n" +
+        "690.000 Script [Info]: WaveDefend.lua: Starting wave 3, spawning a total of 80 tier-1 enemies (31 simultaneous, 5% chance of eximus)`n" +
+        "700.000 Script [Info]: EndOfMatch.lua: Mission Succeeded`n" +
+        "710.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "800.000 Script [Info]: Host loading {""name"":""ClanNode2""}`n" +
+        "805.000 Sys [Info]: /Lotus/Levels/Proc/Infestation/MadeUpDarkSector.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "806.000 Game [Info]: OnStateStarted, mission type=MT_SURVIVAL`n" +
+        "806.100 Script [Info]: MissionIntro.lua: MissionName: DARK SECTOR COBA`n" +
+        "900.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n"
+    $oS = ConvertFrom-PantheonEeLog -Text $oLog
+    $oEv = Get-PantheonEeEvidence -Text $oLog
+    $oR = ConvertFrom-PantheonEeLog -Text $oEv
+    $oRec = & (Get-Module Pantheon.EeLog) { param($s, $a) ConvertTo-PantheonMissionRecord -Session $s -Activity $a } $oS $oS.missions[0]
+    Test-Check 'EE.log: objectives (Spy vaults, Disruption conduits, Defense waves), rewards committed, extraction, and MissionIntro/OnStateStarted fallbacks; the evidence reads back to the same and holds no player name' {
+        $sp = $oS.missions[0].objective; $dr = $oS.missions[1].objective; $df = $oS.missions[2].objective; $ds = $oS.missions[3]
+        @($oS.missions).Count -eq 4 -and
+            $sp.kind -eq 'spy' -and $sp.vaults -eq 3 -and $sp.cracked -eq 2 -and $sp.failed -eq 1 -and
+            $oS.missions[0].rewardsGiven -eq $true -and $oS.missions[0].extractAt -eq ($oS.startedAt + 300000) -and
+            $dr.kind -eq 'disruption' -and $dr.conduitsStarted -eq 3 -and $dr.conduitsHeld -eq 2 -and $dr.demolysts -eq 2 -and $dr.rounds -eq 1 -and (@($dr.heldByRound) -join ',') -eq '2' -and $dr.score -eq 321 -and
+            $null -eq $oS.missions[1].rewardsGiven -and
+            $df.kind -eq 'defense' -and $df.waves -eq 3 -and $df.enemies -eq 211 -and $df.eximusPct -eq 5 -and -not $df.Contains('waveTotals') -and
+            $ds.name -eq 'Dark Sector Coba' -and $ds.missionType -eq 'MT_SURVIVAL' -and $null -eq $ds.objective -and
+            $oRec.objective.cracked -eq 2 -and $oRec.rewardsGiven -eq $true -and $oRec.extractAt -eq $oS.missions[0].extractAt -and
+            $oR.missions[0].objective.failed -eq 1 -and $oR.missions[1].objective.conduitsHeld -eq 2 -and $oR.missions[2].objective.enemies -eq 211 -and
+            $oR.missions[0].rewardsGiven -eq $true -and $oR.missions[3].name -eq 'Dark Sector Coba' -and $oR.missions[3].missionType -eq 'MT_SURVIVAL' -and
+            $oEv -notmatch 'MadeUpTenno'
+    }
+    # s58 (plan 40): endless rewards and their rotations, Void Cascade pillars, a Void Fissure (relics loaded, a relic
+    # round, the host's reward with an account id), a lost conduit, and the Arbitration bonus. Shapes of the owner's
+    # evening log (2026-12-07); names, ids and numbers made up. Neither the player's name nor the account id may
+    # reach the result or the evidence.
+    $nLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "12.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "20.000 Script [Info]: Background.lua: EliteAlert: generated boosts for MadeUpTenno: suitType=/Lotus/Powersuits/MadeUp/First wepTypes=/Lotus/Weapons/MadeUp/A, `n" +
+        "20.010 Script [Info]: Background.lua: EliteAlert: generated boosts for MadeUpTenno: suitType=/Lotus/Powersuits/MadeUp/Second wepTypes=/Lotus/Weapons/MadeUp/B, /Lotus/Weapons/MadeUp/C, `n" +
+        "20.010 Script [Info]: Background.lua: EliteAlertMission at SolNode87 (Jupiter - Ganymede)`n" +
+        "100.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Tuvul Commons (Zariman)`n" +
+        "101.000 Script [Info]: Host loading {""name"":""SolNode232""} with MissionInfo:`n" +
+        "info={`n    missionType=MT_VOID_CASCADE`n    location=SolNode232`n}`n" +
+        "105.000 Sys [Info]: /Lotus/Levels/Zariman/MadeUpCascade.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "106.000 Sys [Info]: Resloader 0x000001AB (/Lotus/Types/Game/Projections/T2VoidProjectionMadeUpABronze) starting`n" +
+        "107.000 Sys [Info]: Resloader 0x000001AC (/Lotus/Types/Game/Projections/T1VoidProjectionOtherDPlatinum) starting`n" +
+        "108.000 Sys [Info]: Resloader 0x000001AD (/Lotus/Types/Game/Projections/T2VoidProjectionMadeUpABronze) starting`n" +
+        "150.000 Script [Info]: ZarimanSurvivalMission.lua: Zariman Survival (Void Cascade): Pillars used increased to: 1`n" +
+        "160.000 Script [Info]: ZarimanSurvivalMission.lua: Zariman Survival (Void Cascade): Pillars used increased to: 4`n" +
+        "170.000 Script [Info]: ZarimanSurvivalMission.lua: Gave reward tier 1 at 210.5`n" +
+        "170.000 Script [Info]: SurvivalReward.lua: RewardUtilities: Gave reward tier 0`n" +
+        "175.000 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized`n" +
+        "175.100 Sys [Info]: VoidProjections: 0123456789abcdef01234567 gets reward /Lotus/StoreItems/Types/Recipes/MadeUpPart`n" +
+        "175.200 Script [Info]: ProjectionRewardChoice.lua: Got rewards`n" +
+        "190.000 Script [Info]: ZarimanSurvivalMission.lua: Gave reward tier 2 at 300.4`n" +
+        "190.000 Script [Info]: SurvivalReward.lua: RewardUtilities: Gave reward tier 1`n" +
+        "195.000 Script [Info]: ProjectionRewardChoice.lua: Relic rewards initialized`n" +
+        "195.100 Sys [Info]: VoidProjections: 0123456789abcdef01234567 gets reward NULL`n" +
+        "195.200 Script [Info]: ProjectionRewardChoice.lua: Got rewards`n" +
+        "300.000 Script [Info]: EndOfMatch.lua: Mission Succeeded`n" +
+        "300.100 Script [Info]: EndOfMatch.lua: RewardUtilities: Gave reward tier 2`n" +
+        "310.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "311.000 Sys [Info]: Resloader 0x000001AE (/Lotus/Types/Game/Projections/T3VoidProjectionShipMenuBronze) starting`n" +
+        "400.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Oro Works (Zariman)`n" +
+        "401.000 Script [Info]: Host loading {""name"":""SolNode233""} with MissionInfo:`n" +
+        "info={`n    missionType=MT_ARMAGEDDON`n    location=SolNode233`n}`n" +
+        "405.000 Sys [Info]: /Lotus/Levels/Zariman/MadeUpArmageddon.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "500.000 Script [Info]: DynamicAssassinateEndless.lua: Gave reward tier 1 after Round 1`n" +
+        "500.000 Script [Info]: SurvivalReward.lua: RewardUtilities: Gave reward tier 0`n" +
+        "600.000 Script [Info]: EndOfMatch.lua: Mission Succeeded`n" +
+        "610.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "700.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Ganymede (Jupiter) - Arbitration`n" +
+        "701.000 Script [Info]: Host loading {""name"":""SolNode87""} with MissionInfo:`n" +
+        "info={`n    missionType=MT_ARTIFACT`n    location=SolNode87`n}`n" +
+        "705.000 Sys [Info]: /Lotus/Levels/Proc/Corpus/MadeUpDisruption.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "720.000 Script [Info]: SentientArtifactMission.lua: Disruption: Starting defense for artifact 1`n" +
+        "730.000 Script [Info]: SentientArtifactMission.lua: Disruption: Demolyst reached conduit 2!`n" +
+        "730.000 Script [Info]: SentientArtifactMission.lua: Disruption: Failed defense for artifact 1`n" +
+        "740.000 Script [Info]: SentientArtifactMission.lua: Disruption: Starting defense for artifact 2`n" +
+        "750.000 Script [Info]: SentientArtifactMission.lua: Disruption: Completed defense for artifact 2`n" +
+        "752.000 Script [Info]: SentientArtifactMission.lua: Disruption: State change: ARTIFACT_ROUND_DONE`n" +
+        "754.000 Script [Info]: SentientArtifactMission.lua: Disruption: Completed defense for artifact 3`n" +
+        "756.000 Script [Info]: SentientArtifactMission.lua: Disruption: Completed defense for artifact 4`n" +
+        "758.000 Script [Info]: SentientArtifactMission.lua: Disruption: State change: ARTIFACT_ROUND_DONE`n" +
+        "760.000 Script [Info]: Survival.lua: Survival: Gave reward tier 1 at 60`n" +
+        "800.000 Script [Info]: EndOfMatch.lua: Mission Succeeded`n" +
+        "810.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n"
+    $nS = ConvertFrom-PantheonEeLog -Text $nLog
+    $nEv = Get-PantheonEeEvidence -Text $nLog
+    $nR = ConvertFrom-PantheonEeLog -Text $nEv
+    $nRec = & (Get-Module Pantheon.EeLog) { param($s, $a) ConvertTo-PantheonMissionRecord -Session $s -Activity $a } $nS $nS.missions[0]
+    Test-Check 'EE.log (s58, plan 40): endless rewards with their rotations, Void Cascade pillars, a fissure''s relics, rounds and own rewards, a lost conduit and the Arbitration bonus; the evidence reads back the same and holds no name or account id' {
+        $c = $nS.missions[0]; $a = $nS.missions[1]; $d = $nS.missions[2]; $arb = $nS.arbitration
+        @($nS.missions).Count -eq 3 -and
+            $c.objective.kind -eq 'cascade' -and $c.objective.pillars -eq 4 -and $c.endless.rewards -eq 2 -and (@($c.endless.rotations) -join '') -eq 'AB' -and $c.endless.lastAtSec -eq 300 -and
+            (@($c.fissure.relics) -join ',') -eq '/Lotus/Types/Game/Projections/T2VoidProjectionMadeUpABronze,/Lotus/Types/Game/Projections/T1VoidProjectionOtherDPlatinum' -and
+            $c.fissure.rounds -eq 2 -and (@($c.fissure.rewards) -join ',') -eq '/Lotus/StoreItems/Types/Recipes/MadeUpPart' -and
+            $a.endless.rounds -eq 1 -and (@($a.endless.rotations) -join '') -eq 'A' -and $null -eq $a.fissure -and
+            $d.objective.conduitsStarted -eq 2 -and $d.objective.conduitsHeld -eq 3 -and $d.objective.conduitsLost -eq 1 -and $d.endless.rewards -eq 1 -and
+            $d.objective.rounds -eq 2 -and (@($d.objective.heldByRound) -join ',') -eq '1,2' -and (@($nR.missions[2].objective.heldByRound) -join ',') -eq '1,2' -and
+            $arb.node -eq 'SolNode87' -and $arb.place -eq 'Jupiter - Ganymede' -and $arb.suit -eq '/Lotus/Powersuits/MadeUp/Second' -and (@($arb.weapons) -join ',') -eq '/Lotus/Weapons/MadeUp/B,/Lotus/Weapons/MadeUp/C' -and
+            $nRec.endless.rewards -eq 2 -and $nRec.fissure.rounds -eq 2 -and
+            (($nS | ConvertTo-Json -Depth 8 -Compress) -eq ($nS | ConvertTo-Json -Depth 8 -Compress)) -and
+            (@($nR.missions | ForEach-Object { ($_.objective, $_.endless, $_.fissure | ConvertTo-Json -Compress -Depth 5) }) -join '|') -eq (@($nS.missions | ForEach-Object { ($_.objective, $_.endless, $_.fissure | ConvertTo-Json -Compress -Depth 5) }) -join '|') -and
+            ($nR.arbitration | ConvertTo-Json -Compress) -eq ($arb | ConvertTo-Json -Compress) -and
+            $nEv -notmatch 'MadeUpTenno' -and $nEv -notmatch '0123456789abcdef01234567' -and (($nS | ConvertTo-Json -Depth 8) -notmatch 'MadeUpTenno|0123456789abcdef01234567')
+    }    Test-Check 'EE.log: no chat, trade partner or other player name is kept' { ($eeS | ConvertTo-Json -Depth 8) -notmatch 'SomeTrader|AnotherTrader|SomeOtherPlayer|hello there' }
     Test-Check 'EE.log: a log with no session start yet gives nothing' { $null -eq (ConvertFrom-PantheonEeLog -Text '1.0 Sys [Info]: nothing here') }
     # An alert, shaped like the owner's 200k Kuva alert (2026-11-23): "- ALERT" name suffix, "_Alert" node,
     # a fixed reward in the settings, alert id/tag, a wave cap; then a Nightmare mission name.
@@ -2189,7 +2334,7 @@ info={
     $n1 = Update-PantheonEeReread -Settings $rrSettings
     $re = Get-Content $sessFile -Raw | ConvertFrom-Json
     $n2 = Update-PantheonEeReread -Settings $rrSettings
-    Test-Check 'Layer 4: a session read by an older parser is read again from its extract, once; the mission comes back; login name, trades and read time are kept' { $n1 -eq 1 -and $n2 -eq 0 -and $re.parserVersion -eq 3 -and @($re.missions).Count -eq 1 -and $re.missions[0].creditsReward -eq 16800 -and $re.displayName -eq 'MadeUpTenno' -and @($re.trades).Count -eq 1 -and $re.readAt -eq 77 -and (Test-Path (Join-Path $rrSettings.DataRoot ('eelog\evidence\' + $old.startedAt + '.txt'))) }
+    Test-Check 'Layer 4: a session read by an older parser is read again from its extract, once; the mission comes back; login name, trades and read time are kept' { $n1 -eq 1 -and $n2 -eq 0 -and $re.parserVersion -eq (& (Get-Module Pantheon.EeLog) { $script:EeParserVersion }) -and $re.parserVersion -ge 4 -and @($re.missions).Count -eq 1 -and $re.missions[0].creditsReward -eq 16800 -and $re.displayName -eq 'MadeUpTenno' -and @($re.trades).Count -eq 1 -and $re.readAt -eq 77 -and (Test-Path (Join-Path $rrSettings.DataRoot ('eelog\evidence\' + $old.startedAt + '.txt'))) }
     # Layer 3: credits against AlecaFrame's snapshots.
     $cm = { param($id, $credits, $before, $after, $pair) [pscustomobject]@{ id = $id; outcome = 'succeeded'; creditsReward = $credits; confidence = 'shared-window'; snapshots = [pscustomobject]@{ before = $before; after = $after }; changes = [pscustomobject]@{ 'cur:RegularCredits' = $pair }; checks = @() } }
     $c1 = & $cm 'a' 16800 1 2 @(100, 1100); $c2 = & $cm 'b' 4000 3 4 @(100, 9100); $c3 = & $cm 'c' 3000 3 4 @(100, 9100)
@@ -2372,6 +2517,20 @@ info={
         $today = Get-Content (Join-Path $repoRoot 'app\js\today.js') -Raw
         $gSaved.ActiveAvatarImageType -eq '/Lotus/Types/StoreItems/AvatarImages/MadeUpGlyph' -and $mBad.Count -eq 0 -and @($mSrc.files.PSObject.Properties).Count -eq ([int]$mSrc.highest + 1) -and
             $today -match ('TODAY_INSIGNIA_HIGHEST = ' + [int]$mSrc.highest + ';')
+    }
+    Test-Check 's58 (plan 39 B): trades left, the pledged syndicate and the slot bins are kept from the inventory; gifts left are not' {
+        $bSet = [pscustomobject]@{ DataRoot = (Join-Path $scratch 'bins') }
+        $bInv = $(New-TestInventoryJson) | ConvertFrom-Json
+        $bInv | Add-Member -NotePropertyName TradesRemaining -NotePropertyValue 7
+        $bInv | Add-Member -NotePropertyName GiftsRemaining -NotePropertyValue 9
+        $bInv | Add-Member -NotePropertyName SupportedSyndicate -NotePropertyValue 'RedVeilSyndicate'
+        $bInv | Add-Member -NotePropertyName SuitBin -NotePropertyValue ([pscustomobject]@{ Extra = 3; Slots = 1 })
+        $bInv | Add-Member -NotePropertyName PveBonusLoadoutBin -NotePropertyValue ([pscustomobject]@{ Extra = 2; Slots = 2 })
+        [void](Import-PantheonInventory -Settings $bSet -Text ($bInv | ConvertTo-Json -Depth 8 -Compress) -Source 'json')
+        $bKey = @(Get-ChildItem (Join-Path $bSet.DataRoot 'accounts') -Directory)[0].Name
+        $bSaved = Get-Content (Join-Path $bSet.DataRoot "accounts\$bKey\inventory.json") -Raw | ConvertFrom-Json
+        $bSaved.TradesRemaining -eq 7 -and $bSaved.SupportedSyndicate -eq 'RedVeilSyndicate' -and $bSaved.SuitBin.Slots -eq 1 -and $bSaved.SuitBin.Extra -eq 3 -and
+            $bSaved.PveBonusLoadoutBin.Extra -eq 2 -and -not $bSaved.PSObject.Properties['GiftsRemaining']
     }
     Test-Check 'R147: Nightwave acts done enter history only after a snapshot already listed acts; a season change removes nothing' {
         # Import 2 (acts read for the first time) changes nothing else, so it writes no record: 1, 3 and 4 do.
@@ -3022,6 +3181,10 @@ info={
         $pv = Get-PantheonWorldView -Path $progFile
         Test-Check 'kairos progress: an invasion keeps its id, both sides and their rewards, Count and Goal, its start; ended ones by id only' { $i = $pv.invasions[0]; @($pv.invasions).Count -eq 1 -and $i.id -eq '6b04493a24ee83c898441bbb' -and $i.attacker -eq 'FC_CORPUS' -and $i.defender -eq 'FC_GRINEER' -and $i.count -eq 19648 -and $i.goal -eq 47000 -and $i.from -eq 1700000000000 -and @($i.attackerRewards)[0].item -match 'EnergyComponent$' -and @($i.defenderRewards)[0].item -match 'ChemComponent$' -and @($i.rewards).Count -eq 2 -and @($pv.invasionsEnded).Count -eq 1 -and $pv.invasionsEnded[0].id -eq '6b0580f2154a946deb6bd296' -and $pv.alerts[0].from -eq 1700000000000 }
         Test-Check 'kairos progress: events keep checked numbers, milestones and rewards only; construction is capped at two plus one, by DE''s order' { $g = $pv.goals[0]; $b = $pv.goals[1]; @($pv.goals).Count -eq 2 -and $g.tag -eq 'MadeUpEvent' -and $g.desc -eq 'MadeUpEventName' -and $g.count -eq 40 -and $g.goal -eq 100 -and $g.healthPct -eq 0.25 -and $g.personal -and (@($g.interimGoals) -join ',') -eq '25,50' -and @($g.interimRewards).Count -eq 2 -and @($g.interimRewards[1])[0].count -eq 5 -and @($g.rewards).Count -eq 1 -and $g.to -eq 1700900000000 -and $b.tag -eq '' -and $null -eq $b.count -and $null -eq $b.healthPct -and (@($pv.projects) -join ',') -eq '12.5,80,0' }
+        # (s58) The Descendia's week: each Infernum's mode, challenge and arena by file name; bad entries are left out.
+        [IO.File]::WriteAllText($progFile, '{"Time":1700000000,"Descents":[{"Activation":{"$date":{"$numberLong":"1700000000000"}},"Expiry":{"$date":{"$numberLong":"1700600000000"}},"RandSeed":5,"Challenges":[{"Index":1,"Type":"DT_COLLECTION","Challenge":"NC_Darkness","Level":"/Lotus/Levels/DevilTower/ArenaMadeUp.level","Auras":["/x"]},{"Index":21,"Type":"DT_PROTOFRAME","Challenge":"Devil","Level":"/Lotus/Levels/DevilTower/BossArenaUriel.level"},{"Index":99,"Type":"DT_X"},{"Index":2,"Type":"not a code!","Challenge":"RaceHorse","Level":"bad"}]}]}', (New-Object System.Text.UTF8Encoding($false)))
+        $dv = (Get-PantheonWorldView -Path $progFile).descendia
+        Test-Check 'kairos (s58): the Descendia keeps its week and each Infernum''s mode, challenge and arena name only' { $f = @($dv.floors); $dv.from -eq 1700000000000 -and $dv.to -eq 1700600000000 -and $f.Count -eq 3 -and $f[0].floor -eq 1 -and $f[0].type -eq 'DT_COLLECTION' -and $f[0].challenge -eq 'NC_Darkness' -and $f[0].level -eq 'ArenaMadeUp' -and $f[1].level -eq 'BossArenaUriel' -and $f[2].type -eq '' -and $f[2].level -eq '' }
     } finally { Remove-Item -LiteralPath $progDir -Recurse -Force -ErrorAction SilentlyContinue }
     # --- Plan 24 step 3: Ebisu's stock from the wiki, wiki pictures, the "seen" mark, Varzia's prices ---
     Import-Module (Join-Path $repoRoot 'helper\Pantheon.Wiki.psm1') -Force

@@ -2533,7 +2533,7 @@ function renderHephaestus() {
     // The Warframe build page (app/js/hephaestus-frame.js); it keeps and redraws itself.
     ...(typeof renderFrameForge === 'function' ? [{ id: 'frame', label: 'Warframe', draw: () => [backBar(), renderFrameForge()] }] : []),
     // Plan 28 step 4: the companion's mods and numbers (app/js/hephaestus-companion.js).
-    ...(typeof renderCompanionForge === 'function' ? [{ id: 'companion', label: 'Companion', draw: () => [backBar(), renderCompanionForge()] }] : []),
+    ...(typeof renderCompanionForge === 'function' ? [{ id: 'companion', label: 'Companion', draw: () => [backBar(), renderCompanionForge(), ...(typeof beastsSection === 'function' ? [beastsSection()].filter(Boolean) : [])] }] : []),
     ...(typeof renderVehicleForge === 'function' ? [{ id: 'vehicle', label: 'Archwing and Necramech', draw: () => [backBar(), renderVehicleForge()] }] : []),
     ...(typeof renderOperatorForge === 'function' ? [{ id: 'operator', label: 'Operator and Amp', draw: () => [renderOperatorForge()] }] : []),
     ...(typeof renderRailjackForge === 'function' ? [{ id: 'railjack', label: 'Railjack', draw: () => [renderRailjackForge()] }] : []),

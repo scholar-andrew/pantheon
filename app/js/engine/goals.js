@@ -318,6 +318,10 @@
       steps.push({ kind: 'quest', name, gives: gives || '', blocked: before });
       return true;
     };
+    // (s58, plan 39 B) A goal that ends in a Warframe, weapon, companion or the like needs a free slot of that kind:
+    // ctx.slotFor(id) gives its bin ({ label, free }) from the account; a full one is a step of its own.
+    const bin = ctx && typeof ctx.slotFor === 'function' ? ctx.slotFor(g.tree.id) : null;
+    if (bin && bin.free <= 0) steps.push({ kind: 'slot', label: bin.label, free: bin.free, price: bin.price || null });
     if (g.mastery && g.mastery.short) steps.push({ kind: 'mastery', needed: g.mastery.needed, have: g.mastery.have });
     if (g.creditsShort > 0) steps.push({ kind: 'credits', count: g.creditsShort });
     const got = new Map();
@@ -343,7 +347,7 @@
     walk(g.tree);
     let here = -1;
     steps.forEach((s, i) => {
-      const can = ((s.kind === 'get' || s.kind === 'quest') && !s.blocked) || s.kind === 'mastery' || s.kind === 'credits' || s.kind === 'junction' || (s.kind === 'build' && s.ready);
+      const can = ((s.kind === 'get' || s.kind === 'quest') && !s.blocked) || s.kind === 'mastery' || s.kind === 'credits' || s.kind === 'slot' || s.kind === 'junction' || (s.kind === 'build' && s.ready);
       s.state = can ? (here < 0 ? 'here' : 'now') : 'later';
       if (can && here < 0) here = i;
     });

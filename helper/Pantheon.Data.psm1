@@ -14,12 +14,14 @@ Set-StrictMode -Version 2.0
 
 $script:DataUtf8 = New-Object System.Text.UTF8Encoding($false)
 $script:DataMaxBytes = 64MB
-$script:DefaultWanted = @('ExportWarframes', 'ExportWeapons', 'ExportUpgrades', 'ExportRelicArcane', 'ExportResources', 'ExportRecipes', 'ExportKeys', 'ExportRegions', 'ExportSentinels', 'ExportGear', 'ExportSortieRewards', 'ExportNightwave', 'ExportCustoms', 'ExportDrones')
+$script:DefaultWanted = @('ExportWarframes', 'ExportWeapons', 'ExportUpgrades', 'ExportRelicArcane', 'ExportResources', 'ExportRecipes', 'ExportKeys', 'ExportRegions', 'ExportSentinels', 'ExportGear', 'ExportSortieRewards', 'ExportNightwave', 'ExportCustoms', 'ExportDrones', 'ExportFlavour', 'ExportFusionBundles')
 # Files the game data works without: a failure is a warning and never holds back the update. ExportNightwave
 # (the running season's acts, R147) is missing from the index between seasons.
 # (s57) ExportCustoms and ExportDrones only name things the Foundry shows (helmets, skins, extractors); without them
 # those cards show DE's own ids.
-$script:OptionalWanted = @('ExportNightwave', 'ExportCustoms', 'ExportDrones')
+# (s58, plan 39 A) ExportFlavour names cosmetics (glyphs, palettes, UI backgrounds, skins, store cosmetics) and
+# ExportFusionBundles gives each Endo stack its Endo value; without them those show DE's own ids.
+$script:OptionalWanted = @('ExportNightwave', 'ExportCustoms', 'ExportDrones', 'ExportFlavour', 'ExportFusionBundles')
 
 function Initialize-PantheonLzma {
     if (-not ('Pantheon.Lzma' -as [type])) {

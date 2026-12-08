@@ -242,6 +242,18 @@
     return rows.length === 1 && rows[0].category === 'Nightwave act' && rows[0].name === 'Researcher' && rows[0].entry.required === 8 &&
       rows[0].entry.season === 'RadioLegionIntermission16Syndicate' && G.buildCatalogue({ ExportNightwave: {} }).length === 0;
   });
+  T('game data: cosmetics are named from ExportFlavour, Endo stacks by their Endo value (s58, plan 39 A)', () => {
+    const G = window.PantheonGameData;
+    const rows = G.buildCatalogue({
+      ExportFlavour: { ExportFlavour: [{ uniqueName: '/Lotus/Interface/Graphics/CustomUI/Backgrounds/MadeUpBackground', name: 'Made-Up Background', description: 'A custom UI background.', codexSecret: false }] },
+      ExportFusionBundles: { ExportFusionBundles: [
+        { uniqueName: '/Lotus/Upgrades/Mods/FusionBundles/MadeUpFusionBundle', description: 'Consumed in the fusion process.', codexSecret: false, fusionPoints: 1500 },
+        { uniqueName: '/Lotus/Upgrades/Mods/FusionBundles/MadeUpEmptyBundle', description: '', codexSecret: false }] } });
+    const by = id => rows.find(r => r.id.endsWith(id));
+    return rows.length === 3 && by('MadeUpBackground').category === 'Cosmetic' && by('MadeUpBackground').name === 'Made-Up Background' &&
+      by('MadeUpFusionBundle').name === '1,500 Endo' && by('MadeUpFusionBundle').category === 'Endo' && by('MadeUpFusionBundle').entry.fusionPoints === 1500 &&
+      by('MadeUpEmptyBundle').name === 'MadeUpEmptyBundle';
+  });
 
   T('game data: things accounts hold that DE lists nowhere get a name: the 25 Peely Pix, the Legendary Core, old precepts; a Helminth ability recipe is named after its ability', () => {
     const G = window.PantheonGameData, rows = G.buildCatalogue({ ExportUpgrades: { ExportUpgrades: [{ uniqueName: '/Lotus/Upgrades/Mods/Fusers/LegendaryModFuser', name: 'Legendary Core (DE)' }] } });
@@ -423,5 +435,95 @@
   T('account: the chosen glyph is kept as its game id; anything else is no glyph', () => {
     const g = v => A.buildAccount(Object.assign({ Suits: [], PlayerLevel: 4 }, v === undefined ? {} : { ActiveAvatarImageType: v }), []).summary.glyph;
     return g('/Lotus/Types/StoreItems/AvatarImages/MadeUpGlyph') === '/Lotus/Types/StoreItems/AvatarImages/MadeUpGlyph' && g() === '' && g('<b>') === '' && g(5) === '' && g('/Lotus/../x') === '';
+  });
+  // (s58, plan 39 B) Slot bins, trades left, the pledged syndicate and unspent intrinsic points. Made-up numbers.
+  T('account: free slots per kind, trades left, pledged syndicate; unknown when the file has none', () => {
+    const s = A.buildAccount({ Suits: [{ ItemType: '/Lotus/Powersuits/Test/F', ItemId: { $oid: 'a1' }, XP: 0 }], LongGuns: [], Pistols: [], Melee: [], PlayerLevel: 9,
+      SuitBin: { Extra: 3, Slots: 0 }, WeaponBin: { Extra: 10, Slots: 4 }, CrewMemberBin: { Slots: 1 }, TradesRemaining: 7, SupportedSyndicate: 'RedVeilSyndicate' }, []).summary;
+    const none = A.buildAccount({ Suits: [], PlayerLevel: 9 }, []).summary;
+    const w = s.slots.find(b => b.key === 'WeaponBin'), f = s.slots.find(b => b.key === 'SuitBin'), c = s.slots.find(b => b.key === 'CrewMemberBin');
+    return s.slots.length === 3 && f.free === 0 && f.held === 1 && f.bought === 3 && w.free === 4 && w.held === 0 && c.held === null && c.bought === 0 &&
+      s.tradesLeft === 7 && s.pledged === 'Red Veil' && none.slots === null && none.tradesLeft === null && none.pledged === null &&
+      A.slotFor(s.slots, 'Warframe') === f && A.slotFor(s.slots, 'Melee') === w && A.slotFor(s.slots, 'Mod') === null && A.slotFor(null, 'Warframe') === null;
+  });
+  T('account: unspent intrinsic points are thousandths, and say which next ranks they pay for', () => {
+    const ip = A.intrinsicPoints({ PlayerSkills: { LPP_SPACE: 2999, LPS_PILOTING: 10, LPS_GUNNERY: 4, LPP_DRIFTER: 12000, LPS_DRIFT_COMBAT: 9, LPS_DRIFT_RIDING: 10, LPS_DRIFT_ENDURANCE: 2 } });
+    return ip.railjack.points === 2 && ip.railjack.next.length === 1 && ip.railjack.next[0].cost === 5 && ip.railjack.affordable.length === 0 &&
+      ip.drifter.points === 12 && ip.drifter.next.map(n => n.cost).join() === '3,10' && ip.drifter.affordable.length === 2 &&
+      A.intrinsicPoints({ PlayerSkills: { LPS_PILOTING: 3 } }) === null && A.intrinsicPoints({}) === null;
+  });
+  // (s58, plan 39 B) Config slots bought, a weapon's second mode and the market price of a full bin. Made-up ids.
+  T('account: config slots bought, the second mode of a weapon, and slot prices', () => {
+    const a = A.buildAccount({ Suits: [{ ItemType: '/Lotus/Powersuits/Test/F', ItemId: { $oid: 'f1' }, XP: 0, ModSlotPurchases: 2, CustomizationSlotPurchases: 1 },
+      { ItemType: '/Lotus/Powersuits/Test/G', ItemId: { $oid: 'f2' }, XP: 0 }],
+      LongGuns: [{ ItemType: '/Lotus/Weapons/Test/Rifle', ItemId: { $oid: 'r1' }, XP: 0, AltWeaponModeId: { $oid: 'm1' } }],
+      Melee: [{ ItemType: '/Lotus/Weapons/Test/Blade', ItemId: { $oid: 'm1' }, XP: 0, AltWeaponModeId: { $oid: 'r1' } }],
+      PlayerLevel: 9, SuitBin: { Extra: 0, Slots: 0 }, OperatorAmpBin: { Extra: 0, Slots: 0 } }, []);
+    const f = a.arsenal.find(x => x.id === 'f1'), g = a.arsenal.find(x => x.id === 'f2'), r = a.arsenal.find(x => x.id === 'r1');
+    const bin = k => a.summary.slots.find(b => b.key === k);
+    return f.configSlots.mods === 5 && f.configSlots.modsBought === 2 && f.configSlots.looks === 4 && f.configSlots.looksBought === 1 && g.configSlots === null &&
+      r.altMode === 'm1' && f.altMode === null && bin('SuitBin').price.platinum === 20 && bin('SuitBin').price.slots === 1 && bin('OperatorAmpBin').price === null;
+  });
+  // (s58, plan 39 C and D) Made-up records in the shape of the game's.
+  const recCat = [{ id: '/Lotus/Powersuits/Jade/Jade', name: 'Nyx', category: 'Warframe' }, { id: '/Lotus/Powersuits/Trapper/Trapper', name: 'Vauban Prime', category: 'Warframe' },
+    { id: '/Lotus/Weapons/Grineer/KuvaLich/LongGuns/Hind/KuvaHind', name: 'Kuva Hind', category: 'Primary' }];
+  const recInv = {
+    NemesisHistory: [
+      { fp: 1, manifest: '/Lotus/Types/Game/Nemesis/KuvaLich/KuvaLichManifest', KillingSuit: '/Lotus/Powersuits/Trapper/Trapper', BirthNode: 'SolNode1', Rank: 4, k: false, d: { $date: { $numberLong: '1000' } } },
+      { fp: 2, manifest: '/Lotus/Types/Game/Nemesis/KuvaLich/KuvaLichManifestVersionThree', KillingSuit: '/Lotus/Powersuits/Jade/Jade', BirthNode: 'SolNode2', Rank: 2, k: true, Weakened: true, PrevOwners: 1, d: { $date: { $numberLong: '3000' } } },
+      { fp: 3, manifest: '/Lotus/Types/Enemies/Corpus/Lawyers/LawyerManifest', KillingSuit: '/Lotus/Powersuits/Trapper/Trapper', Rank: 0, k: false, Traded: true, d: { $date: { $numberLong: '2000' } } },
+      { fp: 4, manifest: '/Lotus/Types/Enemies/InfestedLich/InfestedLichManifest', Faction: 'FC_GRINEER', Rank: 3, k: true, d: { $date: { $numberLong: '4000' } } },
+      { fp: 5, manifest: '/Lotus/Types/Game/Something/Else' }],
+    KuvaKeys: [{ ItemType: '/Lotus/Types/Items/KuvaKeys/KuvaKeyOne', Seed: 1 }, { ItemType: '/Lotus/Types/Items/KuvaKeys/KuvaKeyOne', Seed: 2 }],
+    DeathMarks: ['/Lotus/Language/Bosses/BossTheRaptor'], NemesisAbandonedRewards: ['/Lotus/Weapons/Grineer/KuvaLich/LongGuns/Hind/KuvaHind'],
+    CollectibleSeries: [{ CollectibleType: '/Lotus/Objects/Orokin/Props/CollectibleSeriesOne', Count: 25, ReqScans: 56 }],
+    LibraryPersonalProgress: [{ TargetType: '/Lotus/Types/Game/Library/Targets/Research5Target', Scans: 10, Completed: true }],
+    CompletedJobs: [{ JobId: '/Lotus/Types/Gameplay/Eidolon/Jobs/AttritionBounty_2_CetusHub4_1', StageCompletions: [1, 1, 1] },
+      { JobId: '/Lotus/Types/Gameplay/Eidolon/Jobs/CaptureBounty_1_CetusHub4_1', StageCompletions: [1, 0, 1] },
+      { JobId: '/Lotus/Types/Gameplay/Venus/Jobs/SomeBounty', StageCompletions: [1] }],
+    CompletedJobChains: [{ LocationTag: 'EudicoHeists', Jobs: ['a', 'b', 'c', 'd'] }], FactionScores: [1, 2], HandlerPoints: 7,
+    KubrowPets: [{ ItemType: '/Lotus/Types/Game/KubrowPet/RetrieverKubrowPetPowerSuit', ItemId: { $oid: 'k1' }, Details: { Name: 'Made Up', IsMale: false, IsPuppy: true, PuppyDaysLeft: 2,
+      Size: 0.9, PrintsRemaining: 3, HasCollar: true, Status: 'STATUS_STASIS', HatchDate: { $date: { $numberLong: '5000' } },
+      DominantTraits: { Personality: '/Lotus/Types/Game/KubrowPet/RetrieverKubrowPetPowerSuit', BodyType: '/Lotus/Types/Game/KubrowPet/BodyTypes/KubrowPetHeavyBodyType', FurPattern: '/Lotus/Types/Game/KubrowPet/Patterns/KubrowPetPatternC' },
+      RecessiveTraits: { Personality: '/Lotus/Types/Game/KubrowPet/HunterKubrowPetPowerSuit' } } }],
+    CrewMembers: [{ ItemType: '/Lotus/Types/Game/CrewShip/CrewMember/PerrinCrewMemberGeneratorMedium', AssignedRole: 4, XP: 0,
+      SkillEfficiency: { PILOTING: { Assigned: 1 }, COMBAT: { Assigned: 3 } } }],
+    SpectreLoadouts: [{ ItemType: '/Lotus/Types/Restoratives/Consumable/SilverSpectre', Suits: '/Lotus/Powersuits/Jade/Jade', LongGuns: '/x/Gun' }],
+    Wishlist: ['/Lotus/Types/StoreItems/Boosters/AffinityBooster30DayStoreItem', 'not a path'],
+    DuviriInfo: { Seed: 9, NumCompletions: 4 },
+    DescentRewards: [{ Category: 'DM_COH_NORMAL', Expiry: { $date: { $numberLong: '9000' } }, FloorClaimed: 6,
+      PendingRewards: [{ FloorCheckpoint: 7, Rewards: [{ StoreItem: '/Lotus/StoreItems/Types/Items/MiscItems/Maphica', ItemCount: 15 }] }] }]
+  };
+  const rec = A.buildAccount(recInv, recCat);
+  T('adversaries: the Codex list, newest first: kind by manifest, progenitor by the catalogue (Jade is Nyx), its element, rank + 1, vanquished, converted or traded', () => {
+    const a = rec.adversaries;
+    return a.length === 4 && a[0].kind === 'coda' && a[0].element === null && a[0].faction === 'FC_GRINEER' && a[0].status === 'Vanquished'
+      && a[1].kind === 'kuva' && a[1].progenitor === 'Nyx' && a[1].element === 'Radiation' && a[1].rank === 3 && a[1].weakened === true && a[1].previousOwners === 1
+      && a[2].kind === 'sister' && a[2].status === 'Traded' && a[2].element === 'Heat' && a[3].status === 'Converted' && a[3].rank === 5 && a[3].birthNode === 'SolNode1'
+      && A.progenitorElement('Excalibur Umbra') === 'Electricity' && A.progenitorElement('Not A Frame') === null;
+  });
+  T('adversaries: Requiem relics counted, death marks as boss names, the weapons left on abandoned adversaries named', () => {
+    const x = rec.adversaryExtras;
+    return x.relics.length === 1 && x.relics[0].count === 2 && x.deathMarks[0] === 'The Raptor' && x.abandoned[0].name === 'Kuva Hind';
+  });
+  T('records: collectibles scanned of needed, Simaris research, bounties per place with all stages done, job chains', () => {
+    const r = rec.records, cetus = r.bounties.find(b => /Cetus/.test(b.place));
+    return r.collectibles[0].scanned === 25 && r.collectibles[0].needed === 56 && r.research[0].done === true && r.research[0].scans === 10
+      && cetus.done === 1 && cetus.stages === 5 && r.bounties.some(b => /Fortuna/.test(b.place) && b.done === 1)
+      && r.chains[0].jobs === 4 && /Profit-Taker/.test(r.chains[0].name) && r.handlerPoints === 7 && r.factionScores.length === 2;
+  });
+  T('beasts: genetics, imprints left, puppy days, collar and stasis; the name the player gave is never kept', () => {
+    const b = rec.beasts[0];
+    return rec.beasts.length === 1 && b.male === false && b.puppy === true && b.puppyDaysLeft === 2 && b.imprintsLeft === 3 && b.collar === true && b.inStasis === true
+      && b.dominant.personality === 'Retriever' && b.recessive.personality === 'Hunter' && /Heavy/.test(b.dominant.body) && b.hatchedAt === 5000
+      && JSON.stringify(rec.beasts).indexOf('Made Up') < 0;
+  });
+  T('crew, Specters, wishlist, Duviri and the Descendia floor rewards are read', () => {
+    const c = rec.crew[0], d = rec.kairos.descent[0];
+    return c.syndicate === 'The Perrin Sequence' && c.grade === 'Medium' && c.role === 4 && c.skills.combat === 3 && c.skills.piloting === 1 && c.skills.gunnery === 0
+      && rec.specters[0].frame === '/Lotus/Powersuits/Jade/Jade' && rec.specters[0].melee === null
+      && rec.wishlist.length === 1 && rec.wishlist[0].id === '/Lotus/Types/Boosters/AffinityBooster30DayStoreItem' && rec.duviri.runs === 4
+      && d.rewards.length === 1 && d.rewards[0].floor === 7 && d.rewards[0].items[0].count === 15
+      && A.buildAccount({}, []).duviri === null && A.buildAccount({}, []).adversaries.length === 0;
   });
 })(window.PantheonTest);

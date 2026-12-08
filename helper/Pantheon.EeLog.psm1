@@ -33,7 +33,11 @@
 #   end time, build, the player's own display name, inventory refresh times, the activity timeline (kind,
 #   level, node, mission name, planet, mission type, faction, rule set, reward deck, tier, enemy levels, Steel
 #   Path with its evidence, hub, squad size, outcome, credits, standing, items used with XP, time there, time
-#   in the mission, screens used, the settings block), the missions among them, and trades (items and
+#   in the mission, screens used, the settings block, and (s58) the objective: Defense waves and enemies,
+#   Disruption conduits (lost ones too), Demolysts, rounds and score, Spy vaults, Void Cascade pillars; endless
+#   rewards paid with their rotations; a Void Fissure's relics, relic rounds and the player's own relic rewards; the
+#   rewards committed; the time the squad reached extraction), the missions among them, the Arbitration's bonus
+#   gear, and trades (items and
 #   platinum given and received, outcome). Never stored: chat, other players' names (trade partners and
 #   squadmates included; only the squad count), the raw log. Sends nothing anywhere. Never writes EE.log.
 # Override: PANTHEON_EELOG (a log file path, for tests).
@@ -68,6 +72,41 @@ $script:EeLineRx = '(?m)^\s*(\d+\.\d+)\s(?:' +
         '|.*?SyndicateXP base for mission: (?<synd>\d+)' +
         '|.*?Weapon in slot (?<slot>\w+) with ID (?<wid>[0-9a-fA-F]{24}) has gained (?<wxp>\d+) XP' +
         '|.*?squadCount=(?<squad>\d+)' +
+        # (s58, plan 40) What a mission's objective came to, from the mission scripts (owner's log, 2026-12-07: one
+        # Defense, one Disruption, one Spy run, all hosted by him; a squad member's log may not have them [?]).
+        '|.*?WaveDefend\.lua: Defense wave: (?<dwave>\d+)' +
+        '|.*?WaveDefend\.lua: Starting wave (?<dsw>\d+), spawning a total of (?<dtotal>\d+) tier-\d+ enemies \(\d+ simultaneous, (?<dex>\d+(?:\.\d+)?)% chance of eximus\)' +
+        '|.*?Disruption: (?<art>Starting defense|Completed defense|Failed defense|Boss Killed) for artifact (?<artn>\d+)' +
+        '|.*?Disruption: State change: (?<artround>ARTIFACT_ROUND_DONE)' +
+        '|.*?Disruption: Total score is (?<artscore>\d+)' +
+        '|.*?Spy: Vault Status: (?<spytotal>\d+) total, (?<spycracked>\d+) cracked, (?<spyfailed>\d+) failed' +
+        # (s58, plan 40 phase 2) the end and its parts: rewards committed, extraction, and fallbacks for type and name.
+        '|.*?EndOfMatch\.lua: GiveMissionRewards\. success=(?<given>true|false)' +
+        '|.*?EOM: (?<extract>All players extracting)' +
+        '|.*?OnStateStarted, mission type=(?<smtype>MT_\w+)' +
+        '|.*?MissionIntro\.lua: MissionName: (?<intro>[^\r\n]+?)\s*$' +
+        # (s58, plan 40, the owner's evening runs 2026-12-07) Endless rewards, written by the mode's own script as
+        # it pays out: "SurvivalMission.lua: Survival: Gave reward tier 2 at 600.1" (Survival; Excavation writes the
+        # same through ExcavationMission.lua), "ZarimanSurvivalMission.lua: Gave reward tier 3 at 477.09" (Void
+        # Cascade), "DynamicAssassinateEndless.lua: Gave reward tier 4 after Round 4" (Void Armageddon): the count
+        # so far. With each, "SurvivalReward.lua: RewardUtilities: Gave reward tier K": the rotation, 0 = A, 1 = B,
+        # 2 = C (Void Cascade's five: 0 0 1 2 0). EndOfMatch.lua repeats the RewardUtilities line at the end: not read.
+        '|.*?[A-Za-z]+\.lua: (?:Survival: )?Gave reward tier (?<endn>\d+)(?: at (?<endsec>\d+(?:\.\d+)?)| after Round (?<endround>\d+))?' +
+        '|.*?SurvivalReward\.lua: RewardUtilities: Gave reward tier (?<rot>\d+)' +
+        '|.*?Void Cascade\): Pillars used increased to: (?<pillars>\d+)' +
+        # Void Fissures (Omnia Fissure in Void Cascade, squad of 4): each relic the squad brings is loaded by type
+        # ("Resloader 0x... (/Lotus/Types/Game/Projections/T2VoidProjectionGyrePrimeABronze) starting"), each relic
+        # round writes "ProjectionRewardChoice.lua: Got rewards" once ("Relic rewards initialized" comes twice), and the host's own relic reward is
+        # "VoidProjections: <24 hex> gets reward <item path or NULL>" (only the host's id on the owner's log). The id
+        # is an account id: never kept.
+        '|.*?Resloader 0x[0-9A-Fa-f]+ \((?<relic>/Lotus/Types/Game/Projections/[A-Za-z0-9]+)\) starting' +
+        '|.*?ProjectionRewardChoice\.lua: (?<fisround>Got rewards)' +
+        '|.*?VoidProjections: [0-9a-fA-F]{24} gets reward (?<fisreward>\S+)' +
+        # The Arbitration's bonus gear: "Background.lua: EliteAlert: generated boosts for <name>: suitType=<path>
+        # wepTypes=<path>, <path>, ..." written twice, then "EliteAlertMission at SolNode87 (Jupiter - Ganymede)".
+        # The second boosts line is the bonus (owner, 2026-12-07: Harrow at Ganymede). The name is never captured.
+        '|.*?Background\.lua: EliteAlert: generated boosts for [^:\r\n]*: suitType=(?<arbsuit>\S+) wepTypes=(?<arbweps>[^\r\n]*)' +
+        '|.*?Background\.lua: EliteAlertMission at (?<arbnode>[A-Za-z0-9_]+) \((?<arbname>[^)\r\n]+)\)' +
         ')'
 
 function ConvertFrom-PantheonEeValue {
@@ -188,6 +227,7 @@ function ConvertFrom-PantheonEeLog {
     $pending = @{ name = $null; planet = $null; node = $null; info = $null; sp = @(); mode = $null; alertNode = $false; side = $null; quest = $null; joined = $false }
     $lastT = $startMs
     $squadNow = 1
+    $lastBoost = $null; $arbitration = $null   # (s58, plan 40 phase 4) the Arbitration's bonus gear, the latest written
     $awaiting = $null; $awaitingUntil = [long]0   # the mission whose end-of-mission results may still come
     $rx = $script:EeLineRx
     $close = {
@@ -284,7 +324,7 @@ function ConvertFrom-PantheonEeLog {
                 steelPath = $null; steelPathEvidence = @($pending.sp); info = $info
                 alert = $null; fixedReward = $null; maxWaves = $null; mode = $pending.mode; invasion = $null; quest = $pending.quest
                 outcome = $null; outcomeAt = $null; creditsReward = $null; standingXp = $null; used = @(); squadMax = $squadNow
-                inMissionMs = [long]0; missionStartedAt = $null; screens = @{} }
+                inMissionMs = [long]0; missionStartedAt = $null; screens = @{}; objective = $null; rewardsGiven = $null; extractAt = $null; endless = $null; fissure = $null }
             & $applyInfo $cur $info $pending
             if ($pending.joined) { $cur.joinedInProgress = $true }
             [void]$activities.Add($cur)
@@ -308,7 +348,7 @@ function ConvertFrom-PantheonEeLog {
                     steelPath = $null; steelPathEvidence = @(); info = $null
                     alert = $null; fixedReward = $null; maxWaves = $null; mode = $null; invasion = $null; quest = $null
                     outcome = $null; outcomeAt = $null; creditsReward = $null; standingXp = $null; used = @(); squadMax = $squadNow
-                    inMissionMs = [long]0; missionStartedAt = $null; screens = @{} }
+                    inMissionMs = [long]0; missionStartedAt = $null; screens = @{}; objective = $null; rewardsGiven = $null; extractAt = $null; endless = $null; fissure = $null }
                 [void]$activities.Add($cur)
             }
             continue
@@ -396,6 +436,19 @@ function ConvertFrom-PantheonEeLog {
             continue
         }
         if ($m.Groups['inv'].Success) { [void]$refreshes.Add($t); continue }
+        # (s58, plan 40 phase 4) The Arbitration's bonus gear: the boosts line written just before the
+        # "EliteAlertMission at" line (written on login and on each return to the orbiter or a hub).
+        if ($m.Groups['arbsuit'].Success) {
+            $weps = @(([string]$m.Groups['arbweps'].Value -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^/Lotus/\S+$' })
+            $lastBoost = [ordered]@{ suit = $m.Groups['arbsuit'].Value; weapons = $weps }
+            continue
+        }
+        if ($m.Groups['arbnode'].Success) {
+            $arbitration = [ordered]@{ at = $t; node = $m.Groups['arbnode'].Value; place = $m.Groups['arbname'].Value.Trim()
+                suit = $(if ($lastBoost) { $lastBoost.suit } else { $null }); weapons = $(if ($lastBoost) { @($lastBoost.weapons) } else { @() }) }
+            $lastBoost = $null
+            continue
+        }
         if ($m.Groups['squad'].Success) { $squadNow = [int]$m.Groups['squad'].Value; if ($cur -and $squadNow -gt $cur.squadMax) { $cur.squadMax = $squadNow }; continue }
         if (-not $cur) { continue }
         # s58: "Abort" from the game's menu (WFHelper's run parser ends a run on it; planning note 38). On the
@@ -417,6 +470,12 @@ function ConvertFrom-PantheonEeLog {
         # extraction; Tuvul Commons wrote it again on the end screen in the Chrysalith). AlecaFrame writes its
         # snapshot within seconds of it, so it marks a mission's "after" (P2).
         if ($m.Groups['outcome'].Success) { $res.outcome = $m.Groups['outcome'].Value.ToLowerInvariant(); $res.outcomeAt = $t; $res.ended = $true; $res.resultLines++; continue }
+        # (s58, plan 40) "EndOfMatch.lua: GiveMissionRewards. success=true": the game committed the rewards (written
+        # right after "Mission Succeeded" on all three of the owner's missions). Kept as its own fact; it does not
+        # set the outcome.
+        if ($m.Groups['given'].Success) { $res.rewardsGiven = ($m.Groups['given'].Value -eq 'true'); $res.resultLines++; continue }
+        # "ExtractionTimer.lua: EOM: All players extracting": the squad reached extraction (before the end screen).
+        if ($m.Groups['extract'].Success) { if ($null -eq $res.extractAt) { $res.extractAt = $t }; continue }
         if ($m.Groups['credits'].Success) { $res.creditsReward = [long]$m.Groups['credits'].Value; $res.resultLines++; continue }
         if ($m.Groups['synd'].Success) { if ($null -eq $res.standingXp) { $res.standingXp = [long]$m.Groups['synd'].Value }; $res.resultLines++; continue }
         if ($m.Groups['slot'].Success) {
@@ -429,6 +488,80 @@ function ConvertFrom-PantheonEeLog {
         }
         if ($m.Groups['mtype'].Success) { $cur.missionType = $m.Groups['mtype'].Value; if (-not $cur.node) { $cur.node = $m.Groups['loc'].Value }; continue }
         if ($m.Groups['hub'].Success) { $cur.hub = $m.Groups['hub'].Value; continue }
+        # (s58, plan 40) "OnStateStarted, mission type=MT_X" (every mission on the owner's log, just after "for
+        # mission MT_X with location N"): only fills a type nothing else gave.
+        if ($m.Groups['smtype'].Success) { if (-not $cur.missionType) { $cur.missionType = $m.Groups['smtype'].Value }; continue }
+        # "MissionIntro.lua: MissionName: DARK SECTOR COBA": the node's name in capitals, only when no other line
+        # named the mission (relays write it too; only missions and open worlds take it).
+        if ($m.Groups['intro'].Success) {
+            if (-not $cur.name -and @('mission', 'openworld') -contains $cur.family) { $cur.name = (Get-Culture).TextInfo.ToTitleCase($m.Groups['intro'].Value.Trim().ToLowerInvariant()) }
+            continue
+        }
+        # (s58, plan 40) The objective, while the mission runs. Only the kind seen is written.
+        if ($m.Groups['dwave'].Success -or $m.Groups['dsw'].Success) {
+            if (-not $cur.objective -or $cur.objective.kind -ne 'defense') { $cur.objective = [ordered]@{ kind = 'defense'; waves = 0; enemies = 0; eximusPct = $null; waveTotals = @{} } }
+            $o = $cur.objective
+            if ($m.Groups['dwave'].Success) { $wv = [int]$m.Groups['dwave'].Value; if ($wv -gt $o.waves) { $o.waves = $wv } }
+            else {
+                $wv = [int]$m.Groups['dsw'].Value; if ($wv -gt $o.waves) { $o.waves = $wv }
+                $o.waveTotals[[string]$wv] = [int]$m.Groups['dtotal'].Value   # a wave written twice counts once
+                $o.eximusPct = [double]::Parse($m.Groups['dex'].Value, [Globalization.CultureInfo]::InvariantCulture)
+            }
+            continue
+        }
+        if ($m.Groups['art'].Success -or $m.Groups['artround'].Success -or $m.Groups['artscore'].Success) {
+            if (-not $cur.objective -or $cur.objective.kind -ne 'disruption') { $cur.objective = [ordered]@{ kind = 'disruption'; conduitsStarted = 0; conduitsHeld = 0; conduitsLost = 0; demolysts = 0; rounds = 0; heldByRound = @(); score = $null } }
+            $o = $cur.objective
+            if ($m.Groups['art'].Success) {
+                # "Failed defense for artifact N" (owner's Ganymede Arbitration, 2026-12-07, after "Demolyst reached
+                # conduit M!"): a conduit lost.
+                switch ($m.Groups['art'].Value) { 'Starting defense' { $o.conduitsStarted++ } 'Completed defense' { $o.conduitsHeld++ } 'Failed defense' { $o.conduitsLost++ } 'Boss Killed' { $o.demolysts++ } }
+            } elseif ($m.Groups['artround'].Success) {
+                # (s58) The conduits held in each round, for its reward rotation (the wiki's Disruption table: the
+                # round and how many of its four were held). A round's conduits are the ones held since the last
+                # ROUND_DONE (WFHelper reads a round as ARTIFACT_ROUND .. ARTIFACT_ROUND_DONE) [?] not yet seen per
+                # round on the owner's log.
+                $o.rounds++
+                $before = 0; foreach ($h in @($o.heldByRound)) { $before += [int]$h }
+                $o.heldByRound = @(@($o.heldByRound) + [Math]::Max(0, $o.conduitsHeld - $before))
+            }
+            else { $o.score = [long]$m.Groups['artscore'].Value }
+            continue
+        }
+        # (s58, plan 40) Endless rewards as paid out: the count, the rotation of each (A, B, C), and the time or
+        # round of the last. Kept apart from the objective, which they go with.
+        if ($m.Groups['endn'].Success -or $m.Groups['rot'].Success) {
+            if (-not $cur.endless) { $cur.endless = [ordered]@{ rewards = 0; rotations = @(); lastAtSec = $null; rounds = $null } }
+            $e = $cur.endless
+            if ($m.Groups['rot'].Success) { $k = [int]$m.Groups['rot'].Value; $e.rotations = @($e.rotations) + @($(if ($k -ge 0 -and $k -le 2) { 'ABC'[$k].ToString() } else { '?' })) }
+            else {
+                $n = [int]$m.Groups['endn'].Value; if ($n -gt $e.rewards) { $e.rewards = $n }
+                if ($m.Groups['endsec'].Success) { $e.lastAtSec = [int][Math]::Floor([double]::Parse($m.Groups['endsec'].Value, [Globalization.CultureInfo]::InvariantCulture)) }
+                if ($m.Groups['endround'].Success) { $e.rounds = [int]$m.Groups['endround'].Value }
+            }
+            continue
+        }
+        if ($m.Groups['pillars'].Success) {
+            $p = [int]$m.Groups['pillars'].Value
+            if (-not $cur.objective -or $cur.objective.kind -ne 'cascade') { $cur.objective = [ordered]@{ kind = 'cascade'; pillars = 0 } }
+            if ($p -gt $cur.objective.pillars) { $cur.objective.pillars = $p }
+            continue
+        }
+        if ($m.Groups['relic'].Success -or $m.Groups['fisround'].Success -or $m.Groups['fisreward'].Success) {
+            # Only inside a mission: the orbiter's relic screens load relics too.
+            if (@('ship', 'hub', 'drydock', 'dojo') -contains $cur.family) { continue }
+            if (-not $cur.fissure) { $cur.fissure = [ordered]@{ relics = @(); rounds = 0; rewards = @() } }
+            $f = $cur.fissure
+            if ($m.Groups['relic'].Success) { $r = $m.Groups['relic'].Value; if (@($f.relics) -notcontains $r) { $f.relics = @($f.relics) + @($r) } }
+            elseif ($m.Groups['fisround'].Success) { $f.rounds++ }
+            elseif ($m.Groups['fisreward'].Value -match '^/Lotus/') { $f.rewards = @($f.rewards) + @($m.Groups['fisreward'].Value) }
+            continue
+        }
+        if ($m.Groups['spytotal'].Success) {
+            # Written after each vault; the last one is the mission's total.
+            $cur.objective = [ordered]@{ kind = 'spy'; vaults = [int]$m.Groups['spytotal'].Value; cracked = [int]$m.Groups['spycracked'].Value; failed = [int]$m.Groups['spyfailed'].Value }
+            continue
+        }
         if ($m.Groups['state'].Success) {
             $st = $m.Groups['state'].Value
             if ($st -eq 'SS_STARTED') { $cur.missionStartedAt = $t }
@@ -448,6 +581,10 @@ function ConvertFrom-PantheonEeLog {
         if (@('orbiter', 'hub', 'dojo', 'other') -contains $a.kind) { $a.steelPath = $null }
         $a.screens = @($a.screens.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 12 | ForEach-Object { [ordered]@{ name = $_.Key; count = [int]$_.Value } })
         $a.Remove('missionStartedAt')
+        if ($a.objective -and $a.objective.kind -eq 'defense') {
+            $sum = 0; foreach ($v in $a.objective.waveTotals.Values) { $sum += [int]$v }
+            $a.objective.enemies = $sum; $a.objective.Remove('waveTotals')
+        }
     }
     # Layer 2: the checks every read runs over its own result, correcting what the evidence settles and
     # flagging what it does not (each activity's `checks`).
@@ -472,10 +609,10 @@ function ConvertFrom-PantheonEeLog {
     }
 
     return [pscustomobject]@{ startedAt = $startMs; endedAt = $lastT; build = $build; displayName = $who; inventoryRefreshes = @($refreshes); activities = @($activities); missions = @($missions); trades = @($trades)
-        parserVersion = $script:EeParserVersion; checks = $checkSummary }
+        parserVersion = $script:EeParserVersion; checks = $checkSummary; arbitration = $arbitration }
 }
 
-$script:EeParserVersion = 3          # 1: before the five layers (2026-11-24); 3: a hub reached without a level load; a saved session older than this is read again
+$script:EeParserVersion = 6          # 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
 $script:EeResultsGraceMs = 180000   # results written up to 3 minutes after leaving a mission still belong to it
 $script:EeMissionKinds = @('mission', 'open world', 'railjack', 'duviri', 'quest')
 $script:EeHubLevelRx = '/Hub/|HUB|Hub\.level|LabHub|(?i)/[A-Za-z]*Hub/'
@@ -525,7 +662,7 @@ function Repair-PantheonEeActivities {
     $list = @($Activities)
     foreach ($a in $list) { if (-not $a.Contains('checks')) { $a.checks = @() } }
     $isMission = { param($x) $script:EeMissionKinds -contains $x.kind }
-    $hasResults = { param($x) [bool]($x.outcome -or $null -ne $x.creditsReward -or $null -ne $x.standingXp -or @($x.used | Where-Object { $_ }).Count) }
+    $hasResults = { param($x) [bool]($x.outcome -or $null -ne $x.creditsReward -or $null -ne $x.standingXp -or @($x.used | Where-Object { $_ }).Count -or $null -ne (Get-PantheonEeField $x 'rewardsGiven')) }
     for ($i = 0; $i -lt $list.Count; $i++) {
         $a = $list[$i]
         if ((& $isMission $a) -or -not (& $hasResults $a)) { continue }
@@ -539,7 +676,9 @@ function Repair-PantheonEeActivities {
             if ($null -eq $target.creditsReward -and $null -ne $a.creditsReward) { $target.creditsReward = $a.creditsReward; $moved = $true }
             if ($null -eq $target.standingXp -and $null -ne $a.standingXp) { $target.standingXp = $a.standingXp; $moved = $true }
             if (-not @($target.used | Where-Object { $_ }).Count -and @($a.used | Where-Object { $_ }).Count) { $target.used = @($a.used); $moved = $true }
+            if ($null -eq (Get-PantheonEeField $target 'rewardsGiven') -and $null -ne (Get-PantheonEeField $a 'rewardsGiven')) { $target.rewardsGiven = $a.rewardsGiven; $moved = $true }
             $a.outcome = $null; $a.outcomeAt = $null; $a.creditsReward = $null; $a.standingXp = $null; $a.used = @()
+            if ($a.Contains('rewardsGiven')) { $a.rewardsGiven = $null }
             if ($moved) { Add-PantheonEeCheck $target 'results-moved' 'corrected' ('Its end-of-mission results were written while in the next place (a ' + $a.kind + '); moved back to it.') }
         } elseif (-not (Test-PantheonEeMissionEvidenceOwn $a)) {
             Add-PantheonEeCheck $a 'results-moved' 'doubt' ('End-of-mission results on a ' + $a.kind + ' with no mission before it to give them to.')
@@ -653,6 +792,27 @@ function Get-PantheonEeEvidence {
         elseif ($g['synd'].Success) { $line = "$s Sys [Info]: SyndicateXP base for mission: $($g['synd'].Value)" }
         elseif ($g['slot'].Success) { $line = "$s Sys [Info]: Weapon in slot $($g['slot'].Value) with ID $($g['wid'].Value) has gained $($g['wxp'].Value) XP" }
         elseif ($g['squad'].Success) { $line = "$s Sys [Info]: squadCount=$($g['squad'].Value)" }
+        # (s58, plan 40) objectives and end; numbers only, never the player's name (EndOfMatch writes it elsewhere).
+        elseif ($g['dwave'].Success) { $line = "$s Script [Info]: WaveDefend.lua: Defense wave: $($g['dwave'].Value)" }
+        elseif ($g['dsw'].Success) { $line = "$s Script [Info]: WaveDefend.lua: Starting wave $($g['dsw'].Value), spawning a total of $($g['dtotal'].Value) tier-0 enemies (0 simultaneous, $($g['dex'].Value)% chance of eximus)" }
+        elseif ($g['art'].Success) { $line = "$s Script [Info]: SentientArtifactMission.lua: Disruption: $($g['art'].Value) for artifact $($g['artn'].Value)" }
+        elseif ($g['artround'].Success) { $line = "$s Script [Info]: SentientArtifactMission.lua: Disruption: State change: ARTIFACT_ROUND_DONE" }
+        elseif ($g['artscore'].Success) { $line = "$s Script [Info]: SentientArtifactMission.lua: Disruption: Total score is $($g['artscore'].Value)" }
+        elseif ($g['spytotal'].Success) { $line = "$s Script [Info]: Intel.lua: Spy: Vault Status: $($g['spytotal'].Value) total, $($g['spycracked'].Value) cracked, $($g['spyfailed'].Value) failed." }
+        elseif ($g['given'].Success) { $line = "$s Script [Info]: EndOfMatch.lua: EndOfMatch.lua: GiveMissionRewards. success=$($g['given'].Value)" }
+        elseif ($g['extract'].Success) { $line = "$s Script [Info]: ExtractionTimer.lua: EOM: All players extracting" }
+        elseif ($g['smtype'].Success) { $line = "$s Game [Info]: OnStateStarted, mission type=$($g['smtype'].Value)" }
+        elseif ($g['intro'].Success) { $line = "$s Script [Info]: MissionIntro.lua: MissionName: $($g['intro'].Value)" }
+        elseif ($g['endn'].Success) { $line = "$s Script [Info]: Mission.lua: Gave reward tier $($g['endn'].Value)" + $(if ($g['endsec'].Success) { ' at ' + $g['endsec'].Value } elseif ($g['endround'].Success) { ' after Round ' + $g['endround'].Value } else { '' }) }
+        elseif ($g['rot'].Success) { $line = "$s Script [Info]: SurvivalReward.lua: RewardUtilities: Gave reward tier $($g['rot'].Value)" }
+        elseif ($g['pillars'].Success) { $line = "$s Script [Info]: ZarimanSurvivalMission.lua: Zariman Survival (Void Cascade): Pillars used increased to: $($g['pillars'].Value)" }
+        elseif ($g['relic'].Success) { $line = "$s Sys [Info]: Resloader 0x0 ($($g['relic'].Value)) starting" }
+        elseif ($g['fisround'].Success) { $line = "$s Script [Info]: ProjectionRewardChoice.lua: Got rewards" }
+        # (the account id in the reward line is replaced by zeros)
+        elseif ($g['fisreward'].Success) { $line = "$s Sys [Info]: VoidProjections: 000000000000000000000000 gets reward $($g['fisreward'].Value)" }
+        # (the player's name in the boosts line is not kept)
+        elseif ($g['arbsuit'].Success) { $line = "$s Script [Info]: Background.lua: EliteAlert: generated boosts for player: suitType=$($g['arbsuit'].Value) wepTypes=$($g['arbweps'].Value)" }
+        elseif ($g['arbnode'].Success) { $line = "$s Script [Info]: Background.lua: EliteAlertMission at $($g['arbnode'].Value) ($($g['arbname'].Value))" }
         if ($line) { [void]$sb.Append($line).Append("`n") }
     }
     return $sb.ToString()
@@ -702,7 +862,8 @@ function Save-PantheonEeSession {
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     $record = [ordered]@{ source = 'eelog'; readAt = $ReadAt; startedAt = $Session.startedAt; endedAt = $Session.endedAt; build = $Session.build; displayName = $Session.displayName
         inventoryRefreshes = @($Session.inventoryRefreshes); activities = @($Session.activities); missions = @($Session.missions); trades = @($Session.trades)
-        parserVersion = (Get-PantheonEeField $Session 'parserVersion'); checks = (Get-PantheonEeField $Session 'checks') }
+        parserVersion = (Get-PantheonEeField $Session 'parserVersion'); checks = (Get-PantheonEeField $Session 'checks')
+        arbitration = (Get-PantheonEeField $Session 'arbitration') }   # s58 (plan 40 phase 4): the Arbitration's bonus gear
     # ConvertTo-Json, not the .NET serializer: pipeline output here is wrapped in PSObject, which that one cannot write.
     Write-PantheonJsonFile -Path (Join-Path $dir ([string]$Session.startedAt + '.json')) -Json ($record | ConvertTo-Json -Depth 8 -Compress)
     $evDir = Get-PantheonEeEvidenceDir -Settings $Settings
@@ -913,6 +1074,10 @@ function ConvertTo-PantheonMissionRecord {
         alert = $Activity.alert; fixedReward = $Activity.fixedReward; maxWaves = $Activity.maxWaves; mode = $Activity.mode
         invasion = (Get-PantheonEeField $Activity 'invasion'); quest = (Get-PantheonEeField $Activity 'quest')
         joinedInProgress = [bool](Get-PantheonEeField $Activity 'joinedInProgress')   # s58: joined a squad mid-mission
+        # s58 (plan 40): what the objective came to (defense / disruption / spy), the rewards committed, extraction
+        objective = (Get-PantheonEeField $Activity 'objective'); rewardsGiven = (Get-PantheonEeField $Activity 'rewardsGiven'); extractAt = (Get-PantheonEeField $Activity 'extractAt')
+        # s58 (plan 40): endless rewards paid out with their rotations; a fissure's relics, relic rounds and own rewards
+        endless = (Get-PantheonEeField $Activity 'endless'); fissure = (Get-PantheonEeField $Activity 'fissure')
         checks = @(Get-PantheonEeField $Activity 'checks' | Where-Object { $_ })   # layer 2 (and 3, 4 at the ledger)
         squadMax = $Activity.squadMax; outcome = $Activity.outcome; outcomeAt = $Activity.outcomeAt; creditsReward = $Activity.creditsReward; standingXp = $Activity.standingXp
         used = @($Activity.used); usage = (Get-PantheonMissionUsage -Used $Activity.used)

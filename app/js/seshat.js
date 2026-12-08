@@ -191,7 +191,9 @@ function renderSeshat() {
   else {
     const run = seshatPriceRun, running = run && !run.over;
     sellParts.push(el('p', {}, spare.length + (spare.length === 1 ? ' kind' : ' kinds') + ' of Prime part that no goal needs and your keep list does not name.'
-      + (worth.priced ? ' The ' + worth.priced + ' with a price are worth about ' + ganeshaNumber(worth.total) + ' platinum together.' : '')));
+      + (worth.priced ? ' The ' + worth.priced + ' with a price are worth about ' + ganeshaNumber(worth.total) + ' platinum together.' : '')
+      // (s58, plan 39 B) each trade can carry up to six items; the inventory says how many trades are left today
+      + (account.summary && account.summary.tradesLeft != null ? ' Trades left today: ' + ganeshaNumber(account.summary.tradesLeft) + ' (as of the last inventory read; the game refills them at 00:00 UTC).' : '')));
     sellParts.push(el('div', { class: 'row-actions' },
       running ? el('button', { class: 'btn btn-secondary', type: 'button', onclick: () => { run.stop = true; } }, 'Stop')
         : el('button', { class: 'btn btn-main', type: 'button', 'data-sell-prices': '1', disabled: pricesOff || !worth.unasked ? '' : null, onclick: () => seshatGetPrices(spare) }, worth.unasked === spare.length || !worth.unasked ? 'Get prices' : 'Get the other ' + worth.unasked + (worth.unasked === 1 ? ' price' : ' prices')),

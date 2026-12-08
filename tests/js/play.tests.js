@@ -108,4 +108,82 @@
     const t = P.totals([won, lost, real]);
     return t.alerts === 2 && t.fixedItems[kuva] === 200000 && Object.keys(t.fixedItems).length === 1;
   });
-})(window.PantheonTest);
+  // s58 (plan 40): objectives from EE.log's mission scripts, made-up figures.
+  T('play: an objective reads as a short line, longer in full; other modes give nothing', () => {
+    const d = { kind: 'defense', waves: 15, enemies: 1, eximusPct: 5 };
+    const r = { kind: 'disruption', conduitsStarted: 9, conduitsHeld: 8, demolysts: 8, rounds: 2, score: 657 };
+    const s = { kind: 'spy', vaults: 3, cracked: 2, failed: 1 };
+    return P.objectiveText({ kind: 'defense', waves: 3 }) === 'Wave 3' && P.objectiveText(d) === 'Wave 15 · rotation C' &&
+      P.objectiveText(d, true, 'succeeded') === 'Wave 15 (1 enemy sent in) · rotation A (rewards: 3 A, 1 B, 1 C)' &&
+      P.objectiveText(r) === '8 of 9 conduits held, 2 rounds · rotation A' && P.objectiveText(r, true) === '8 of 9 conduits held, 2 rounds, 8 Demolysts killed, score 657 · rotation A (rewards: 2 A)' &&
+      P.objectiveText(s) === '2 of 3 vaults cracked, 1 failed' && P.objectiveText({ kind: 'spy', vaults: 1, cracked: 1, failed: 0 }) === '1 of 1 vault cracked' &&
+      P.objectiveText(null) === '' && P.objectiveText({ kind: 'survival' }) === '' && P.objectiveText({ kind: 'defense', waves: 0 }) === '';
+  });
+  T('play: objectives add up per mode (best and average wave, conduits held, vaults cracked)', () => {
+    const o = P.objectives([
+      rec({ objective: { kind: 'defense', waves: 10, enemies: 500 } }), rec({ objective: { kind: 'defense', waves: 5, enemies: 200 } }),
+      rec({ objective: { kind: 'disruption', conduitsStarted: 4, conduitsHeld: 3, demolysts: 3, rounds: 1, score: 300 } }),
+      rec({ objective: { kind: 'disruption', conduitsStarted: 8, conduitsHeld: 8, demolysts: 8, rounds: 2, score: 657 } }),
+      rec({ objective: { kind: 'spy', vaults: 3, cracked: 3, failed: 0 } }), real]);
+    return o.defense.runs === 2 && o.defense.bestWave === 10 && o.defense.avgWave === 7.5 && o.defense.enemies === 700 &&
+      o.disruption.runs === 2 && o.disruption.held === 11 && o.disruption.started === 12 && o.disruption.bestScore === 657 &&
+      o.spy.cracked === 3 && o.spy.vaults === 3 && Object.keys(P.objectives([real])).length === 0;
+  });
+  T('play: reward rotations: Defense A A B C every 3 waves then again from A, Disruption A A B then C each round', () => {
+    const d = w => P.rotations({ kind: 'defense', waves: w }, 'succeeded'), x = n => P.rotations({ kind: 'disruption', rounds: n });
+    const lost = P.rotations({ kind: 'defense', waves: 10 }, 'failed');
+    return d(2) === null && d(12).last === 'C' && d(15).last === 'A' && d(15).A === 3 && d(24).C === 2 &&
+      lost.A === 2 && lost.last === 'B' && x(0) === null && x(3).last === 'B' && x(6).C === 3 && x(6).A === 2 && P.rotations({ kind: 'spy', vaults: 3 }) === null;
+  });
+  // s58: an Arbitration pays A A B B, then C every time after (the wiki); its Disruption keeps the normal order.
+  T('play: Arbitration rotations: Defense A A B B then C; an Arbitration is known by its reward deck', () => {
+    const d = w => P.rotations({ kind: 'defense', waves: w }, 'succeeded', null, true);
+    const arbRec = { rewardDeck: '/Lotus/Types/Game/MissionDecks/EliteAlertMissionRewards/EliteAlertMissionRewards' };
+    const txt = P.objectiveText({ kind: 'defense', waves: 15 }, true, 'succeeded', { arbitration: true });
+    return d(12).last === 'B' && d(12).B === 2 && d(15).last === 'C' && d(24).C === 4 && d(24).A === 2 &&
+      P.rotations({ kind: 'disruption', rounds: 6 }, 'succeeded', null, true).A === 2 &&
+      txt === 'Wave 15 · rotation C (rewards: 2 A, 2 B, 1 C)' &&
+      P.isArbitration(arbRec) && P.isArbitration({ mode: 'Arbitration' }) && !P.isArbitration({ rewardDeck: '/Lotus/Types/Game/MissionDecks/Other' }) && !P.isArbitration(null);
+  });
+  // s58: Disruption's reward per round goes by the round and the conduits held in it (the wiki's table).
+  T('play: Disruption rotations follow the round and the conduits held in it; old records keep the plain count', () => {
+    const x = held => P.rotations({ kind: 'disruption', rounds: held.length, heldByRound: held }, 'succeeded');
+    const four = x([4, 4, 4, 4, 4]), mixed = x([3, 4, 3]), none = x([0]);
+    const txt = P.objectiveText({ kind: 'disruption', conduitsStarted: 12, conduitsHeld: 11, conduitsLost: 1, rounds: 3, heldByRound: [4, 3, 4] }, true, 'succeeded');
+    return four.B === 2 && four.C === 3 && four.A === 0 && four.last === 'C' &&
+      mixed.A === 1 && mixed.B === 2 && mixed.last === 'B' && none === null && x([1, 1, 1, 1]).last === 'B' &&
+      txt === '11 of 12 conduits held (1 lost), 3 rounds · rotation C (rewards: 2 B, 1 C)' &&
+      P.rotations({ kind: 'disruption', rounds: 3 }).last === 'B';
+  });
+  T('play: objectives are kept apart by squad size, solo first', () => {
+    const g = P.objectivesBySquad([
+      rec({ squadMax: 4, objective: { kind: 'defense', waves: 20 } }), rec({ squadMax: 1, objective: { kind: 'defense', waves: 10 } }),
+      rec({ objective: { kind: 'spy', vaults: 3, cracked: 3, failed: 0 } }), rec({ squadMax: 2 }), real]);
+    return g.length === 2 && g[0].label === 'Solo' && g[0].obj.defense.bestWave === 10 && g[0].obj.spy.runs === 1 &&
+      g[1].label === 'Squad of 4' && g[1].obj.defense.bestWave === 20 && !g[1].obj.spy;
+  });
+  // s58 (plan 40): endless rewards as the log writes them, Void Cascade, a fissure, a lost conduit. Made-up figures.
+  T('play: endless rewards count their written rotations; Void Cascade pillars; fissure relics and rewards in full', () => {
+    const e = { rewards: 5, rotations: ['A', 'A', 'B', 'C', 'A'], lastAtSec: 881, rounds: null };
+    const names = { '/Lotus/Types/Game/Projections/T2VoidProjectionMadeUpABronze': 'Meso Z1 Relic', '/Lotus/StoreItems/Types/Recipes/MadeUpPart': 'Made-Up Prime Barrel' };
+    const name = id => names[id] || '';
+    const f = { relics: ['/Lotus/Types/Game/Projections/T2VoidProjectionMadeUpAPlatinum', '/Lotus/Types/Game/Projections/T1VoidProjectionOtherDSilver'], rounds: 2, rewards: ['/Lotus/StoreItems/Types/Recipes/MadeUpPart'] };
+    const cas = P.objectiveText({ kind: 'cascade', pillars: 22 }, false, 'succeeded', { endless: e });
+    const sur = P.objectiveText(null, true, 'succeeded', { endless: { rewards: 2, rotations: ['A', 'A'], lastAtSec: 600 } });
+    const arm = P.objectiveText(null, false, 'succeeded', { endless: { rewards: 4, rotations: ['A', 'A', 'B', 'C'], rounds: 4 } });
+    const fis = P.objectiveText({ kind: 'cascade', pillars: 3 }, true, 'succeeded', { fissure: f, name });
+    const lost = P.objectiveText({ kind: 'disruption', conduitsStarted: 12, conduitsHeld: 11, conduitsLost: 1, rounds: 3 }, true);
+    const r = P.rotations({ kind: 'defense', waves: 30 }, 'succeeded', e);
+    return cas === '5 rewards, 22 pillars used · rotation A' && sur === '2 rewards, the last at 10 min · rotation A (rewards: 2 A)' &&
+      arm === '4 rewards in 4 rounds · rotation C' && r.A === 3 && r.last === 'A' &&
+      fis === '3 pillars used. Void Fissure: 2 relic rounds; relics in the squad: Meso Z1 Relic (Radiant), Lith relic (Exceptional); your relic\'s rewards: Made-Up Prime Barrel' &&
+      lost === '11 of 12 conduits held (1 lost), 3 rounds · rotation B (rewards: 2 A, 1 B)' &&
+      P.objectiveText(null, false, 'succeeded', { endless: { rewards: 0, rotations: [] } }) === '';
+  });
+  T('play: endless rewards and Void Cascade add up per mission type', () => {
+    const o = P.objectives([rec({ missionType: 'MT_SURVIVAL', endless: { rewards: 2, rotations: ['A', 'A'] } }), rec({ missionType: 'MT_SURVIVAL', endless: { rewards: 4, rotations: [] } }),
+      rec({ missionType: 'MT_VOID_CASCADE', objective: { kind: 'cascade', pillars: 22 }, endless: { rewards: 5, rotations: [] } }), rec({ missionType: 'MT_VOID_CASCADE', objective: { kind: 'cascade', pillars: 9 } })]);
+    const g = P.objectivesBySquad([rec({ squadMax: 3, missionType: 'MT_EXCAVATE', endless: { rewards: 1, rotations: ['A'] } })]);
+    return o.endless.MT_SURVIVAL.runs === 2 && o.endless.MT_SURVIVAL.rewards === 6 && o.endless.MT_SURVIVAL.bestRewards === 4 &&
+      o.cascade.runs === 2 && o.cascade.bestPillars === 22 && o.endless.MT_VOID_CASCADE.rewards === 5 && g.length === 1 && g[0].label === 'Squad of 3' && g[0].obj.endless.MT_EXCAVATE.runs === 1;
+  });})(window.PantheonTest);

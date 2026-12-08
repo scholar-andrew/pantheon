@@ -95,6 +95,9 @@ function worldTabsOptions(world, now) {
     nodeFaction: safe(worldTabsFaction), nodeMission: safe(worldTabsMission),
     nodeLevel: c => { try { return worldTabsLevel(c); } catch (e) { return null; } },
     schedule: worldTabsState.schedule || null,
+    // (s58, plan 40 phase 4) The Arbitration's bonus gear, from the newest EE.log session that wrote it.
+    arbitrationBonus: (() => { const ss = (typeof accountPlay !== 'undefined' && accountPlay && Array.isArray(accountPlay.sessions)) ? accountPlay.sessions : [];
+      const s = ss.find(x => x && x.arbitration && x.arbitration.node); return s ? s.arbitration : null; })(),
     extras: worldTabsExtrasOn() ? worldTabsState.extras || null : null,
     itemName: safe(id => typeof kairosItemName === 'function' ? kairosItemName(id) : ''),
     syndicateName: safe(tag => typeof PantheonAccount !== 'undefined' ? PantheonAccount.syndicateName(tag) : ''),

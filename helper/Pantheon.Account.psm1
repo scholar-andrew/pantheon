@@ -48,7 +48,22 @@ $script:KeptFields = @(
     'DailyAffiliation', 'DailyAffiliationPvp', 'DailyAffiliationLibrary', 'DailyAffiliationCetus', 'DailyAffiliationQuills',
     'DailyAffiliationSolaris', 'DailyAffiliationVentkids', 'DailyAffiliationVox', 'DailyAffiliationEntrati',
     'DailyAffiliationNecraloid', 'DailyAffiliationZariman', 'DailyAffiliationKahl', 'DailyAffiliationCavia', 'DailyAffiliationHex',
-    'LibraryAvailableDailyTaskInfo', 'EntratiLabConquestUnlocked', 'EchoesHexConquestUnlocked')
+    'LibraryAvailableDailyTaskInfo', 'EntratiLabConquestUnlocked', 'EchoesHexConquestUnlocked',
+    # (s58, plan 39 B) Trades left today (Seshat, Ebisu), the pledged syndicate (Ebisu) and the slot bins: free
+    # slots (Slots) and slots bought (Extra) per kind (Muninn; Ganesha warns when a goal needs a slot that is not free).
+    'TradesRemaining', 'SupportedSyndicate',
+    'SuitBin', 'WeaponBin', 'SentinelBin', 'SpaceSuitBin', 'SpaceWeaponBin', 'MechBin', 'OperatorAmpBin',
+    'CrewShipSalvageBin', 'CrewMemberBin', 'PveBonusLoadoutBin',
+    # (s58, plan 39 C) Adversaries for Lachesis' history (the Codex's Adversaries list): each Lich, Sister and Coda met
+    # (progenitor, birthplace, rank, vanquished or converted, traded; previous owners and encounters are only counts,
+    # no names), the Requiem relics held, the death marks on the player and the weapons left on abandoned adversaries.
+    'NemesisHistory', 'KuvaKeys', 'DeathMarks', 'NemesisAbandonedRewards',
+    # (s58, plan 39 C) Lugh's progress lines: collectible series scanned (CollectibleType, Count, ReqScans), Simaris'
+    # research targets, the bounties done (CompletedJobs, CompletedJobChains), the faction scores and Handler points [?].
+    'CollectibleSeries', 'LibraryPersonalProgress', 'CompletedJobs', 'CompletedJobChains', 'FactionScores', 'HandlerPoints',
+    # (s58, plan 39 D) The market wishlist (store paths, offered as goals in Ganesha), the Railjack crew (role, skills
+    # spent per kind), Duviri's run count, and the Specters' loadouts.
+    'Wishlist', 'CrewMembers', 'DuviriInfo', 'SpectreLoadouts')
 
 # Gear lists whose items carry XP; their per-item XP goes into the summary as xp|<item id> (P2).
 $script:XpLists = @('Suits', 'LongGuns', 'Pistols', 'Melee', 'SpecialItems', 'SpaceSuits', 'SpaceGuns', 'SpaceMelee', 'MechSuits',

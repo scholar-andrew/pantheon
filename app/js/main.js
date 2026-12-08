@@ -1227,6 +1227,12 @@ function renderMuninn() {
     fig('Focus school', s.focus.active || 'none')));
   if (C1 && s.focus.points.length) tab.overview.push(el('section', { class: 'section' }, el('h2', {}, 'Focus'),
     C1.bars(s.focus.points.map(p => ({ label: p.school + (p.school === s.focus.active ? ' (active)' : ''), value: p.points, text: p.points.toLocaleString() + ' points' })), { label: 'Focus points by school' })));
+  // (s58, plan 39 B) Free slots per kind, from the inventory's slot bins; a full kind is marked, since a goal that
+  // ends in one needs a slot first (Ganesha's path says so too).
+  if (Array.isArray(s.slots) && s.slots.length) tab.overview.push(el('section', { class: 'section' }, el('h2', {}, 'Slots'),
+    el('ul', { class: 'plain' }, ...s.slots.map(b => el('li', {}, el('b', {}, b.label + ': '),
+      (b.held != null ? b.held.toLocaleString() + ' held, ' : '') + (b.free > 0 ? b.free.toLocaleString() + ' free' : 'full, no slot free' + (b.price ? ' (the market sells ' + (b.price.slots === 1 ? 'one' : b.price.slots) + ' for ' + b.price.platinum + ' platinum)' : '')) + (b.bought ? ' (' + b.bought.toLocaleString() + ' bought or given)' : '')))),
+    el('p', { class: 'dim' }, 'As of the last inventory read. A goal that ends in a kind that is full needs a slot first.')));
   const groupRows = [...new Set(account.arsenal.map(a => a.group))].map(g => { const inG = account.arsenal.filter(a => a.group === g); return { label: g, parts: [{ label: 'Mastered', value: inG.filter(a => a.mastered).length }, { label: 'Not yet mastered', value: inG.filter(a => !a.mastered).length }] }; });
   if (C1 && groupRows.length) tab.overview.push(el('section', { class: 'section' }, el('h2', {}, 'What you own'), C1.stackedBars(groupRows, { label: 'What you own, by kind, mastered and not' }),
     el('p', { class: 'dim' }, 'Every piece of gear you own, by kind. The Arsenal tab shows each one.')));
@@ -1329,6 +1335,8 @@ function renderMuninn() {
     { id: 'foundry', label: 'Foundry', draw: () => typeof foundryScreen === 'function' ? [foundryScreen(() => show('muninn'))] : [] },
     { id: 'relics', label: 'Void Relics', draw: () => typeof relicScreen === 'function' ? [relicScreen(() => show('muninn'))] : [] },
     { id: 'nightwave', label: 'Nightwave', draw: () => typeof nightwaveScreen === 'function' ? [nightwaveScreen(() => show('muninn'))] : [] },
+    // (s58, plan 39 D) The game's Dark Refractory: The Descendia's tower and The Perita Rebellion (app/js/refractory.js).
+    { id: 'refractory', label: 'Dark Refractory', draw: () => typeof refractoryScreen === 'function' ? [refractoryScreen(() => show('muninn'))] : [] },
     { id: 'helminth', label: 'Helminth and Focus', draw: () => tab.helminth },
     { id: 'standing', label: 'Standing and Intrinsics', draw: () => tab.standing }
   ]));
@@ -1855,11 +1863,14 @@ function renderLachesis() {
   const lastRows = [
     ['Where', missionPlace(last)], ['Type', (missionTypeLabel(last.missionType) || '—') + ' · ' + spTag(last) + (last.invasion ? '' : ruleSetTag(last)) + (last.maxWaves ? ' · up to ' + last.maxWaves + ' rounds' : '') + (missionKindText(last, invLedger) ? ' · ' + missionKindText(last, invLedger) : '')],
     ['When', formatLocal(last.startedAt)], ['How long', spanLabel(last.durationMs) + (last.inMissionMs ? ' (' + spanLabel(last.inMissionMs) + ' in the mission)' : '')],
-    ['Outcome', last.outcome || 'not finished'], ['Squad', P.isSolo(last) ? 'Solo' : 'Up to ' + last.squadMax + ' players'],
+    ['Outcome', (last.outcome || 'not finished') + (last.extractAt && last.startedAt && last.extractAt > last.startedAt ? ' · extracted after ' + spanLabel(last.extractAt - last.startedAt) : '')], ['Squad', P.isSolo(last) ? 'Solo' : 'Up to ' + last.squadMax + ' players'],
     ['Loadout', presetText(last)],
     ['Reward', [last.outcome === 'succeeded' ? fixedRewardText(last) : '', last.creditsReward ? last.creditsReward.toLocaleString() + ' credits' : '', last.standingXp ? last.standingXp.toLocaleString() + ' standing' : ''].filter(Boolean).join(' · ') || '—'],
     ['Enemies', factionLabel(last.faction) + (last.enemyLevels && last.enemyLevels.min != null ? ' · level ' + last.enemyLevels.min + '–' + last.enemyLevels.max : '')]
   ];
+  // (s58, plan 40) What the objective came to (Defense waves, Disruption conduits, Spy vaults), from EE.log.
+  const lastObjective = P.objectiveText(last.objective, true, last.outcome, missionObjectiveExtra(last));
+  if (lastObjective) lastRows.splice(5, 0, ['Objective', lastObjective]);
   const lastCh = changeLines(last.changes, 20);
   const lastBoost = missionBoostCell(last, 'full');   // (s57) whether the haul was boosted, and by what
   if (lastBoost) lastRows.push(['Boosted', lastBoost]);
@@ -1999,7 +2010,21 @@ function renderLachesis() {
   // (Redesign, s57) Each type as a bar of normal and Steel Path missions; the table (solo / squad, succeeded, time) under a box.
   const typeRows = P.byType(ms);
   const typeChart = typeof PantheonCharts !== 'undefined' && typeRows.length ? PantheonCharts.stackedBars(typeRows.slice(0, 15).map(r => ({ label: missionTypeLabel(r.type) || r.type, parts: [{ label: 'Normal', value: r.normal }, { label: 'Steel Path', value: r.steelPath }] })), { label: 'Missions by type' }) : null;
-  parts.push(el('section', { class: 'card section' }, el('h2', {}, 'By mission type'), typeChart, typeChart ? plainDetails('lachesis.typeTable', 'As a table, with solo, squad, succeeded and average time', el('div', { class: 'table-wrap' }, bt)) : el('div', { class: 'table-wrap' }, bt)));
+  // (s58, plan 40) Objectives per mode, from EE.log's mission scripts (missions read before 0.1.25 have none).
+  // Kept apart by squad size (the owner's choice, s58): bigger squads face more enemies.
+  const runs = n => n + ' run' + (n === 1 ? '' : 's');
+  const objGroups = P.objectivesBySquad(ms).map(g => {
+    const obj = g.obj, objLines = [];
+    if (obj.defense) objLines.push('Defense: best wave ' + obj.defense.bestWave + ', ' + obj.defense.avgWave + ' on average over ' + runs(obj.defense.runs));
+    if (obj.disruption) objLines.push('Disruption: ' + obj.disruption.held + ' of ' + obj.disruption.started + ' conduits held (' + Math.round(100 * obj.disruption.held / Math.max(1, obj.disruption.started)) + '%) over ' + runs(obj.disruption.runs) + (obj.disruption.bestScore != null ? ', best score ' + obj.disruption.bestScore : ''));
+    if (obj.cascade) objLines.push('Void Cascade: best ' + obj.cascade.bestPillars + ' pillars used over ' + runs(obj.cascade.runs));
+    for (const [type, e] of Object.entries(obj.endless || {})) objLines.push((missionTypeLabel(type) || type) + ': ' + e.rewards + ' rewards over ' + runs(e.runs) + ', best ' + e.bestRewards + ' in one run');
+    if (obj.spy) objLines.push('Spy: ' + obj.spy.cracked + ' of ' + obj.spy.vaults + ' vaults cracked' + (obj.spy.failed ? ', ' + obj.spy.failed + ' failed' : '') + ' over ' + runs(obj.spy.runs));
+    return el('div', {}, el('h4', {}, g.label), el('ul', { class: 'plain' }, ...objLines.map(t => el('li', {}, t))));
+  });
+  const objBox = objGroups.length ? el('div', {}, el('h3', {}, 'Objectives'), ...objGroups,
+    el('p', { class: 'dim' }, 'From the game\'s log, on missions you hosted, kept apart by squad size since bigger squads face more enemies. Missions read before this version have none.')) : null;
+  parts.push(el('section', { class: 'card section' }, el('h2', {}, 'By mission type'), typeChart, typeChart ? plainDetails('lachesis.typeTable', 'As a table, with solo, squad, succeeded and average time', el('div', { class: 'table-wrap' }, bt)) : el('div', { class: 'table-wrap' }, bt), objBox));
 
   // Usage
   const ut = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Item'), el('th', {}, 'Slot'), el('th', {}, 'Missions'), el('th', {}, 'XP from own use'), el('th', {}, 'XP in all')));
@@ -2025,19 +2050,22 @@ function renderLachesis() {
   }
 
   // Mission list
-  const mt = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'Where'), el('th', {}, 'Type'), el('th', {}, 'Mode'), el('th', {}, 'Squad'), el('th', {}, 'Time'), el('th', {}, 'Outcome'), el('th', {}, 'Credits'), el('th', {}, 'Earned'), el('th', {}, 'Boosted')));
+  const mt = el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'Where'), el('th', {}, 'Type'), el('th', {}, 'Mode'), el('th', {}, 'Squad'), el('th', {}, 'Time'), el('th', {}, 'Outcome'), el('th', {}, 'Objective'), el('th', {}, 'Credits'), el('th', {}, 'Earned'), el('th', {}, 'Boosted')));
   for (const m of ms.slice(0, 100)) mt.append(el('tr', {}, el('td', {}, formatLocal(m.startedAt)), el('td', {}, missionPlace(m)), el('td', {}, missionTypeLabel(m.missionType)),
-    el('td', {}, spTag(m)), el('td', {}, P.isSolo(m) ? 'Solo' : String(m.squadMax)), el('td', {}, spanLabel(m.durationMs)), el('td', {}, m.outcome || '—'), el('td', {}, m.creditsReward ? m.creditsReward.toLocaleString() : '—'),
+    el('td', {}, spTag(m)), el('td', {}, P.isSolo(m) ? 'Solo' : String(m.squadMax)), el('td', {}, spanLabel(m.durationMs)), el('td', {}, m.outcome || '—'), el('td', { title: P.objectiveText(m.objective, true, m.outcome, missionObjectiveExtra(m)) }, P.objectiveText(m.objective, false, m.outcome, missionObjectiveExtra(m)) || '—'), el('td', {}, m.creditsReward ? m.creditsReward.toLocaleString() : '—'),
     el('td', {}, m.confidence === 'full' ? (changeLines(m.changes, 3).gainedText || 'nothing') : m.confidence === 'shared-window' ? 'together with ' + ((m.windowMissions || 2) - 1) + ' other mission' + ((m.windowMissions || 2) > 2 ? 's' : '') : '—'),
     el('td', {}, missionBoostCell(m, 'icons') || '—')));
   parts.push(el('section', { class: 'card section' }, el('h2', {}, 'Missions' +(ms.length > 100 ? ' (newest 100 of ' + ms.length + ')' : '')), el('div', { class: 'table-wrap' }, mt)));
+  // Plan 39 (s58): the adversaries met, like the game's Codex list.
+  if (typeof adversariesSection === 'function') parts.push(adversariesSection());
   // Plan 22 (s48): the nine cards under five sub-tabs; the filters stay above them.
   return typeof sectionsToTabs === 'function' ? sectionsToTabs('lachesis', parts, [
     { id: 'last', label: 'Last mission', titles: ['Last mission'] },
     { id: 'rewards', label: 'Rewards', titles: ['Summary', 'Rewards', 'How sure are these rewards?'] },
     { id: 'types', label: 'By mission type', titles: ['By mission type', /^Missions/], count: ms.length || null },
     { id: 'loadouts', label: 'Loadouts', titles: ['What you used most', 'Loadouts per mission type'] },
-    { id: 'explore', label: 'Explore', titles: ['Explore your missions'] }]) : parts;
+    { id: 'explore', label: 'Explore', titles: ['Explore your missions'] },
+    { id: 'adversaries', label: 'Adversaries', titles: ['Adversaries'], count: (account && account.adversaries && account.adversaries.length) || null }]) : parts;
 }
 
 // A Warframe's health, shields, armour, energy and sprint speed (plan 20 step 2a, s41) as one line of game numbers.
@@ -2982,3 +3010,10 @@ setInterval(refreshStatus, 60000);
 setInterval(refreshData, 60000);
 refreshAccounts();
 setInterval(refreshAccounts, 10000);
+
+// (s58, plan 40) The parts of a mission record that go with its objective text (PantheonPlay.objectiveText): endless
+// rewards with their rotations, a Void Fissure's relics and rewards, and names for game paths.
+function missionObjectiveExtra(m) {
+  return { endless: (m && m.endless) || null, fissure: (m && m.fissure) || null, arbitration: PantheonPlay.isArbitration(m),
+    name: id => { try { return typeof kairosItemName === 'function' ? kairosItemName(id) : ''; } catch (e) { return ''; } } };
+}

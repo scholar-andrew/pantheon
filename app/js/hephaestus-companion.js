@@ -510,3 +510,20 @@ function companionForgeList() { return companionBench.list(); }
 function companionForgeFromConfig(idx, c, cfg, from, weapon) { return companionBench.fromConfig(idx, c, cfg, from, weapon); }
 function renderCompanionForge() { return companionBench.render(); }
 function renderVehicleForge() { return vehicleBench.render(); }
+
+// (s58, plan 39 C) Your Kubrows and Kavats with their genetics, as the account keeps them. The names you gave them
+// are not kept by Pantheon.
+function beastsSection() {
+  const list = (account && account.beasts) || [];
+  if (!list.length) return null;
+  const traits = t => [t.personality, t.body, t.pattern].filter(Boolean).join(', ') || '-';
+  const state = b => [b.puppy ? 'a pup' + (b.puppyDaysLeft ? ' (' + b.puppyDaysLeft + (b.puppyDaysLeft === 1 ? ' day' : ' days') + ' to grow)' : '') : null,
+    b.inStasis ? 'in stasis' : null, b.collar ? 'has a collar' : null, b.infested ? 'infested' : null].filter(Boolean).join(', ') || 'awake';
+  return el('section', { class: 'section' }, el('h2', {}, 'Your Kubrows and Kavats (' + list.length + ')'),
+    el('div', { class: 'table-wrap' }, el('table', { class: 'data' },
+      el('tr', {}, el('th', {}, 'Kind'), el('th', {}, 'Sex'), el('th', {}, 'Size'), el('th', {}, 'Shown traits'), el('th', {}, 'Hidden traits'), el('th', {}, 'Imprints left'), el('th', {}, 'Now'), el('th', {}, 'Hatched')),
+      ...list.map(b => el('tr', {}, el('td', {}, b.kind || '-'), el('td', {}, b.male ? 'Male' : 'Female'), el('td', {}, b.size == null ? '-' : Math.round(b.size * 100) + '%'),
+        el('td', {}, traits(b.dominant || {})), el('td', {}, traits(b.recessive || {})), el('td', {}, b.imprintsLeft == null ? '-' : String(b.imprintsLeft)), el('td', {}, state(b)),
+        el('td', {}, b.hatchedAt ? new Date(b.hatchedAt).toLocaleDateString() : '-'))))),
+    el('p', { class: 'dim' }, 'Shown traits are what the pet looks like and how it behaves; hidden ones can pass to an imprint\'s offspring. A pet in stasis does not lose loyalty.'));
+}

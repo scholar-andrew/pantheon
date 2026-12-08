@@ -143,6 +143,18 @@
       !by(W.tabs(world, NOW + 2 * DAY, Object.assign({}, more)), 'incursions') && W.nextChange(withAcc, NOW) === NOW + 18 * MIN;
   });
 
+  // (s58, plan 40 phase 4) The bonus gear the game's log wrote, on the arbitration it was written for. Made-up paths.
+  T('the arbitration shows the bonus Warframe and weapons from the game log, only on its own node and hour', () => {
+    const HOUR0 = NOW - 20 * MIN;
+    const schedule = { arbitrations: [{ from: HOUR0, to: HOUR0 + HOUR, node: 'SolNode5' }, { from: HOUR0 + HOUR, to: HOUR0 + 2 * HOUR, node: 'SolNode9' }] };
+    const names = { '/Lotus/Powersuits/MadeUp/MadeUp': 'Madeup', '/Lotus/Weapons/MadeUp/Gun': 'Made Gun' };
+    const itemName = id => names[id] || '';
+    const bonus = { at: HOUR0 + 5 * MIN, node: 'SolNode5', place: 'Saturn - Rhea', suit: '/Lotus/Powersuits/MadeUp/MadeUp', weapons: ['/Lotus/Weapons/MadeUp/Gun', '/Lotus/Weapons/MadeUp/Unnamed'] };
+    const run = b => by(W.tabs(world, NOW, Object.assign({}, opts, { schedule, itemName, arbitrationBonus: b })), 'alerts').rows;
+    const on = run(bonus), old = run(Object.assign({}, bonus, { at: HOUR0 - 2 * HOUR })), other = run(Object.assign({}, bonus, { node: 'SolNode9' }));
+    return /your bonus: Madeup, Made Gun, Unnamed \(from the game log; each player gets their own\)/.test(on[0].detail) && !/bonus/.test(on[1].detail) &&
+      !/bonus/.test(old[0].detail) && !/bonus/.test(other[0].detail) && !/bonus/.test(run(null)[0].detail);
+  });
   T('incursions are ticked from the mission history: a Steel Path success on the node inside the day, held against the account\'s count', () => {
     const DAY0 = NOW - 5 * HOUR;
     const schedule = { arbitrations: [], incursions: { from: DAY0, to: DAY0 + DAY, nodes: ['SolNode2', 'SolNode5', 'SolNode6', 'SolNode7', 'SolNode1', 'SolNode9'] } };
@@ -187,7 +199,11 @@
     const K = window.PantheonKairos, n = c => K.missionType(c);
     return n('MT_INTEL') === 'Spy' && n('MT_TERRITORY') === 'Interception' && n('MT_RETRIEVAL') === 'Hijack' && n('MT_EVACUATION') === 'Defection' && n('MT_ARTIFACT') === 'Disruption'
       && n('MT_EXTERMINATION') === 'Exterminate' && n('MT_ENDLESS_CAPTURE') === 'Legacyte Harvest' && n('MT_VOID_CASCADE') === 'Void Cascade' && n('MT_SURVIVAL') === 'Survival'
-      && n('MT_MOBILE_DEFENSE') === 'Mobile Defense' && n('MT_HELL_SCRUB') === 'Hell Scrub';
+      && n('MT_MOBILE_DEFENSE') === 'Mobile Defense' && n('MT_HELL_SCRUB') === 'Hell Scrub'
+      // s58 (mission review): Arena, and the codes that read as their code before
+      && n('MT_ARENA') === 'Arena' && n('MT_ARMAGEDDON') === 'Void Armageddon' && n('MT_COUNTER_INTEL') === 'Deception'
+      && n('MT_ENDLESS_EXTERMINATION') === 'Sanctuary Onslaught' && n('MT_VAULTS') === 'Netracells'
+      && n('MT_TAU_WAR') === 'The Perita Rebellion' && n('MT_SALVAGE') === 'Ayatan Treasure Hunt';
   });
   T('factions, Sortie bosses and Sortie conditions read as the game names them; FC_MITW is The Murmur (the owner); a new code reads as written', () => {
     const K = window.PantheonKairos;

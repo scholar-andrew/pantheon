@@ -30,7 +30,7 @@ Every place Pantheon gets Warframe information from, which part reads it, what i
 ## 1. DE public export
 
 - Downloaded by the helper from DE's content servers into the data folder, one folder per game build, with checks. Mimir shows each file and runs the update.
-- Files used: `ExportWarframes`, `ExportWeapons`, `ExportSentinels`, `ExportUpgrades` (mods), `ExportRelicArcane`, `ExportRecipes`, `ExportResources`, `ExportGear`, `ExportKeys` (quests), `ExportRegions` (star chart), `ExportSortieRewards`.
+- Files used: `ExportWarframes`, `ExportWeapons`, `ExportSentinels`, `ExportUpgrades` (mods), `ExportRelicArcane`, `ExportRecipes`, `ExportResources`, `ExportGear`, `ExportKeys` (quests), `ExportRegions` (star chart), `ExportSortieRewards`; and, where the update works without them, `ExportNightwave` (the season's acts), `ExportCustoms` and `ExportDrones` (names of skins, helmets and extractors), `ExportFlavour` (names of glyphs, palettes, UI backgrounds and other cosmetics) and `ExportFusionBundles` (each Endo stack's Endo value).
 - The page builds one catalogue from them (`app/js/engine/gamedata.js`); `catalogueById` maps a game id to its row.
 - What it does not carry, and where Pantheon gets it instead: Market prices and dojo research (source 5), shop wares (source 6), a weapon's slot polarities and punch through (source 5), which attack a damage type belongs to (source 5), drop locations (sources 2 and 3).
 

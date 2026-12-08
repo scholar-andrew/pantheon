@@ -1,5 +1,55 @@
 # Version history
 
+## 0.1.25 (not released yet)
+- Lachesis shows what each Defense, Disruption and Spy mission's objective came to: the wave reached and the
+  enemies sent in, the conduits held (with rounds, Demolysts killed and the score), or the vaults cracked and
+  failed; on the last mission, in a column of its own in the Missions list, and per mode (best and average wave, the share of conduits
+  held, vaults cracked), with solo runs and each squad size kept apart. Defense and Disruption also show
+  the reward rotation reached (A, B or C) and, in full, how many rewards of each. Read from the game's log
+  on missions you host.
+- The same for Survival, Excavation, Void Cascade (with the pillars used), Void Armageddon (with its rounds)
+  and Alchemy: the rewards paid and each one's rotation, as the game's log writes them. Defense rotations now
+  come every 3 waves, as the game gives them (two reward screens in a 6-wave run). Disruption counts lost
+  conduits. A Void Fissure run lists the relic rounds, the squad's relics with their refinement and what your
+  relic gave. The Alerts tab shows your bonus Warframe and weapons for the Arbitration, read from the game's
+  log (each player gets their own). An Arbitration's Defense rewards go A, A, B, B, then C every time after.
+  Disruption's reward each round now goes by the round and how many of its four conduits were held, as the
+  game gives it (round 1 with all four held is B; from round 4 on, three or four held is C).
+  Mission types the game names by code now read as the game does: Arena (it said Rathuum), Void Armageddon,
+  Deception, Sanctuary Onslaught and Netracells.
+- Muninn shows your slots per kind (held, free, bought), and a Ganesha goal whose kind has no free slot starts
+  with freeing or buying one. Seshat and Ebisu show the trades left today; Ebisu also names the syndicate you
+  are pledged to; Lugh shows unspent Railjack and Drifter intrinsic points and which next ranks they pay for.
+  A full Warframe or weapon bin says what the market sells a slot for. Ebisu marks the pledged syndicate's card,
+  and a card shows a free rank gift not taken yet or a Relay syndicate not initiated. Hephaestus's loadout
+  side panel shows the config slots bought for an item and, for a weapon with a second mode, the other mode.
+  These need one new inventory read after updating.
+- Cosmetics (glyphs, palettes, UI backgrounds, skins and other store cosmetics) are named from DE's game
+  data instead of showing their internal ids, and Endo stacks given as rewards are named by their Endo value
+  ("400 Endo"). Both come from two more game data files, fetched with the next game data update.
+- The last mission also shows how long it took to reach extraction. Mission tracking notes when the game
+  committed the rewards, and takes the mission type and name from two more lines of the log when the usual
+  ones are missing.
+- Muninn has a Dark Refractory tab drawn like the game's: the Refractory with its two portals, The Descendia
+  tower with this week's 21 Infernums (each one's mission, its Penance, the boss on the last), the rewards on
+  their medallions with which you have claimed, the four starting points with what unlocks each, and the
+  Normal or Steel Path switch; and The Perita Rebellion's three Recall memories with how often you ran each,
+  the Focus bar with each school's Tauron Strike and Initiative bonus, and the Steel Path toggle. The tower
+  comes from the world state; the rewards show once your account is read after you open The Descendia.
+- The Perita Rebellion's missions read by name: "The Perita Rebellion" and, for its treasure hunt memory,
+  "Ayatan Treasure Hunt".
+- Lachesis has an Adversaries tab like the game's Codex list: your Kuva Liches, Sisters of Parvos and
+  Technocyte Codas by kind, with a search box; each one's status, the Warframe that made it, its element,
+  where it was born, when you met it, its rank and earlier owners. Each tile shows the game's own sigil for the
+  kind, tinted by the element as the Codex does (a Coda, which has none, keeps a drawn crest). Their names stay in the game's Codex
+  (Pantheon cannot read the tables the game names them from). Below: Requiem relics held, death marks on you,
+  and weapons left with adversaries you gave up.
+- Lugh has a Records tab: collections scanned, Simaris research, bounties finished by place and job chains,
+  your Railjack crew's skills, Duviri runs and your Specters' gear. Hephaestus's companion page lists your
+  Kubrows and Kavats with their traits (shown and hidden), size, imprints left and whether they are in stasis.
+- Ganesha offers the things on your in-game Market wishlist as goals; none becomes a goal until you pick it.
+- These need one new inventory read after updating.
+
 ## 0.1.24
 - Trades read from the game's log (mission tracking) are more exact: copies of one item listed on several lines
   are added up, credits count as credits rather than an item, a mod's or arcane's rank is shown apart from its

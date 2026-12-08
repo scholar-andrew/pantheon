@@ -138,7 +138,18 @@ function renderGanesha() {
       } }, 'Set as a goal')))));
   };
   box.addEventListener('input', () => { ganeshaSearch = box.value; drawResults(); });
-  const addSection = el('section', { class: 'section' }, el('h2', {}, 'Add a goal'), box, results);
+  // (s58, plan 39 D) The things on your in-game Market wishlist, offered as goals: none becomes a goal until you pick it.
+  const goalIds = new Set(ganeshaGoals.map(g => g.item));
+  const wished = ((account && account.wishlist) || []).map(w => PantheonGoals.plainId(w.id)).filter((id, i, a) => a.indexOf(id) === i && !goalIds.has(id));
+  const wishBox = wished.length ? el('div', { class: 'goal-wish' }, el('h3', {}, 'From your Market wishlist (' + wished.length + ')'),
+    el('p', { class: 'dim' }, 'The things you marked in the game\'s Market. Pantheon does not set them as goals by itself: pick the ones you want.'),
+    el('ul', { class: 'goal-hits' }, ...wished.slice(0, 40).map(id => el('li', {}, pic(id, 's', ''), ' ', ganeshaName(id) + ' ',
+      el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Set ' + ganeshaName(id) + ' as a goal', onclick: async () => {
+        try { await postJson('/api/goals/save', { id: ganeshaNewId(), item: id, count: 1 }); ganeshaMessage = ganeshaName(id) + ' is now a goal.'; await loadGaneshaGoals(); }
+        catch (e) { ganeshaMessage = plainProblem('Couldn\'t save the goal.', e); }
+        ganeshaRedraw();
+      } }, 'Set as a goal'))))) : null;
+  const addSection = el('section', { class: 'section' }, el('h2', {}, 'Add a goal'), box, results, wishBox);
   drawResults();
 
   // ---------- The goals ----------
@@ -196,8 +207,11 @@ function renderGanesha() {
     // (s52) The guided path: the goal as numbered steps, with where you are.
     let pathBox = null;
     if (g.tree && !g.done && PantheonGoals.path) {
-      const lockCtx = { unlocks: wiki && wiki.unlocks, account, nameOf: ganeshaName, masteryRank: account && account.summary ? Number(account.summary.mr) : null };
-      const p = PantheonGoals.path(g, lockCtx), words = s => (s.kind === 'mastery' ? 'Reach Mastery Rank ' + s.needed + (s.have != null ? ' (you are ' + s.have + ')' : '') + (s.quest ? ', which ' + s.quest + ' asks' : '')
+      const lockCtx = { unlocks: wiki && wiki.unlocks, account, nameOf: ganeshaName, masteryRank: account && account.summary ? Number(account.summary.mr) : null,
+        // (s58, plan 39 B) the slot the finished thing needs, from the account's slot bins
+        slotFor: id => { const row = typeof catalogueById !== 'undefined' && catalogueById ? PantheonWatch.rowOf(catalogueById, id) : null; return row && account && account.summary ? PantheonAccount.slotFor(account.summary.slots, row.category) : null; } };
+      const p = PantheonGoals.path(g, lockCtx), words = s => (s.kind === 'slot' ? 'Free or buy a slot: your ' + s.label + ' slots are full, and ' + ganeshaName(g.tree.id) + ' needs one' + (s.price ? ' (the market sells ' + (s.price.slots === 1 ? 'one' : s.price.slots) + ' for ' + s.price.platinum + ' platinum)' : '')
+        : s.kind === 'mastery' ? 'Reach Mastery Rank ' + s.needed + (s.have != null ? ' (you are ' + s.have + ')' : '') + (s.quest ? ', which ' + s.quest + ' asks' : '')
         : s.kind === 'quest' ? 'Do the quest ' + s.name + (s.gives ? ': it gives the ' + s.gives + ' blueprint' : ' (it comes before the next quest)')
         : s.kind === 'junction' ? (s.resource ? 'Reach ' + ganeshaOr(s.planets) + ' on the Star Chart: ' + ganeshaName(s.resource) + ' drops only on planets you have not reached'
           : 'Open the ' + s.planets[0] + ' Junction on the Star Chart' + (s.quest ? ' (' + s.quest + ' asks it)' : ''))

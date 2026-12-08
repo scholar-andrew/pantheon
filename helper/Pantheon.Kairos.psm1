@@ -107,6 +107,19 @@ function Get-PantheonWorldView {
         }
         $view.circuit = [ordered]@{ from = (Get-PantheonKairosMs (Get-PantheonKairosProp $c 'Activation')); to = (Get-PantheonKairosMs (Get-PantheonKairosProp $c 'Expiry')); normal = @($normal); hard = @($hard) }
     }
+    # (s58) The Descendia's week (Descents): each Infernum's mode (DT_*), its challenge and the arena's level name
+    # (its file name only), for Muninn's Dark Refractory screen.
+    $dc = & $first 'Descents'
+    if ($dc) {
+        $floors = @()
+        foreach ($f in @(@(Get-PantheonKairosProp $dc 'Challenges') | Where-Object { $_ } | Select-Object -First 40)) {
+            $n = 0; if (-not [int]::TryParse([string](Get-PantheonKairosProp $f 'Index'), [ref]$n) -or $n -lt 1 -or $n -gt 40) { continue }
+            $level = [string](Get-PantheonKairosProp $f 'Level')
+            $level = $(if ($level -match '/([A-Za-z0-9_]{1,60})\.level$') { $Matches[1] } else { '' })
+            $floors += [ordered]@{ floor = $n; type = (Get-PantheonKairosCode (Get-PantheonKairosProp $f 'Type')); challenge = (Get-PantheonKairosCode (Get-PantheonKairosProp $f 'Challenge')); level = $level }
+        }
+        $view.descendia = [ordered]@{ from = (Get-PantheonKairosMs (Get-PantheonKairosProp $dc 'Activation')); to = (Get-PantheonKairosMs (Get-PantheonKairosProp $dc 'Expiry')); floors = @($floors) }
+    }
     $t = & $first 'VoidTraders'
     if ($t) {
         $items = @(@(Get-PantheonKairosProp $t 'Manifest') | Where-Object { $_ } | ForEach-Object { Get-PantheonKairosProp $_ 'ItemType' } | Where-Object { $_ -is [string] -and $_ -match $script:ItemPattern } | Select-Object -First 400)

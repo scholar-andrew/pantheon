@@ -86,10 +86,17 @@
   // (s57) DE's mission type codes and the names the game shows: WFCD's warframe-worldstate-data (data/missionTypes.json,
   // read 2026-12-04), except Exterminate, which the Star Chart says where that list has "Extermination". A code not here
   // (a new mode) reads as written: "MT_HELL_SCRUB" -> "Hell Scrub". "MT_INTEL" was shown as "Intel" (the owner, s57).
-  const MISSION_TYPES = { MT_ARENA: 'Rathuum', MT_ARTIFACT: 'Disruption', MT_DISRUPTION: 'Disruption', MT_CORRUPTION: 'Void Flood', MT_EVACUATION: 'Defection',
+  // (s58, the owner's mission review, 2026-12-08) The wiki's mission list names MT_ARENA's places "Arena" (The Index and
+  // Rathuum both); MT_ARMAGEDDON, MT_COUNTER_INTEL, MT_ENDLESS_EXTERMINATION and MT_VAULTS had no name here and read
+  // "Armageddon", "Counter Intel", "Endless Extermination", "Vaults": names from WFHelper's copy of DE's mission-type list,
+  // checked against the wiki's ("Netracells" as the wiki writes it). MT_TAU_WAR is The Perita Rebellion's Recall missions
+  // (SolNode250-252, the EE.log names each "Recall: <memory>"); MT_SALVAGE is "Ayatan Treasure Hunt" (the owner).
+  const MISSION_TYPES = { MT_ARENA: 'Arena', MT_ARTIFACT: 'Disruption', MT_DISRUPTION: 'Disruption', MT_CORRUPTION: 'Void Flood', MT_EVACUATION: 'Defection',
     MT_EXCAVATE: 'Excavation', MT_EXTERMINATION: 'Exterminate', MT_INTEL: 'Spy', MT_LANDSCAPE: 'Free Roam', MT_PURIFY: 'Infested Salvage', MT_PVP: 'Conclave',
     MT_RETRIEVAL: 'Hijack', MT_SECTOR: 'Dark Sector', MT_TERRITORY: 'Interception', MT_VOID_CASCADE: 'Void Cascade', MT_ENDLESS_CAPTURE: 'Legacyte Harvest',
-    MT_RACE: 'Rush', MT_DEFAULT: '' };
+    MT_RACE: 'Rush', MT_ARMAGEDDON: 'Void Armageddon', MT_COUNTER_INTEL: 'Deception', MT_ENDLESS_EXTERMINATION: 'Sanctuary Onslaught', MT_VAULTS: 'Netracells',
+    MT_TAU_WAR: 'The Perita Rebellion', MT_SALVAGE: 'Ayatan Treasure Hunt',
+    MT_DEFAULT: '' };
   function missionType(code) { const c = String(code || ''); return Object.prototype.hasOwnProperty.call(MISSION_TYPES, c) ? MISSION_TYPES[c] : plainCode(c, /^MT_/); }
   // (s57) The game's names for the world state's other codes, from WFCD's warframe-worldstate-data (factionsData.json,
   // sortieData.json, read 2026-12-04); the owner's word for FC_MITW ("The Murmur", as Pantheon names that faction

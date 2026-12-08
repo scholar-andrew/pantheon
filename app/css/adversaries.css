@@ -1,0 +1,40 @@
+/* Lachesis: the adversaries, like the game's Codex Adversaries list (plan 39, s58): a dark glass panel, white
+   tab names with a white bar under the one picked, square tiles with the emblem on dark grey and a white label,
+   the picked tile's label lit yellow. */
+.adv .adv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; padding: 12px 14px; background: rgba(12, 16, 22, .92); border: 1px solid #2c333c; border-bottom: 0; }
+.adv-search { width: 200px; padding: 5px 10px; font: 600 13px/1.2 'Pom Roboto', sans-serif; letter-spacing: .5px; color: #e8eef4; background: #1f2a3a; border: 1px solid #4a5a70; border-radius: 0; }
+.adv-search::placeholder { color: #c8d4e0; }
+.adv-tabs { display: flex; flex-wrap: wrap; gap: 6px 18px; flex: 1; justify-content: center; }
+.adv-tab { padding: 4px 2px 6px; font: 600 14px/1 'Pom Roboto', sans-serif; letter-spacing: .6px; color: #c8d0d8; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; cursor: pointer; }
+.adv-tab:hover, .adv-tab:focus-visible { color: #fff; outline: none; }
+.adv-tab.adv-on { color: #fff; border-bottom-color: #fff; }
+.adv-inf { font-size: 20px; margin-right: 6px; vertical-align: -2px; }
+.adv-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0; background: rgba(12, 16, 22, .92); border: 1px solid #2c333c; border-top: 0; }
+@media (max-width: 860px) { .adv-body { grid-template-columns: 1fr; } }
+.adv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; padding: 12px 14px 16px; max-height: 620px; overflow-y: auto; align-content: start;
+  scrollbar-color: #5a6a80 #1a222c; }
+.adv-tile { display: flex; flex-direction: column; padding: 0; background: none; border: 1px solid #4a525c; border-radius: 0; cursor: pointer; text-align: left; transition: transform .15s ease, border-color .15s ease; }
+.adv-tile:hover, .adv-tile:focus-visible { transform: translateY(-2px); border-color: #c8d0d8; outline: none; }
+.adv-art { display: grid; place-items: center; aspect-ratio: 1 / .78; background: radial-gradient(ellipse at 50% 40%, #4a5058, #2a2e34 60%, #1a1d22); }
+.adv-emblem { width: 72%; height: auto; }
+.adv-label { display: flex; flex-direction: column; min-height: 36px; padding: 4px 6px; background: #f4f4f2; color: #1a1d22; font: 600 11px/1.25 'Pom Roboto', sans-serif; letter-spacing: .3px; }
+.adv-tile.adv-picked { border-color: #e8d060; }
+.adv-tile.adv-picked .adv-label, .adv-tile:hover .adv-label { background: #ffec8a; }
+.adv-detail { padding: 16px 16px 18px; border-left: 1px solid #2c333c; color: #dfe6ee; }
+@media (max-width: 860px) { .adv-detail { border-left: 0; border-top: 1px solid #2c333c; } }
+.adv-hint { color: #8a96a4; }
+.adv-detail-top { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: center; margin-bottom: 12px; }
+.adv-detail-top .adv-emblem { width: 96px; background: radial-gradient(ellipse at 50% 40%, #4a5058, #1a1d22 70%); border: 1px solid #4a525c; }
+.adv-detail-kind { font: 600 12px/1.2 'Pom Roboto', sans-serif; letter-spacing: 1px; color: #9aa6b4; }
+.adv-detail-name { font: 700 20px/1.2 'Pom Roboto', sans-serif; letter-spacing: .6px; color: #fff; }
+.adv-rank { display: inline-block; margin-top: 6px; padding: 2px 8px; font: 700 12px/1.4 'Pom Roboto', sans-serif; letter-spacing: 1px; color: #1a1d22; background: #e8d060; }
+.adv-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid #262d36; font-size: 14px; }
+.adv-row span { color: #9aa6b4; }
+.adv-row b { color: #fff; text-align: right; font-weight: 600; }
+.adv-note { margin: 12px 0 0; font-size: 13px; color: #8a96a4; }
+.adv-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 24px; margin-top: 14px; }
+.adv-more h3 { margin: 0 0 6px; font-size: 15px; }
+.adv-list { margin: 0; padding-left: 18px; }
+.adv-sigil { display: block; aspect-ratio: 1; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; opacity: 0; transition: opacity .2s ease; }
+.adv-sigil-on { opacity: 1; }
+.adv-detail-top .adv-sigil { border: 0; background-image: none; }

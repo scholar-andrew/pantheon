@@ -185,7 +185,145 @@
     return [...map.values()].sort((a, b) => b.count - a.count || b.timeMs - a.timeMs);
   }
 
-  const api = { filter, newest, byType, preferredType, soloSquad, usage, loadoutOf, loadoutsByType, totals, isSolo, rewards, presetOf, presetMatch, byPreset, delta };
+  // (s58, plan 40) What a mission's objective came to, from EE.log's mission scripts (helper: the `objective` of
+  // a mission record): { kind: 'defense', waves, enemies, eximusPct } | { kind: 'disruption', conduitsStarted,
+  // conduitsHeld, conduitsLost, demolysts, rounds, heldByRound: [held in round 1, 2, ...], score } |
+  // { kind: 'spy', vaults, cracked, failed } |
+  // { kind: 'cascade', pillars } (Void Cascade). Absent on other modes.
+  // `extra` (the record's other parts): { endless: { rewards, rotations: ['A', 'A', 'B'], lastAtSec, rounds },
+  // fissure: { relics: [game paths], rounds, rewards: [game paths] }, name: path -> name, arbitration: true when the
+  // mission was an Arbitration (isArbitration) }.
+  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
+  // Reward rotations an endless mode reached (the owner's wish, s58). Where the log writes each reward's rotation
+  // (Survival, Excavation, Void Cascade, Void Armageddon, Alchemy: `endless.rotations`) those are counted as they
+  // are. Otherwise: Defense gives a reward every 3 waves in the order A A B C, then again from A (two reward screens
+  // in each of the owner's 6-wave runs, 2026-12-07); Disruption gives one each round, A A B, then C for every round
+  // after. `waves` is the last wave the log saw start, so it counts as done only when the mission succeeded.
+  // An Arbitration (`arb`, s58) pays A A B B, then C for every reward after (the wiki's Arbitrations and Mission
+  // Rewards pages, 2026-12-08); Defense still every 3 waves there. Disruption keeps its own order in Arbitrations.
+  // { A, B, C, last } or null when no reward was reached.
+  // A mission record that was an Arbitration: its reward deck is the game's EliteAlertMissionRewards (the settings
+  // block's randomizedItems on the owner's Ganymede run, 2026-12-07), or the mission name's suffix says so [?].
+  // Disruption rewards: [round 1, 2, 3, 4 and on][conduits held 1..4 - 1].
+  const DISRUPTION_TABLE = [['A', 'A', 'A', 'B'], ['A', 'A', 'B', 'B'], ['A', 'B', 'B', 'C'], ['B', 'B', 'C', 'C']];
+  const isArbitration = m => !!m && (/EliteAlert/i.test(String(m.rewardDeck || '')) || /arbitration/i.test(String(m.mode || '')));
+  function rotations(o, outcome, endless, arb) {
+    const seen = endless && Array.isArray(endless.rotations) ? endless.rotations.filter(k => k === 'A' || k === 'B' || k === 'C') : [];
+    if (seen.length) { const r = { A: 0, B: 0, C: 0, last: '' }; for (const k of seen) { r[k]++; r.last = k; } return r; }
+    if (!o) return null;
+    // (s58) Disruption by the wiki's table (Mission Rewards, "including Arbitrations variant", read 2026-12-08): each
+    // round's reward goes by the round (1, 2, 3, 4 and on) and how many of its four conduits were held (1 to 4). A
+    // round with none held gives none [?]. Records from before the helper kept `heldByRound` use the plain count below.
+    if (o.kind === 'disruption' && Array.isArray(o.heldByRound) && o.heldByRound.length) {
+      const r = { A: 0, B: 0, C: 0, last: '' };
+      o.heldByRound.forEach((h, i) => {
+        const held = Math.min(4, Math.max(0, Number(h) || 0));
+        if (!held) return;
+        const k = DISRUPTION_TABLE[Math.min(i, 3)][held - 1];
+        r[k]++; r.last = k;
+      });
+      return r.last ? r : null;
+    }
+    let n = 0;
+    if (o.kind === 'defense') n = Math.floor(Math.max(0, (o.waves || 0) - (outcome === 'succeeded' ? 0 : 1)) / 3);
+    else if (o.kind === 'disruption') n = o.rounds || 0;
+    if (!n) return null;
+    const r = { A: 0, B: 0, C: 0, last: '' }, order = ['A', 'A', 'B', 'C'], arbOrder = ['A', 'A', 'B', 'B'];
+    for (let i = 0; i < n; i++) {
+      const k = o.kind === 'defense' ? (arb ? (i < 4 ? arbOrder[i] : 'C') : order[i % 4]) : (i < 4 ? order[i] : 'C');
+      r[k]++; r.last = k;
+    }
+    return r;
+  }
+  const rotationText = (r, full) => !r ? '' : ' · rotation ' + r.last +
+    (full ? ' (rewards: ' + ['A', 'B', 'C'].filter(k => r[k]).map(k => r[k] + ' ' + k).join(', ') + ')' : '');
+  // A relic from its game path (T2VoidProjectionGyrePrimeABronze): the name the game data gives it, else its era;
+  // with its refinement (Bronze = Intact, Silver = Exceptional, Gold = Flawless, Platinum = Radiant).
+  const REFINEMENT = { Bronze: 'Intact', Silver: 'Exceptional', Gold: 'Flawless', Platinum: 'Radiant' };
+  const ERA = { 1: 'Lith', 2: 'Meso', 3: 'Neo', 4: 'Axi', 5: 'Requiem', 6: 'Omnia' };
+  function relicName(path, name) {
+    const leaf = String(path || '').split('/').pop(), m = /^T(\d)VoidProjection.*?(Bronze|Silver|Gold|Platinum)$/.exec(leaf);
+    const own = name ? name(path) || name(String(path).replace(/(Bronze|Silver|Gold|Platinum)$/, 'Bronze')) : '';
+    const base = own ? String(own).replace(/\s*\((Intact|Exceptional|Flawless|Radiant)\)$/, '') : m ? (ERA[m[1]] || 'Void') + ' relic' : leaf;
+    return base + (m && REFINEMENT[m[2]] ? ' (' + REFINEMENT[m[2]] + ')' : '');
+  }
+  function fissureText(f, name) {
+    if (!f || !(f.rounds || (f.relics || []).length)) return '';
+    const own = (f.rewards || []).map(p => (name && name(p)) || String(p).split('/').pop());
+    return 'Void Fissure: ' + plural(f.rounds || 0, 'relic round') + ((f.relics || []).length ? '; relics in the squad: ' + f.relics.map(p => relicName(p, name)).join(', ') : '') +
+      (own.length ? '; your relic\'s rewards: ' + own.join(', ') : '');
+  }
+  function objectiveText(o, full, outcome, extra) {
+    const x = extra || {}, rot = rotationText(rotations(o, outcome, x.endless, x.arbitration), full);
+    const fis = full && x.fissure ? fissureText(x.fissure, x.name) : '';
+    const tail = s => s + (fis ? (s ? '. ' : '') + fis : '');
+    const kind = o && o.kind;
+    if (kind === 'defense' && o.waves) return tail('Wave ' + o.waves + (full && o.enemies ? ' (' + plural(o.enemies, 'enemy', 'enemies') + ' sent in)' : '') + rot);
+    if (kind === 'disruption') {
+      const held = o.conduitsHeld || 0, started = Math.max(o.conduitsStarted || 0, held);
+      if (started) {
+        let t = held + ' of ' + plural(started, 'conduit') + ' held';
+        if (full && o.conduitsLost) t += ' (' + o.conduitsLost + ' lost)';
+        if (o.rounds) t += ', ' + plural(o.rounds, 'round');
+        if (full && o.demolysts) t += ', ' + plural(o.demolysts, 'Demolyst') + ' killed';
+        if (full && o.score != null) t += ', score ' + o.score;
+        return tail(t + rot);
+      }
+    }
+    if (kind === 'spy' && o.vaults) return tail(o.cracked + ' of ' + plural(o.vaults, 'vault') + ' cracked' + (o.failed ? ', ' + o.failed + ' failed' : ''));
+    // Endless modes the log pays out in (Survival, Excavation, Void Cascade, Void Armageddon, Alchemy).
+    const e = x.endless;
+    if ((e && e.rewards) || (kind === 'cascade' && o.pillars)) {
+      let t = e && e.rewards ? plural(e.rewards, 'reward') : '';
+      if (e && e.rounds) t += ' in ' + plural(e.rounds, 'round');
+      else if (full && e && e.lastAtSec) t += ', the last at ' + Math.floor(e.lastAtSec / 60) + ' min';
+      if (kind === 'cascade' && o.pillars) t += (t ? ', ' : '') + plural(o.pillars, 'pillar') + ' used';
+      return tail(t + rot);
+    }
+    return tail('');
+  }  // Per kind, over the missions that carry one. Bigger squads face more enemies, so the owner keeps squad sizes
+  // apart (s58): `objectivesBySquad` gives one set per squad size present, solo first.
+  function objectivesBySquad(missions) {
+    const has = m => m && ((m.objective && m.objective.kind) || (m.endless && m.endless.rewards));
+    const sizes = [...new Set((missions || []).filter(has).map(m => m.squadMax || 1))].sort((a, b) => a - b);
+    return sizes.map(size => ({ size, label: size <= 1 ? 'Solo' : 'Squad of ' + size, obj: objectives(missions.filter(m => m && (m.squadMax || 1) === size)) }))
+      .filter(g => Object.keys(g.obj).length);
+  }
+  function objectives(missions) {
+    const out = {};
+    for (const m of missions || []) {
+      // (s58) Rewards paid out in the endless modes the log counts them in, per mission type (not Defense and
+      // Disruption, whose own lines say more): { runs, rewards, bestRewards }.
+      const e = m && m.endless;
+      if (e && e.rewards && m.missionType) {
+        const all = out.endless || (out.endless = {}), r = all[m.missionType] || (all[m.missionType] = { runs: 0, rewards: 0, bestRewards: 0 });
+        r.runs++; r.rewards += e.rewards; if (e.rewards > r.bestRewards) r.bestRewards = e.rewards;
+      }
+      const o = m && m.objective;
+      if (!o || !o.kind) continue;
+      if (o.kind === 'cascade' && o.pillars) {
+        const r = out.cascade || (out.cascade = { runs: 0, bestPillars: 0 });
+        r.runs++; if (o.pillars > r.bestPillars) r.bestPillars = o.pillars;
+        continue;
+      }
+      if (o.kind === 'defense' && o.waves) {
+        const r = out.defense || (out.defense = { runs: 0, bestWave: 0, waves: 0, enemies: 0 });
+        r.runs++; r.waves += o.waves; r.enemies += o.enemies || 0; if (o.waves > r.bestWave) r.bestWave = o.waves;
+      } else if (o.kind === 'disruption' && (o.conduitsStarted || o.conduitsHeld)) {
+        const r = out.disruption || (out.disruption = { runs: 0, started: 0, held: 0, demolysts: 0, rounds: 0, bestScore: null });
+        r.runs++; r.held += o.conduitsHeld || 0; r.started += Math.max(o.conduitsStarted || 0, o.conduitsHeld || 0);
+        r.demolysts += o.demolysts || 0; r.rounds += o.rounds || 0;
+        if (o.score != null && (r.bestScore == null || o.score > r.bestScore)) r.bestScore = o.score;
+      } else if (o.kind === 'spy' && o.vaults) {
+        const r = out.spy || (out.spy = { runs: 0, vaults: 0, cracked: 0, failed: 0 });
+        r.runs++; r.vaults += o.vaults; r.cracked += o.cracked || 0; r.failed += o.failed || 0;
+      }
+    }
+    if (out.defense) out.defense.avgWave = Math.round(out.defense.waves / out.defense.runs * 10) / 10;
+    return out;
+  }
+
+  const api = { filter, newest, byType, preferredType, soloSquad, usage, loadoutOf, loadoutsByType, totals, isSolo, rewards, presetOf, presetMatch, byPreset, delta, objectiveText, objectives, objectivesBySquad, rotations, relicName, fissureText, isArbitration };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonPlay = api;
 })(typeof window !== 'undefined' ? window : globalThis);

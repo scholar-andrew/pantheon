@@ -134,4 +134,11 @@
     return G.researchText(research, 'Ignis') === 'Researched in a clan dojo: Chem Lab, after Detonite Injector; the blueprint is then bought there for credits' &&
       /Bio Lab; the blueprint/.test(G.researchText(research, 'Torid')) && G.researchText(research, 'Braton') === '' && G.researchText(null, 'Ignis') === '' && /bought there for 15,000 credits$/.test(G.researchText(research, 'Ignis', 15000));
   });
+  // (s58, plan 39 B) A goal whose kind has no free slot starts with getting one. Made-up ids.
+  T('goals: a full slot kind is the first step of the path; a free one adds nothing', () => {
+    const G = window.PantheonGoals, g = { tree: { id: '/Lotus/Powersuits/MadeUp/MadeUp', missing: 0, building: 0 } };
+    const full = G.path(g, { slotFor: () => ({ label: 'Warframes', free: 0 }) }), free = G.path(g, { slotFor: () => ({ label: 'Warframes', free: 2 }) });
+    return full.steps.length === 1 && full.steps[0].kind === 'slot' && full.steps[0].label === 'Warframes' && full.steps[0].state === 'here' && full.here === 0 &&
+      free.steps.length === 0 && G.path(g, {}).steps.length === 0;
+  });
 })(window.PantheonTest);

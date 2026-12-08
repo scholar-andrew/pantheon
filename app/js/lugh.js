@@ -22,7 +22,7 @@ function renderLugh() {
 
   // Plan 22 (s48): pictures, a ring for the whole, and four sub-tabs.
   const pic = (id, size, label) => (typeof itemPicture === 'function' ? itemPicture(id, size, label) : null);
-  const tabsOf = { mastery: [], quests: [], chart: [], more: [] };
+  const tabsOf = { mastery: [], quests: [], chart: [], more: [], records: [] };
   // ---------- Mastery ----------
   const m = PantheonProgress.mastery(catalogue, account);
   const recipes = gameFiles.ExportRecipes && typeof PantheonGoals !== 'undefined' ? PantheonGoals.recipeIndex(gameFiles.ExportRecipes.ExportRecipes || []) : null;
@@ -134,17 +134,66 @@ function renderLugh() {
   const C3 = typeof PantheonCharts !== 'undefined' ? PantheonCharts : null;
   if ((sum.intrinsics || []).length) small.push(C3 ? el('div', {}, el('h3', {}, 'Intrinsics'), C3.bars(sum.intrinsics.map(i => ({ label: i.name, value: i.rank, text: 'rank ' + i.rank + ' of 10' })), { label: 'Intrinsics, rank of 10', max: 10 }))
     : el('p', {}, el('b', {}, 'Intrinsics: '), sum.intrinsics.map(i => i.name + ' ' + i.rank).join(', ') + '.'));
+  // (s58, plan 39 B) Unspent intrinsic points, and which next ranks they pay for (rank n costs n points).
+  const ip = sum.intrinsicPoints;
+  if (ip) for (const [label, side] of [['Railjack', ip.railjack], ['Drifter', ip.drifter]]) {
+    if (!side || (!side.points && !side.next.length)) continue;
+    const nextText = !side.next.length ? 'every class is at rank 10' : side.affordable.length === side.next.length ? 'enough for the next rank of every class below 10 (' + side.next.map(n => n.name.replace(/^(Railjack|Drifter) /, '') + ' ' + n.to + ', ' + n.cost + ' points').join('; ') + ')'
+      : side.affordable.length ? 'enough for ' + side.affordable.map(n => n.replace(/^(Railjack|Drifter) /, '')).join(', ') + '; the cheapest next rank costs ' + side.next[0].cost : 'the cheapest next rank costs ' + side.next[0].cost;
+    small.push(el('p', {}, el('b', {}, label + ' intrinsic points unspent: '), lughNumber(side.points) + ' — ' + nextText + '.'));
+  }
   if (sum.focus && (sum.focus.points || []).length) small.push(C3 ? el('div', {}, el('h3', {}, 'Focus'), C3.bars(sum.focus.points.map(f => ({ label: f.school + (f.school === sum.focus.active ? ' (active)' : ''), value: f.points, text: lughNumber(f.points) + ' points' })), { label: 'Focus points by school' }))
     : el('p', {}, el('b', {}, 'Focus: '), sum.focus.points.map(f => f.school + ' ' + lughNumber(f.points)).join(', ') + (sum.focus.active ? '. Active school: ' + sum.focus.active : '') + '.'));
   if (sum.helminth) small.push(el('p', {}, el('b', {}, 'Helminth: '), (sum.helminth.subsumed || []).length + ' Warframes subsumed.'));
   if (small.length) tabsOf.more.push(el('section', { class: 'section' }, el('h2', {}, 'Other progress'), ...small));
+  tabsOf.records.push(...lughRecords());
   const none = text => [el('p', { class: 'dim' }, text)];
   const list = [
     { id: 'mastery', label: 'Mastery', draw: () => tabsOf.mastery },
     { id: 'quests', label: 'Quests', count: q.total ? q.total - q.done : null, draw: () => (tabsOf.quests.length ? tabsOf.quests : none('The game data lists no quests.')) },
     { id: 'chart', label: 'Star chart', draw: () => (tabsOf.chart.length ? tabsOf.chart : none('The game data lists no star chart.')) },
-    { id: 'more', label: 'Syndicates and more', draw: () => (tabsOf.more.length ? tabsOf.more : none('Your account shows no syndicate standing, intrinsics or focus yet.')) }];
+    { id: 'more', label: 'Syndicates and more', draw: () => (tabsOf.more.length ? tabsOf.more : none('Your account shows no syndicate standing, intrinsics or focus yet.')) },
+    { id: 'records', label: 'Records', draw: () => (tabsOf.records.length ? tabsOf.records : none('Your account shows no collections, research, bounties, crew or Specters yet.')) }];
   if (typeof subTabs === 'function') parts.push(subTabs('lugh', list));
   else for (const t of list) parts.push(...t.draw());
   return parts;
+}
+
+// (s58, plan 39 C) The account's other records: collections, Simaris' research, bounties and job chains done, the
+// Railjack crew, Duviri runs and Specters. Names come from the game data where it has them.
+function lughPathName(id) {
+  const row = typeof catalogueById !== 'undefined' && catalogueById ? catalogueById.get(id) : null;
+  return (row && row.name) || (typeof guessedName === 'function' ? guessedName(id) : null) || String(id || '').split('/').pop().replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+}
+function lughRecords() {
+  const out = [], r = account.records || {}, C = typeof PantheonCharts !== 'undefined' ? PantheonCharts : null;
+  const bars = (rows, label, max) => C ? C.bars(rows, max ? { label, max } : { label }) : el('ul', {}, ...rows.map(x => el('li', {}, x.label + ': ' + x.text)));
+  if ((r.collectibles || []).length) out.push(el('section', { class: 'section' }, el('h2', {}, 'Collections'),
+    el('p', { class: 'dim' }, 'Scannable collections (such as the Somachord tones or the Ludoplex parts) and how many of each you have scanned.'),
+    bars(r.collectibles.map(c => ({ label: c.name, value: c.needed ? Math.min(c.scanned, c.needed) : c.scanned, text: c.scanned + (c.needed ? ' of ' + c.needed : '') + ' scanned' })), 'Collections scanned')));
+  if ((r.research || []).length) {
+    const done = r.research.filter(x => x.done).length;
+    out.push(el('section', { class: 'section' }, el('h2', {}, 'Simaris research'), el('p', {}, done + ' of ' + r.research.length + ' research targets done.'),
+      el('div', { class: 'table-wrap' }, el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Target'), el('th', {}, 'Scans'), el('th', {}, 'Done')),
+        ...r.research.slice().sort((a, b) => (a.done - b.done) || b.scans - a.scans).map(x => el('tr', {}, el('td', {}, x.name), el('td', {}, lughNumber(x.scans)), el('td', {}, x.done ? 'Yes' : 'Not yet')))))));
+  }
+  if ((r.bounties || []).length || (r.chains || []).length) out.push(el('section', { class: 'section' }, el('h2', {}, 'Bounties'),
+    (r.bounties || []).length ? bars(r.bounties.map(b => ({ label: b.place, value: b.done, text: b.done + (b.done === 1 ? ' bounty' : ' bounties') + ' with every stage done, ' + b.stages + ' stages in all' })), 'Bounties done by place') : null,
+    (r.chains || []).length ? el('p', {}, el('b', {}, 'Job chains: '), r.chains.map(c => c.name + ' (' + c.jobs + (c.jobs === 1 ? ' job' : ' jobs') + ')').join(', ') + '.') : null,
+    el('p', { class: 'dim' }, 'The game keeps the bounties you have finished, not every one you started. Where a bounty was taken is read from its name.')));
+  const crew = account.crew || [];
+  if (crew.length) {
+    const SK = [['piloting', 'Piloting'], ['gunnery', 'Gunnery'], ['engineering', 'Engineering'], ['combat', 'Combat'], ['survivability', 'Endurance']];
+    out.push(el('section', { class: 'section' }, el('h2', {}, 'Railjack crew'),
+      el('div', { class: 'table-wrap' }, el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'From'), ...SK.map(([, l]) => el('th', {}, l))),
+        ...crew.map(c => el('tr', {}, el('td', {}, (c.syndicate || 'Unknown') + (c.grade ? ' (' + c.grade.replace(/([a-z])([A-Z])/g, '$1 $2') + ')' : '')), ...SK.map(([k]) => el('td', {}, String(c.skills[k]))))))),
+      el('p', { class: 'dim' }, 'Your hired crew by the syndicate they came from, with the points in each skill. Their names are not kept.')));
+  }
+  if (account.duviri) out.push(el('section', { class: 'section' }, el('h2', {}, 'Duviri'), el('p', {}, 'Duviri runs finished: ' + lughNumber(account.duviri.runs) + '.')));
+  const sp = account.specters || [];
+  if (sp.length) out.push(el('section', { class: 'section' }, el('h2', {}, 'Specters'),
+    el('div', { class: 'table-wrap' }, el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Specter'), el('th', {}, 'Warframe'), el('th', {}, 'Primary'), el('th', {}, 'Secondary'), el('th', {}, 'Melee')),
+      ...sp.map(x => el('tr', {}, el('td', {}, lughPathName(x.type)), ...[x.frame, x.primary, x.secondary, x.melee].map(p => el('td', {}, p ? lughPathName(p) : '-')))))),
+    el('p', { class: 'dim' }, 'The gear each Specter you made carries.')));
+  return out;
 }

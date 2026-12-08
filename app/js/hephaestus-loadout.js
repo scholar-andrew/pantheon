@@ -545,6 +545,12 @@ function forgeLoadoutSide(idx) {
   if (thing.own) {
     if (thing.own.rank != null) facts.push(thing.own.rank >= thing.own.maxRank ? 'Max rank' : 'Rank ' + thing.own.rank);
     if (thing.own.forma) facts.push(thing.own.forma + ' Forma');
+    // (s58, plan 39 B) Config slots bought, and the other half of a weapon with a second mode.
+    const cs = thing.own.configSlots;
+    if (cs && cs.modsBought) facts.push(cs.mods + ' mod configs (' + cs.modsBought + ' bought)');
+    if (cs && cs.looksBought) facts.push(cs.looks + ' appearance configs (' + cs.looksBought + ' bought)');
+    const alt = thing.own.altMode && typeof account !== 'undefined' && account ? (account.arsenal || []).find(a => a.id === thing.own.altMode) : null;
+    if (alt) facts.push('Second mode: ' + alt.name);
   } else facts.push(thing.missing ? 'This copy is no longer in your arsenal.' : 'You do not own this.');
   parts.push(el('div', { class: 'lo-side-head' }, itemPicture(thing.picture, 'l', ''), el('div', { class: 'no-names' }, el('span', { class: 'lo-slot-label' }, forgeLoadoutLabel(slot, slot === 'frame' || E.EXALTED.includes(slot) ? forgeLoadoutBrother() : null)), el('h3', {}, forgeLoadoutShownName(slot, thing, slot === 'frame' || E.EXALTED.includes(slot) ? forgeLoadoutBrother() : null)), el('p', { class: 'dim' }, facts.join(' · ')))));
   if (thing.s.at) parts.push(el('p', { class: 'dim' }, 'Last used ' + forgeLoadoutDay(thing.s.at) + (thing.s.older ? ', in an earlier mission than your last one.' : ', in your last mission.')));

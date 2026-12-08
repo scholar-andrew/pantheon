@@ -28,6 +28,8 @@
       case 'ExportGear': return 'Gear';
       case 'ExportSortieRewards': return 'Reward table';
       case 'ExportSentinels': return 'Companion';
+      case 'ExportFlavour': return 'Cosmetic';         // (s58, plan 39 A) glyphs, palettes, UI backgrounds, skins
+      case 'ExportFusionBundles': return 'Endo';       // Endo stacks given as rewards
       default: return fileKey.replace(/^Export/, '');
     }
   }
@@ -54,7 +56,9 @@
           if (!id) continue;
           // (s57) DE marks some names with a tag in front ("<ARCHWING> Odonata Prime"): a name as the game shows it leaves
           // the tag out, so it is left out here once for every page (the entry keeps DE's own text).
-          const name = tidyName(entry.name || entry.abilityName || id.split('/').pop());
+          // (s58, plan 39 A) DE gives Endo stacks no name, only their worth: they are named by it ("400 Endo").
+          const endo = fileKey === 'ExportFusionBundles' && !entry.name && Number(entry.fusionPoints) > 0 ? Number(entry.fusionPoints).toLocaleString('en-US') + ' Endo' : '';
+          const name = tidyName(entry.name || entry.abilityName || endo || id.split('/').pop());
           rows.push({ id, name, category: categoryOf(fileKey, listName, entry), file: fileKey, list: listName, entry });
         }
       }
