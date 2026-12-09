@@ -2005,6 +2005,45 @@ try {
     $tnRe = Get-Content (Join-Path $tnSettings.DataRoot ('eelog\sessions\' + $tnBad.startedAt + '.json')) -Raw | ConvertFrom-Json
     Test-Check 'EE.log (s59): a session saved under one of its own Primes'' names is read again with the player''s name the other sessions agree on' {
         $tnN -eq 1 -and $tnRe.displayName -eq 'TestTenno' -and @($tnRe.recalls).Count -eq 1 -and $tnGood.displayName -eq 'TestTenno' }
+    # (s59) A bounty: the job chosen at the board, each stage with its kind, when it was given, when its fight began and
+    # ended, its bonus and the standing after it; laid on the open-world mission; the extract keeps it all.
+    $jobLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "50.000 Sys [Info]: Logged in TestTenno`n" +
+        "100.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Fortuna (Venus) - TEST BOUNTY (NARMER)`n" +
+        "100.001 Script [Info]: ThemedSquadOverlay.lua: Active jobId set to /Lotus/Types/Gameplay/Venus/Jobs/Narmer/NarmerVenusCullJobAssassinate_6_SolarisUnitedHub1_6b195fc60000000000000033`n" +
+        "108.000 Sys [Info]: /Lotus/Levels/Proc/TheNewWar/PartTwo/PostWarVenusLandscape/TestLevel.lp(255) finished loading resources, connect mode=1`n" +
+        "110.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_LANDSCAPE with location SolNode129`n" +
+        "111.000 Net [Info]: GameRulesImpl - changing state from SS_X to SS_STARTED`n" +
+        "115.000 Script [Info]: EidolonMissions.lua: EidolonMissions.lua - Starting job TEST BOUNTY (NARMER)`n" +
+        "120.000 Script [Info]: EidolonMissions.lua: EidolonMissions.lua -- /Lotus/Types/Gameplay/Venus/Encounters/Narmer/NarmerDynamicDroneDefense Job primed @ /Layer255/Hint11`n" +
+        "121.000 AI [Info]: ENCMGR: Encounter /Lotus/Types/Gameplay/Venus/Encounters/DynamicRace started at /Layer255/Hint15 at pos [(15, 0, -32, 0)]`n" +
+        "125.000 AI [Info]: ENCMGR: Encounter /Lotus/Types/Gameplay/Venus/Encounters/Narmer/NarmerDynamicDroneDefense started at /DynamicRandomEncounterHint4 at pos[(-25, 40, -295, 0)], parent hint : /Layer255/Hint11`n" +
+        "245.000 AI [Info]: ENCMGR: PrimedMission status change on hint /DynamicRandomEncounterHint4 to status ES_SUCCEEDED`n" +
+        "245.010 Script [Info]: EidolonMissions.lua: QualifiedForBountyBonus = true`n" +
+        "245.020 Sys [Info]: SyndicateXP base for mission: 163`n" +
+        "250.000 Script [Info]: EidolonMissions.lua: EidolonMissions.lua -- /Lotus/Types/Gameplay/Venus/Encounters/Narmer/NarmerDynamicExterminate Job primed @ /Layer255/Hint0`n" +
+        "258.000 AI [Info]: ENCMGR: Encounter /Lotus/Types/Gameplay/Venus/Encounters/Narmer/NarmerDynamicExterminate started at /DynamicRandomEncounterHint9 at pos[(270, 49, 408, 0)], parent hint : /Layer255/Hint0`n" +
+        "280.000 AI [Info]: ENCMGR: PrimedMission status change on hint /DynamicRandomEncounterHint9 to status ES_FAILED`n" +
+        "280.010 Script [Info]: EidolonMissions.lua: QualifiedForBountyBonus = false`n" +
+        "300.000 Script [Info]: EndOfMatch.lua: Mission Succeeded`n" +
+        "300.010 Sys [Info]: SyndicateXP base for mission: 170`n"
+    $jobS = ConvertFrom-PantheonEeLog -Text $jobLog
+    $jobEv = Get-PantheonEeEvidence -Text $jobLog
+    $jobR = ConvertFrom-PantheonEeLog -Text $jobEv
+    Test-Check 'EE.log (s59): a bounty''s stages with their kind, times, outcome, bonus and standing, laid on its open-world mission; the extract keeps them' {
+        $ok = $true
+        foreach ($x in @($jobS, $jobR)) {
+            $b = @($x.bounties)
+            if ($b.Count -ne 1) { $ok = $false; continue }
+            $st = @($b[0].stages); $on = @($x.activities | Where-Object { $_['jobs'] })
+            $ok = $ok -and $b[0].name -eq 'TEST BOUNTY (NARMER)' -and $b[0].syndicate -eq 'Narmer' -and $b[0].tier -eq 6 -and $b[0].hub -eq 'SolarisUnitedHub1' -and
+                $b[0].job -eq '/Lotus/Types/Gameplay/Venus/Jobs/Narmer/NarmerVenusCullJobAssassinate' -and $st.Count -eq 2 -and
+                $st[0].kind -eq 'DroneDefense' -and ($st[0].startedAt - $st[0].primedAt) -eq 5000 -and ($st[0].doneAt - $st[0].startedAt) -eq 120000 -and $st[0].status -eq 'succeeded' -and $st[0].bonus -eq $true -and $st[0].standing -eq 163 -and
+                $st[1].kind -eq 'Exterminate' -and $st[1].status -eq 'failed' -and $st[1].bonus -eq $false -and $b[0].standing -eq 170 -and
+                $on.Count -eq 1 -and $on[0]['missionType'] -eq 'MT_LANDSCAPE' -and @($on[0]['jobs']).Count -eq 1
+        }
+        $ok
+    }
     # (s59, plan 43) The merge lays what the log saw after the copy over it: only after the copy's time; a mission saved
     # in two sessions once; sorties, periodic missions and checkpoints with their times. The profile's display name has a
     # platform symbol EE.log does not write: the sessions still belong to the account.

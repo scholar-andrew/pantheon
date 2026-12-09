@@ -2155,6 +2155,9 @@ function renderLachesis() {
     el('td', {}, m.confidence === 'full' ? (changeLines(m.changes, 3).gainedText || 'nothing') : m.confidence === 'shared-window' ? 'together with ' + ((m.windowMissions || 2) - 1) + ' other mission' + ((m.windowMissions || 2) > 2 ? 's' : '') : '—'),
     el('td', {}, missionBoostCell(m, 'icons') || '—')));
   parts.push(el('section', { class: 'card section' }, el('h2', {}, 'Missions' +(ms.length > 100 ? ' (newest 100 of ' + ms.length + ')' : '')), el('div', { class: 'table-wrap' }, mt)));
+  // (s59) The bounties, stage by stage, from the game's log (app/js/bounty-records.js).
+  const bountyCount = typeof PantheonBounties !== 'undefined' ? PantheonBounties.bountyRuns(ms).length : 0;
+  if (typeof bountySections === 'function') parts.push(...bountySections(ms));
   // Plan 39 (s58): the adversaries met, like the game's Codex list.
   if (typeof adversariesSection === 'function') parts.push(adversariesSection());
   // Plan 22 (s48): the nine cards under five sub-tabs; the filters stay above them.
@@ -2164,6 +2167,7 @@ function renderLachesis() {
     { id: 'types', label: 'By mission type', titles: ['By mission type', /^Missions/], count: ms.length || null },
     { id: 'loadouts', label: 'Loadouts', titles: ['What you used most', 'Loadouts per mission type'] },
     { id: 'explore', label: 'Explore', titles: ['Explore your missions'] },
+    { id: 'bounties', label: 'Bounties', titles: ['Bounty records', /^Bounties played/, 'Bounty stages'], count: bountyCount || null },
     { id: 'adversaries', label: 'Adversaries', titles: ['Adversaries'], count: (account && account.adversaries && account.adversaries.length) || null }]) : parts;
 }
 
@@ -3113,6 +3117,6 @@ setInterval(refreshAccounts, 10000);
 // (s58, plan 40) The parts of a mission record that go with its objective text (PantheonPlay.objectiveText): endless
 // rewards with their rotations, a Void Fissure's relics and rewards, and names for game paths.
 function missionObjectiveExtra(m) {
-  return { endless: (m && m.endless) || null, fissure: (m && m.fissure) || null, arbitration: PantheonPlay.isArbitration(m), tau: (m && m.tau) || null,
+  return { endless: (m && m.endless) || null, fissure: (m && m.fissure) || null, arbitration: PantheonPlay.isArbitration(m), tau: (m && m.tau) || null, jobs: (m && m.jobs) || null,
     name: id => { try { return typeof kairosItemName === 'function' ? kairosItemName(id) : ''; } catch (e) { return ''; } } };
 }

@@ -144,6 +144,19 @@ $script:EeLineRx = '(?m)^\s*(\d+\.\d+)\s(?:' +
         '|.*?TauBattleMissionFinale, selected boss battle tag: (?<taufin>[A-Za-z0-9_]+)' +
         '|.*?(?<tauarenas>[A-Za-z]+)ArenaScript\.lua: New Arena State: +(?<tauarena>[A-Z0-9][A-Z0-9 ]*[A-Z0-9])' +
         '|.*?OnAgentCreated /Npc/(?<tauprime>[A-Za-z]+Prime)(?<tauprimek>TMW|Boss)Agent\d+' +
+        # (s59) Bounties (seen 2026-12-09 in a Fortuna bounty): the job chosen at the board ("Active jobId set to
+        # /Lotus/Types/Gameplay/Venus/Jobs/Narmer/NarmerVenusCullJobAssassinate_6_SolarisUnitedHub1_<world-state id>"),
+        # its start in the open world ("EidolonMissions.lua - Starting job MASTER'S VOICE (NARMER)"), each stage given
+        # ("EidolonMissions.lua -- /Lotus/Types/Gameplay/Venus/Encounters/Narmer/NarmerDynamicDroneDefense Job primed @
+        # <hint>"), its encounter starting ("ENCMGR: Encounter <same path> started at <hint> at pos[...], parent hint :
+        # ..."), its end ("ENCMGR: PrimedMission status change on hint <hint> to status ES_SUCCEEDED") and its bonus
+        # ("QualifiedForBountyBonus = true"); the standing so far is the "SyndicateXP base" line after it. Read after the loop.
+        '|.*?Active jobId set to (?<jobid>/Lotus/Types/Gameplay/[A-Za-z0-9_/]+)' +
+        '|.*?EidolonMissions\.lua - Starting job (?<jobname>[^\r\n]+?)\s*$' +
+        '|.*?EidolonMissions\.lua -- (?<jobstage>/Lotus/Types/Gameplay/[A-Za-z0-9_/]+) Job primed' +
+        '|.*?ENCMGR: Encounter (?<jobenc>/Lotus/Types/Gameplay/[A-Za-z0-9_/]*Dynamic[A-Za-z0-9_]*) started at [^\r\n]*parent hint' +
+        '|.*?ENCMGR: PrimedMission status change on hint \S+ to status (?<jobst>ES_[A-Z_]+)' +
+        '|.*?QualifiedForBountyBonus = (?<jobbonus>true|false)' +
         ')'
 
 function ConvertFrom-PantheonEeValue {
@@ -526,6 +539,8 @@ function ConvertFrom-PantheonEeLog {
         # (s59) the Recalls' objectives, Primes and finale are read after the loop
         if ($m.Groups['tauinit'].Success -or $m.Groups['taustate'].Success -or $m.Groups['tauobj'].Success -or $m.Groups['taudone'].Success -or $m.Groups['taufocus'].Success -or
             $m.Groups['tauupg'].Success -or $m.Groups['taufin'].Success -or $m.Groups['tauarena'].Success -or $m.Groups['tauprime'].Success) { continue }
+        # (s59) the bounties' stages are read after the loop
+        if ($m.Groups['jobid'].Success -or $m.Groups['jobname'].Success -or $m.Groups['jobstage'].Success -or $m.Groups['jobenc'].Success -or $m.Groups['jobst'].Success -or $m.Groups['jobbonus'].Success) { continue }
         if ($m.Groups['conv'].Success -or $m.Groups['vman'].Success -or $m.Groups['vscreen'].Success -or $m.Groups['pitem'].Success -or $m.Groups['pask'].Success -or $m.Groups['pprog'].Success -or $m.Groups['pdone'].Success) { continue }   # (s59) purchases: after the loop
         # (s58, plan 40 phase 4) The Arbitration's bonus gear: the boosts line written just before the
         # "EliteAlertMission at" line (written on login and on each return to the orbiter or a hub).
@@ -768,6 +783,63 @@ function ConvertFrom-PantheonEeLog {
         if ($hit) { $hit['tau'] = $r }
     }
 
+    # (s59) Bounties, one from each "Starting job" (see the pattern): { at, name ("MASTER'S VOICE (NARMER)"), job (its
+    # game path, without the tier, hub and world-state id), syndicate (the folder after Jobs/), tier, hub, stages: [{
+    # kind ("DroneDefense": the encounter's name after "Dynamic"), path, primedAt, startedAt (its encounter starting),
+    # doneAt, status ('succeeded', 'failed' or the game's ES_ word), bonus (true/false), standing (the running total
+    # after it) }], standing (the last) }. Each is laid on the mission it was played in (`jobs` on the activity: an
+    # open-world visit can hold more than one bounty).
+    $bounties = New-Object System.Collections.ArrayList
+    $job = $null; $stage = $null; $chosen = $null
+    $jobRx = '(?m)^\s*(\d+\.\d+)[^\r\n]*?(?:Active jobId set to (?<jobid>/Lotus/Types/Gameplay/[A-Za-z0-9_/]+)|EidolonMissions\.lua - Starting job (?<jobname>[^\r\n]+?)\s*$|EidolonMissions\.lua -- (?<jobstage>/Lotus/Types/Gameplay/[A-Za-z0-9_/]+) Job primed|ENCMGR: Encounter (?<jobenc>/Lotus/Types/Gameplay/[A-Za-z0-9_/]*Dynamic[A-Za-z0-9_]*) started at [^\r\n]*parent hint|ENCMGR: PrimedMission status change on hint \S+ to status (?<jobst>ES_[A-Z_]+)|QualifiedForBountyBonus = (?<jobbonus>true|false)|SyndicateXP base for mission: (?<synd>\d+))'
+    foreach ($m in [regex]::Matches($Text, $jobRx)) {
+        $jt = & $at $m.Groups[1].Value
+        if ($m.Groups['jobid'].Success) {
+            $id = [string]$m.Groups['jobid'].Value
+            $chosen = [ordered]@{ job = $id; tier = $null; hub = $null }
+            if ($id -match '^(.+?)_(\d+)_([A-Za-z][A-Za-z0-9]*)(?:_[0-9A-Fa-f]+)?$') { $chosen = [ordered]@{ job = $matches[1]; tier = [int]$matches[2]; hub = $matches[3] } }
+            continue
+        }
+        if ($m.Groups['jobname'].Success) {
+            $syn = $null
+            if ($chosen -and $chosen.job -match '/Jobs/([A-Za-z0-9_]+)/') { $syn = $matches[1] }
+            $job = [ordered]@{ at = $jt; name = ([string]$m.Groups['jobname'].Value).Trim(); job = $(if ($chosen) { $chosen.job } else { $null }); syndicate = $syn
+                tier = $(if ($chosen) { $chosen.tier } else { $null }); hub = $(if ($chosen) { $chosen.hub } else { $null }); stages = (New-Object System.Collections.ArrayList); standing = $null }
+            [void]$bounties.Add($job); $stage = $null; continue
+        }
+        if (-not $job) { continue }
+        if ($m.Groups['jobstage'].Success) {
+            $path = [string]$m.Groups['jobstage'].Value; $leaf = ($path -split '/')[-1]
+            $kind = $(if ($leaf -match 'Dynamic([A-Za-z0-9_]+)$') { $matches[1] } else { $leaf })
+            $stage = [ordered]@{ kind = $kind; path = $path; primedAt = $jt; startedAt = $null; doneAt = $null; status = $null; bonus = $null; standing = $null }
+            [void]$job.stages.Add($stage); continue
+        }
+        if (-not $stage) { continue }
+        if ($m.Groups['jobenc'].Success) { if (-not $stage.startedAt -and $m.Groups['jobenc'].Value -eq $stage.path) { $stage.startedAt = $jt }; continue }
+        if ($m.Groups['jobst'].Success) {
+            if (-not $stage.status) {
+                $st = [string]$m.Groups['jobst'].Value
+                $stage.status = $(switch ($st) { 'ES_SUCCEEDED' { 'succeeded' } 'ES_FAILED' { 'failed' } default { $st } }); $stage.doneAt = $jt
+            }
+            continue
+        }
+        if ($m.Groups['jobbonus'].Success) { if ($stage.status -and $null -eq $stage.bonus) { $stage.bonus = ($m.Groups['jobbonus'].Value -eq 'true') }; continue }
+        if ($m.Groups['synd'].Success) {
+            if ($stage.doneAt -and $null -eq $stage.standing) { $stage.standing = [int]$m.Groups['synd'].Value }
+            $job.standing = [int]$m.Groups['synd'].Value
+        }
+    }
+    foreach ($b in $bounties) {
+        $b.stages = @($b.stages)
+        $hit = $null
+        foreach ($a in $activities) { if ($a['missionType'] -and $a['missionType'] -ne 'MT_PVP' -and $null -ne $a['startedAt'] -and [long]$a['startedAt'] -le [long]$b.at + 60000) { $hit = $a } }
+        if ($hit) {
+            if (-not $hit.Contains('jobs') -or -not $hit['jobs']) { $hit['jobs'] = (New-Object System.Collections.ArrayList) }
+            [void]$hit['jobs'].Add($b)
+        }
+    }
+    foreach ($a in $activities) { if ($a.Contains('jobs') -and $a['jobs']) { $a['jobs'] = @($a['jobs']) } }
+
     # (s59) Purchases from vendors. Two purchase windows are seen (2026-12-09):
     #  - the shop window names the store item ("ThemedDetailedPurchaseDialog.lua: PopulateInfo-><store item>"); the
     #    count and the price are not in the log (the price is looked up in the shop table);
@@ -810,10 +882,10 @@ function ConvertFrom-PantheonEeLog {
     return [pscustomobject]@{ startedAt = $startMs; endedAt = $lastT; build = $build; displayName = $who; inventoryRefreshes = @($refreshes); activities = @($activities); missions = @($missions); trades = @($trades)
         parserVersion = $script:EeParserVersion; checks = $checkSummary; arbitration = $arbitration
         conquests = @(ConvertFrom-PantheonEeConquests -Text $Text -StartMs $startMs)
-        checkpoints = @($checkpoints); purchases = @($purchases); recalls = @($recallRuns) }
+        checkpoints = @($checkpoints); purchases = @($purchases); recalls = @($recallRuns); bounties = @($bounties) }
 }
 
-$script:EeParserVersion = 12         # 12 (s59): the player's name no longer overwritten by a Recall's Primes (0.1.32 saved such sessions under a Prime's name, so they matched no account); 11 (s59): the Recalls' objectives, Primes and finale; 10 (s59): pack counts and the priced purchase question; 9 (s59): purchases from vendors; 8 (s59, plan 43): the Descendia's checkpoints; 7 (s58): the Archimedea setup (conquests); 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
+$script:EeParserVersion = 13         # 13 (s59): the bounties, stage by stage; 12 (s59): the player's name no longer overwritten by a Recall's Primes (0.1.32 saved such sessions under a Prime's name, so they matched no account); 11 (s59): the Recalls' objectives, Primes and finale; 10 (s59): pack counts and the priced purchase question; 9 (s59): purchases from vendors; 8 (s59, plan 43): the Descendia's checkpoints; 7 (s58): the Archimedea setup (conquests); 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
 $script:EeResultsGraceMs = 180000   # results written up to 3 minutes after leaving a mission still belong to it
 $script:EeMissionKinds = @('mission', 'open world', 'railjack', 'duviri', 'quest')
 $script:EeHubLevelRx = '/Hub/|HUB|Hub\.level|LabHub|(?i)/[A-Za-z]*Hub/'
@@ -1033,6 +1105,13 @@ function Get-PantheonEeEvidence {
         elseif ($g['taufin'].Success) { $line = "$s Script [Info]: LiminalBossArenaScript.lua: TauBattleMissionFinale, selected boss battle tag: $($g['taufin'].Value)" }
         elseif ($g['tauarena'].Success) { $line = "$s Script [Info]: $($g['tauarenas'].Value)ArenaScript.lua: New Arena State:  $($g['tauarena'].Value)" }
         elseif ($g['tauprime'].Success) { $line = "$s AI [Info]: OnAgentCreated /Npc/$($g['tauprime'].Value)$($g['tauprimek'].Value)Agent0 Live 0" }
+        # (s59) bounties: game paths, the bounty's name and the game's states
+        elseif ($g['jobid'].Success) { $line = "$s Script [Info]: ThemedSquadOverlay.lua: Active jobId set to $($g['jobid'].Value)" }
+        elseif ($g['jobname'].Success) { $line = "$s Script [Info]: EidolonMissions.lua: EidolonMissions.lua - Starting job $($g['jobname'].Value)" }
+        elseif ($g['jobstage'].Success) { $line = "$s Script [Info]: EidolonMissions.lua: EidolonMissions.lua -- $($g['jobstage'].Value) Job primed @ hint" }
+        elseif ($g['jobenc'].Success) { $line = "$s AI [Info]: ENCMGR: Encounter $($g['jobenc'].Value) started at hint at pos[(0, 0, 0, 0)], parent hint : hint" }
+        elseif ($g['jobst'].Success) { $line = "$s AI [Info]: ENCMGR: PrimedMission status change on hint hint to status $($g['jobst'].Value)" }
+        elseif ($g['jobbonus'].Success) { $line = "$s Script [Info]: EidolonMissions.lua: QualifiedForBountyBonus = $($g['jobbonus'].Value)" }
         if ($line) { [void]$sb.Append($line).Append("`n") }
     }
     # (s58) The Archimedea setup, rebuilt from what was read: no player name, no seed.
@@ -1101,7 +1180,8 @@ function Save-PantheonEeSession {
         conquests = @(Get-PantheonEeField $Session 'conquests' | Where-Object { $_ })   # s58: the week's Archimedea setup
         checkpoints = @(Get-PantheonEeField $Session 'checkpoints' | Where-Object { $_ })   # s59 (plan 43): the Descendia's checkpoints
         purchases = @(Get-PantheonEeField $Session 'purchases' | Where-Object { $_ })   # s59: purchases from vendors
-        recalls = @(Get-PantheonEeField $Session 'recalls' | Where-Object { $_ }) }   # s59: the Recalls' objectives and finale (also on their missions as `tau`)
+        recalls = @(Get-PantheonEeField $Session 'recalls' | Where-Object { $_ })   # s59: the Recalls' objectives and finale (also on their missions as `tau`)
+        bounties = @(Get-PantheonEeField $Session 'bounties' | Where-Object { $_ }) }   # s59: the bounties' stages (also on their missions as `jobs`)
     # ConvertTo-Json, not the .NET serializer: pipeline output here is wrapped in PSObject, which that one cannot write.
     # (s59) Depth 10: a Recall's finale rounds and their bosses sit eight levels down (record, activities, tau, finale, rounds).
     Write-PantheonJsonFile -Path (Join-Path $dir ([string]$Session.startedAt + '.json')) -Json ($record | ConvertTo-Json -Depth 10 -Compress)
@@ -1333,6 +1413,7 @@ function ConvertTo-PantheonMissionRecord {
         # s58 (plan 40): endless rewards paid out with their rotations; a fissure's relics, relic rounds and own rewards
         endless = (Get-PantheonEeField $Activity 'endless'); fissure = (Get-PantheonEeField $Activity 'fissure')
         tau = (Get-PantheonEeField $Activity 'tau')   # s59: a Recall's objectives, Primes, Focus upgrades and finale
+        jobs = @(Get-PantheonEeField $Activity 'jobs' | Where-Object { $_ })   # s59: the bounties played in it, stage by stage
         checks = @(Get-PantheonEeField $Activity 'checks' | Where-Object { $_ })   # layer 2 (and 3, 4 at the ledger)
         squadMax = $Activity.squadMax; outcome = $Activity.outcome; outcomeAt = $Activity.outcomeAt; creditsReward = $Activity.creditsReward; standingXp = $Activity.standingXp
         used = @($Activity.used); usage = (Get-PantheonMissionUsage -Used $Activity.used)

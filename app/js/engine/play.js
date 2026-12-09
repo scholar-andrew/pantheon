@@ -260,6 +260,8 @@
     const kind = o && o.kind;
     // (s59) A Recall (Dark Refractory, MT_TAU_WAR): its objectives, the Primes and its finale (the mission's `tau`).
     if (x.tau) return tail(tauText(x.tau, full));
+    // (s59) Bounties played in the mission (an open-world visit's `jobs`): each one's stages.
+    if (x.jobs && x.jobs.length) return tail(x.jobs.map(j => jobText(j, full)).filter(Boolean).join('; '));
     if (kind === 'defense' && o.waves) return tail('Wave ' + o.waves + (full && o.enemies ? ' (' + plural(o.enemies, 'enemy', 'enemies') + ' sent in)' : '') + rot);
     if (kind === 'disruption') {
       const held = o.conduitsHeld || 0, started = Math.max(o.conduitsStarted || 0, held);
@@ -346,7 +348,38 @@
     return parts.join(', ');
   }
 
-  const api = { tauSteps, tauPrime, tauText, filter, newest, byType, preferredType, soloSquad, usage, loadoutOf, loadoutsByType, totals, isSolo, rewards, presetOf, presetMatch, byPreset, delta, objectiveText, objectives, objectivesBySquad, rotations, relicName, fissureText, isArbitration };
+  // (s59) A bounty as the game's log gives it (a mission's `jobs`, helper/Pantheon.EeLog.psm1): its name in the
+  // game's capitals made readable, the open-world hub, and each stage's objective, time, bonus and standing.
+  const HUBS = [[/Solaris/i, 'Fortuna'], [/Cetus/i, 'Cetus'], [/Deimos|Necralisk|InfestedMicroplanet/i, 'Necralisk'], [/Zariman/i, 'Chrysalith'], [/EntratiLab/i, 'Sanctum Anatomica'], [/Hollvania|1999/i, 'Höllvania']];
+  function jobHub(hub) { const h = HUBS.find(([rx]) => rx.test(String(hub || ''))); return h ? h[1] : (hub || null); }
+  function jobTitle(name) {
+    return String(name || '').toLowerCase().replace(/(^|[\s(\-'"])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/'S\b/g, "'s");
+  }
+  const STAGE_NAMES = { BaseSpy: 'Spy', ResourceCapture: 'Resource Capture', DroneDefense: 'Drone Defense' };
+  function jobStageName(kind) { return STAGE_NAMES[kind] || String(kind || '').replace(/([a-z])([A-Z])/g, '$1 $2'); }
+  function jobSteps(j) {
+    let before = 0;
+    return ((j && j.stages) || []).map(s => {
+      const from = s.startedAt != null ? s.startedAt : s.primedAt;
+      const gained = s.standing != null ? s.standing - before : null;
+      if (s.standing != null) before = s.standing;
+      return { name: jobStageName(s.kind), kind: s.kind, done: s.status === 'succeeded', failed: s.status === 'failed', status: s.status || null,
+        seconds: s.doneAt != null && from != null ? Math.round((s.doneAt - from) / 1000) : null,
+        travel: s.startedAt != null && s.primedAt != null ? Math.round((s.startedAt - s.primedAt) / 1000) : null,
+        bonus: s.bonus == null ? null : !!s.bonus, standing: s.standing != null ? s.standing : null, gained };
+    });
+  }
+  function jobText(j, full) {
+    if (!j) return '';
+    const steps = jobSteps(j), done = steps.filter(s => s.done).length, bonus = steps.filter(s => s.bonus).length;
+    const head = jobTitle(j.name) || 'Bounty', parts = [];
+    if (steps.length) parts.push(done + ' of ' + plural(steps.length, 'stage') + (bonus ? ', ' + bonus + ' bonus' + (bonus === 1 ? '' : 'es') : ''));
+    if (full && steps.length) parts.push(steps.map(s => s.name + (s.seconds != null ? ' ' + Math.floor(s.seconds / 60) + ':' + String(s.seconds % 60).padStart(2, '0') : '') + (s.failed ? ' (failed)' : '')).join(', '));
+    if (full && j.standing) parts.push(Number(j.standing).toLocaleString('en-US') + ' standing');
+    return parts.length ? head + ': ' + parts.join('; ') : head;
+  }
+
+  const api = { jobHub, jobTitle, jobStageName, jobSteps, jobText, tauSteps, tauPrime, tauText, filter, newest, byType, preferredType, soloSquad, usage, loadoutOf, loadoutsByType, totals, isSolo, rewards, presetOf, presetMatch, byPreset, delta, objectiveText, objectives, objectivesBySquad, rotations, relicName, fissureText, isArbitration };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonPlay = api;
 })(typeof window !== 'undefined' ? window : globalThis);

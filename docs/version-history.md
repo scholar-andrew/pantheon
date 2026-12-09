@@ -1,5 +1,13 @@
 # Version history
 
+## 0.1.34
+- Bounties are read from the game's log (when reading it is on): the bounty, its syndicate, tier and hub, and each
+  stage's objective, when it was given, how long its fight took, whether its bonus was earned and the standing so
+  far. A bounty's line in the mission records says what it came to.
+- Lachesis has a Bounties tab: the records (fastest full bounty, most standing, most bonuses, the fastest of each
+  kind of stage), grouped by bounty, hub, squad size, mode, loadout or Warframe; the bounties played, each opening
+  to its stages; and each kind of stage over all of them. Squad sizes are always kept apart.
+
 ## 0.1.33
 - Fixes 0.1.32: a game session with a Recall mission was saved under the name of a Prime met in it instead of the
   player's, so none of that session's missions reached the mission records. Sessions saved that way are read again
