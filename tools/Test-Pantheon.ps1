@@ -1952,6 +1952,7 @@ try {
     # (s59) A Recall (MT_TAU_WAR): its objectives in order with their times and the Prime that came in during one, the
     # Focus upgrades, the finale's rounds and their Primes; the extract keeps them without the player's name.
     $tauLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "50.000 Sys [Info]: Logged in TestTenno`n" +
         "100.000 Script [Info]: TauBattleMission.lua: MasterInit!`n" +
         "101.000 Script [Info]: TauBattleMission.lua: ModeState = TIMER_START (TauMission)`n" +
         "102.000 Script [Info]: TauBattleMission.lua: Objective started: /Layer4/Layer23/SupplyBeaconObjective0`n" +
@@ -1979,7 +1980,7 @@ try {
     $tauS = ConvertFrom-PantheonEeLog -Text $tauLog
     $tauEv = Get-PantheonEeEvidence -Text $tauLog
     $tauR = ConvertFrom-PantheonEeLog -Text $tauEv
-    Test-Check 'EE.log (s59): a Recall''s objectives with their times and Primes, Focus upgrades and the finale''s rounds; the extract keeps them without the player''s name' {
+    Test-Check 'EE.log (s59): a Recall''s objectives with their times and Primes, Focus upgrades and the finale''s rounds; the extract keeps them without the player''s name; the session keeps the player''s name' {
         $ok = $true
         foreach ($x in @($tauS, $tauR)) {
             $r = @($x.recalls)
@@ -1990,8 +1991,20 @@ try {
                 @($r[0].primeFights).Count -eq 1 -and ($r[0].timerEndAt - $r[0].timerStartAt) -eq 119000 -and $f.tag -eq 'PrimeWarframeArenaLogic' -and $null -ne $f.completeAt -and
                 $rd.Count -eq 2 -and $rd[0].name -eq 'ROUND 1' -and (@($rd[0].bosses) -join ',') -eq 'AshPrime' -and $rd[1].name -eq 'FINAL ROUND' -and (@($rd[1].bosses) -join ',') -eq 'AshPrime,VoltPrime' -and $null -ne $r[0].completedAt
         }
-        $ok -and $tauEv -notmatch 'SomePlayer'
+        # (0.1.32 let the Primes overwrite the player's name, so a session with a Recall matched no account)
+        $ok -and $tauEv -notmatch 'SomePlayer' -and $tauS.displayName -eq 'TestTenno'
     }
+    # (s59) A session 0.1.32 saved under a Prime's name (the Primes overwrote the player's) takes, when read again from
+    # its extract, the name the other sessions agree on; with two players on the PC, none.
+    $tnSettings = [pscustomobject]@{ DataRoot = (Join-Path $scratch 'tauname') }
+    $tnBad = ConvertFrom-PantheonEeLog -Text $tauLog; $tnBad.displayName = 'VoltPrime'; $tnBad.parserVersion = 11
+    $tnGood = ConvertFrom-PantheonEeLog -Text ("0.436 Sys [Diag]: Current time: Tue Nov 24 22:34:41 2026 [UTC: Wed Nov 25 05:34:41 2026]`n50.000 Sys [Info]: Logged in TestTenno`n")
+    $tnSave = { param($s, $text) & (Get-Module Pantheon.EeLog) { param($st, $s, $ev) Save-PantheonEeSession -Settings $st -Session $s -ReadAt 5 -Evidence $ev } $tnSettings $s (Get-PantheonEeEvidence -Text $text) }
+    & $tnSave $tnBad $tauLog; & $tnSave $tnGood "0.436 Sys [Diag]: Current time: Tue Nov 24 22:34:41 2026 [UTC: Wed Nov 25 05:34:41 2026]`n"
+    $tnN = Update-PantheonEeReread -Settings $tnSettings
+    $tnRe = Get-Content (Join-Path $tnSettings.DataRoot ('eelog\sessions\' + $tnBad.startedAt + '.json')) -Raw | ConvertFrom-Json
+    Test-Check 'EE.log (s59): a session saved under one of its own Primes'' names is read again with the player''s name the other sessions agree on' {
+        $tnN -eq 1 -and $tnRe.displayName -eq 'TestTenno' -and @($tnRe.recalls).Count -eq 1 -and $tnGood.displayName -eq 'TestTenno' }
     # (s59, plan 43) The merge lays what the log saw after the copy over it: only after the copy's time; a mission saved
     # in two sessions once; sorties, periodic missions and checkpoints with their times. The profile's display name has a
     # platform symbol EE.log does not write: the sessions still belong to the account.

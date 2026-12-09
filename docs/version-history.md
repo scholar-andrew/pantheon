@@ -1,5 +1,10 @@
 # Version history
 
+## 0.1.33
+- Fixes 0.1.32: a game session with a Recall mission was saved under the name of a Prime met in it instead of the
+  player's, so none of that session's missions reached the mission records. Sessions saved that way are read again
+  with the player's name (the one the other sessions share).
+
 ## 0.1.32
 - The Dark Refractory's Recall missions are read from the game's log (when reading it is on): each objective in
   order with its time (the game picks them), the Commandeered Primes sent in during them, the Focus school and its

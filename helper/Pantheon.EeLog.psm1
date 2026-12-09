@@ -754,9 +754,10 @@ function ConvertFrom-PantheonEeLog {
             continue
         }
         if ($m.Groups['tauprime'].Success) {
-            $who = [string]$m.Groups['tauprime'].Value
-            if ($m.Groups['tauprimek'].Value -eq 'Boss') { if ($round -and -not $round.endedAt -and -not $round.bosses.Contains($who)) { [void]$round.bosses.Add($who) } }
-            elseif ($obj -and -not $obj.primes.Contains($who)) { [void]$obj.primes.Add($who) }
+            # (not $who: that holds the player's name from the login line, kept as the session's displayName)
+            $prime = [string]$m.Groups['tauprime'].Value
+            if ($m.Groups['tauprimek'].Value -eq 'Boss') { if ($round -and -not $round.endedAt -and -not $round.bosses.Contains($prime)) { [void]$round.bosses.Add($prime) } }
+            elseif ($obj -and -not $obj.primes.Contains($prime)) { [void]$obj.primes.Add($prime) }
         }
     }
     foreach ($r in $recallRuns) {
@@ -812,7 +813,7 @@ function ConvertFrom-PantheonEeLog {
         checkpoints = @($checkpoints); purchases = @($purchases); recalls = @($recallRuns) }
 }
 
-$script:EeParserVersion = 11         # 11 (s59): the Recalls' objectives, Primes and finale; 10 (s59): pack counts and the priced purchase question; 9 (s59): purchases from vendors; 8 (s59, plan 43): the Descendia's checkpoints; 7 (s58): the Archimedea setup (conquests); 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
+$script:EeParserVersion = 12         # 12 (s59): the player's name no longer overwritten by a Recall's Primes (0.1.32 saved such sessions under a Prime's name, so they matched no account); 11 (s59): the Recalls' objectives, Primes and finale; 10 (s59): pack counts and the priced purchase question; 9 (s59): purchases from vendors; 8 (s59, plan 43): the Descendia's checkpoints; 7 (s58): the Archimedea setup (conquests); 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
 $script:EeResultsGraceMs = 180000   # results written up to 3 minutes after leaving a mission still belong to it
 $script:EeMissionKinds = @('mission', 'open world', 'railjack', 'duviri', 'quest')
 $script:EeHubLevelRx = '/Hub/|HUB|Hub\.level|LabHub|(?i)/[A-Za-z]*Hub/'
@@ -1129,6 +1130,16 @@ function Update-PantheonEeReread {
     $dir = Get-PantheonEeSessionsDir -Settings $Settings; $evDir = Get-PantheonEeEvidenceDir -Settings $Settings
     if (-not (Test-Path -LiteralPath $dir) -or -not (Test-Path -LiteralPath $evDir)) { return 0 }
     $n = 0
+    # (s59) 0.1.32 saved a session with a Recall under the name of the last Prime met in it (the Primes overwrote the
+    # player's name, fixed in parser 12), so it matched no account. Such a name (one of the session's own Primes) is
+    # replaced by the name every other session agrees on; when they do not agree (more than one player on the PC),
+    # by none.
+    $primeNames = { param($o) @(@(Get-PantheonEeField $o 'recalls') | Where-Object { $_ } | ForEach-Object { @(Get-PantheonEeField $_ 'objectives') | ForEach-Object { @(Get-PantheonEeField $_ 'primes') }
+        $fin = Get-PantheonEeField $_ 'finale'; if ($fin) { @(Get-PantheonEeField $fin 'rounds') | ForEach-Object { @(Get-PantheonEeField $_ 'bosses') } } }) | Where-Object { $_ } }
+    $agreed = $null
+    $named = @(Get-ChildItem -LiteralPath $dir -Filter '*.json' | Where-Object { $_.BaseName -match '^\d+$' } | ForEach-Object { Read-PantheonJsonFile -Path $_.FullName } | Where-Object { $_ } |
+        Where-Object { $nm = [string](Get-PantheonEeField $_ 'displayName'); $nm -and (@(& $primeNames $_) -notcontains $nm) } | ForEach-Object { [string](Get-PantheonEeField $_ 'displayName') } | Sort-Object -Unique)
+    if ($named.Count -eq 1) { $agreed = $named[0] }
     foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.json' | Where-Object { $_.BaseName -match '^\d+$' })) {
         $old = Read-PantheonJsonFile -Path $f.FullName
         if (-not $old) { continue }
@@ -1139,6 +1150,7 @@ function Update-PantheonEeReread {
         $s = ConvertFrom-PantheonEeLog -Text ([IO.File]::ReadAllText($evPath, $script:EeUtf8))
         if (-not $s -or [string]$s.startedAt -ne $f.BaseName) { continue }
         $s.displayName = Get-PantheonEeField $old 'displayName'
+        if ($s.displayName -and (@(& $primeNames $old) -contains [string]$s.displayName)) { $s.displayName = $agreed }
         $s.trades = @(Get-PantheonEeField $old 'trades' | Where-Object { $_ })
         $readAt = [long]0; $r = Get-PantheonEeField $old 'readAt'; if ($null -ne $r) { $readAt = [long]$r }
         Save-PantheonEeSession -Settings $Settings -Session $s -ReadAt $readAt
