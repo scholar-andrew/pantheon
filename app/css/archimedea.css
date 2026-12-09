@@ -1,0 +1,199 @@
+/* Deep and Temporal Archimedea (s58, plan 39): app/js/archimedea.js. Measured on the running game, 2026-12-08
+   (pantheon-notes/design/archimedea-in-game.md); every timing below was read frame by frame from recordings of about
+   72 frames a second. Colours sampled from the captures: the tooltip slate #121b26 with a lighter middle #232f43, the
+   orange text #fd8402, the red-orange titles #ff3500, a mission's border at rest #4c2e10 and pointed at #b32a08, the
+   descriptions #ecedee, the bar's fire #ff9502. Every animation stops with the app's reduced-motion setting. */
+
+.ar-stage { background: #0b1018; color: #fd8402; font-family: 'Pom Roboto', 'Segoe UI', sans-serif; user-select: none; }
+.ar-stage button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.ar-stage p { margin: 0; }
+.ar-stage > * { position: absolute; }
+
+/* ---------- the room ---------- */
+.ar-stage > .ar-back { inset: 0; z-index: 0;
+  background: radial-gradient(ellipse 34% 60% at 78% 42%, rgba(255, 196, 120, .55), rgba(150, 90, 40, .25) 45%, transparent 75%),
+    radial-gradient(ellipse 60% 80% at 30% 60%, #141c28, #0a0e15 70%), #0a0e15; }
+.ar-temporal > .ar-back { background: radial-gradient(ellipse 30% 55% at 76% 40%, rgba(190, 200, 230, .35), rgba(120, 60, 110, .22) 50%, transparent 78%),
+    radial-gradient(ellipse 60% 80% at 30% 60%, #161a26, #0a0c14 70%), #0a0c14; }
+/* The panels sit on a darker veil fading to the right, as the game's do. */
+.ar-stage > .ar-shade { left: 0; top: 0; width: 1180px; height: 1080px; z-index: 1;
+  background: linear-gradient(90deg, rgba(6, 10, 18, .9), rgba(6, 10, 18, .82) 70%, transparent); }
+.ar-stage > .ar-embers { z-index: 2; }
+/* Opening: the panels are there at once while the room fades up from black (about 300 ms). */
+.ar-stage > .ar-blackout { inset: 0; z-index: 3; background: #000; opacity: 0; pointer-events: none; }
+.ar-open > .ar-blackout { animation: ar-blackout .3s ease-out; }
+@keyframes ar-blackout { from { opacity: 1; } to { opacity: 0; } }
+.ar-stage > :not(.ar-back):not(.ar-shade):not(.ar-embers):not(.ar-blackout):not(.ar-crest) { z-index: 4; }
+/* What is pointed at comes over its neighbours, so its tooltip is never under them. */
+.ar-stage > :hover, .ar-stage > :focus-within { z-index: 60 !important; }
+
+/* ---------- the top row ---------- */
+.ar-icons { display: flex; gap: 6px; }
+.ar-icons span { width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid #b8860b; color: #ffd25a; font-size: 16px; background: rgba(20, 14, 10, .8); }
+.ar-open .ar-icons { animation: ar-fade .12s ease-out .08s both; }
+.ar-title { margin: 0; font: 300 46px/54px 'Pom Roboto', sans-serif; letter-spacing: 18px; color: #fd8402; white-space: nowrap; transform: scaleX(.62); transform-origin: left center; }
+.ar-title-rule { background: linear-gradient(90deg, rgba(253, 132, 2, .2), #b86a10 30%, rgba(184, 106, 16, .6) 80%, transparent); }
+.ar-title span { display: inline-block; }
+/* The title wipes in letter by letter, left to right, about 150 ms in all, 210 ms after the panels appear. */
+.ar-open .ar-title span { animation: ar-fade .03s linear both; }
+@keyframes ar-fade { from { opacity: 0; } to { opacity: 1; } }
+.ar-kinds { display: flex; gap: 8px; }
+.ar-kind { padding: 6px 18px !important; font-size: 18px !important; letter-spacing: 2px; color: #fd8402 !important; border: 1px solid #6b3d16 !important; background: rgba(14, 12, 16, .7) !important; }
+.ar-kind.on { color: #ff3500 !important; border-color: #ff3500 !important; }
+.ar-kind:hover, .ar-kind:focus-visible { color: #fff !important; outline: none; }
+.ar-money { z-index: 5; }
+
+/* ---------- headings, rules ---------- */
+.ar-head { font: 700 22px/28px 'Pom Roboto', sans-serif; color: #fd8402; letter-spacing: .3px; }
+.ar-rule { display: block; }
+.ar-rule::before { content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 1px; background: linear-gradient(90deg, transparent, #9a6a1c 20%, #9a6a1c 80%, transparent); }
+.ar-rule span { position: absolute; left: 50%; top: 0; width: 10px; height: 10px; margin-left: -5px; transform: rotate(45deg); border: 1px solid #d8a040; background: #0b1018; }
+
+/* ---------- the diamonds (toggles) ---------- */
+.ar-dia { position: absolute; color: #9a6a1c; display: block; line-height: 0; }
+.ar-dia .ar-dia-fill { fill: transparent; }
+.on > .ar-dia .ar-dia-fill { fill: #fd8402; }
+.on > .ar-dia { color: #fd8402; }
+
+/* ---------- tooltips: they fade in place (opacity only, no slide) ---------- */
+.ar-tip { position: absolute; z-index: 50; padding: 0 0 14px; pointer-events: none; opacity: 0; visibility: hidden;
+  background: linear-gradient(90deg, #121b26, #232f43 50%, #1a2434), #121b26; border: 1px solid #262d3a; box-shadow: 0 6px 22px rgba(0, 0, 0, .6);
+  font: 400 22px/26px 'Pom Roboto', sans-serif; color: #ecedee; white-space: normal; text-align: left; cursor: default;
+  transition: opacity .1s ease-in-out, visibility 0s linear .1s; }
+.ar-tip p, .ar-tip > div { padding: 0 14px; }
+.ar-tip p + p { margin-top: 2px; }
+/* A reward's tooltip: beside the icon, its bottom 40 px above the screen's (measured: the game keeps it on screen). */
+.ar-tip-rew { bottom: -96px; }
+.ar-tip-title { padding: 8px 14px !important; margin-bottom: 12px; font: 700 24px/28px 'Pom Roboto', sans-serif; color: #ff3500; background: rgba(255, 255, 255, .05); }
+.ar-tip-gold { color: #fd8402; margin-bottom: 12px !important; }
+.ar-tip-red { color: #ff3500; margin-top: 12px !important; }
+.ar-tip-rule { height: 1px; margin: 10px 14px 0; padding: 0 !important; background: linear-gradient(90deg, #ff3500, rgba(255, 53, 0, .2)); }
+.ar-tip-note { color: #8fa0b8; font-size: 18px; line-height: 23px; margin-top: 8px !important; }
+.ar-tip-rar { margin-top: 10px; color: #fd8402; }
+.ar-tip-item { padding-left: 30px !important; }
+.ar-red { color: #ff3500; }
+/* A mission: the tooltip starts 28 ms after the pointer and fades in over 180 ms, slow at both ends; out in 100 ms. */
+.ar-hot:hover > .ar-tip, .ar-hot:focus-visible > .ar-tip { opacity: 1; visibility: visible; transition: opacity .18s ease-in-out .028s, visibility 0s linear 0s; }
+/* A Personal Modifier (and a loadout row): 56 ms later, over about 200 ms. */
+.ar-hot-mod:hover > .ar-tip, .ar-hot-mod:focus-visible > .ar-tip { transition: opacity .2s ease-in-out .056s, visibility 0s linear 0s; }
+/* A reward: over about 200 ms. */
+.ar-hot-rew:hover > .ar-tip, .ar-hot-rew:focus-visible > .ar-tip { transition: opacity .2s ease-in-out, visibility 0s linear 0s; }
+
+/* ---------- INDIVIDUAL PARAMETERS ---------- */
+.ar-load, .ar-mod { display: block; border: 1px solid #3a2a18 !important; background: rgba(18, 26, 38, .72) !important; }
+.ar-load .ar-sils { position: absolute; left: 14px; top: 3px; display: flex; gap: 22px; opacity: .75; }
+.ar-load-dia { right: 22px; top: 28px; }
+/* (s58) The week's logged suggestions: the game's pictures in the silhouettes' places. */
+.ar-load-known .ar-sils { opacity: 1; }
+.ar-sil-pic { display: block; width: 78px; height: 78px; }
+.ar-sil-pic .pic { width: 78px !important; height: 78px !important; object-fit: contain; }
+.ar-mod-name { position: absolute; left: 12px; top: 0; line-height: 43px; font-size: 22px; color: #fd8402; }
+.ar-mod-dia { right: 22px; top: 9px; }
+.ar-mod { clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%); }
+.ar-mod.ar-hot { clip-path: none; }
+.ar-mod-x { position: absolute; right: -14px; top: 15px; width: 10px; height: 10px; opacity: 0; }
+.ar-mod-x::before, .ar-mod-x::after { content: ''; position: absolute; left: 4px; top: -1px; width: 2px; height: 12px; background: #ff3500; transform: rotate(45deg); }
+.ar-mod-x::after { transform: rotate(-45deg); }
+.ar-mod-empty { opacity: .5; }
+/* Pointed at: border, name and diamond turn red in one frame, and a small red mark shows past the diamond. */
+.ar-load:hover, .ar-mod:hover, .ar-load:focus-visible, .ar-mod:focus-visible { border-color: #b32a08 !important; outline: none; }
+.ar-mod:hover .ar-mod-name, .ar-mod:focus-visible .ar-mod-name { color: #ff3500; }
+.ar-load:hover > .ar-dia, .ar-mod:hover > .ar-dia, .ar-mod:focus-visible > .ar-dia, .ar-load:focus-visible > .ar-dia { color: #ff3500; }
+.ar-mod:hover .ar-mod-x, .ar-mod:focus-visible .ar-mod-x { opacity: 1; }
+
+/* ---------- MISSIONS ---------- */
+.ar-elite { display: flex !important; align-items: center; gap: 8px; padding-left: 10px !important; color: #ff3500 !important; font-size: 19px !important;
+  background: linear-gradient(90deg, rgba(40, 20, 12, .9), rgba(120, 60, 20, .7) 70%, #c86a10) !important; border: 1px solid #6b3d16 !important; }
+.ar-elite:not(.on) { filter: grayscale(.7) brightness(.75); }
+.ar-elite-dia { right: 10px; top: 9px; }
+.ar-elite:hover, .ar-elite:focus-visible { border-color: #b32a08 !important; outline: none; }
+.ar-spine { background: linear-gradient(#5a3a14, #9a6a1c 50%, #5a3a14); width: 2px !important; }
+.ar-node { transform: rotate(45deg); border: 2px solid #ff3500; background: #3a0c04; box-shadow: 0 0 6px #ff3500; }
+.ar-node::after { content: ''; position: absolute; inset: 4px; background: #ff3500; }
+.ar-mission { display: flex; align-items: center; gap: 18px; padding-left: 38px; border: 1px solid #4c2e10; background: rgba(18, 26, 38, .72); outline: none; }
+/* Pointed at: the border turns red in one frame (no fade). */
+.ar-mission:hover, .ar-mission:focus-visible { border-color: #b32a08; }
+.ar-glyph { flex: 0 0 104px; align-self: stretch; }
+/* The game's glyph, placed in its box as measured (AR_GLYPH_AT). */
+.ar-glyph > .ar-img { position: absolute; }
+.ar-img { display: block; user-select: none; -webkit-user-drag: none; }
+.ar-mtext { font-size: 22px; line-height: 27px; padding-right: 50px; }
+.ar-mode { font: 700 22px/28px 'Pom Roboto', sans-serif; color: #fd8402; }
+.ar-lab { color: #f0b860; }
+.ar-val { color: #ff4a10; }
+.ar-empty { font-size: 20px; color: #f0b860; opacity: .8; }
+.ar-pix { display: flex !important; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 23px !important; gap: 2px; color: #7a5520 !important; font-size: 16px !important;
+  border: 1px solid #3a2a18 !important; background: rgba(18, 26, 38, .72) !important; }
+/* The Peely Pix slot pointed at: the sticker outline brightens to orange in a red frame; no tooltip. */
+.ar-pix:hover, .ar-pix:focus-visible { color: #fd8402 !important; border-color: #b32a08 !important; outline: none; }
+/* The slot's picture is the game's (as at rest); pointed at, it brightens. */
+.ar-pix { color: #fd8402 !important; }
+.ar-pix-img { width: 75px; height: 77px; transition: filter .1s; }
+.ar-pix:hover .ar-pix-img, .ar-pix:focus-visible .ar-pix-img { filter: brightness(1.7) saturate(1.2); }
+.ar-elite-sigil { width: 27px; height: 26px; position: relative; left: 1px; top: 2px; }
+.ar-elite:not(.on) .ar-elite-sigil { filter: grayscale(1); }
+.ar-restr .ar-cond-head + .ar-restr-row { margin-top: 3px; }
+.ar-restr-img { width: 39px; height: 38px; margin: -1px 0; flex: 0 0 39px; object-fit: none; }
+
+/* ---------- conditions and restrictions ---------- */
+.ar-cond-head { font: 700 22px/28px 'Pom Roboto', sans-serif; color: #fd8402; white-space: nowrap; }
+.ar-cond-gold { font-size: 22px; line-height: 28px; color: #f0b860; }
+.ar-cond-red { display: flex; align-items: center; gap: 4px; font: 700 22px/28px 'Pom Roboto', sans-serif; color: #ff3500; }
+.ar-cond-red.ar-level { font-weight: 400; }
+.ar-gap { margin-top: 24px; }
+.ar-clock { width: 21px; height: 22px; position: relative; left: -1px; top: -2px; }
+.ar-vline { background: linear-gradient(transparent, #5a3a14 20%, #5a3a14 80%, transparent); }
+/* Measured: rows 46 apart, the first text's capitals from y 681, each icon centred on its text. */
+.ar-restr-row { position: relative; display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 22px; line-height: 36px; color: #ecedee; outline: none; cursor: default; }
+.ar-restr-row > .ar-svg-wrap, .ar-restr-row > span:first-child { line-height: 0; }
+.ar-restr-row:hover > span:not(.ar-tip), .ar-restr-row:focus-visible > span:not(.ar-tip) { color: #fd8402; }
+
+/* ---------- RESEARCH POINTS ---------- */
+.ar-rp { display: flex; align-items: center; gap: 6px; cursor: default; outline: none; }
+.ar-info { display: inline-block; width: 25px; height: 25px; position: relative; left: -1px; top: -2px; }
+.ar-bar { background: linear-gradient(#3a4558, #2a3344); border-top: 1px solid #4a5568; overflow: hidden; }
+/* The fill is fire: bright patches drift right at about 50 px a second (measured 45-60 px/s). */
+.ar-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; transition: width .25s ease-out;
+  background: repeating-linear-gradient(90deg, #ff7a00 0, #ff9502 40px, #ffd04a 70px, #fff3b0 82px, #ffb020 96px, #ff8a00 140px, #ff6a00 190px, #ff7a00 240px);
+  background-size: 240px 100%; animation: ar-fire 4.8s linear infinite; box-shadow: 0 0 10px rgba(255, 140, 0, .6); }
+@keyframes ar-fire { from { background-position: 0 0; } to { background-position: 240px 0; } }
+.ar-bar-cap { border-left: 3px solid #fd8402; }
+.ar-bar-cap::before { content: ''; position: absolute; left: 4px; top: 6px; width: 14px; height: 14px; transform: rotate(45deg); border: 2px solid #fd8402; }
+.ar-reward { display: flex; flex-direction: column; align-items: center; cursor: default; outline: none; }
+.ar-tick { width: 2px; height: 20px; margin-top: 8px; background: #fd8402; position: relative; }
+.ar-tick::before { content: ''; position: absolute; left: -4px; top: -8px; width: 10px; height: 10px; transform: rotate(45deg); background: #fd8402; }
+.ar-ricon { line-height: 0; margin-top: 24px; height: 38px; display: flex; align-items: center; }
+/* An item's own picture, at the size the game draws it beside the chests. */
+.ar-ricon-item .pic { width: 40px !important; height: 40px !important; }
+.ar-ricon-item img { width: 40px; height: 40px; object-fit: contain; }
+.ar-rnum { font-size: 20px; line-height: 24px; color: #f0b860; }
+.ar-reward.on .ar-rnum { color: #ff3500; }
+.ar-reward.on .ar-tick, .ar-reward.on .ar-tick::before { background: #ff3500; }
+.ar-reward.on .ar-ricon:not(.ar-baked) { filter: drop-shadow(0 0 6px #ff8a00) drop-shadow(0 0 2px #ffd04a); }
+
+/* ---------- SEARCH PULSES and UNLOCK ---------- */
+.ar-stage > .ar-crest { line-height: 0; z-index: 3; }
+/* The dark shadow the game puts behind SEARCH PULSES, over the crest. */
+.ar-stage > .ar-pulses-shade { z-index: 3; background: radial-gradient(closest-side, rgba(8, 12, 20, .85), rgba(8, 12, 20, .55) 60%, transparent); }
+.ar-pulses { text-align: center; }
+.ar-pulses .ar-cond-gold { display: flex; justify-content: center; align-items: center; gap: 6px; }
+.ar-pulses .ar-red { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+.ar-unlock { display: grid !important; place-items: center; text-align: center !important; color: #fd8402 !important; font: 700 26px/1 'Pom Roboto', sans-serif !important;
+  background: rgba(14, 24, 40, .88) !important; border: 2px solid #fd8402 !important; clip-path: polygon(22px 0, calc(100% - 22px) 0, 100% 50%, calc(100% - 22px) 100%, 22px 100%, 0 50%); overflow: hidden; }
+.ar-unlock-label { position: relative; z-index: 1; }
+.ar-unlock-glow { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; transform: scaleY(0); transform-origin: 50% 100%;
+  background: radial-gradient(ellipse 60% 90% at 50% 100%, rgba(255, 60, 10, .85), rgba(255, 60, 10, .25) 60%, transparent 80%); }
+/* Pointed at: outline and label red in one frame, then a red glow rises from the bottom edge over about 400 ms. */
+.ar-unlock:hover, .ar-unlock:focus-visible { color: #ff3500 !important; border-color: #ff3500 !important; outline: none; }
+.ar-unlock:hover .ar-unlock-glow, .ar-unlock:focus-visible .ar-unlock-glow { transform: scaleY(1); transition: transform .4s ease-out; }
+/* Left: the outline flashes gold and settles to orange in about 150 ms. */
+.ar-unlock.left { animation: ar-unlock-left .15s ease-out; }
+@keyframes ar-unlock-left { from { border-color: #ffe27a; color: #ffd04a; } to { border-color: #fd8402; color: #fd8402; } }
+.ar-note { font-size: 17px; line-height: 22px; color: #f0d890; text-align: center; background: rgba(8, 12, 20, .85); padding: 6px 10px !important; border: 1px solid #3a2a18; }
+.ar-where { font-size: 16px; line-height: 21px; color: #e8d2b0; opacity: .7; text-align: center; }
+.ar-foot { display: flex; gap: 26px; align-items: center; font: 700 20px/1 'Pom Roboto', sans-serif; color: #fd8402; }
+
+/* The app's reduced-motion setting stops every animation here, as it does the other ambient effects. */
+html[data-motion="reduced"] .ar-stage *, html[data-motion="reduced"] .ar-stage *::before, html[data-motion="reduced"] .ar-stage *::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { html[data-motion="auto"] .ar-stage *, html[data-motion="auto"] .ar-stage *::before, html[data-motion="auto"] .ar-stage *::after { animation: none !important; transition: none !important; } }
+html[data-motion="reduced"] .ar-embers { display: none; }

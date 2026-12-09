@@ -120,6 +120,24 @@ function Get-PantheonWorldView {
         }
         $view.descendia = [ordered]@{ from = (Get-PantheonKairosMs (Get-PantheonKairosProp $dc 'Activation')); to = (Get-PantheonKairosMs (Get-PantheonKairosProp $dc 'Expiry')); floors = @($floors) }
     }
+    # (s58) This week's Deep Archimedea (CT_LAB) and Temporal Archimedea (CT_HEX) from Conquests: each mission's
+    # faction and mode, its deviation and risk variables at normal and elite, and the personal modifiers offered.
+    $arch = @()
+    foreach ($q in @(@(Get-PantheonKairosProp $ws 'Conquests') | Where-Object { $_ } | Select-Object -First 4)) {
+        $ms = @()
+        foreach ($m in @(@(Get-PantheonKairosProp $q 'Missions') | Where-Object { $_ } | Select-Object -First 6)) {
+            $lv = [ordered]@{}
+            foreach ($d in @(@(Get-PantheonKairosProp $m 'difficulties') | Where-Object { $_ } | Select-Object -First 4)) {
+                $k = $(switch ([string](Get-PantheonKairosProp $d 'type')) { 'CD_NORMAL' { 'normal' } 'CD_HARD' { 'elite' } default { '' } })
+                if (-not $k) { continue }
+                $lv[$k] = [ordered]@{ deviation = (Get-PantheonKairosCode (Get-PantheonKairosProp $d 'deviation')); risks = @(@(Get-PantheonKairosProp $d 'risks') | ForEach-Object { Get-PantheonKairosCode $_ } | Where-Object { $_ } | Select-Object -First 6) }
+            }
+            $ms += [ordered]@{ faction = (Get-PantheonKairosCode (Get-PantheonKairosProp $m 'faction')); type = (Get-PantheonKairosCode (Get-PantheonKairosProp $m 'missionType')); normal = $lv['normal']; elite = $lv['elite'] }
+        }
+        $arch += [ordered]@{ kind = (Get-PantheonKairosCode (Get-PantheonKairosProp $q 'Type')); from = (Get-PantheonKairosMs (Get-PantheonKairosProp $q 'Activation')); to = (Get-PantheonKairosMs (Get-PantheonKairosProp $q 'Expiry'))
+            missions = @($ms); variables = @(@(Get-PantheonKairosProp $q 'Variables') | ForEach-Object { Get-PantheonKairosCode $_ } | Where-Object { $_ } | Select-Object -First 8) }
+    }
+    if ($arch.Count) { $view.archimedea = @($arch) }
     $t = & $first 'VoidTraders'
     if ($t) {
         $items = @(@(Get-PantheonKairosProp $t 'Manifest') | Where-Object { $_ } | ForEach-Object { Get-PantheonKairosProp $_ 'ItemType' } | Where-Object { $_ -is [string] -and $_ -match $script:ItemPattern } | Select-Object -First 400)

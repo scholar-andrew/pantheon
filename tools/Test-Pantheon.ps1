@@ -2061,6 +2061,38 @@ try {
             ($nR.arbitration | ConvertTo-Json -Compress) -eq ($arb | ConvertTo-Json -Compress) -and
             $nEv -notmatch 'MadeUpTenno' -and $nEv -notmatch '0123456789abcdef01234567' -and (($nS | ConvertTo-Json -Depth 8) -notmatch 'MadeUpTenno|0123456789abcdef01234567')
     }    Test-Check 'EE.log: no chat, trade partner or other player name is kept' { ($eeS | ConvertTo-Json -Depth 8) -notmatch 'SomeTrader|AnotherTrader|SomeOtherPlayer|hello there' }
+    # s58: the Deep and Temporal Archimedea setups (a made-up player, seed, items and week).
+    $cLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "12.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "50.000 Script [Info]: ConquestSetup.lua: Selected weapon buffs for player MadeUpTenno (seed: 12345 + 678): WarframeHealth WeaponDamage WeaponStatusChance WeaponMeleeStartingCombo`n" +
+        "50.000 Script [Info]: ConquestSetup.lua: Mission Chain:`n" +
+        "`tDefense - The Murmur - LabConquest_MadeUpDeviationA`n" +
+        "`tExtermination - The Murmur - LabConquest_MadeUpDeviationB`n" +
+        "`tConditions:`t`tSomething`n" +
+        "`tSuit Suggestions:`t`t/Lotus/StoreItems/Powersuits/MadeUp/One, /Lotus/StoreItems/Powersuits/MadeUp/Two, /Lotus/StoreItems/Powersuits/MadeUp/Three`n" +
+        "`tPistol Suggestions:`t`t/Lotus/StoreItems/Weapons/MadeUp/PistolA`n" +
+        "`tLong Gun Suggestions:`t`t/Lotus/StoreItems/Weapons/MadeUp/RifleA, /Lotus/StoreItems/Weapons/MadeUp/RifleB`n" +
+        "`tMelee Suggestions:`t`t/Lotus/StoreItems/Weapons/MadeUp/SwordA`n" +
+        "`tVariables:`t`tMadeUpVarOne, MadeUpVarTwo`n" +
+        "60.000 Script [Info]: ConquestSetup.lua: Lab Conquest - No need to update`n" +
+        "70.000 Script [Info]: ConquestSetup.lua: Selected weapon buffs for player MadeUpTenno (seed: 9 + 9): WarframeArmor WeaponDamage WeaponDamage WeaponDamage`n" +
+        "70.000 Script [Info]: ConquestSetup.lua: Mission Chain:`n" +
+        "`tSurvival - Techrot - HexConquest_MadeUpDeviationC`n" +
+        "`tMelee Suggestions:`t`t/Lotus/StoreItems/Weapons/MadeUp/SwordB`n"
+    $cS = ConvertFrom-PantheonEeLog -Text $cLog
+    $cEv = Get-PantheonEeEvidence -Text $cLog
+    $cR = ConvertFrom-PantheonEeLog -Text $cEv
+    Test-Check 'EE.log (s58): the Deep and Temporal Archimedea setups (Equipped Bonuses, suggestions, missions); the evidence reads back the same and holds no name or seed' {
+        $l = @($cS.conquests)[0]; $h = @($cS.conquests)[1]
+        @($cS.conquests).Count -eq 2 -and $l.kind -eq 'CT_LAB' -and $h.kind -eq 'CT_HEX' -and $l.at -eq ($h.at - 20000) -and
+            (@($l.buffs) -join ',') -eq 'WarframeHealth,WeaponDamage,WeaponStatusChance,WeaponMeleeStartingCombo' -and
+            (@($l.suits) -join ',') -eq '/Lotus/Powersuits/MadeUp/One,/Lotus/Powersuits/MadeUp/Two,/Lotus/Powersuits/MadeUp/Three' -and
+            (@($l.longGuns) -join ',') -eq '/Lotus/Weapons/MadeUp/RifleA,/Lotus/Weapons/MadeUp/RifleB' -and (@($l.pistols) -join ',') -eq '/Lotus/Weapons/MadeUp/PistolA' -and
+            (@($l.missions | ForEach-Object { $_.type + '/' + $_.faction + '/' + $_.deviation }) -join ',') -eq 'Defense/The Murmur/MadeUpDeviationA,Extermination/The Murmur/MadeUpDeviationB' -and
+            (@($l.variables) -join ',') -eq 'MadeUpVarOne,MadeUpVarTwo' -and (@($h.melee) -join ',') -eq '/Lotus/Weapons/MadeUp/SwordB' -and
+            ((@($cR.conquests) | ConvertTo-Json -Depth 6 -Compress) -eq (@($cS.conquests) | ConvertTo-Json -Depth 6 -Compress)) -and
+            $cEv -notmatch 'MadeUpTenno|12345' -and ((@($cS.conquests) | ConvertTo-Json -Depth 6) -notmatch 'MadeUpTenno|12345')
+    }
     Test-Check 'EE.log: a log with no session start yet gives nothing' { $null -eq (ConvertFrom-PantheonEeLog -Text '1.0 Sys [Info]: nothing here') }
     # An alert, shaped like the owner's 200k Kuva alert (2026-11-23): "- ALERT" name suffix, "_Alert" node,
     # a fixed reward in the settings, alert id/tag, a wave cap; then a Nightmare mission name.
@@ -3185,6 +3217,9 @@ info={
         [IO.File]::WriteAllText($progFile, '{"Time":1700000000,"Descents":[{"Activation":{"$date":{"$numberLong":"1700000000000"}},"Expiry":{"$date":{"$numberLong":"1700600000000"}},"RandSeed":5,"Challenges":[{"Index":1,"Type":"DT_COLLECTION","Challenge":"NC_Darkness","Level":"/Lotus/Levels/DevilTower/ArenaMadeUp.level","Auras":["/x"]},{"Index":21,"Type":"DT_PROTOFRAME","Challenge":"Devil","Level":"/Lotus/Levels/DevilTower/BossArenaUriel.level"},{"Index":99,"Type":"DT_X"},{"Index":2,"Type":"not a code!","Challenge":"RaceHorse","Level":"bad"}]}]}', (New-Object System.Text.UTF8Encoding($false)))
         $dv = (Get-PantheonWorldView -Path $progFile).descendia
         Test-Check 'kairos (s58): the Descendia keeps its week and each Infernum''s mode, challenge and arena name only' { $f = @($dv.floors); $dv.from -eq 1700000000000 -and $dv.to -eq 1700600000000 -and $f.Count -eq 3 -and $f[0].floor -eq 1 -and $f[0].type -eq 'DT_COLLECTION' -and $f[0].challenge -eq 'NC_Darkness' -and $f[0].level -eq 'ArenaMadeUp' -and $f[1].level -eq 'BossArenaUriel' -and $f[2].type -eq '' -and $f[2].level -eq '' }
+        [IO.File]::WriteAllText($progFile, '{"Time":1700000000,"Conquests":[{"Activation":{"$date":{"$numberLong":"1700000000000"}},"Expiry":{"$date":{"$numberLong":"1700600000000"}},"Type":"CT_LAB","Missions":[{"faction":"FC_MITW","missionType":"MT_DEFENSE","difficulties":[{"type":"CD_NORMAL","deviation":"MadeUpDeviation","risks":["MadeUpRisk"]},{"type":"CD_HARD","deviation":"MadeUpDeviation","risks":["MadeUpRisk","OtherRisk","bad code!"]}]}],"Variables":["MadeUpVariable","AnotherOne"],"RandomSeed":5}]}', (New-Object System.Text.UTF8Encoding($false)))
+        $av = @((Get-PantheonWorldView -Path $progFile).archimedea)
+        Test-Check 'kairos (s58): the Archimedea keeps its kind, week, missions with normal and elite deviation and risks, and its variables; codes only' { $m = @($av[0].missions)[0]; $av.Count -eq 1 -and $av[0].kind -eq 'CT_LAB' -and $av[0].to -eq 1700600000000 -and $m.type -eq 'MT_DEFENSE' -and $m.faction -eq 'FC_MITW' -and $m.normal.deviation -eq 'MadeUpDeviation' -and @($m.normal.risks).Count -eq 1 -and @($m.elite.risks).Count -eq 2 -and @($av[0].variables).Count -eq 2 }
     } finally { Remove-Item -LiteralPath $progDir -Recurse -Force -ErrorAction SilentlyContinue }
     # --- Plan 24 step 3: Ebisu's stock from the wiki, wiki pictures, the "seen" mark, Varzia's prices ---
     Import-Module (Join-Path $repoRoot 'helper\Pantheon.Wiki.psm1') -Force
@@ -3892,10 +3927,76 @@ info={
         (Get-PantheonWakeTaskTime -Now ($t - 30 * $M) -Plan $plan -TaskAt 0) -eq $t -and
             (Get-PantheonWakeTaskTime -Now ($t - 24000) -Plan $plan -TaskAt $t) -eq $t -and
             (Get-PantheonWakeTaskTime -Now ($t + 30000) -Plan $plan -TaskAt $t) -eq $t -and
-            (Get-PantheonWakeTaskTime -Now ($t + 3 * $M) -Plan $plan -TaskAt $t) -eq 0 -and
+            (Get-PantheonWakeTaskTime -Now ($t + 3 * $M) -Plan $plan -TaskAt $t -Finished $true) -eq 0 -and
             (Get-PantheonWakeTaskTime -Now ($t + 3 * $M) -Plan $next -TaskAt $t) -eq $next.wakeAt -and
             (Get-PantheonWakeTaskTime -Now ($t - 30000) -Plan $plan -TaskAt 0) -eq 0 -and
             (Get-PantheonWakeTaskTime -Now $t -Plan $null -TaskAt 0) -eq 0
+    }
+    Test-Check 'Plan 32 (s58): the wake task runs again every 30 minutes to the window''s end, and is kept through the window as a second chance and a watchdog until the window''s update is seen through or stopped; then, or once the window has ended, it is removed' {
+        $M = 60000L; $H = 3600000L; $t = 1800000000000
+        $plan = [pscustomobject]@{ wakeAt = $t; from = $t + 5 * $M; to = $t + 10 * $H }
+        (Get-PantheonWakeTaskTime -Now ($t + 3 * $M) -Plan $plan -TaskAt $t) -eq $t -and
+            (Get-PantheonWakeTaskTime -Now ($t + 5 * $H) -Plan $plan -TaskAt $t) -eq $t -and
+            (Get-PantheonWakeTaskTime -Now ($t + 5 * $H) -Plan $plan -TaskAt $t -Finished $true) -eq 0 -and
+            (Get-PantheonWakeTaskTime -Now ($t + 30000) -Plan $plan -TaskAt $t -Finished $true) -eq 0 -and
+            (Get-PantheonWakeTaskTime -Now ($t + 10 * $H + 1000) -Plan $plan -TaskAt $t) -eq 0 -and
+            (Get-PantheonWakeTaskTime -Now ($t + 5 * $H) -Plan $plan -TaskAt 0) -eq 0 -and
+            (Get-PantheonWakeRepeat -WakeAt $t -Until ($t + 10 * $H)) -eq 10 * $H -and (Get-PantheonWakeRepeat -WakeAt $t -Until ($t + 20 * $M)) -eq 0 -and
+            (Get-PantheonWakeRepeat -WakeAt 0 -Until ($t + 10 * $H)) -eq 0
+    }
+    Test-Check 'Plan 32 (s58): the wake script keeps a note of the last 12 hours that says the PC was asleep when a later run finds it awake, and starts Pantheon when it is not running' {
+        $w = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'helper\Wake-Pantheon.ps1'))
+        $w -match 'if \(-not \$wasAsleep -and \(Test-Path -LiteralPath \$notePath\)\)' -and $w -match '\$old\.wasAsleep -and' -and $w -match '12 \* 3600000' -and $w -match 'if \(-not \$keep\)' -and
+            $w -match 'if \(-not \$running\)'
+    }
+    Test-Check 'Plan 32 (s58): in a window an update is expected in, a failed try is made again after 20 minutes, three times, then waits six hours; outside a window the wait is six hours' {
+        $M = 60000L; $H = 3600000L; $t = 1800000000000
+        $f = [pscustomobject]@{ on = $true; worldBuild = '2026.12.09.17.02/x'; installedBuild = '2026.10.28.09.54'; gameRunning = $false; launcherRunning = $false; log = $null; defrag = $null; prompt = ''; lastInputAt = 0; answer = ''; worldAgeMs = 60000 }
+        $r = { param($for, $tries, $ago) @{ phase = 'idle'; build = ''; startedAt = 0; phaseAt = 0; triedBuild = '2026.12.09.17.02'; triedAt = ($t - $ago); tries = $tries; awakeFor = $for } }
+        $again = Get-PantheonUpdaterStep -Now $t -Record (& $r ($t - $H) 1 (25 * $M)) -Facts $f
+        $wait = Get-PantheonUpdaterStep -Now $t -Record (& $r ($t - $H) 1 (10 * $M)) -Facts $f
+        $third = Get-PantheonUpdaterStep -Now $t -Record (& $r ($t - $H) 2 (21 * $M)) -Facts $f
+        $spent = Get-PantheonUpdaterStep -Now $t -Record (& $r ($t - $H) 3 (25 * $M)) -Facts $f
+        $outside = Get-PantheonUpdaterStep -Now $t -Record (& $r 0 1 (25 * $M)) -Facts $f
+        $late = Get-PantheonUpdaterStep -Now $t -Record (& $r 0 1 (7 * $H)) -Facts $f
+        $again.action -eq 'start' -and $again.build -eq '2026.12.09.17.02' -and $wait.action -eq '' -and $wait.why -match 'try 2 of 3' -and $third.action -eq 'start' -and
+            $spent.action -eq '' -and $spent.why -eq 'This update was tried a short while ago' -and $outside.action -eq '' -and $late.action -eq 'start'
+    }
+    Test-Check 'Plan 32 (s58): an update with no new log line and no disk or network work for 30 minutes is stuck: the launcher is closed and the update tried again; any sign of work keeps it going' {
+        $M = 60000L; $t0 = 1800000000000
+        $log = [pscustomobject]@{ exists = $true; writtenAt = $t0 + 60000; steps = @(); updateDone = $false; updateFailed = $false; finished = $false }
+        $f = { param($act) [pscustomobject]@{ on = $true; worldBuild = '2026.12.09.17.02/x'; installedBuild = '2026.10.28.09.54'; gameRunning = $false; launcherRunning = $true; log = $log; defrag = $null; prompt = ''; lastInputAt = 0; answer = ''; activityAt = $act } }
+        $upd = @{ phase = 'updating'; build = '2026.12.09.17.02'; startedAt = $t0; phaseAt = $t0 }
+        $stuck = Get-PantheonUpdaterStep -Now ($t0 + 40 * $M) -Record $upd -Facts (& $f ($t0 + 5 * $M))
+        $working = Get-PantheonUpdaterStep -Now ($t0 + 40 * $M) -Record $upd -Facts (& $f ($t0 + 35 * $M))
+        $young = Get-PantheonUpdaterStep -Now ($t0 + 29 * $M) -Record $upd -Facts (& $f 0)
+        $stuck.phase -eq 'closing' -and $stuck.action -eq 'close' -and $stuck.notice -match 'no sign of work for 30 minutes' -and
+            $working.phase -eq 'updating' -and $working.action -eq '' -and $young.phase -eq 'updating' -and $young.action -eq ''
+    }
+    Test-Check 'Plan 32 (s58): when the build DE''s servers run has not been read for an hour of a window, the launcher is started anyway (it checks for an update itself), at most once an hour and three times a window; never outside a window, and not when the servers'' build shows the update' {
+        $M = 60000L; $H = 3600000L; $t = 1800000000000
+        $f = { param($world, $age) [pscustomobject]@{ on = $true; worldBuild = $world; installedBuild = '2026.10.28.09.54'; gameRunning = $false; launcherRunning = $false; log = $null; defrag = $null; prompt = ''; lastInputAt = 0; answer = ''; worldAgeMs = $age } }
+        $r = { param($for, $bFor, $bTries, $bAgo) @{ phase = 'idle'; build = ''; startedAt = 0; phaseAt = 0; triedBuild = ''; triedAt = 0; awakeFor = $for; blindFor = $bFor; blindTries = $bTries; blindAt = ($t - $bAgo) } }
+        $old = '2026.10.28.09.54/x'
+        $blind = Get-PantheonUpdaterStep -Now $t -Record (& $r ($t - 2 * $H) 0 0 0) -Facts (& $f $old (2 * $H))
+        $never = Get-PantheonUpdaterStep -Now $t -Record (& $r ($t - 2 * $H) 0 0 0) -Facts (& $f '' -1)
+        $earlyWindow = Get-PantheonUpdaterStep -Now $t -Record (& $r ($t - 30 * $M) 0 0 0) -Facts (& $f $old (9 * $H))
+        $noWindow = Get-PantheonUpdaterStep -Now $t -Record (& $r 0 0 0 0) -Facts (& $f $old (9 * $H))
+        $fresh = Get-PantheonUpdaterStep -Now $t -Record (& $r ($t - 2 * $H) 0 0 0) -Facts (& $f $old (10 * $M))
+        $hour = Get-PantheonUpdaterStep -Now $t -Record (& $r ($t - 3 * $H) ($t - 3 * $H) 1 (30 * $M)) -Facts (& $f $old (2 * $H))
+        $next = Get-PantheonUpdaterStep -Now $t -Record (& $r ($t - 3 * $H) ($t - 3 * $H) 1 (61 * $M)) -Facts (& $f $old (2 * $H))
+        $three = Get-PantheonUpdaterStep -Now $t -Record (& $r ($t - 3 * $H) ($t - 3 * $H) 3 (2 * $H)) -Facts (& $f $old (2 * $H))
+        $otherWindow = Get-PantheonUpdaterStep -Now $t -Record (& $r ($t - 3 * $H) ($t - 30 * $H) 3 (28 * $H)) -Facts (& $f $old (2 * $H))
+        $shows = Get-PantheonUpdaterStep -Now $t -Record (& $r ($t - 2 * $H) 0 0 0) -Facts (& $f '2026.12.09.17.02/x' (2 * $H))
+        $doneRec = @{ phase = 'updating'; build = 'blind'; startedAt = $t; phaseAt = $t }
+        $doneFacts = [pscustomobject]@{ on = $true; worldBuild = $old; installedBuild = '2026.10.28.09.54'; gameRunning = $false; launcherRunning = $true; prompt = ''; lastInputAt = 0; answer = ''; activityAt = $t + 60000
+            log = [pscustomobject]@{ exists = $true; writtenAt = $t + 60000; steps = @(); updateDone = $true; updateFailed = $false; finished = $false }; defrag = $null }
+        $checked = Get-PantheonUpdaterStep -Now ($t + 90000) -Record $doneRec -Facts $doneFacts
+        $blind.action -eq 'start' -and $blind.build -eq 'blind' -and $blind.notice -match 'anyway' -and $never.action -eq 'start' -and $never.build -eq 'blind' -and
+            $earlyWindow.action -eq '' -and $noWindow.action -eq '' -and $noWindow.why -eq 'Up to date' -and $fresh.action -eq '' -and
+            $hour.action -eq '' -and $hour.why -match 'an hour after' -and $next.action -eq 'start' -and $three.action -eq '' -and $three.why -match 'three times' -and $otherWindow.action -eq 'start' -and
+            $shows.action -eq 'start' -and $shows.build -eq '2026.12.09.17.02' -and
+            $checked.phase -eq 'updated' -and $checked.notice -eq 'The launcher has finished its check for an update.'
     }
     Test-Check 'Pantheon updates: a wake task made by another version''s folder is seen as stale; this copy''s, or none, is not' {
         $mine = 'C:\P\versions\0.0.7\Pantheon\helper\Wake-Pantheon.ps1'

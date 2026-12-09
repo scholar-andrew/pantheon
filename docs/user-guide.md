@@ -202,6 +202,18 @@ Pantheon only shows these. Build and refine in the game.
   - **The Perita Rebellion**: the three Recall memories, each with how often you ran it (point at one), the Focus bar with
     each school's Tauron Strike and Initiative bonus (point at a glyph), and the Steel Path toggle.
   Pantheon only shows these: descending, picking a memory and choosing a school happen in the game.
+- **Archimedea** (a tab of its own) shows this week's **Deep Archimedea** and **Temporal Archimedea** the way the game's
+  screens do; *DEEP* and *TEMPORAL* at the top switch between them. The three missions with their deviation and risk
+  variables, the four Personal Modifiers, the conditions' countdown, the enemy level and the restrictions come from the
+  world state (Kairos). Point at a mission, a modifier, a restriction or a reward for the game's own tooltip.
+  - *Elite Archimedea*, the modifier diamonds and the loadout diamonds count the Research Points the way the game does
+    (4, 4 and 5 a mission at elite; one more a mission for each modifier and each loadout row): the bar fills and the
+    rewards you would reach light up.
+  - The loadout rows show this week's three suggested items for you, with each row's Equipped Bonus in its tooltip.
+    The game writes them only to its log, the first time you open each screen in a week: open the screen in the game
+    once a week with mission tracking on (Muninn); until then the rows show grey silhouettes. Which protoframes join a
+    Temporal mission and your Search Pulses are not in the live game info, so the game shows them and Pantheon says so. UNLOCK and the Peely Pix slots only say what the game would do.
+    A name marked [?] is a code the game has not been seen using yet.
 
 ## Norns (timeline)
 Two tabs: **What changed** and **Where you played**. On What changed, **At a glance** stays at the side: a row jumps to its read. **Find** leaves only the reads an item is in (type its name), and **Show** leaves one kind of change: what came in, what went out, or what ranked up.

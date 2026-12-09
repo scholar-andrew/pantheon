@@ -43,7 +43,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.Updater.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.25'
+$script:PantheonVersion = '0.1.26'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -853,7 +853,9 @@ function Update-PantheonUpdaterWatch {
     if (-not $soon -and ($now - [long]$State.UpdaterClock.at) -lt 15000) { return }
     $State.UpdaterClock.at = $now
     $on = ($user.gameUpdater -eq 'on')
-    [void](Update-PantheonGameUpdater -Settings $State.Settings -On $on -WorldBuild $build -Notify $notify -Clock $null -Answer $answer)
+    # (s58) How long ago the servers' build was last read: a failed read keeps the last good copy and its time.
+    $worldAge = -1L; if ($world -and $world.ok -and [long]$world.fetchedAt -gt 0) { $worldAge = [math]::Max(0L, $now - [long]$world.fetchedAt) }
+    [void](Update-PantheonGameUpdater -Settings $State.Settings -On $on -WorldBuild $build -Notify $notify -Clock $null -Answer $answer -WorldAgeMs $worldAge)
     # Part 2: waking the PC for an update that is expected. The windows are the news watch's own (announced dates
     # and times in DE's posts; the usual hours are not woken for) and the player's own time.
     $wakeOn = ($on -and $user.gameUpdaterWake -eq 'on')
@@ -1274,13 +1276,18 @@ function Invoke-PantheonApi {
             $query = Get-PantheonQuery -RawUrl $request.RawUrl
             $user = Get-PantheonUserSettings -Settings $State.Settings
             $k = [string]$query['key']
-            $sessions = $(if ($k) { @(Get-PantheonEeSessionsForAccount -Settings $State.Settings -Key $k -Limit 20) } else { @(Get-PantheonEeSessions -Settings $State.Settings -Limit 20) })
+            # s58: the Archimedea setups (the game writes them once a week, when its screen is first opened) come from
+            # all 50 kept sessions, newest first, so a week of many game launches still has its setup.
+            $kept = $(if ($k) { @(Get-PantheonEeSessionsForAccount -Settings $State.Settings -Key $k -Limit 50) } else { @(Get-PantheonEeSessions -Settings $State.Settings -Limit 50) })
+            $sessions = @($kept | Select-Object -First 20)
+            $conquests = @($kept | ForEach-Object { if ($_.PSObject.Properties.Name -contains 'conquests') { @($_.conquests) } } | Where-Object { $_ })
             Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{
                 setting    = $user.eelog
                 found      = [bool]$State.EeWatch.found
                 reading    = [bool]($State.EeJob -and -not $State.EeJob.Handle.IsCompleted)
                 lastResult = $State.EeWatch.lastResult
                 sessions   = @($sessions)
+                conquests  = @($conquests)
             })
         }
         '/api/missions' {

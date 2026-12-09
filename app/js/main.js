@@ -1337,6 +1337,8 @@ function renderMuninn() {
     { id: 'nightwave', label: 'Nightwave', draw: () => typeof nightwaveScreen === 'function' ? [nightwaveScreen(() => show('muninn'))] : [] },
     // (s58, plan 39 D) The game's Dark Refractory: The Descendia's tower and The Perita Rebellion (app/js/refractory.js).
     { id: 'refractory', label: 'Dark Refractory', draw: () => typeof refractoryScreen === 'function' ? [refractoryScreen(() => show('muninn'))] : [] },
+    // (s58, plan 39) The game's Deep and Temporal Archimedea screens with this week's missions (app/js/archimedea.js).
+    { id: 'archimedea', label: 'Archimedea', draw: () => typeof archimedeaScreen === 'function' ? [archimedeaScreen(() => show('muninn'))] : [] },
     { id: 'helminth', label: 'Helminth and Focus', draw: () => tab.helminth },
     { id: 'standing', label: 'Standing and Intrinsics', draw: () => tab.standing }
   ]));

@@ -28,6 +28,9 @@
 #   "_InvasionAttacker" (the side the player fights for), the mission name ends " - INVASION (Grineer)", and the
 #   settings carry "invasionId=<24 hex>", the world state's invasion id. The "Host loading {...}" line also has a
 #   "quest" field, empty on every mission seen so far; a quest mission is expected to name its quest there [?].
+# - (s58) Deep and Temporal Archimedea: the first opening of each screen in a week writes the player's setup (the
+#   four Equipped Bonuses, three suggested items a loadout slot, the missions' deviations); see
+#   ConvertFrom-PantheonEeConquests. Kept as the session's `conquests`, without the player's name or the seed.
 #
 # Writes: <DataRoot>\eelog\sessions\<session start unix ms>.json (newest 50 kept). Each holds the start and
 #   end time, build, the player's own display name, inventory refresh times, the activity timeline (kind,
@@ -149,6 +152,55 @@ function Get-PantheonEeInfoBlock {
         return $o
     }
     return (& $flatten $root)
+}
+
+function ConvertFrom-PantheonEeConquests {
+    # (s58) Deep and Temporal Archimedea: opening either screen makes the game write the week's setup for this
+    # player, once a week per screen (later openings say "Lab Conquest - No need to update"):
+    #   ConquestSetup.lua: Selected weapon buffs for player <name> (seed: a + b): WarframeRange WeaponDamage ...
+    #   ConquestSetup.lua: Mission Chain:
+    #   <tab>Defense - The Murmur - LabConquest_LostInTranslation          (one line a mission: mode, faction, deviation)
+    #   <tab>Conditions: ... / Suit Suggestions: ids / Pistol Suggestions / Long Gun Suggestions / Melee Suggestions / Variables
+    # The loadout (three suggestions a slot, differing per player) and the four Equipped Bonuses are written nowhere
+    # else: not in the world state, not in the inventory. Returns one record a block, oldest first:
+    # @{ at; kind CT_LAB | CT_HEX; buffs = @(4 codes, in the game's order); suits / pistols / longGuns / melee = @(ids,
+    # /StoreItems/ taken out); missions = @(@{ type; faction; deviation }); variables = @(codes) }. Never the name or seed.
+    param([string]$Text, [long]$StartMs)
+    $out = New-Object System.Collections.ArrayList
+    if (-not $Text) { return @() }
+    $rx = [regex]'(?m)^\s*(\d+\.\d+)\s+Script \[Info\]: ConquestSetup\.lua: Selected weapon buffs for player [^\r\n]*?\(seed:[^)\r\n]*\):\s*([A-Za-z ]*?)\s*$'
+    $chainRx = [regex]'(?m)^\s*\d+\.\d+\s+Script \[Info\]: ConquestSetup\.lua: Mission Chain:\s*\r?\n((?:\t[^\r\n]*\r?\n?)+)'
+    $ids = { param([string]$s) @(($s -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^/Lotus/[A-Za-z0-9_/]+$' } | ForEach-Object { $_ -replace '^/Lotus/StoreItems/', '/Lotus/' }) }
+    foreach ($m in $rx.Matches($Text)) {
+        $c = $chainRx.Match($Text, $m.Index + $m.Length)
+        # The chain follows within a few lines (Temporal writes its faction swaps first).
+        if (-not $c.Success -or ($c.Index - ($m.Index + $m.Length)) -gt 2000) { continue }
+        $rec = [ordered]@{ at = ($StartMs + [long][Math]::Round([double]::Parse($m.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) * 1000)); kind = $null
+            buffs = @($m.Groups[2].Value -split '\s+' | Where-Object { $_ -match '^[A-Za-z]+$' }); suits = @(); pistols = @(); longGuns = @(); melee = @(); missions = @(); variables = @() }
+        $missions = New-Object System.Collections.ArrayList
+        foreach ($line in ($c.Groups[1].Value -split '\r?\n')) {
+            $l = $line.Trim(); if (-not $l) { continue }
+            $kv = [regex]::Match($l, '^(Conditions|Suit Suggestions|Pistol Suggestions|Long Gun Suggestions|Melee Suggestions|Variables):\s*(.*)$')
+            if ($kv.Success) {
+                switch ($kv.Groups[1].Value) {
+                    'Suit Suggestions' { $rec.suits = @(& $ids $kv.Groups[2].Value) }
+                    'Pistol Suggestions' { $rec.pistols = @(& $ids $kv.Groups[2].Value) }
+                    'Long Gun Suggestions' { $rec.longGuns = @(& $ids $kv.Groups[2].Value) }
+                    'Melee Suggestions' { $rec.melee = @(& $ids $kv.Groups[2].Value) }
+                    'Variables' { $rec.variables = @(($kv.Groups[2].Value -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[A-Za-z0-9_]+$' }) }
+                }
+                continue
+            }
+            $mm = [regex]::Match($l, '^([A-Za-z]+) - ([^\r\n]+?) - (LabConquest|HexConquest)_([A-Za-z0-9_]+)$')
+            if ($mm.Success) {
+                [void]$missions.Add([ordered]@{ type = $mm.Groups[1].Value; faction = $mm.Groups[2].Value; deviation = $mm.Groups[4].Value })
+                if (-not $rec.kind) { $rec.kind = $(if ($mm.Groups[3].Value -eq 'LabConquest') { 'CT_LAB' } else { 'CT_HEX' }) }
+            }
+        }
+        $rec.missions = @($missions)
+        if ($rec.kind) { [void]$out.Add($rec) }
+    }
+    return @($out)
 }
 
 function Get-PantheonEeLogPath {
@@ -609,10 +661,11 @@ function ConvertFrom-PantheonEeLog {
     }
 
     return [pscustomobject]@{ startedAt = $startMs; endedAt = $lastT; build = $build; displayName = $who; inventoryRefreshes = @($refreshes); activities = @($activities); missions = @($missions); trades = @($trades)
-        parserVersion = $script:EeParserVersion; checks = $checkSummary; arbitration = $arbitration }
+        parserVersion = $script:EeParserVersion; checks = $checkSummary; arbitration = $arbitration
+        conquests = @(ConvertFrom-PantheonEeConquests -Text $Text -StartMs $startMs) }
 }
 
-$script:EeParserVersion = 6          # 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
+$script:EeParserVersion = 7          # 7 (s58): the Archimedea setup (conquests); 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
 $script:EeResultsGraceMs = 180000   # results written up to 3 minutes after leaving a mission still belong to it
 $script:EeMissionKinds = @('mission', 'open world', 'railjack', 'duviri', 'quest')
 $script:EeHubLevelRx = '/Hub/|HUB|Hub\.level|LabHub|(?i)/[A-Za-z]*Hub/'
@@ -815,6 +868,20 @@ function Get-PantheonEeEvidence {
         elseif ($g['arbnode'].Success) { $line = "$s Script [Info]: Background.lua: EliteAlertMission at $($g['arbnode'].Value) ($($g['arbname'].Value))" }
         if ($line) { [void]$sb.Append($line).Append("`n") }
     }
+    # (s58) The Archimedea setup, rebuilt from what was read: no player name, no seed.
+    $t0 = [regex]::Match($Text, 'Current time: [^\[\r\n]*\[UTC: ([A-Za-z]{3} [A-Za-z]{3} +\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\]')
+    $utc0 = [DateTime]::ParseExact(($t0.Groups[1].Value -replace '\s+', ' '), 'ddd MMM d HH:mm:ss yyyy', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal')
+    $ms0 = ([DateTimeOffset]$utc0).ToUnixTimeMilliseconds()
+    foreach ($q in @(ConvertFrom-PantheonEeConquests -Text $Text -StartMs $ms0)) {
+        $sec = (([double]($q.at - $ms0)) / 1000).ToString('0.000', [Globalization.CultureInfo]::InvariantCulture)
+        $pre = $(if ($q.kind -eq 'CT_LAB') { 'LabConquest_' } else { 'HexConquest_' })
+        [void]$sb.Append("$sec Script [Info]: ConquestSetup.lua: Selected weapon buffs for player - (seed: 0): $(@($q.buffs) -join ' ')`n")
+        [void]$sb.Append("$sec Script [Info]: ConquestSetup.lua: Mission Chain:`n")
+        foreach ($mi in @($q.missions)) { [void]$sb.Append("`t$($mi.type) - $($mi.faction) - $pre$($mi.deviation)`n") }
+        foreach ($pair in @(@('Suit Suggestions', $q.suits), @('Pistol Suggestions', $q.pistols), @('Long Gun Suggestions', $q.longGuns), @('Melee Suggestions', $q.melee), @('Variables', $q.variables))) {
+            [void]$sb.Append("`t$($pair[0]):`t`t$(@($pair[1]) -join ', ')`n")
+        }
+    }
     return $sb.ToString()
 }
 
@@ -863,7 +930,8 @@ function Save-PantheonEeSession {
     $record = [ordered]@{ source = 'eelog'; readAt = $ReadAt; startedAt = $Session.startedAt; endedAt = $Session.endedAt; build = $Session.build; displayName = $Session.displayName
         inventoryRefreshes = @($Session.inventoryRefreshes); activities = @($Session.activities); missions = @($Session.missions); trades = @($Session.trades)
         parserVersion = (Get-PantheonEeField $Session 'parserVersion'); checks = (Get-PantheonEeField $Session 'checks')
-        arbitration = (Get-PantheonEeField $Session 'arbitration') }   # s58 (plan 40 phase 4): the Arbitration's bonus gear
+        arbitration = (Get-PantheonEeField $Session 'arbitration')   # s58 (plan 40 phase 4): the Arbitration's bonus gear
+        conquests = @(Get-PantheonEeField $Session 'conquests' | Where-Object { $_ }) }   # s58: the week's Archimedea setup
     # ConvertTo-Json, not the .NET serializer: pipeline output here is wrapped in PSObject, which that one cannot write.
     Write-PantheonJsonFile -Path (Join-Path $dir ([string]$Session.startedAt + '.json')) -Json ($record | ConvertTo-Json -Depth 8 -Compress)
     $evDir = Get-PantheonEeEvidenceDir -Settings $Settings

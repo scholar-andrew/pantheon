@@ -30,7 +30,10 @@ AGENT = "PantheonDataTool/1.0"
 WFCD = "https://raw.githubusercontent.com/WFCD/warframe-worldstate-data/master/data/languages.json"
 PAGE = "https://wiki.warframe.com/w/1999_Calendar?action=raw"
 # Overrides whose path WFCD's list lacks, matched to the wiki's name by what they do (checked by hand, s57).
-EXTRA_CODES = {"MeleeSlideFowardMomentumOnEnemyHit": "Slice & Dice"}
+# (s58) Three more, matched by the names the game shows on Autumn 1999's override day (November 20) in the order of
+# the world state's list, as the other override days are.
+EXTRA_CODES = {"MeleeSlideFowardMomentumOnEnemyHit": "Slice & Dice", "EnergyOrbsGrantShield": "Powered Shields",
+               "CloneActiveCompanionForEnergySpent": "Copy & Paste", "ElectricalDamageOnBulletJump": "Dynamo Jump"}
 # The name the game uses where the wiki's birthday list gives the full one (its override tables say "Lettie").
 SHORT_NAMES = {"Leticia": "Lettie"}
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",

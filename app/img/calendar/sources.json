@@ -1,262 +1,286 @@
 {
-    "_licence":  "Game art (c) Digital Extremes. Captured from the game\u0027s own 1999 calendar (the Pom-2 in the Backroom) on 2026-12-04 and 2026-12-05 (session s57) and cut out for Pantheon\u0027s calendar page; Pantheon is free and non-commercial.",
-    "source":  "Warframe, Pom-2 Calendar app, desktop and Settings (its four backgrounds), Summer 1999 (year 25); the finished season (September 30, 1999: the ticked month tabs and Autumn\u0027s sprites in the right panel); the Overrides window (its title icons and the big portraits of Eleanor and Lettie)",
-    "files":  {
-                  "app-book.png":  {
-                                       "bytes":  13401,
-                                       "sha256":  "4922fde1cffef48bc63499e4268d8af0687c23292c7449051e5baf7ef0f2b210"
-                                   },
-                  "app-calendar.png":  {
-                                           "bytes":  13567,
-                                           "sha256":  "4649a2f3b1691a4b87ae588be1e03ea7af90166383b9a586b59274905cb2efd1"
-                                       },
-                  "app-chat.png":  {
-                                       "bytes":  11726,
-                                       "sha256":  "654a7994d0c25b051ffcf58757161ebaaac326de225bfd4d22258e35e247a464"
-                                   },
-                  "app-map.png":  {
-                                      "bytes":  13887,
-                                      "sha256":  "19a138d7e45d283ac7984926ecd564bd84135d58243de6d40c5683b828df77c9"
-                                  },
-                  "app-power.png":  {
-                                        "bytes":  12596,
-                                        "sha256":  "6a683db49b097ee4fd49422001314633db9e48763984fdd9eba082cf7b76d5ad"
-                                    },
-                  "app-tools.png":  {
-                                        "bytes":  14793,
-                                        "sha256":  "58e2fe8d4e69a5d5f98ccb0f802b88eb3aa5b317ab36345ece226cc6099db400"
-                                    },
-                  "banner-birthday.png":  {
-                                              "bytes":  72677,
-                                              "sha256":  "02472ea31f574f1bf694d117a8e71102fac4ed2524b90235a50070786797fe43"
-                                          },
-                  "banner-prize.png":  {
-                                           "bytes":  66135,
-                                           "sha256":  "05925759e763e854cb692a197232e74dbb84ca5d1bfdc505bba01a289d0d3833"
-                                       },
-                  "button-chat.png":  {
-                                          "bytes":  13397,
-                                          "sha256":  "555466a01bfd77ca7158ce25466f7f68ea818df5ca1f4bf6605287bf7c01c0cd"
-                                      },
-                  "button-skip.png":  {
-                                          "bytes":  17464,
-                                          "sha256":  "0a63baed99a3dbf940005ba06ff37984e3ec845537675a7b5a2ba81135964009"
-                                      },
-                  "day-birthday.png":  {
-                                           "bytes":  6121,
-                                           "sha256":  "282984fca7beae57549980f747f1118134f410d3e0fecbfa398502b48333a0f2"
-                                       },
-                  "day-override.png":  {
-                                           "bytes":  7786,
-                                           "sha256":  "69c3d1ff4cad30f422c413834d89b8bfb7a710312b9a7bf0362890e1ae871362"
-                                       },
-                  "day-prize.png":  {
-                                        "bytes":  8704,
-                                        "sha256":  "6946078be1a01dda1e4dd87be35487245dfbfe3b716a28031eb70fcd99637000"
-                                    },
-                  "day-todo.png":  {
-                                       "bytes":  7547,
-                                       "sha256":  "f038531999bb885f98f0330db8f1548ba44e7220b9a8db332bb29044b3e20317"
-                                   },
-                  "deco-summer-0.png":  {
-                                            "bytes":  28099,
-                                            "sha256":  "25e73338867aa05ca4e3bbc29105c6efeb8222404498970ede4b1140e63917ab"
-                                        },
-                  "deco-summer-1.png":  {
-                                            "bytes":  27710,
-                                            "sha256":  "708f6fa5389f05c4488ab1940cdb198a7393a369d4ca602a79559f23f00fde59"
-                                        },
-                  "deco-summer-2.png":  {
-                                            "bytes":  27866,
-                                            "sha256":  "0d6b35ee8c12e95f953d1ff8368352a789c13a589e3820c86d922bcd54b02412"
-                                        },
-                  "deco-summer-3.png":  {
-                                            "bytes":  27095,
-                                            "sha256":  "e71cec9fa959f0c52d035b1155b2f212ae6fbc5f87716c48a9556ff52f38fc9e"
-                                        },
-                  "divider-birthday.png":  {
-                                               "bytes":  2302,
-                                               "sha256":  "a56b6079024646e5acb27dfd0f66f6cbe3f2d594adb3ee6ae59c307ce44ab1c7"
-                                           },
-                  "divider-override.png":  {
-                                               "bytes":  2496,
-                                               "sha256":  "0f32e62bd0475a6860354ba9402fe85c1bfb361df87002fb71b45b8bcaa7fa24"
-                                           },
-                  "emblem-CalendarDestroyProps.png":  {
-                                                          "bytes":  90912,
-                                                          "sha256":  "f8e878598345b4b4cf2bd4df4bda55d4b5be7dec9f33a29245c5cc2ac9bb524e"
-                                                      },
-                  "emblem-CalendarKillScaldraEnemies.png":  {
-                                                                "bytes":  116025,
-                                                                "sha256":  "349eb7d9dd9048c03a5c99b9d8da0d52b4da2de93a929218bac785edd707595c"
-                                                            },
-                  "emblem-CalendarKillScaldraEnemiesWithAbilities.png":  {
-                                                                             "bytes":  106049,
-                                                                             "sha256":  "da938de2600de44bd8338eff90406c92110247a5a145ae416f2a28fb719f03c7"
-                                                                         },
-                  "emblem-CalendarKillScaldraEnemiesWithMelee.png":  {
-                                                                         "bytes":  107201,
-                                                                         "sha256":  "5f79ac21f033818d1ee367b5a36fc8e668efeaf4b9bbb946004ea3d7e5f3d618"
-                                                                     },
-                  "emblem-CalendarKillTechrotEnemies.png":  {
-                                                                "bytes":  119697,
-                                                                "sha256":  "53b0f3a0901168fd7017d9920df1725ae1c171b5e6d8612841e5d0bca426dc2d"
-                                                            },
-                  "emblem-CalendarKillTechrotEnemiesWithAbilities.png":  {
-                                                                             "bytes":  176031,
-                                                                             "sha256":  "831fd7ec3345a6b09f119b87d897cfd244fb97039eb447bcfb550009ed1f8d44"
-                                                                         },
-                  "hex-amir.png":  {
-                                       "bytes":  11804,
-                                       "sha256":  "59508e712ce773c3664ab19a18b1ead39d908bdb76b76fd514d8d2350acf4f1e"
-                                   },
-                  "hex-aoi.png":  {
-                                      "bytes":  15094,
-                                      "sha256":  "635b842ef703cf64385fe092d739aca218951a2af076fac25c92941b0e8c7726"
-                                  },
-                  "hex-arthur.png":  {
-                                         "bytes":  14123,
-                                         "sha256":  "1d32f6960cdb50881894d240a03ff85003b7dcba9ee1e0ec94f98610e5ce89dd"
-                                     },
-                  "hex-big-eleanor.png":  {
-                                              "bytes":  24036,
-                                              "sha256":  "96a174a831c989ca1c866beb58bf98788b36d8b1d305814e536638f3665b43ae"
-                                          },
-                  "hex-big-lettie.png":  {
-                                             "bytes":  21283,
-                                             "sha256":  "ec99623a3bf0f6ce381fe4fb8a39c28d458bb2e5c727fe644dd3098e58def4ee"
-                                         },
-                  "hex-eleanor.png":  {
-                                          "bytes":  13630,
-                                          "sha256":  "bf504ce2db3b4ca7519def41a0c173aa719cdbd44fd4d76c0e82b9555479b686"
-                                      },
-                  "hex-lettie.png":  {
-                                         "bytes":  12566,
-                                         "sha256":  "c4339e71198d4f12e5ce2458e72d619f28a72cb11df8cede0db49eb1363b0693"
-                                     },
-                  "hex-quincy.png":  {
-                                         "bytes":  15066,
-                                         "sha256":  "d5fd609db08b0da9a01c4c6d952e770afecd34c55e5ee972e81f1885ec7c7f3f"
-                                     },
-                  "icon-birthday.png":  {
-                                            "bytes":  2276,
-                                            "sha256":  "3fa29b9b3ddee6e8f166aab02242e37d4a4e913036a1130b8b7e91a452ed2519"
-                                        },
-                  "icon-clock.png":  {
-                                         "bytes":  1015,
-                                         "sha256":  "726bb24fbb7d55279f310828a3113b02ae5d1144475525f7d8c65b14fa442bfd"
-                                     },
-                  "icon-date.png":  {
-                                        "bytes":  1122,
-                                        "sha256":  "6a14253a8db9768850c9b67637783fe3227390072324750b3f57ad29f378c564"
-                                    },
-                  "icon-override.png":  {
-                                            "bytes":  2581,
-                                            "sha256":  "3799884d63c5780d66d12d6a038e6dbe82ca547e7356be1f0a1d16cf698e445a"
-                                        },
-                  "icon-override-card.png":  {
-                                                 "bytes":  2247,
-                                                 "sha256":  "f158dd4175fc554599d9885f6b7fec3493078ec4deace970fa2c3691addf541d"
-                                             },
-                  "icon-overrides-button.png":  {
-                                                    "bytes":  1675,
-                                                    "sha256":  "88b7c9fc2ffe810c8443627e4fc489c758f8e1a2d9f37ecd53617192349e75c7"
-                                                },
-                  "icon-prize.png":  {
-                                         "bytes":  3092,
-                                         "sha256":  "3843e5e26d5c4ed380c96b97ea510f4c183bc1e6298e7fe0a648d2bbc439a1da"
-                                     },
-                  "icon-settings.png":  {
-                                            "bytes":  2056,
-                                            "sha256":  "fa860b268eb2014c2e50bbfa7653e39a9b428c00cae5da282b399b983f49b14f"
-                                        },
-                  "icon-tick.png":  {
-                                        "bytes":  1732,
-                                        "sha256":  "1bd21cfb4d0b91d0541a5e981dee68a12761b456a2bd4f803b8f635bac8997ff"
-                                    },
-                  "icon-todo.png":  {
-                                        "bytes":  2369,
-                                        "sha256":  "8c235c2ab9631f0b76bf3deb555774df6b528040646058ff34dde8313636fe1d"
-                                    },
-                  "icon-window.png":  {
-                                          "bytes":  2400,
-                                          "sha256":  "b9bf8a917389964830141c7c6975b44d09f93f70a64224cca4ccf6b5c33a4bd8"
-                                      },
-                  "next-autumn-bottom-a.png":  {
-                                                   "bytes":  29907,
-                                                   "sha256":  "805a11ba0a64dc8cb40c3cdb05357043b1d5a14fba2ffd0ec0667b205769024e"
-                                               },
-                  "next-autumn-bottom-b.png":  {
-                                                   "bytes":  32323,
-                                                   "sha256":  "52a851fd845867e01d5cfd5b11d20047384286002cd612ed417e328712288100"
-                                               },
-                  "next-autumn-bottom-c.png":  {
-                                                   "bytes":  28964,
-                                                   "sha256":  "a83461a0151d419448bbc2f7c9cfba173a4f33bc254555b8144c7c84f5830902"
-                                               },
-                  "next-autumn-top-a.png":  {
-                                                "bytes":  30234,
-                                                "sha256":  "387ea15737c62ac0cb0a9f64dc6f2cc4ba9b04cf3c7fda080b55a558ca05880c"
-                                            },
-                  "next-autumn-top-b.png":  {
-                                                "bytes":  32399,
-                                                "sha256":  "d404f879bcded287da78bac8c987bc4e93a6383c830b63c032130a391bbebb44"
-                                            },
-                  "next-autumn-top-c.png":  {
-                                                "bytes":  31394,
-                                                "sha256":  "c47fa2cd14d16893e50d4bd5b28c6ccf63994cbee8e6ed5f2d7414ff6a705b53"
-                                            },
-                  "overrides-title-icons.png":  {
-                                                    "bytes":  2315,
-                                                    "sha256":  "826d4b6c20eae5979a7cc5f1c4e30bee2eeeec7d6b406090555ba27e3818fc39"
-                                                },
-                  "prize-CalendarArtifactPack.png":  {
-                                                         "bytes":  29656,
-                                                         "sha256":  "11ea0b7fb626bf4b7f7a215ce334a09baca1137a8b70296ba3dda2c9a7402d38"
-                                                     },
-                  "prize-CalendarKuvaBundleSmall.png":  {
-                                                            "bytes":  17665,
-                                                            "sha256":  "ff886d07348cf33cf558bec0efb89572d701b5e830a95a5b1f4559de034f0e6b"
-                                                        },
-                  "prize-CalendarMajorArtifactPack.png":  {
-                                                              "bytes":  39055,
-                                                              "sha256":  "047b26fc12c03ec6439d9beee9968c3b16e9e0efc5c5a5fae114951289ca5d00"
-                                                          },
-                  "prize-CircuitSilverSteelPathFusionBundle.png":  {
-                                                                       "bytes":  32092,
-                                                                       "sha256":  "191d68dacd3830bf2af07e06c672cf5a91fc544aecd288648b4ed20aab458d30"
-                                                                   },
-                  "tab-done.png":  {
-                                       "bytes":  2312,
-                                       "sha256":  "515d5b4b89b26de6d5750ee250801ba23d3fa9b00e169e311a2d9bea0dfa9d0c"
-                                   },
-                  "tab-off.png":  {
-                                      "bytes":  2322,
-                                      "sha256":  "72d796317eed3c446c46a6ef1455a34001b9546f753b49ab5d86d9bfb64787d3"
-                                  },
-                  "tab-on.png":  {
-                                     "bytes":  2251,
-                                     "sha256":  "208860a4925a95147d788068425057befbe7624e0308eca5ffd287e7fd678bfa"
-                                 },
-                  "task-todo.png":  {
-                                        "bytes":  9767,
-                                        "sha256":  "de9ead06c5843e9f8557ca0c1c3198a7cec6aef1b09031f25f005cfdd58a71a7"
-                                    },
-                  "wallpaper.jpg":  {
-                                        "bytes":  277829,
-                                        "sha256":  "b5610b2861ef9765551f79c86ae8562987bfe2bb49c1e29ef38300e3e4851c4b"
-                                    },
-                  "wallpaper-2.jpg":  {
-                                          "bytes":  176599,
-                                          "sha256":  "d031d74da8e0135b58029e8b2cf68506d213e55de4eb10e66268ee35a8193ddb"
-                                      },
-                  "wallpaper-3.jpg":  {
-                                          "bytes":  118824,
-                                          "sha256":  "e6bf780a3c0901e861a59dc27116689e4add848a3d5dbf328924d9ffd6ce3557"
-                                      },
-                  "wallpaper-4.jpg":  {
-                                          "bytes":  237506,
-                                          "sha256":  "7926de267b19c40ae5557412b2ced202b5d39e67b0637657d41c70eea2bc4a94"
-                                      }
-              }
+    "_licence": "Game art (c) Digital Extremes. Captured from the game's own 1999 calendar (the Pom-2 in the Backroom) on 2026-12-04 and 2026-12-05 (session s57) and 2026-12-08 (session s58) and cut out for Pantheon's calendar page; Pantheon is free and non-commercial.",
+    "source": "Warframe, Pom-2 Calendar app, desktop and Settings (its four backgrounds), Summer 1999 (year 25); the finished season (September 30, 1999: the ticked month tabs and Autumn's sprites in the right panel); the Overrides window (its title icons and the big portraits of Eleanor and Lettie); Autumn 1999 (year 25, read 2026-12-08): its header sprites and the To Do emblems of Ex-Eximus, Even the Odds, Electronic Waste Disposal and Purge the Infection (in colour)",
+    "files": {
+        "app-book.png": {
+            "bytes": 13401,
+            "sha256": "4922fde1cffef48bc63499e4268d8af0687c23292c7449051e5baf7ef0f2b210"
+        },
+        "app-calendar.png": {
+            "bytes": 13567,
+            "sha256": "4649a2f3b1691a4b87ae588be1e03ea7af90166383b9a586b59274905cb2efd1"
+        },
+        "app-chat.png": {
+            "bytes": 11726,
+            "sha256": "654a7994d0c25b051ffcf58757161ebaaac326de225bfd4d22258e35e247a464"
+        },
+        "app-map.png": {
+            "bytes": 13887,
+            "sha256": "19a138d7e45d283ac7984926ecd564bd84135d58243de6d40c5683b828df77c9"
+        },
+        "app-power.png": {
+            "bytes": 12596,
+            "sha256": "6a683db49b097ee4fd49422001314633db9e48763984fdd9eba082cf7b76d5ad"
+        },
+        "app-tools.png": {
+            "bytes": 14793,
+            "sha256": "58e2fe8d4e69a5d5f98ccb0f802b88eb3aa5b317ab36345ece226cc6099db400"
+        },
+        "banner-birthday.png": {
+            "bytes": 72677,
+            "sha256": "02472ea31f574f1bf694d117a8e71102fac4ed2524b90235a50070786797fe43"
+        },
+        "banner-prize.png": {
+            "bytes": 66135,
+            "sha256": "05925759e763e854cb692a197232e74dbb84ca5d1bfdc505bba01a289d0d3833"
+        },
+        "button-chat.png": {
+            "bytes": 13397,
+            "sha256": "555466a01bfd77ca7158ce25466f7f68ea818df5ca1f4bf6605287bf7c01c0cd"
+        },
+        "button-skip.png": {
+            "bytes": 17464,
+            "sha256": "0a63baed99a3dbf940005ba06ff37984e3ec845537675a7b5a2ba81135964009"
+        },
+        "day-birthday.png": {
+            "bytes": 6121,
+            "sha256": "282984fca7beae57549980f747f1118134f410d3e0fecbfa398502b48333a0f2"
+        },
+        "day-override.png": {
+            "bytes": 7786,
+            "sha256": "69c3d1ff4cad30f422c413834d89b8bfb7a710312b9a7bf0362890e1ae871362"
+        },
+        "day-prize.png": {
+            "bytes": 8704,
+            "sha256": "6946078be1a01dda1e4dd87be35487245dfbfe3b716a28031eb70fcd99637000"
+        },
+        "day-todo.png": {
+            "bytes": 7547,
+            "sha256": "f038531999bb885f98f0330db8f1548ba44e7220b9a8db332bb29044b3e20317"
+        },
+        "deco-autumn-0.png": {
+            "bytes": 28840,
+            "sha256": "e4b46702ddf2c433f95dbfd07cf41b15c5fa4e2eb4b85ca397ade9e3f36adcf2"
+        },
+        "deco-autumn-1.png": {
+            "bytes": 31578,
+            "sha256": "30fe12e88f9617888d92ba5be6bec88a33ed28189b0d6a5838de305018edcaaa"
+        },
+        "deco-autumn-2.png": {
+            "bytes": 27648,
+            "sha256": "d91fbd622d6f3911b78bd822a15ec4b9b58eb4814e83a5d313a5d236dbd3e373"
+        },
+        "deco-summer-0.png": {
+            "bytes": 28099,
+            "sha256": "25e73338867aa05ca4e3bbc29105c6efeb8222404498970ede4b1140e63917ab"
+        },
+        "deco-summer-1.png": {
+            "bytes": 27710,
+            "sha256": "708f6fa5389f05c4488ab1940cdb198a7393a369d4ca602a79559f23f00fde59"
+        },
+        "deco-summer-2.png": {
+            "bytes": 27866,
+            "sha256": "0d6b35ee8c12e95f953d1ff8368352a789c13a589e3820c86d922bcd54b02412"
+        },
+        "deco-summer-3.png": {
+            "bytes": 27095,
+            "sha256": "e71cec9fa959f0c52d035b1155b2f212ae6fbc5f87716c48a9556ff52f38fc9e"
+        },
+        "divider-birthday.png": {
+            "bytes": 2302,
+            "sha256": "a56b6079024646e5acb27dfd0f66f6cbe3f2d594adb3ee6ae59c307ce44ab1c7"
+        },
+        "divider-override.png": {
+            "bytes": 2496,
+            "sha256": "0f32e62bd0475a6860354ba9402fe85c1bfb361df87002fb71b45b8bcaa7fa24"
+        },
+        "emblem-CalendarDestroyProps.png": {
+            "bytes": 90912,
+            "sha256": "f8e878598345b4b4cf2bd4df4bda55d4b5be7dec9f33a29245c5cc2ac9bb524e"
+        },
+        "emblem-CalendarKillEnemies.png": {
+            "bytes": 120523,
+            "sha256": "7c62e0c4a332307fb151ded9fa2d84051f1966b32844c6effb2e7e2f1601f00a"
+        },
+        "emblem-CalendarKillEximus.png": {
+            "bytes": 100817,
+            "sha256": "c6f0e0759e6551896406bda7fa0b6c621d3370cf2697bc2f974da3f048a3c94f"
+        },
+        "emblem-CalendarKillScaldraEnemies.png": {
+            "bytes": 116025,
+            "sha256": "349eb7d9dd9048c03a5c99b9d8da0d52b4da2de93a929218bac785edd707595c"
+        },
+        "emblem-CalendarKillScaldraEnemiesWithAbilities.png": {
+            "bytes": 106049,
+            "sha256": "da938de2600de44bd8338eff90406c92110247a5a145ae416f2a28fb719f03c7"
+        },
+        "emblem-CalendarKillScaldraEnemiesWithMelee.png": {
+            "bytes": 107201,
+            "sha256": "5f79ac21f033818d1ee367b5a36fc8e668efeaf4b9bbb946004ea3d7e5f3d618"
+        },
+        "emblem-CalendarKillTechrotEnemies.png": {
+            "bytes": 167153,
+            "sha256": "448476b8cb9c6d757c0a4e445666c744c3f2065bfe01a48619055b43b787392a"
+        },
+        "emblem-CalendarKillTechrotEnemiesWithAbilities.png": {
+            "bytes": 176031,
+            "sha256": "831fd7ec3345a6b09f119b87d897cfd244fb97039eb447bcfb550009ed1f8d44"
+        },
+        "emblem-CalendarKillTechrotEnemiesWithMelee.png": {
+            "bytes": 134582,
+            "sha256": "64c838181d4f5400ec2bfb8d9a988f33839e6f7aad2296765d1c73e5b0b652dd"
+        },
+        "hex-amir.png": {
+            "bytes": 11804,
+            "sha256": "59508e712ce773c3664ab19a18b1ead39d908bdb76b76fd514d8d2350acf4f1e"
+        },
+        "hex-aoi.png": {
+            "bytes": 15094,
+            "sha256": "635b842ef703cf64385fe092d739aca218951a2af076fac25c92941b0e8c7726"
+        },
+        "hex-arthur.png": {
+            "bytes": 14123,
+            "sha256": "1d32f6960cdb50881894d240a03ff85003b7dcba9ee1e0ec94f98610e5ce89dd"
+        },
+        "hex-big-eleanor.png": {
+            "bytes": 24036,
+            "sha256": "96a174a831c989ca1c866beb58bf98788b36d8b1d305814e536638f3665b43ae"
+        },
+        "hex-big-lettie.png": {
+            "bytes": 21283,
+            "sha256": "ec99623a3bf0f6ce381fe4fb8a39c28d458bb2e5c727fe644dd3098e58def4ee"
+        },
+        "hex-eleanor.png": {
+            "bytes": 13630,
+            "sha256": "bf504ce2db3b4ca7519def41a0c173aa719cdbd44fd4d76c0e82b9555479b686"
+        },
+        "hex-lettie.png": {
+            "bytes": 12566,
+            "sha256": "c4339e71198d4f12e5ce2458e72d619f28a72cb11df8cede0db49eb1363b0693"
+        },
+        "hex-quincy.png": {
+            "bytes": 15066,
+            "sha256": "d5fd609db08b0da9a01c4c6d952e770afecd34c55e5ee972e81f1885ec7c7f3f"
+        },
+        "icon-birthday.png": {
+            "bytes": 2276,
+            "sha256": "3fa29b9b3ddee6e8f166aab02242e37d4a4e913036a1130b8b7e91a452ed2519"
+        },
+        "icon-clock.png": {
+            "bytes": 1015,
+            "sha256": "726bb24fbb7d55279f310828a3113b02ae5d1144475525f7d8c65b14fa442bfd"
+        },
+        "icon-date.png": {
+            "bytes": 1122,
+            "sha256": "6a14253a8db9768850c9b67637783fe3227390072324750b3f57ad29f378c564"
+        },
+        "icon-override-card.png": {
+            "bytes": 2247,
+            "sha256": "f158dd4175fc554599d9885f6b7fec3493078ec4deace970fa2c3691addf541d"
+        },
+        "icon-override.png": {
+            "bytes": 2581,
+            "sha256": "3799884d63c5780d66d12d6a038e6dbe82ca547e7356be1f0a1d16cf698e445a"
+        },
+        "icon-overrides-button.png": {
+            "bytes": 1675,
+            "sha256": "88b7c9fc2ffe810c8443627e4fc489c758f8e1a2d9f37ecd53617192349e75c7"
+        },
+        "icon-prize.png": {
+            "bytes": 3092,
+            "sha256": "3843e5e26d5c4ed380c96b97ea510f4c183bc1e6298e7fe0a648d2bbc439a1da"
+        },
+        "icon-settings.png": {
+            "bytes": 2056,
+            "sha256": "fa860b268eb2014c2e50bbfa7653e39a9b428c00cae5da282b399b983f49b14f"
+        },
+        "icon-tick.png": {
+            "bytes": 1732,
+            "sha256": "1bd21cfb4d0b91d0541a5e981dee68a12761b456a2bd4f803b8f635bac8997ff"
+        },
+        "icon-todo.png": {
+            "bytes": 2369,
+            "sha256": "8c235c2ab9631f0b76bf3deb555774df6b528040646058ff34dde8313636fe1d"
+        },
+        "icon-window.png": {
+            "bytes": 2400,
+            "sha256": "b9bf8a917389964830141c7c6975b44d09f93f70a64224cca4ccf6b5c33a4bd8"
+        },
+        "next-autumn-bottom-a.png": {
+            "bytes": 29907,
+            "sha256": "805a11ba0a64dc8cb40c3cdb05357043b1d5a14fba2ffd0ec0667b205769024e"
+        },
+        "next-autumn-bottom-b.png": {
+            "bytes": 32323,
+            "sha256": "52a851fd845867e01d5cfd5b11d20047384286002cd612ed417e328712288100"
+        },
+        "next-autumn-bottom-c.png": {
+            "bytes": 28964,
+            "sha256": "a83461a0151d419448bbc2f7c9cfba173a4f33bc254555b8144c7c84f5830902"
+        },
+        "next-autumn-top-a.png": {
+            "bytes": 30234,
+            "sha256": "387ea15737c62ac0cb0a9f64dc6f2cc4ba9b04cf3c7fda080b55a558ca05880c"
+        },
+        "next-autumn-top-b.png": {
+            "bytes": 32399,
+            "sha256": "d404f879bcded287da78bac8c987bc4e93a6383c830b63c032130a391bbebb44"
+        },
+        "next-autumn-top-c.png": {
+            "bytes": 31394,
+            "sha256": "c47fa2cd14d16893e50d4bd5b28c6ccf63994cbee8e6ed5f2d7414ff6a705b53"
+        },
+        "overrides-title-icons.png": {
+            "bytes": 2315,
+            "sha256": "826d4b6c20eae5979a7cc5f1c4e30bee2eeeec7d6b406090555ba27e3818fc39"
+        },
+        "prize-CalendarArtifactPack.png": {
+            "bytes": 29656,
+            "sha256": "11ea0b7fb626bf4b7f7a215ce334a09baca1137a8b70296ba3dda2c9a7402d38"
+        },
+        "prize-CalendarKuvaBundleSmall.png": {
+            "bytes": 17665,
+            "sha256": "ff886d07348cf33cf558bec0efb89572d701b5e830a95a5b1f4559de034f0e6b"
+        },
+        "prize-CalendarMajorArtifactPack.png": {
+            "bytes": 39055,
+            "sha256": "047b26fc12c03ec6439d9beee9968c3b16e9e0efc5c5a5fae114951289ca5d00"
+        },
+        "prize-CircuitSilverSteelPathFusionBundle.png": {
+            "bytes": 32092,
+            "sha256": "191d68dacd3830bf2af07e06c672cf5a91fc544aecd288648b4ed20aab458d30"
+        },
+        "tab-done.png": {
+            "bytes": 2312,
+            "sha256": "515d5b4b89b26de6d5750ee250801ba23d3fa9b00e169e311a2d9bea0dfa9d0c"
+        },
+        "tab-off.png": {
+            "bytes": 2322,
+            "sha256": "72d796317eed3c446c46a6ef1455a34001b9546f753b49ab5d86d9bfb64787d3"
+        },
+        "tab-on.png": {
+            "bytes": 2251,
+            "sha256": "208860a4925a95147d788068425057befbe7624e0308eca5ffd287e7fd678bfa"
+        },
+        "task-todo.png": {
+            "bytes": 9767,
+            "sha256": "de9ead06c5843e9f8557ca0c1c3198a7cec6aef1b09031f25f005cfdd58a71a7"
+        },
+        "wallpaper-2.jpg": {
+            "bytes": 176599,
+            "sha256": "d031d74da8e0135b58029e8b2cf68506d213e55de4eb10e66268ee35a8193ddb"
+        },
+        "wallpaper-3.jpg": {
+            "bytes": 118824,
+            "sha256": "e6bf780a3c0901e861a59dc27116689e4add848a3d5dbf328924d9ffd6ce3557"
+        },
+        "wallpaper-4.jpg": {
+            "bytes": 237506,
+            "sha256": "7926de267b19c40ae5557412b2ced202b5d39e67b0637657d41c70eea2bc4a94"
+        },
+        "wallpaper.jpg": {
+            "bytes": 277829,
+            "sha256": "b5610b2861ef9765551f79c86ae8562987bfe2bb49c1e29ef38300e3e4851c4b"
+        }
+    }
 }

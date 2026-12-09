@@ -1,5 +1,34 @@
 # Version history
 
+## 0.1.26
+- Muninn has an Archimedea tab drawn like the game's Deep Archimedea and Temporal Archimedea screens: this week's
+  three missions with their deviations and risk variables, the Personal Modifiers, the countdown, the enemy level and
+  the restrictions, all named as the game names them, with the game's tooltips. The Elite bar and the modifier and
+  loadout diamonds count the Research Points as the game does and light the rewards you would reach; each screen's
+  reward pools are listed. The pointer effects, the opening and the fire in the Research Points bar move with the
+  timings measured on the game frame by frame. The helper reads the week from the world state (one helper update).
+- The Archimedea screens use the game's own icons, cut from the game's screens: the mission glyphs, the Elite
+  sigil, the clock, the restriction icons, the reward chests, the Peely Pix slot and the crest behind Search Pulses.
+  The glyphs of four modes not seen in the game yet (Survival, Alchemy and Disruption in Deep, Exterminate in
+  Temporal) come from the WARFRAME Wiki's screenshots. The rewards' Lanthorn, Vosfor, Peely Pak and Pix Chips are the
+  game's own pictures of them.
+- The Archimedea screens' loadout rows show this week's three suggested Warframes and weapons for you, with the
+  game's pictures, and each row's Equipped Bonus in its tooltip. The game writes them only to its log (EE.log), the
+  first time each screen is opened in a week, so they show once you have opened the screen in the game with mission
+  tracking on; Pantheon keeps them for the rest of the week (one helper update).
+- Seeing a Warframe update through is sturdier while the PC is woken for an expected update. The wake task runs again
+  every 30 minutes until the wait ends, so a wake that failed gets another chance and Pantheon is started again if it
+  is not running; it is removed once the update is seen through, so a PC put back to sleep stays asleep. In that
+  wait, an update that did not go through is tried again after 20 minutes (three times), an update that shows no
+  sign of work for 30 minutes is closed and tried again, and when the version DE's servers run cannot be read for an
+  hour the launcher is started anyway, since it checks for an update itself. The optimize prompt is still only
+  answered when the launcher shows it (one helper update).
+- The 1999 calendar is drawn as the game draws Autumn: the tan days, the AUTUMN title and the strip of pumpkins,
+  leaves and mushrooms along the top, checked against the running game. The Hex members' lines on each To Do are the
+  ones the game gives this season (they change from season to season), the new To Dos (Ex-Eximus, Even the Odds,
+  Electronic Waste Disposal) have the game's emblems, and November's Hex Overrides (Powered Shields, Copy & Paste and
+  Dynamo Jump) have their names and what they do.
+
 ## 0.1.25
 - Lachesis shows what each Defense, Disruption and Spy mission's objective came to: the wave reached and the
   enemies sent in, the conduits held (with rounds, Demolysts killed and the score), or the vaults cracked and

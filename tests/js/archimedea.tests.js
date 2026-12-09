@@ -1,0 +1,63 @@
+// Tests for the Archimedea engine (app/js/engine/archimedea.js), with made-up weeks.
+'use strict';
+
+(function (T) {
+  const A = window.PantheonArchimedea;
+  const lv = (d, r) => ({ deviation: d, risks: r });
+  const world = { archimedea: [
+    { kind: 'CT_LAB', from: 1000, to: 2000, variables: ['DecayingFlesh', 'Gearless', 'MadeUpModifier', 'Knifestep'], missions: [
+      { faction: 'FC_MITW', type: 'MT_DEFENSE', normal: lv('LostInTranslation', ['AntiMaterialWeapons']), elite: lv('LostInTranslation', ['AntiMaterialWeapons', 'Voidburst']) },
+      { faction: 'FC_MITW', type: 'MT_EXTERMINATION', normal: lv('FortifiedFoes', ['Quicksand']), elite: lv('FortifiedFoes', ['Quicksand', 'Deflectors']) },
+      { faction: 'FC_MITW', type: 'MT_MADE_UP', normal: lv('MadeUpDeviation', ['Reinforcements']), elite: lv('MadeUpDeviation', ['Reinforcements', 'VoidAberration']) }] },
+    { kind: 'CT_HEX', from: 1000, to: 2000, variables: ['AnemicShields'], missions: [
+      { faction: 'FC_TECHROT', type: 'MT_ENDLESS_CAPTURE', normal: lv('HighScalingLegacyte', ['FactionSwarm_Techrot']), elite: lv('HighScalingLegacyte', ['FactionSwarm_Techrot', 'VoidAberration']) }] }] };
+
+  T('Archimedea: the game\'s names by code (FortifiedFoes is Sealed Armor, Deflectors is Fortified Foes); unknown codes in their own words, marked', () => {
+    const v = A.view(world, 'CT_LAB', {});
+    const m = v.missions;
+    return v.title === 'Deep Archimedea' && v.known && v.elite === true && v.level === '375 - 400' && m.length === 3
+      && m[0].mode.name === 'Mirror Defense' && m[0].deviation.name === 'Glyph Inflation' && m[0].risks.map(r => r.name).join() === 'Commanding Culverins,Postmortal Surges'
+      && m[1].deviation.name === 'Sealed Armor' && m[1].risks[1].name === 'Fortified Foes' && m[1].risks[1].guessed === false
+      && m[2].mode.name === 'Made Up' && m[2].mode.guessed === true && m[2].deviation.name === 'Made Up Deviation' && m[2].deviation.guessed === true
+      && v.modifiers.map(x => x.name).join() === 'Permanent Injury,Gear Embargo,Made Up Modifier,Knifestep Syndrome' && v.modifiers[2].guessed === true;
+  });
+  T('Archimedea: points as the game counts them: 4, 4, 5 at elite (13), 3, 3, 4 at normal; +1 a mission for each modifier and loadout row; 37 with everything', () => {
+    const e = A.view(world, 'CT_LAB', {}), n = A.view(world, 'CT_LAB', { elite: false }), some = A.view(world, 'CT_LAB', { mods: [0, 3], loadout: [1] });
+    const all = A.view(world, 'CT_LAB', { mods: [0, 1, 2, 3], loadout: [0, 1, 2, 3] });
+    return e.missions.map(m => m.points).join() === '4,4,5' && e.potential === 13 && n.potential === 10 && n.missions[0].risks.length === 1
+      && some.potential === 13 + 9 && some.modifiers[0].on && !some.modifiers[1].on && some.loadout[1].on && all.potential === 37 && e.max === 37 && n.max === 37
+      && e.ladder.filter(r => r.reached).map(r => r.points).join() === '5,10' && all.ladder.every(r => r.reached);
+  });
+  T('Archimedea: Temporal has its own names, levels and rewards; no week in the world view gives an empty screen, not an error', () => {
+    const t = A.view(world, 'CT_HEX', { elite: false }), none = A.view(null, 'CT_LAB', {}), bad = A.view(world, 'CT_NOPE', {});
+    return t.title === 'Temporal Archimedea' && t.level === '350 - 375' && t.missions[0].mode.name === 'Legacyte Harvest' && t.missions[0].risks[0].name === 'Techrot Speed Run'
+      && t.ladder[2].name === 'Peely Pak' && t.ladder[7].name === 'Pix Chip x 9' && t.modifiers[0].name === 'Anemic Shields'
+      && none.known === false && none.missions.length === 0 && none.potential === 0 && bad === null;
+  });
+  T('Archimedea: each mode names the game\'s glyph it shows (none for a mode not seen); item rewards carry their game ids, pools none', () => {
+    const d = A.view(world, 'CT_LAB', {}), t = A.view(world, 'CT_HEX', {});
+    const g = (k, c) => A.modeName(k, c).icon;
+    return g('CT_LAB', 'MT_DEFENSE') === 'mask' && g('CT_LAB', 'MT_ALCHEMY') === 'alchemy' && g('CT_LAB', 'MT_ARTIFACT') === 'disruption' && g('CT_LAB', 'MT_SURVIVAL') === 'survival'
+      && g('CT_HEX', 'MT_EXTERMINATION') === 'exterminate-hex' && g('CT_HEX', 'MT_ASSASSINATION') === null && A.modeName('CT_HEX', 'MT_ASSASSINATION').guessed === false
+      && d.missions[2].mode.icon === null
+      && d.ladder[2].id === '/Lotus/Types/Gameplay/EntratiLab/Resources/EntratiLanthornBundle' && d.ladder[7].id === '/Lotus/Types/Items/MiscItems/DistillPoints'
+      && t.ladder[2].id === '/Lotus/Types/Items/MiscItems/1999FixedStickersPack' && t.ladder[4].id === '/Lotus/Types/Items/MiscItems/1999ConquestBucks'
+      && d.ladder[0].id === null;
+  });
+  T('Archimedea: the logged setup of this week fills the loadout rows (Warframe, Primary = long guns, Secondary = pistols, Melee) and their Equipped Bonuses (in that order, unlike the suggestions); another week\'s or kind\'s is not used', () => {
+    const wk = world.archimedea.find(x => x.kind === 'CT_LAB').missions.map(m => ({ type: 'Defense', faction: 'X', deviation: 'LabConquest_' + m.elite.deviation }));
+    const rec = (at, missions, extra) => Object.assign({ at, kind: 'CT_LAB', buffs: ['WarframeHealth', 'WeaponStatusChance', 'WeaponDamage', 'MadeUpBonus'],
+      suits: ['/Lotus/Powersuits/MadeUp/A', '/Lotus/Powersuits/MadeUp/B', '/Lotus/Powersuits/MadeUp/C'], pistols: ['/Lotus/Weapons/MadeUp/P'],
+      longGuns: ['/Lotus/Weapons/MadeUp/L1', '/Lotus/Weapons/MadeUp/L2'], melee: ['/Lotus/Weapons/MadeUp/M'], missions }, extra || {});
+    const old = rec(1000, wk.map(m => Object.assign({}, m, { deviation: 'SomeOtherWeek' })), { suits: ['/Lotus/Powersuits/MadeUp/Old'] });
+    const hex = rec(3000, wk, { kind: 'CT_HEX', suits: ['/Lotus/Powersuits/MadeUp/Hex'] });
+    const v = A.view(world, 'CT_LAB', { setups: [old, rec(2000, wk), hex] }), lo = v.loadout;
+    const none = A.view(world, 'CT_LAB', { setups: [old, hex] });
+    return v.setup.at === 2000 && lo[0].items.join() === '/Lotus/Powersuits/MadeUp/A,/Lotus/Powersuits/MadeUp/B,/Lotus/Powersuits/MadeUp/C'
+      && lo[1].items.join() === '/Lotus/Weapons/MadeUp/L1,/Lotus/Weapons/MadeUp/L2' && lo[2].items.join() === '/Lotus/Weapons/MadeUp/P' && lo[3].items.join() === '/Lotus/Weapons/MadeUp/M'
+      && lo[0].bonus.text === '+1000 Health' && lo[1].bonus.text === '+300% Status Chance' && lo[2].bonus.text === '+300% Damage' && lo[2].bonus.guessed === false && A.bonus('WarframeArmor').text === '+1000 Armor'
+      && lo[3].bonus.guessed === true && lo[3].bonus.text === 'Made Up Bonus'
+      && none.setup === null && none.loadout.every(r => r.items === null && r.bonus === null) && A.view(world, 'CT_LAB', {}).setup === null
+      && v.potential === A.view(world, 'CT_LAB', {}).potential;
+  });
+})(window.PantheonTest);

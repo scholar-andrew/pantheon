@@ -1,0 +1,90 @@
+{
+  "_licence": "Game art (c) Digital Extremes. Cut out for Pantheon's Archimedea screen on 2026-12-08 (session s58); Pantheon is free and non-commercial.",
+  "source": "Warframe, DEEP ARCHIMEDEA and TEMPORAL ARCHIMEDEA screens captured in the game: the mission glyphs mask, star, ring, cat, scrub and tower, the Elite sigil, the clock, the info mark, the three restriction icons, the three reward chests, the Peely Pix slot and the crest behind SEARCH PULSES, each with the screen's background keyed out. glyph-survival, glyph-alchemy, glyph-disruption and glyph-exterminate-hex are cut the same way from the WARFRAME Wiki's screenshots of the same screens (wiki.warframe.com File:Elite Archimedea.jpg, File:Deep Archimedea Missions.jpg, File:TemporalArchimediaScreen.jpg; CC BY-NC-SA 3.0), the survival one brightened by 2.4 because that screenshot shows the missions dimmed.",
+  "files": {
+    "chest-gold.png": {
+      "bytes": 1661,
+      "sha256": "1da9b8d1be742a4fa15977595971377ffbda660835f0b5e9e26b972b6f479250"
+    },
+    "chest-purple.png": {
+      "bytes": 1812,
+      "sha256": "6536ea4de5553543123ba10435564fffbceb848bf7659bfb28c31a29fce86a66"
+    },
+    "chest-red.png": {
+      "bytes": 3680,
+      "sha256": "17a3376d30daafcadbc8449c78f122c11fa2e0d714a18cfa802eb19ab9f792e8"
+    },
+    "clock.png": {
+      "bytes": 649,
+      "sha256": "5c09939167d95200ae1e062e11eacf501624c0e6e3d1a398484ef296d4e25f63"
+    },
+    "crest.png": {
+      "bytes": 23010,
+      "sha256": "94e16506a7b7089ffec753dc73eeb591c1425cbd7dd2825a7ce4fd1535396b94"
+    },
+    "elite.png": {
+      "bytes": 931,
+      "sha256": "307bc0e275a992596eff6c85d96a2db43fc648d2b5fccaee9ad247ff29aae7f9"
+    },
+    "glyph-alchemy.png": {
+      "bytes": 7527,
+      "sha256": "f48579ac477843505a56ffab75b962c74d2aeffbb6227b5b124cc57aa0f56644"
+    },
+    "glyph-cat.png": {
+      "bytes": 3465,
+      "sha256": "66280c72dfd7dfe0500b6273212e4219469504f8f44b07246c8cfbbbf10d4dff"
+    },
+    "glyph-disruption.png": {
+      "bytes": 6062,
+      "sha256": "9b1076a43465177e2cb5f9b60378373006bd0cdb0fe2b1264b00ce963965d695"
+    },
+    "glyph-exterminate-hex.png": {
+      "bytes": 4083,
+      "sha256": "7cd0261425d2eaf6840c72da3c041e757ad4b1d7bd51fb6c4f1751b6c7018d83"
+    },
+    "glyph-mask.png": {
+      "bytes": 7991,
+      "sha256": "ab258b0fa5d480e77df36dd672de81ce32694eadee43770c959994bcf8bb625d"
+    },
+    "glyph-ring.png": {
+      "bytes": 7625,
+      "sha256": "e73ec826b620de0b151a46c1cd77298341c21298d14ac47f753859071674725e"
+    },
+    "glyph-scrub.png": {
+      "bytes": 4058,
+      "sha256": "c42272d28c367218bcae1f4e348c301fbf0d3cca6758e92267ed18bc480a07ac"
+    },
+    "glyph-star.png": {
+      "bytes": 5694,
+      "sha256": "7a8431349ec2275ae2efe0f17d3b1a9430d588d0440e0cdffb46720bed6648a7"
+    },
+    "glyph-survival.png": {
+      "bytes": 6349,
+      "sha256": "86d498f242663e0eb34267563721bf2acd6015abcab3efa53ab04272c50000fd"
+    },
+    "glyph-tower.png": {
+      "bytes": 7949,
+      "sha256": "b73a9fd2fadd6a0e0ffb9dd5ab754b703703264ddf8aa81fcc967f178c0d7bd2"
+    },
+    "info.png": {
+      "bytes": 997,
+      "sha256": "384bcf1852f71cf5a256a2c293bd99e803e326e4f6177ed9bc4683243201e6b5"
+    },
+    "pix-slot.png": {
+      "bytes": 3755,
+      "sha256": "b20144f0c58b64643b7606471fbff38fc6cb874c07b2a5c18803721385263043"
+    },
+    "restr-burst.png": {
+      "bytes": 1528,
+      "sha256": "89a7bb0508e93a2c02ca115e0424deb072fe7af82ed6bc47520958cddcbe8e03"
+    },
+    "restr-cross.png": {
+      "bytes": 1625,
+      "sha256": "47a225c8428f7e298df176c6ad4678ba72e72cf4f55b41fc93b3598eedd35bb5"
+    },
+    "restr-gear.png": {
+      "bytes": 2029,
+      "sha256": "5b02f40854e6434a98777c6186ef2af4be17257214cfa0b325870812b07ab3b7"
+    }
+  }
+}

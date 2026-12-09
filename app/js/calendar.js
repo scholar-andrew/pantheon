@@ -19,17 +19,39 @@ function calendarLoadNames() {
     .catch(() => { calendarState.names = {}; });
 }
 
-// What the game shows with each To Do, read in the running game (Summer 1999, year 25): its emblem (cut from the
-// capture; only "Null and Void" was the current task, so only its emblem is in colour), the Hex member who speaks and
-// the line. Keyed by the task without its difficulty. A task not seen yet goes without an emblem or a line.
+// What the game shows with each To Do, read in the running game: its emblem (cut from the capture; in colour only
+// where the task was the current one when captured, else grey as a preview shows it). Keyed by the task without its
+// difficulty. The emblem is the same in every season. A task not seen yet goes without an emblem.
 const CAL_TODO_SEEN = {
-  CalendarKillTechrotEnemiesWithAbilities: { colour: true, speaker: 'Eleanor', line: 'They have no idea what\'s in store for them...' },
-  CalendarKillTechrotEnemies: { speaker: 'Quincy', line: 'Do it fast, do it smart.' },
-  CalendarDestroyProps: { speaker: 'Lettie', line: 'I only got so many supplies, so don\'t get yourself hurt, ¿sí?' },
-  CalendarKillScaldraEnemiesWithAbilities: { speaker: 'Lettie', line: 'Hey Babas, just try to come back in one piece, that\'s all I ask.' },
-  CalendarKillScaldraEnemiesWithMelee: { speaker: 'Quincy', line: 'Get in, get it done, get out.' },
-  CalendarKillScaldraEnemies: { speaker: 'Amir', line: 'The question is, why WOULDN\'T you want to do this?' }
+  CalendarKillTechrotEnemiesWithAbilities: { colour: true }, CalendarKillTechrotEnemies: { colour: true },
+  CalendarDestroyProps: {}, CalendarKillScaldraEnemiesWithAbilities: {}, CalendarKillScaldraEnemiesWithMelee: {}, CalendarKillScaldraEnemies: {},
+  CalendarKillEximus: {}, CalendarKillEnemies: {}, CalendarKillTechrotEnemiesWithMelee: {}
 };
+// (s58) The Hex member who speaks and the line, per season: they change from season to season for the same task
+// (Purge the Infection: Quincy in Summer, Amir in Autumn), so they are kept per season as read in the game (Summer
+// 1999 on 2026-12-04, Autumn 1999 on 2026-12-08, both year 25). A season not seen yet shows no line.
+const CAL_TODO_LINES = {
+  Summer: {
+    CalendarKillTechrotEnemiesWithAbilities: ['Eleanor', 'They have no idea what\'s in store for them...'],
+    CalendarKillTechrotEnemies: ['Quincy', 'Do it fast, do it smart.'],
+    CalendarDestroyProps: ['Lettie', 'I only got so many supplies, so don\'t get yourself hurt, ¿sí?'],
+    CalendarKillScaldraEnemiesWithAbilities: ['Lettie', 'Hey Babas, just try to come back in one piece, that\'s all I ask.'],
+    CalendarKillScaldraEnemiesWithMelee: ['Quincy', 'Get in, get it done, get out.'],
+    CalendarKillScaldraEnemies: ['Amir', 'The question is, why WOULDN\'T you want to do this?']
+  },
+  Autumn: {
+    CalendarKillTechrotEnemies: ['Amir', 'Challenges are fun and stimulating!'],
+    CalendarDestroyProps: ['Aoi', 'Go on, show the rest of us how it\'s done!'],
+    CalendarKillEximus: ['Eleanor', 'They have no idea what\'s in store for them...'],
+    CalendarKillTechrotEnemiesWithAbilities: ['Eleanor', 'Oh, I think you\'re going to enjoy this.'],
+    CalendarKillEnemies: ['Quincy', 'Do it fast, do it smart.'],
+    CalendarKillTechrotEnemiesWithMelee: ['Arthur', 'Don\'t take on anything you can\'t handle.']
+  }
+};
+function calendarTodoLine(season, code) {
+  const s = CAL_TODO_LINES[season] || null, l = s ? s[calendarBase(code)] : null;
+  return l ? { speaker: l[0], line: l[1] } : null;
+}
 // The Hex members in the order the game's row of counts lists them, with the portraits cut from the captures.
 const CAL_HEX = ['Arthur', 'Eleanor', 'Lettie', 'Amir', 'Aoi', 'Quincy'];
 function calendarPortrait(name, cls) {
@@ -141,13 +163,13 @@ function calendarPanel(c, day) {
   if (!day) return box;
   const preview = !day.done && !day.current;
   if (day.kind === 'todo') {
-    const t = day.todo, seen = CAL_TODO_SEEN[calendarBase(t.code)] || null, share = day.done ? 1 : t.target && t.count ? Math.min(1, t.count / t.target) : 0;
+    const t = day.todo, seen = CAL_TODO_SEEN[calendarBase(t.code)] || null, said = calendarTodoLine(c.season, t.code), share = day.done ? 1 : t.target && t.count ? Math.min(1, t.count / t.target) : 0;
     calendarAppend(inner, seen ? calendarImg('emblem-' + calendarBase(t.code), 'cal-emblem' + (preview && seen.colour ? ' preview' : '')) : calendarImg('day-todo', 'cal-emblem-none'),
       el('div', { class: 'cal-todo-name' }, t.name),
       day.done ? el('div', { class: 'cal-todo-task' }, t.task + ' · done') : calendarTaskLine(t, true, 'cal-todo-task'),
       el('div', { class: 'cal-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(share * 100)), 'aria-label': t.name + ': progress' }, el('i', { style: 'width:' + Math.round(share * 100) + '%' })),
       el('div', { class: 'cal-rule' }),
-      seen ? calendarPortrait(seen.speaker, 'cal-speaker') : null, seen ? el('div', { class: 'cal-bubble' }, seen.line) : null);
+      said ? calendarPortrait(said.speaker, 'cal-speaker') : null, said ? el('div', { class: 'cal-bubble' }, said.line) : null);
   } else if (day.kind === 'prize') {
     calendarAppend(inner, calendarImg('banner-prize', 'cal-banner'),
       el('div', { class: 'cal-mark', style: 'top:196px' }, day.done ? 'Claimed!' : 'Mark the date!'),
@@ -229,7 +251,7 @@ function calendarWindow(world, now) {
           onclick: () => { calendarState.month = m.month; calendarState.selected = null; redraw(); } }, calendarImg(c.finished ? 'tab-done' : m === month ? 'tab-on' : 'tab-off'))]).flat()),
     el('div', { class: 'cal-next' }, 'Next Season: ', calendarImg('icon-clock'), c.left ? PantheonKairos.span(c.left).replace(/(\d)[\s\u00a0]+([dhm])/g, '$1$2') : '—'   /* the game writes "1d 20h" */));
 
-  const grid = el('div', { class: 'cal-grid', role: 'grid', 'aria-label': month.name + ' 1999' });
+  const grid = el('div', { class: 'cal-grid cal-grid-' + c.season.toLowerCase(), role: 'grid', 'aria-label': month.name + ' 1999' });   // (s58) each season colours its days
   const cells = [].concat(...month.weeks);
   while (cells.length < 42) cells.push(null);   // the game always draws six weeks
   for (const cell of cells) {

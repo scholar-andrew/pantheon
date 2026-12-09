@@ -1416,11 +1416,15 @@ li.reward-item { display: flex; align-items: center; gap: 6px; }
 .cal-season { position: absolute; left: 112px; top: 2px; font: 700 42px/1 Bahnschrift, 'Arial Black', sans-serif; letter-spacing: -.5px; transform: scaleX(.94); transform-origin: left;
   background: linear-gradient(#c7a35f, #e4cd92); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .cal-season-winter { background-image: linear-gradient(#6f9ec8, #a9c8e6); } .cal-season-spring { background-image: linear-gradient(#78b46a, #b5dca6); }
-.cal-season-autumn { background-image: linear-gradient(#c0743a, #e3a86a); }
+.cal-season-autumn { background-image: linear-gradient(#b78d60, #c69b68); }   /* (s58) measured on the game's Autumn 1999 */
 .cal-deco { position: absolute; left: 7px; top: 37px; width: 470px; height: 50px; background: 0 0 / 470px 50px no-repeat; }
 .cal-deco-summer { animation: cal-deco-summer 4s steps(1) infinite; }
 @keyframes cal-deco-summer { 0% { background-image: url(/img/calendar/deco-summer-0.png); } 25% { background-image: url(/img/calendar/deco-summer-1.png); }
   50% { background-image: url(/img/calendar/deco-summer-2.png); } 75% { background-image: url(/img/calendar/deco-summer-3.png); } }
+/* (s58, Autumn 1999 in the game) three poses, the pumpkins ripening, stepped a b a c like the next-season sprites */
+.cal-deco-autumn { animation: cal-deco-autumn 4s steps(1) infinite; }
+@keyframes cal-deco-autumn { 0%, 50% { background-image: url(/img/calendar/deco-autumn-0.png); } 25% { background-image: url(/img/calendar/deco-autumn-1.png); }
+  75% { background-image: url(/img/calendar/deco-autumn-2.png); } }
 .cal-months { position: absolute; right: 8px; top: 8px; display: flex; align-items: center; gap: 0; font-size: 22px; }
 .cal-months .cal-month-name { margin-right: 8px; }
 .cal-dash { width: 13px; height: 2px; background: #3a3a3a; margin: 0 3px; }
@@ -1435,6 +1439,7 @@ li.reward-item { display: flex; align-items: center; gap: 6px; }
 .cal-dow { height: 37px; display: grid; place-items: center; font-size: 22px; padding-bottom: 2px; }
 .cal-grid { position: absolute; left: 8px; top: 43px; display: grid; grid-template-columns: repeat(7, 108px); grid-auto-rows: 108px; gap: 5px; }
 .cal-cell { position: relative; overflow: hidden; padding: 0; border: 0; font: inherit; color: #111; background: #d9c587; cursor: pointer; text-align: left; }
+.cal-grid-autumn .cal-open { background: #daad76; }   /* (s58) Autumn's days are tan where Summer's are mustard */
 .cal-blank { background: #c0c0bf; cursor: default; }
 .cal-before, .cal-past { background: #757575; color: #f2f2f2; }
 .cal-today { background: #779685; }
