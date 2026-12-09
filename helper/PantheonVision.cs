@@ -295,7 +295,7 @@ namespace Pantheon
             if (g > 170 && r < 170 && g > r + 50 && g > b + 20) return "damage";              // green, e.g. 8AE9A5: damage the DoTs will still deal
             return null;
         }
-        // The bar's ends as recorded at 2560x1080: often light grey round dots, sometimes a dimmer grey (e.g. 7B8081).
+        // The bar's ends as recorded on a 1080-high frame: often light grey round dots, sometimes a dimmer grey (e.g. 7B8081).
         static bool IsLooseCap(byte r, byte g, byte b)
         {
             int mn = Math.Min(r, Math.Min(g, b)), mx = Math.Max(r, Math.Max(g, b));
@@ -340,7 +340,7 @@ namespace Pantheon
                 Marshal.Copy(data.Scan0, px, 0, px.Length);
                 Func<int, int, string> colourAt = (x, y) => { int i = y * stride + x * 3; return BarColour(px[i + 2], px[i + 1], px[i]); };
                 Func<int, int, bool> capAt = (x, y) => { if (x < 0 || x >= w || y < 0 || y >= ih) return false; int i = y * stride + x * 3; return IsLooseCap(px[i + 2], px[i + 1], px[i]); };
-                // The bar's full length is fixed on screen: 129-131 px cap to cap at 2560x1080 in the owner's first
+                // The bar's full length is fixed on screen: 129-131 px cap to cap on a 1080-high frame in the owner's first
                 // recording (433 readings), so it scales with the frame's height. Knowing it, a nearly empty bar
                 // (a few coloured pixels) is still read: both caps are looked for where they must be.
                 int barLen = (int)Math.Round(h * 130.0 / 1080);
@@ -658,7 +658,7 @@ namespace Pantheon
             return ai;
         }
 
-        // Two whole-frame signals (owner's first recording, 2560x1080):
+        // Two whole-frame signals (owner's first recording, 1080 high):
         //  [0] the combat HUD: the player's slanted shield/health bar at the top right (cyan 00FFFF, red BE2C2C):
         //      ~1,300 pixels in gameplay, 0 in menus, the Simulacrum spawner and the Arsenal;
         //  [1] enemies outlined in red (r>190, g<60, b<60) around the middle, counted every 2nd pixel: 136-185 on
@@ -682,7 +682,7 @@ namespace Pantheon
                     int i = y * stride + x * 3; byte r = px[i + 2], g = px[i + 1], b = px[i];
                     if ((r < 40 && g > 150 && b > 200) || (r > 160 && g < 70 && b < 70)) hud++;
                 }
-                for (int y = (int)(200 * sc); y < (int)(900 * sc) && y < h; y += 2) for (int x = w * 400 / 2560; x < w * 2160 / 2560; x += 2)
+                for (int y = (int)(200 * sc); y < (int)(900 * sc) && y < h; y += 2) for (int x = w * 5 / 32; x < w * 27 / 32; x += 2)
                 {
                     int i = y * stride + x * 3; byte r = px[i + 2], g = px[i + 1], b = px[i];
                     if (r > 190 && g < 60 && b < 60) red++;
@@ -726,7 +726,7 @@ namespace Pantheon
         // The areas of interest of a gameplay frame (owner, 2026-11-21), in frame pixels:
         //  top right (player health/shields, companion, active effects - its left edge follows the effects),
         //  bottom right (weapon, ammo, abilities), the aim reticle in the middle, the minimap (top left, from the owner's
-        //  screenshots: about x 25-340, y 50-220 at 2560x1080, markers can show below it), the enemy plate when one is
+        //  screenshots: about x 25-340, y 50-220 on a 1080-high frame, markers can show below it), the enemy plate when one is
         //  found, and the large map when it is open.
         public static Rectangle[] InterestAreas(Bitmap bmp, BarReading bar) { return InterestAreas(bmp, bar, null); }
         public static Rectangle[] InterestAreas(Bitmap bmp, BarReading bar, MapReading map)

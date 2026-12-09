@@ -4102,7 +4102,7 @@ function New-PantheonTrainerSession {
     # FullEvery: seconds between gameplay frames kept whole (the others keep only the areas of interest; menus are
     # always kept whole). Whole frames let the minimap and large map be learned once a recording shows them.
     # Mask: gameplay frames keep only the areas of interest, with a whole frame every FullEvery seconds (whole frames are
-    # about 5 MB at 2560x1080, cut ones a fifth of that; damage numbers and icons are saved as their own crops anyway).
+    # about 5 MB for a whole frame, cut ones a fifth of that; damage numbers and icons are saved as their own crops anyway).
     # The whole frames are what the dataset's reserve is picked from (plan 15). -Mask:$false keeps every frame whole.
     param([string]$Folder, [double]$PerSecond = 4, [double]$SampleEvery = 10, [int]$MaxFrames = 3000, [double]$MaxGB = 5, [int]$OcrEvery = 1000, [int]$MaxGlyphs = 3000, [double]$FullEvery = 10, [bool]$Mask = $true)
     Import-PantheonVision

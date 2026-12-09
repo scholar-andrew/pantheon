@@ -1930,7 +1930,7 @@ function Update-AuditPicture {
     $g = [System.Drawing.Graphics]::FromImage($big)
     $g.InterpolationMode = 'NearestNeighbor'; $g.PixelOffsetMode = 'Half'
     $g.DrawImage($src, 0, 0, $big.Width, $big.Height)
-    # Lines and labels sized for the screen: a 2,560-wide frame fitted into the window is shown about 4x smaller.
+    # Lines and labels sized for the screen: a whole wide frame fitted into the window is shown about 4x smaller.
     $disp = Get-ZoomFit $script:zoomViews['audit'] $src.Width $src.Height
     $u = [Math]::Max(1.0, $k / [Math]::Max(0.05, $disp))
     $font = New-Object System.Drawing.Font('Segoe UI', [float](9 * $u), [System.Drawing.FontStyle]::Bold)
@@ -2596,7 +2596,7 @@ function Show-SnapNeed {
     $ui.SnapCoverage.Text = $t
 }
 function ConvertTo-SnapImage([System.Drawing.Bitmap]$b) {
-    # (BMP, not PNG: a whole 2,560-wide frame is redrawn when a field is picked, and PNG takes several times longer.)
+    # (BMP, not PNG: a whole frame is redrawn when a field is picked, and PNG takes several times longer.)
     $ms = New-Object System.IO.MemoryStream
     $b.Save($ms, [System.Drawing.Imaging.ImageFormat]::Bmp); $ms.Position = 0
     $bi = New-Object Windows.Media.Imaging.BitmapImage

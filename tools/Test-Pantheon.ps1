@@ -662,9 +662,9 @@ try {
     Import-Module (Join-Path $repoRoot 'trainer\Pantheon.Trainer.psm1') -Force
     Import-PantheonVision
     $drawFrame = {
-        # A plate like the game's at 2560x1080: grey round ends 130 px apart, a 5 px bar, the level "100" under it.
+        # A plate like the game's on a 1080-high frame: grey round ends 130 px apart, a 5 px bar, the level "100" under it.
         param([int]$fillTo, [switch]$Diagonal, [switch]$NoLevel, [int]$GreenTo = 0)
-        $b = New-Object System.Drawing.Bitmap(2560, 1080, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $b = New-Object System.Drawing.Bitmap(1920, 1080, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
         $g = [System.Drawing.Graphics]::FromImage($b)
         $g.Clear([System.Drawing.Color]::FromArgb(40, 30, 26))
         $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::SingleBitPerPixelGridFit
@@ -731,7 +731,7 @@ try {
     Test-Check 'no large map or minimap arrow on a frame without them' { -not $nm.Found -and -not $mini.Found }
     # Damage numbers (drawn): found by colour and shape, read in one OCR call - a normal hit, a full-display number with
     # a thousands comma, a crit, a hit on shields.
-    $nb = New-Object System.Drawing.Bitmap(2560, 1080, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    $nb = New-Object System.Drawing.Bitmap(1920, 1080, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
     $g = [System.Drawing.Graphics]::FromImage($nb); $g.Clear([System.Drawing.Color]::FromArgb(30, 34, 36))
     $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
     $nf = New-Object System.Drawing.Font('Arial', 30, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
@@ -804,7 +804,7 @@ try {
         # is scored with what the other taught (all 8 right), and a number never answered (3,740) is read from them.
         $lRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('pantheon-learn-test-' + [guid]::NewGuid().ToString('N'))
         try {
-            $lb = New-Object System.Drawing.Bitmap(2560, 1080, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+            $lb = New-Object System.Drawing.Bitmap(1920, 1080, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
             $g = [System.Drawing.Graphics]::FromImage($lb); $g.Clear([System.Drawing.Color]::FromArgb(30, 34, 36)); $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
             $lx = 700; foreach ($t in '430', '1,437', '2.3K', '799') { $g.DrawString($t, $nf, [System.Drawing.Brushes]::White, $lx, 500); $lx += 170 }; $g.Dispose()
             foreach ($rec in 'rec1', 'rec2') {
@@ -1559,11 +1559,11 @@ try {
         # gameplay with nothing, a menu, the same menu, outlined enemies, damage numbers).
         $drawScreen = {
             param([switch]$Hud, [switch]$Plate, [int]$Fill = 1370, [switch]$Menu, [switch]$Red, [switch]$Numbers, [int]$Shift = 0)
-            $b = if ($Plate) { & $drawFrame $Fill } else { New-Object System.Drawing.Bitmap(2560, 1080, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb) }
+            $b = if ($Plate) { & $drawFrame $Fill } else { New-Object System.Drawing.Bitmap(1920, 1080, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb) }
             $g = [System.Drawing.Graphics]::FromImage($b)
             if (-not $Plate) { $g.Clear($(if ($Menu) { [System.Drawing.Color]::FromArgb(14, 22, 40) } else { [System.Drawing.Color]::FromArgb(40, 30, 26) })) }
             if ($Menu) { $g.FillRectangle([System.Drawing.Brushes]::DarkOrange, 300 + $Shift, 200, 600, 80) }
-            if ($Hud) { $g.FillRectangle((New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(0, 255, 255))), 2350, 72, 120, 8); $g.FillRectangle((New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(190, 44, 44))), 2470, 72, 40, 8) }
+            if ($Hud) { $g.FillRectangle((New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(0, 255, 255))), 1710, 72, 120, 8); $g.FillRectangle((New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(190, 44, 44))), 1830, 72, 40, 8) }
             if ($Red) { $p = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(230, 20, 20), 4); $g.DrawEllipse($p, 800, 300, 160, 400); $g.DrawEllipse($p, 1500, 320, 150, 380) }
             if ($Numbers) { $g.DrawString('1.8K 2.4K 662', (New-Object System.Drawing.Font('Arial', 48, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)), (New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(235, 225, 60))), 900, 500) }
             $g.Dispose(); return $b
@@ -1602,9 +1602,9 @@ try {
         # Areas of interest: the top right widens with active effects; masking keeps the readers' results; kept frames
         # shrink, one a minute stays whole, and shrunk frames are not shrunk twice.
         $fx1 = & $drawScreen -Hud -Plate -Fill 1305
-        $g = [System.Drawing.Graphics]::FromImage($fx1); $g.FillRectangle([System.Drawing.Brushes]::White, 2420, 30, 60, 20); $g.Dispose()
+        $g = [System.Drawing.Graphics]::FromImage($fx1); $g.FillRectangle([System.Drawing.Brushes]::White, 1780, 30, 60, 20); $g.Dispose()
         $trNarrow = [Pantheon.Vision]::TopRightLeft($fx1)
-        $g = [System.Drawing.Graphics]::FromImage($fx1); foreach ($bx in 2340, 2270, 2200, 2130) { $g.FillRectangle([System.Drawing.Brushes]::White, $bx, 30, 30, 24) }; $g.Dispose()
+        $g = [System.Drawing.Graphics]::FromImage($fx1); foreach ($bx in 1700, 1630, 1560, 1490) { $g.FillRectangle([System.Drawing.Brushes]::White, $bx, 30, 30, 24) }; $g.Dispose()
         $trWide = [Pantheon.Vision]::TopRightLeft($fx1)
         $barBefore = [Pantheon.Vision]::ReadHealthBar($fx1)
         $areasM = [Pantheon.Vision]::InterestAreas($fx1, $barBefore)
@@ -1618,7 +1618,7 @@ try {
         $items = @()
         foreach ($t0 in 1000, 2000, 3000, 70000) {
             $b = & $drawScreen -Hud -Plate -Fill (1370 - $t0 / 1000)
-            $g = [System.Drawing.Graphics]::FromImage($b); $rnd = New-Object System.Random($t0); for ($q = 0; $q -lt 4000; $q++) { $b.SetPixel($rnd.Next(0, 2560), $rnd.Next(0, 1080), [System.Drawing.Color]::FromArgb($rnd.Next(256), $rnd.Next(256), $rnd.Next(256))) }; $g.Dispose()
+            $g = [System.Drawing.Graphics]::FromImage($b); $rnd = New-Object System.Random($t0); for ($q = 0; $q -lt 4000; $q++) { $b.SetPixel($rnd.Next(0, 1920), $rnd.Next(0, 1080), [System.Drawing.Color]::FromArgb($rnd.Next(256), $rnd.Next(256), $rnd.Next(256))) }; $g.Dispose()
             $fp = Join-Path $shr ('frames\' + $t0 + '.png'); $b.Save($fp, [System.Drawing.Imaging.ImageFormat]::Png); $b.Dispose()
             $items += [pscustomobject]@{ Dir = $shr; Session = '20260102-000000'; File = $fp; T = [long]$t0; Bytes = (Get-Item $fp).Length; Class = 'useful'; Why = 'test'; Plate = $true }
         }
@@ -4251,7 +4251,7 @@ info={
         (& $arsField 'Icon or graphic' 'icon' '9' 0.823 0.735), (& $arsField 'Not text' '' '99' 0.945 0.735),
         (& $arsField 'Label' 'on the left of the window' 'Status' 0.1 0.76), (& $arsField 'Value' 'on the left of the window' '50%' 0.2 0.76),
         (& $arsField 'Button' 'button' 'EXIT' 0.938 0.925))
-    $arsRecord = { param($id, $screen, $done, $fields) '{"id":"' + $id + '","at":' + $id + ',"file":"' + $id + '.png","width":2560,"height":1080,"screen":"' + $screen + '","layout":"Primary stats","done":' + $done + ',"fields":[' + ($fields -join ',') + ']}' }
+    $arsRecord = { param($id, $screen, $done, $fields) '{"id":"' + $id + '","at":' + $id + ',"file":"' + $id + '.png","width":1280,"height":540,"screen":"' + $screen + '","layout":"Primary stats","done":' + $done + ',"fields":[' + ($fields -join ',') + ']}' }
     $arsWrite = { param($name, $text) [System.IO.File]::WriteAllText((Join-Path $arsDir $name), $text, (New-Object System.Text.UTF8Encoding($false))) }
     & $arsWrite '1700000000001.json' (& $arsRecord '1700000000001' 'Arsenal' 'true' $arsFields)
     & $arsWrite '1700000000002.json' (& $arsRecord '1700000000002' 'Helminth' 'true' $arsFields)

@@ -4,7 +4,7 @@
 // missions and the Focus schools' Initiatives).
 //
 // Laid out on the same 1920 x 1080 stage as the other game screens (game-helminth.js: ghPos, ghFit). The game was
-// measured on an ultrawide: its centre column is kept (x -> (x - 784) * 1.634 + 960, y -> y * 1.634) and the corners
+// measured on a wide screen: its centre column is kept (x -> (x - 784) * 1.634 + 960, y -> y * 1.634) and the corners
 // moved in. Everything is drawn here (CSS and SVG): no picture is cut from the game but the items' own pictures.
 // Pantheon descends nothing: DESCEND and the Recall cards only say what the game would do.
 // Reads: the account (kairos.descent, presets, arsenal, resources), Kairos's world view (descendia), the mission
