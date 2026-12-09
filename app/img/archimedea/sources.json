@@ -1,6 +1,6 @@
 {
   "_licence": "Game art (c) Digital Extremes. Cut out for Pantheon's Archimedea screen on 2026-12-08 (session s58); Pantheon is free and non-commercial.",
-  "source": "Warframe, DEEP ARCHIMEDEA and TEMPORAL ARCHIMEDEA screens captured in the game: the mission glyphs mask, star, ring, cat, scrub and tower, the Elite sigil, the clock, the info mark, the three restriction icons, the three reward chests, the Peely Pix slot and the crest behind SEARCH PULSES, each with the screen's background keyed out. glyph-survival, glyph-alchemy, glyph-disruption and glyph-exterminate-hex are cut the same way from the WARFRAME Wiki's screenshots of the same screens (wiki.warframe.com File:Elite Archimedea.jpg, File:Deep Archimedea Missions.jpg, File:TemporalArchimediaScreen.jpg; CC BY-NC-SA 3.0), the survival one brightened by 2.4 because that screenshot shows the missions dimmed.",
+  "source": "Warframe, DEEP ARCHIMEDEA and TEMPORAL ARCHIMEDEA screens captured in the game: the mission glyphs mask, star, ring, cat, scrub and tower, the Elite sigil, the clock, the info mark, the three restriction icons, the three reward chests, the Peely Pix slot and the crest behind SEARCH PULSES, each with the screen's background keyed out. glyph-survival, glyph-alchemy, glyph-disruption and glyph-exterminate-hex are cut the same way from the WARFRAME Wiki's screenshots of the same screens (wiki.warframe.com File:Elite Archimedea.jpg, File:Deep Archimedea Missions.jpg, File:TemporalArchimediaScreen.jpg; CC BY-NC-SA 3.0), the survival one brightened by 2.4 because that screenshot shows the missions dimmed. room-deep.jpg and room-temporal.jpg are the rooms behind the two screens (the Necraloid in the Sanctum Anatomica, Kaya Velasco by her broken window), cut from the same captures on 2026-12-08 with no account figures in them.",
   "files": {
     "chest-gold.png": {
       "bytes": 1661,
@@ -85,6 +85,14 @@
     "restr-gear.png": {
       "bytes": 2029,
       "sha256": "5b02f40854e6434a98777c6186ef2af4be17257214cfa0b325870812b07ab3b7"
+    },
+    "room-deep.jpg": {
+      "bytes": 77380,
+      "sha256": "40e68b9e626124009850d0010c7eb13b4cae1662bde72703b74640281029c0c0"
+    },
+    "room-temporal.jpg": {
+      "bytes": 130146,
+      "sha256": "68bb4b54cfea056dceaad5d03071858283ad9fe0a2de3fc24ea0d0117e460df2"
     }
   }
 }

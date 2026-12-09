@@ -16,16 +16,33 @@
 .ar-temporal > .ar-back { background: radial-gradient(ellipse 30% 55% at 76% 40%, rgba(190, 200, 230, .35), rgba(120, 60, 110, .22) 50%, transparent 78%),
     radial-gradient(ellipse 60% 80% at 30% 60%, #161a26, #0a0c14 70%), #0a0c14; }
 /* The panels sit on a darker veil fading to the right, as the game's do. */
+/* (s58) Deep: the game's own room, the Necraloid under the Sanctum's light (app/img/archimedea/room-deep.jpg), on a lit
+   cream haze that carries on to the right as the game's does. */
+.ar-deep > .ar-back { background: radial-gradient(ellipse 40% 50% at 70% 25%, #e8dcc4, #a89878 55%, transparent 90%),
+    linear-gradient(90deg, #0a0e15 30%, #5a5040 55%, #9a8c74); }
+.ar-deep > .ar-back::after { background-image: url(/img/archimedea/room-deep.jpg) !important; }
+/* (s58) Temporal: the game's own room, Kaya by the broken window (app/img/archimedea/room-temporal.jpg, cut from the
+   game at stage x 860-1700), faded at its edges into a warm wall that carries on to the right. */
+.ar-temporal > .ar-back { background: radial-gradient(ellipse 30% 60% at 92% 40%, #8a7458, #4a3a2a 60%, transparent 90%),
+    linear-gradient(90deg, #0a0c14 30%, #3a3026 60%, #6a5640); }
+.ar-temporal > .ar-back::after, .ar-deep > .ar-back::after { content: ''; position: absolute; left: 860px; top: 0; width: 840px; height: 1080px;
+  background: url(/img/archimedea/room-temporal.jpg) 0 0 / 100% 100% no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(transparent, #000 7%, #000 92%, transparent);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(transparent, #000 7%, #000 92%, transparent); mask-composite: intersect; }
 .ar-stage > .ar-shade { left: 0; top: 0; width: 1180px; height: 1080px; z-index: 1;
   background: linear-gradient(90deg, rgba(6, 10, 18, .9), rgba(6, 10, 18, .82) 70%, transparent); }
 .ar-stage > .ar-embers { z-index: 2; }
-/* Opening: the panels are there at once while the room fades up from black (about 300 ms). */
-.ar-stage > .ar-blackout { inset: 0; z-index: 3; background: #000; opacity: 0; pointer-events: none; }
-.ar-open > .ar-blackout { animation: ar-blackout .3s ease-out; }
-@keyframes ar-blackout { from { opacity: 1; } to { opacity: 0; } }
+/* Opening (s58, measured frame by frame on the game's Temporal screen): the room stays lit, the panels are there at
+   once, and the dark veil behind them sweeps in from the left over about 250 ms. No fade from black. */
+.ar-stage > .ar-blackout { display: none; }
+.ar-open > .ar-shade { animation: ar-veil .26s ease-out both; }
+@keyframes ar-veil { from { clip-path: inset(0 100% 0 0); opacity: .5; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
 .ar-stage > :not(.ar-back):not(.ar-shade):not(.ar-embers):not(.ar-blackout):not(.ar-crest) { z-index: 4; }
 /* What is pointed at comes over its neighbours, so its tooltip is never under them. */
-.ar-stage > :hover, .ar-stage > :focus-within { z-index: 60 !important; }
+/* (s58 fix) Only the things that can be pointed at: the backdrop layers (the veil, the room, the embers, the crest)
+   take no pointer, so hovering the screen never lifts the veil over the panels (it dimmed the whole left side). */
+.ar-stage > .ar-back, .ar-stage > .ar-shade, .ar-stage > .ar-embers, .ar-stage > .ar-crest { pointer-events: none; }
+.ar-stage > .ar-hot:hover, .ar-stage > .ar-hot:focus-within, .ar-stage > button:hover, .ar-stage > button:focus-visible { z-index: 60 !important; }
 
 /* ---------- the top row ---------- */
 .ar-icons { display: flex; gap: 6px; }

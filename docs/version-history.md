@@ -1,5 +1,15 @@
 # Version history
 
+## 0.1.27
+- The Dark Refractory looks more like the game's: the hub's two portals are the game's own pictures, on a soft teal
+  marble with the cyan shards that drift and flicker as the game's do; The Descendia's cards show the game's
+  picture of The Precipice and, while locked, the chained cards of Marie, Lyon and Roathe; The Perita Rebellion's
+  three Recall cards show the game's battle scenes.
+- The Archimedea screens stand in the game's rooms: the Necraloid behind Deep Archimedea, Kaya Velasco behind
+  Temporal Archimedea. Opening a screen no longer fades up from black: the room stays lit and the dark veil behind
+  the panels sweeps in from the left, as the game's does. Pointing at an empty part of the screen no longer dims the
+  panels.
+
 ## 0.1.26
 - Muninn has an Archimedea tab drawn like the game's Deep Archimedea and Temporal Archimedea screens: this week's
   three missions with their deviations and risk variables, the Personal Modifiers, the countdown, the enemy level and

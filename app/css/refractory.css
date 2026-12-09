@@ -19,15 +19,19 @@
 .dr-veins { position: absolute; left: -440px; top: -860px; width: 2800px; height: 2800px; will-change: transform, opacity; }
 .dr-veins-a { opacity: .55; animation: dr-swirl 140s linear infinite, dr-orange 24s ease-in-out infinite; }
 .dr-veins-b { opacity: 0; animation: dr-swirl-back 170s linear infinite, dr-cyan 24s ease-in-out infinite; }
-.dr-stage > .dr-marble { background: radial-gradient(ellipse 60% 70% at 50% 45%, #1a1420, #0a0c14 60%, #05060a); }
+/* (s58, measured on the game's hub) a dark teal marble, a blue glow low on the right, darker at the corners. */
+.dr-stage > .dr-marble { background: radial-gradient(ellipse 34% 30% at 92% 86%, rgba(40, 130, 230, .55), transparent 70%),
+  radial-gradient(ellipse 70% 80% at 50% 45%, #12303c, #0b1f29 55%, #061017); }
 @keyframes dr-swirl { to { transform: rotate(360deg); } }
 @keyframes dr-swirl-back { to { transform: rotate(-360deg); } }
 /* The veins turn from orange to cyan and back (seen: orange on entry, cyan some seconds later). */
-@keyframes dr-orange { 0%, 100% { opacity: .55; } 50% { opacity: .06; } }
-@keyframes dr-cyan { 0%, 100% { opacity: .06; } 50% { opacity: .6; } }
+@keyframes dr-orange { 0%, 100% { opacity: .24; } 50% { opacity: .05; } }
+@keyframes dr-cyan { 0%, 100% { opacity: .05; } 50% { opacity: .3; } }
 .dr-stage > .dr-specks { inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
 .dr-speck, .dr-ember { position: absolute; border-radius: 50%; animation: dr-rise linear infinite; }
-.dr-speck { width: 5px; height: 5px; background: #5ff0ff; box-shadow: 0 0 8px #3ae0ff; }
+.dr-speck { width: 5px; height: 5px; background: #7ff7ff; box-shadow: 0 0 10px 2px rgba(58, 224, 255, .8); border-radius: 2px; animation-name: dr-shard; animation-timing-function: ease-in-out; }
+@keyframes dr-shard { from { transform: translate3d(0, 0, 0) rotate(var(--rot, 0deg)); opacity: 0; } 20% { opacity: .95; } 45% { opacity: .5; } 65% { opacity: .9; }
+  to { transform: translate3d(var(--dx, 40px), -30px, 0) rotate(calc(var(--rot, 0deg) + 25deg)); opacity: 0; } }
 .dr-ember { width: 4px; height: 4px; background: #ffb030; box-shadow: 0 0 6px #ff8a10; }
 @keyframes dr-rise { from { transform: translate3d(0, 0, 0); opacity: 0; } 12% { opacity: .9; } 85% { opacity: .7; } to { transform: translate3d(var(--dx, 30px), -420px, 0); opacity: 0; } }
 .dr-hub-note { margin: 0; text-align: center; font-size: 20px; color: #bfe8f4; opacity: .55; }
@@ -47,8 +51,13 @@
   background: radial-gradient(ellipse 50% 30% at 50% 55%, rgba(170, 240, 255, .8), rgba(60, 190, 240, .45) 50%, transparent 75%); filter: blur(5px); animation: dr-mist 5s ease-in-out infinite; transition: opacity .35s; opacity: .8; }
 .dr-portal:hover .dr-portal-mist, .dr-portal:focus-visible .dr-portal-mist { opacity: 1; filter: blur(4px) brightness(1.4); }
 @keyframes dr-mist { 0%, 100% { transform: scaleX(1) translateY(0); } 50% { transform: scaleX(1.06) translateY(-6px); } }
+/* (s58) The game's portal pictures, faded at the edges (an ellipse) and at the foot, where the names sit. */
+.dr-portal-pic { position: absolute; max-width: none; pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse closest-side at 50% 50%, #000 62%, transparent 100%), linear-gradient(#000 80%, transparent 96%);
+  -webkit-mask-composite: source-in; mask-image: radial-gradient(ellipse closest-side at 50% 50%, #000 62%, transparent 100%), linear-gradient(#000 80%, transparent 96%); mask-composite: intersect; }
+.dr-portal .dr-portal-mist { opacity: .4; }
 .dr-scroll { position: absolute; left: 0; top: 606px; }
-.dr-portal-name { position: absolute; left: -40px; right: -40px; top: 640px; white-space: nowrap; text-align: center; font: 600 31px/1 Georgia, 'Times New Roman', serif; letter-spacing: 1px; color: #fff; text-shadow: 0 0 10px rgba(0, 0, 0, .8); }
+.dr-portal-name { position: absolute; left: -40px; right: -40px; top: 640px; white-space: nowrap; text-align: center; font: 600 31px/1 Georgia, 'Times New Roman', serif; letter-spacing: 1px; color: #e3cf96; text-shadow: 0 0 10px rgba(0, 0, 0, .8); }
 
 /* ---------- The Descendia ---------- */
 .dr-descendia { background: #2a0604; }
@@ -131,6 +140,9 @@
 .dr-card-14 .dr-card-pic { background: radial-gradient(ellipse 30% 44% at 50% 44%, #c89888, #7a3a2a 60%, transparent 76%), linear-gradient(#5a1a10, #2a0806); }
 .dr-card-21 .dr-card-pic { background: radial-gradient(ellipse 32% 40% at 50% 38%, #b88878, #6a2a20 60%, transparent 76%), linear-gradient(#4a0e08, #200404); }
 .dr-card-locked .dr-card-pic { filter: grayscale(.4) brightness(.65); }
+/* (s58) the game's picture: whole, its name and (locked) its chains in it; Pantheon's name stays for screen readers */
+.dr-card-art .dr-card-pic { background-size: 100% 100%; background-repeat: no-repeat; filter: none; }
+.dr-card-art .dr-card-name { opacity: 0; }
 .dr-card-frame, .dr-chains { position: absolute; inset: 0; }
 .dr-card-name { position: absolute; left: 0; right: 0; bottom: 30px; display: flex; justify-content: center; align-items: center; gap: 12px; white-space: nowrap;
   font: 400 40px/1 'Bahnschrift', 'Pom Roboto', sans-serif; font-stretch: condensed; letter-spacing: 4px; color: #fff; text-shadow: 0 2px 6px #000; }
@@ -206,6 +218,10 @@
 .dr-recall-a .dr-recall-pic { background: radial-gradient(ellipse 40% 30% at 60% 30%, #fff, transparent 70%), linear-gradient(#e8f0f0, #9aaab0 45%, #4a5458 75%, #2a2e30); }
 .dr-recall-b .dr-recall-pic { background: radial-gradient(ellipse 50% 30% at 40% 20%, #dfe8f0, transparent 70%), linear-gradient(#a8c0d0, #6a7a88 45%, #c8b090 70%, #5a4a3a); }
 .dr-recall-c .dr-recall-pic { background: radial-gradient(ellipse 35% 25% at 60% 55%, #fff6c0, #ffb840 40%, transparent 70%), linear-gradient(#e0e4e8, #b0a088 45%, #8a6a3a 70%, #3a2a18); }
+/* (s58) the game's own Recall pictures (app/img/refractory/recall-*.jpg, cut 2026-12-08) */
+.dr-recall-a .dr-recall-pic { background: url(/img/refractory/recall-hunhullus.jpg) center / cover no-repeat; }
+.dr-recall-b .dr-recall-pic { background: url(/img/refractory/recall-dactolyst.jpg) center / cover no-repeat; }
+.dr-recall-c .dr-recall-pic { background: url(/img/refractory/recall-vanguard.jpg) center / cover no-repeat; }
 .dr-recall-orn { position: absolute; left: -4px; top: 372px; }
 .dr-recall-name { position: absolute; left: 40px; right: 40px; top: 398px; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: rgba(14, 22, 38, .78); font: 400 25px/1.15 Georgia, serif; letter-spacing: 1px; color: #fff; }

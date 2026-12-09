@@ -56,17 +56,19 @@ function refractoryScreen(redraw) {
 // ---------- the Refractory: the swirling backdrop and the two portals ----------
 function drHub(stage, redraw) {
   stage.append(el('div', { class: 'dr-marble', 'aria-hidden': 'true' }, drMarble('a', '#ff7a2a', 7), drMarble('b', '#36e4ff', 23)),
-    drSpecks('dr-speck', 26));
-  const portal = (id, name, x, cls) => {
+    drSpecks('dr-speck', 70));
+  // (s58) The portals are the game's own pictures (app/img/refractory, cut from the hub on 2026-12-08), faded at the
+  // edges by a mask as the game's mist fades them; pic: [left, top, width, height] from the button's corner.
+  const portal = (id, name, x, cls, pic) => {
     const b = el('button', { class: 'dr-portal ' + cls, type: 'button', 'aria-label': 'Open ' + name, onclick: () => { refractoryState.view = id; refractoryState.offset = null; redraw(); } },
-      el('span', { class: 'dr-portal-arch', 'aria-hidden': 'true' }, el('span', { class: 'dr-portal-light' }), el('span', { class: 'dr-portal-scene' })),
+      el('img', { class: 'dr-portal-pic', src: '/img/refractory/portal-' + id + '.jpg', alt: '', decoding: 'async', style: 'left:' + pic[0] + 'px;top:' + pic[1] + 'px;width:' + pic[2] + 'px;height:' + pic[3] + 'px' }),
       el('span', { class: 'dr-portal-mist', 'aria-hidden': 'true' }),
       drSvg('<svg viewBox="0 0 400 90" width="460" height="104"><g fill="none" stroke="#d8b46a" stroke-width="2"><path d="M8 6 C30 30 40 40 40 40"/><path d="M392 6 C370 30 360 40 360 40"/><path d="M40 72 H180 L200 86 L220 72 H360"/><path d="M34 40 L46 40 M354 40 L366 40"/></g><path d="M200 80 l5 6 -5 6 -5 -6z" fill="#d8b46a"/></svg>', 'dr-scroll'),
       el('span', { class: 'dr-portal-name' }, name));
     return ghPos(b, x, 120, 460, 780);
   };
   // Measured in the game: the portals' middles sit at x 422 and 1501 of 1920, their names at y 830.
-  stage.append(portal('descendia', 'THE DESCENDIA', 192, 'dr-portal-fire'), portal('perita', 'THE PERITA REBELLION', 1271, 'dr-portal-ice'),
+  stage.append(portal('descendia', 'THE DESCENDIA', 192, 'dr-portal-fire', [-72, 20, 600, 660]), portal('perita', 'THE PERITA REBELLION', 1271, 'dr-portal-ice', [-151, 0, 760, 680]),
     ghPos(el('p', { class: 'dr-hub-note' }, 'The Operator stands between the two. Pick a portal to see this week\'s tower or the Recall missions.'), 760, 420, 400),
     ghPos(el('span', { class: 'dr-btn dr-btn-flat', 'aria-hidden': 'true' }, 'SANCTUM ANATOMICA'), 1480, 985, 276, 40),
     ghPos(el('span', { class: 'dr-btn dr-btn-flat', 'aria-hidden': 'true' }, 'EXIT'), 1770, 985, 110, 40));
@@ -74,12 +76,12 @@ function drHub(stage, redraw) {
 // The swirling marble: fractal noise cut into thin contour lines (the oil-on-water veins), drawn once and turned slowly.
 function drMarble(id, colour, seed) {
   const f = 'dr-mf-' + id;
-  const bands = []; for (let i = 0; i < 72; i++) bands.push(i % 9 === 4 ? 1 : 0);
+  const bands = []; for (let i = 0; i < 72; i++) bands.push(i % 9 === 4 || i % 9 === 5 ? 1 : 0);   // (s58) two bands: the game's veins are broad and soft
   return drSvg('<svg viewBox="0 0 1400 1400" width="2800" height="2800" preserveAspectRatio="none"><defs><filter id="' + f + '" x="0" y="0" width="100%" height="100%">' +
     '<feTurbulence type="fractalNoise" baseFrequency="0.0032" numOctaves="4" seed="' + seed + '"/>' +
     '<feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.6 0 0 0 -0.3"/>' +
     '<feComponentTransfer><feFuncA type="discrete" tableValues="' + bands.join(' ') + '"/></feComponentTransfer>' +
-    '<feGaussianBlur stdDeviation="0.8" result="v"/><feFlood flood-color="' + colour + '"/><feComposite operator="in" in2="v"/></filter></defs>' +
+    '<feGaussianBlur stdDeviation="2.6" result="v"/><feFlood flood-color="' + colour + '"/><feComposite operator="in" in2="v"/></filter></defs>' +
     '<rect width="1400" height="1400" filter="url(#' + f + ')"/></svg>', 'dr-veins dr-veins-' + id);
 }
 function drSpecks(cls, n) {
@@ -89,6 +91,15 @@ function drSpecks(cls, n) {
     p.style.left = Math.round(Math.random() * 1920) + 'px'; p.style.top = Math.round(300 + Math.random() * 800) + 'px';
     p.style.animationDelay = (-Math.random() * 14).toFixed(2) + 's'; p.style.animationDuration = (9 + Math.random() * 9).toFixed(2) + 's';
     p.style.setProperty('--dx', Math.round(Math.random() * 120 - 60) + 'px');
+    if (cls === 'dr-speck') {
+      // (s58, the game's hub frame by frame) bright cyan slivers in loose clusters, mostly in the upper half, that
+      // drift sideways and flicker, rather than dots rising.
+      const cx = [300, 700, 1200, 1650][i % 4], cy = [260, 160, 120, 300][i % 4];
+      p.style.left = Math.round(cx + (Math.random() - 0.5) * 520) + 'px'; p.style.top = Math.round(cy + (Math.random() - 0.3) * 420) + 'px';
+      p.style.width = Math.round(6 + Math.random() * 22) + 'px'; p.style.height = Math.round(2 + Math.random() * 4) + 'px';
+      p.style.setProperty('--rot', Math.round(Math.random() * 180) + 'deg'); p.style.setProperty('--dx', Math.round(Math.random() * 160 - 80) + 'px');
+      p.style.animationDuration = (4 + Math.random() * 5).toFixed(2) + 's'; p.style.animationDelay = (-Math.random() * 9).toFixed(2) + 's';
+    }
     box.append(p);
   }
   return box;
@@ -418,14 +429,19 @@ function drShowTip(tip) {
 function drHideTip() { const box = document.querySelector('.dr-stage .dr-tip'); if (box) box.hidden = true; }
 // A starting point's card: open (the picture, the name, then the switch, DESCEND, the reset, Respawns) or locked
 // (chains held by a red seal, and what unlocks it).
+const DR_CARD_ART = [1, 7, 14, 21];
 function drCard(sp, chosen, t, redraw) {
   const s = refractoryState, ry = drRingY(sp.floor), out = [];
-  const card = el('div', { class: 'dr-card dr-card-' + sp.floor + (sp.open ? '' : ' dr-card-locked') + (chosen ? ' dr-card-chosen' : '') },
-    el('span', { class: 'dr-card-pic', 'aria-hidden': 'true' }),
+  // (s58) The game's own card pictures (app/img/refractory/card-<floor>.jpg, cut 2026-12-08): The Precipice open, and
+  // 7, 14 and 21 as the game shows them locked (the chains and the red seal are in the picture). Where the picture
+  // already holds the name and the chains Pantheon does not draw them again; an open 7, 14 or 21 keeps the drawing.
+  const art = sp.floor === 1 ? sp.open : (DR_CARD_ART.includes(sp.floor) && !sp.open);
+  const card = el('div', { class: 'dr-card dr-card-' + sp.floor + (sp.open ? '' : ' dr-card-locked') + (chosen ? ' dr-card-chosen' : '') + (art ? ' dr-card-art' : '') },
+    el('span', { class: 'dr-card-pic', 'aria-hidden': 'true', style: art ? 'background-image:url(/img/refractory/card-' + sp.floor + '.jpg)' : null }),
     drSvg('<svg viewBox="0 0 363 380" width="363" height="380"><path d="M22 4 H341 L359 22 V358 L341 376 H22 L4 358 V22Z" fill="none" stroke="#3e3430" stroke-width="7"/><path d="M22 4 H341 L359 22 V358 L341 376 H22 L4 358 V22Z" fill="none" stroke="#b8aca0" stroke-width="1.6"/><path d="M28 11 H335 L352 28 V352 L335 369 H28 L11 352 V28Z" fill="none" stroke="#7a6a5c" stroke-width="1.2"/>'
       + '<g fill="#4a3e36" stroke="#d8ccbe" stroke-width="1.4"><path d="M10 168 Q12 186 30 190 Q12 194 10 212 Q8 194 -10 190 Q8 186 10 168Z"/><path d="M353 168 Q355 186 373 190 Q355 194 353 212 Q351 194 333 190 Q351 186 353 168Z"/></g></svg>', 'dr-card-frame'),
     el('span', { class: 'dr-card-name' }, el('i', {}), sp.name.toUpperCase(), el('i', {})),
-    sp.open ? null : drSvg('<svg viewBox="0 0 363 380" width="363" height="380"><g stroke="#140a06" stroke-width="18" stroke-linecap="round"><path d="M20 20 L343 360"/><path d="M343 20 L20 360"/></g><g stroke="#9a8a78" stroke-width="7" stroke-dasharray="14 6" stroke-linecap="round"><path d="M20 20 L343 360"/><path d="M343 20 L20 360"/></g><g stroke="#3a2a20" stroke-width="2" stroke-dasharray="14 6" stroke-dashoffset="7"><path d="M20 20 L343 360"/><path d="M343 20 L20 360"/></g>'
+    sp.open || art ? null : drSvg('<svg viewBox="0 0 363 380" width="363" height="380"><g stroke="#140a06" stroke-width="18" stroke-linecap="round"><path d="M20 20 L343 360"/><path d="M343 20 L20 360"/></g><g stroke="#9a8a78" stroke-width="7" stroke-dasharray="14 6" stroke-linecap="round"><path d="M20 20 L343 360"/><path d="M343 20 L20 360"/></g><g stroke="#3a2a20" stroke-width="2" stroke-dasharray="14 6" stroke-dashoffset="7"><path d="M20 20 L343 360"/><path d="M343 20 L20 360"/></g>'
       + '<circle cx="181" cy="190" r="44" fill="#c01818" stroke="#3a0a0a" stroke-width="6"/><circle cx="181" cy="190" r="30" fill="none" stroke="#7a0808" stroke-width="3"/><path d="M181 160 L196 190 L181 222 L166 190Z" fill="#2a0606"/></svg>', 'dr-chains'));
   out.push(ghPos(card, DR_CARD_X, ry - 190, 363, 380));
   if (!sp.open) {
