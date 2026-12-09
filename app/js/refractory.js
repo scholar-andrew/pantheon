@@ -15,7 +15,7 @@
 // picked: a start was chosen here with the chevrons (until then the view opens, like the game, on the deepest start
 // the account has unlocked). offset: on The Descendia, the scene row at the screen's top (null: show the chosen start); from: the row it was at
 // before a chevron jump, so the new view can slide from there.
-const refractoryState = { view: 'hub', steel: true, start: 0, picked: false, offset: null, from: null, tip: null };
+const refractoryState = { view: 'hub', steel: true, start: 0, picked: false, offset: null, from: null, tip: null, recordsOf: null, recordsTab: 'bests', recordsBy: 'recall', recordsSort: 'newest' };   // (s59) the Mission Records page: the Recall it shows (null: all), its tab, grouping and sort
 const DR_X = 607;             // the tower's centre (stage px)
 const DR_MEDAL_X = 1056;      // the reward medallions' centre
 const DR_CARD_X = 1326;       // the starting-point cards' left edge
@@ -35,10 +35,11 @@ function refractoryScreen(redraw) {
   const stage = el('div', { class: 'gh-stage dr-stage dr-' + s.view + ' no-names' });
   if (s.view === 'descendia') drDescendia(stage, redraw);
   else if (s.view === 'perita') drPerita(stage, redraw);
+  else if (s.view === 'records') drRecords(stage, redraw);
   else drHub(stage, redraw);
   // The corners as the game has them: the currencies top right, EXIT bottom right.
   stage.append(ghPos(el('div', { class: 'gh-money dr-money' }, el('span', {}, '¤ ' + Number(account.summary.credits || 0).toLocaleString()), el('span', {}, '◈ ' + Number(account.summary.platinum || 0).toLocaleString())), 1500, 40, 380, 42));
-  if (s.view !== 'hub') stage.append(ghPos(el('button', { class: 'dr-btn dr-exit', type: 'button', onclick: () => { s.view = 'hub'; s.tip = null; redraw(); } }, 'EXIT'), 1770, 985, 110, 40));
+  if (s.view !== 'hub') stage.append(ghPos(el('button', { class: 'dr-btn dr-exit', type: 'button', onclick: () => { s.view = s.view === 'records' ? 'perita' : 'hub'; s.tip = null; redraw(); } }, s.view === 'records' ? 'BACK' : 'EXIT'), 1770, 985, 110, 40));
   const fit = el('div', { class: 'gh-fit' }, stage);
   if (ghFitWatch) ghFitWatch.observe(fit); else requestAnimationFrame(() => ghFit(fit));
   return fit;
@@ -351,6 +352,115 @@ function drLoadout() {
 // dark band under it; the FOCUS SCHOOL bar below (x 491-1476, y 775-890) with the five Tauron Strike glyphs; the
 // Steel Path diamond on the right (x 1800, y 564); THE GUILTY and EXIT bottom right. Gold-rimmed discs float on
 // blue water behind.
+
+// ---------- (s59) Mission Records: every Recall run, from the mission records ----------
+// Pantheon's own page, not a game screen, opened from the Perita Rebellion. At the top, each Recall's totals; then a
+// filter (one Recall or all), a "group by" bar (squad sizes always kept apart) and five tabs: BESTS (personal records),
+// RUNS (every run, sortable, records marked), OBJECTIVES (per objective kind), PRIMES (Commandeered Primes and the
+// finale's) and LOADOUTS (per saved loadout or Warframe). Tables: PantheonRefractory (engine/refractory.js).
+const DR_REC_TABS = [['bests', 'BESTS'], ['runs', 'RUNS'], ['objectives', 'OBJECTIVES'], ['primes', 'PRIMES'], ['loadouts', 'LOADOUTS']];
+const DR_REC_SORTS = [['newest', 'Newest'], ['fastest', 'Fastest'], ['objectives', 'Most objectives'], ['primes', 'Most Commandeered Primes']];
+function drMmss(n) { return n == null ? '—' : Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); }
+function drRecords(stage, redraw) {
+  const R = PantheonRefractory, P = PantheonPlay, all = typeof accountMissions !== 'undefined' ? accountMissions || [] : [];
+  const s = refractoryState, only = s.recordsOf || null, tab = s.recordsTab || 'bests', by = s.recordsBy || 'recall';
+  const opts = {
+    presetOf: m => { try { return typeof accountPresets === 'function' ? P.presetOf(m, accountPresets()) : null; } catch (e) { return null; } },
+    nameOf: (id, slot) => { try { return typeof itemNameById === 'function' ? itemNameById(id, slot) : null; } catch (e) { return null; } } };
+  const runs = R.recallRuns(all, only, opts), totals = R.recalls(all);
+  const num = n => n == null ? '' : Number(n).toLocaleString();
+  const date = r => new Date(r.at).toLocaleDateString();
+  stage.append(el('div', { class: 'dr-perita-bg dr-records-bg', 'aria-hidden': 'true' }));
+  const chip = (on, label, go) => el('button', { class: 'dr-rec-chip' + (on ? ' on' : ''), type: 'button', 'aria-pressed': String(on), onclick: () => { go(); redraw(); } }, label);
+  const head = el('div', { class: 'dr-rec-head' },
+    el('h2', {}, 'MISSION RECORDS'),
+    el('p', {}, 'Every Recall run in your recorded missions. Objectives, Primes, the finale and the Focus school come from the game’s log, read since Pantheon 0.1.32; earlier runs count toward totals, times and loadouts only.'),
+    el('div', { class: 'dr-rec-sums' }, ...totals.map(t => el('div', { class: 'dr-rec-sum' },
+      el('b', {}, 'RECALL: ' + t.id.toUpperCase()),
+      el('span', {}, t.runs ? t.runs + (t.runs === 1 ? ' run' : ' runs') + ', ' + t.done + ' completed' + (t.steelPath ? ', ' + t.steelPath + ' on the Steel Path' : '') : 'Not run yet'),
+      t.last ? el('span', { class: 'dim' }, 'Last: ' + new Date(t.last).toLocaleString()) : null))),
+    el('div', { class: 'dr-rec-tabs', role: 'tablist' }, ...DR_REC_TABS.map(([id, label]) => el('button', { class: 'dr-rec-tab' + (tab === id ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(tab === id), onclick: () => { s.recordsTab = id; redraw(); } }, label))),
+    el('div', { class: 'dr-rec-bar' },
+      el('span', { class: 'dr-rec-label' }, 'RECALL'), chip(!only, 'ALL', () => { s.recordsOf = null; }), ...R.RECALLS.map(r => chip(only === r.id, r.id.toUpperCase(), () => { s.recordsOf = r.id; })),
+      tab === 'loadouts' ? el('span', { class: 'dr-rec-label' }, 'BY') : el('span', { class: 'dr-rec-label' }, 'GROUP BY'),
+      ...(tab === 'loadouts'
+        ? [chip(by !== 'frame', 'SAVED LOADOUT', () => { s.recordsBy = 'loadout'; }), chip(by === 'frame', 'WARFRAME', () => { s.recordsBy = 'frame'; })]
+        : ['squad', 'recall', 'mode', 'focus', 'loadout', 'frame'].map(g => chip(by === g, R.GROUPS[g].toUpperCase(), () => { s.recordsBy = g; }))),
+      tab === 'loadouts' ? null : el('span', { class: 'dr-rec-label dim' }, '(squad sizes always apart)'),
+      tab === 'runs' ? el('span', { class: 'dr-rec-label' }, 'SORT') : null,
+      ...(tab === 'runs' ? DR_REC_SORTS.map(([id, label]) => chip((s.recordsSort || 'newest') === id, label.toUpperCase(), () => { s.recordsSort = id; })) : [])));
+  const empty = text => el('p', { class: 'dr-rec-line dim' }, text);
+  const groups = R.groupRuns(runs, tab === 'loadouts' ? 'squad' : by);
+  const section = (g, ...body) => el('section', { class: 'dr-rec-group' }, el('h3', {}, g.label + ' — ' + g.runs.length + (g.runs.length === 1 ? ' run' : ' runs')), ...body);
+  const table = (cols, rows) => el('table', { class: 'dr-rec-table' }, el('thead', {}, el('tr', {}, ...cols.map(c => el('th', {}, c)))),
+    el('tbody', {}, ...rows.map(r => el('tr', {}, ...r.map(c => el('td', {}, c == null ? '—' : String(c)))))));
+  const where = r => 'Recall: ' + r.id + ', ' + date(r) + (r.steelPath ? ', Steel Path' : '');
+  let body;
+  if (!runs.length) body = [empty(only ? 'No runs of Recall: ' + only + ' recorded yet.' : 'No Recall runs recorded yet.')];
+  else if (tab === 'bests') {
+    body = groups.map(g => {
+      const b = R.recallBests(g.runs);
+      const row = (label, r, value) => el('div', { class: 'dr-rec-best' }, el('span', {}, label), el('b', {}, r ? value(r) : '—'), el('span', { class: 'dim' }, r ? where(r) : 'nothing recorded yet'));
+      const kinds = Object.keys(b.objectives).sort((a, c) => a.localeCompare(c));
+      return section(g,
+        row('Fastest completed run', b.fastest, r => drMmss(r.seconds)),
+        row('Most objectives done', b.mostObjectives, r => r.objectivesDone + ' of ' + r.objectivesTotal),
+        row('Fastest finale', b.fastestFinale, r => drMmss(r.finaleSeconds)),
+        row('Most Commandeered Primes', b.mostCommandeered, r => String(r.commandeered)),
+        kinds.length ? el('div', { class: 'dr-rec-sub' }, 'FASTEST OBJECTIVES') : null,
+        kinds.length ? table(['Objective', 'Best', 'Set in'], kinds.map(k => [k.replace(/([a-z])([A-Z])/g, '$1 $2'), drMmss(b.objectives[k].seconds), where(b.objectives[k].run)])) : null);
+    });
+  } else if (tab === 'runs') {
+    body = groups.map(g => {
+      // Records are marked only where there is something to beat (two runs or more in the group); the objective bests
+      // a run holds share one mark.
+      const b = R.recallBests(g.runs), marks = r => {
+        if (g.runs.length < 2) return [];
+        const kinds = Object.keys(b.objectives).filter(k => b.objectives[k].run === r).map(k => k.replace(/([a-z])([A-Z])/g, '$1 $2'));
+        return [b.fastest === r && 'fastest', b.mostObjectives === r && 'most objectives', b.fastestFinale === r && 'fastest finale', b.mostCommandeered === r && 'most Primes',
+          kinds.length && 'fastest ' + kinds.join(', ')].filter(Boolean);
+      };
+      return section(g, ...R.sortRuns(g.runs, s.recordsSort || 'newest').map(r => drRecordRun(r, marks(r), num)));
+    });
+  } else if (tab === 'objectives') {
+    body = groups.map(g => { const st = R.objectiveStats(g.runs);
+      return section(g, st.length ? table(['Objective', 'Seen', 'Done', 'Average', 'Best', 'Primes sent in'], st.map(x => [x.name, x.seen, x.done, drMmss(x.avg), drMmss(x.best), x.primes])) : empty('No run here has its objectives recorded.')); });
+  } else if (tab === 'primes') {
+    body = groups.map(g => { const st = R.primeStats(g.runs), told = g.runs.filter(r => r.tau);
+      return section(g, told.length ? el('p', { class: 'dr-rec-line' }, 'Commandeered Primes per run: ' + (Math.round(told.reduce((n, r) => n + r.commandeered, 0) / told.length * 10) / 10) + ' on average, ' + Math.max(...told.map(r => r.commandeered)) + ' at most.') : null,
+        st.length ? table(['Prime', 'Commandeered', 'During', 'Finale rounds', 'Average round'], st.map(x => [x.name, x.commandeered, Object.entries(x.during).map(([k, n]) => k + (n > 1 ? ' ×' + n : '')).join(', ') || null, x.finaleRounds, drMmss(x.roundAvg)]))
+          : empty('No run here has its Primes recorded.')); });
+  } else {
+    const st = R.loadoutStats(runs, by === 'frame' ? 'frame' : 'loadout');
+    body = [table([by === 'frame' ? 'Warframe' : 'Loadout', 'Squad', 'Runs', 'Completed', 'Best', 'Average', 'Objectives (avg)', 'Focus'],
+      st.map(x => [x.label, x.squad <= 1 ? 'Solo' : x.squad, x.runs, x.done, drMmss(x.best), drMmss(x.avg), x.avgObjectives, Object.entries(x.focus).map(([k, n]) => k + (n > 1 ? ' ×' + n : '')).join(', ') || null]))];
+  }
+  const list = el('div', { class: 'dr-rec-list', role: 'tabpanel' }, ...body);
+  stage.append(ghPos(el('section', { class: 'dr-rec-page', 'aria-label': 'Mission records' }, head, list), 160, 100, 1600, 860));
+}
+// One run on the RUNS tab: its facts, loadout, Focus school, the records it holds, and what the log described.
+function drRecordRun(r, marks, num) {
+  const P = PantheonPlay, t = r.tau, steps = t ? P.tauSteps(t) : [], f = t && t.finale, rounds = f && f.rounds ? f.rounds : [];
+  const facts = [r.steelPath ? 'Steel Path' : 'Normal', r.outcome ? r.outcome.charAt(0).toUpperCase() + r.outcome.slice(1) : null,
+    r.seconds != null ? 'in mission ' + drMmss(r.seconds) : null, r.squad > 1 ? 'squad of ' + r.squad : 'solo',
+    r.credits != null ? num(r.credits) + ' credits' : null, r.standing ? num(r.standing) + ' standing' : null].filter(Boolean);
+  const lo = r.loadout;
+  const body = t ? [
+    el('div', { class: 'dr-rec-line' }, P.tauText(t, true)),
+    el('ol', { class: 'dr-rec-steps' }, ...steps.map((x, i) => el('li', { class: x.done ? '' : 'open' },
+      el('span', {}, (i + 1) + '.'), el('span', {}, x.name), el('span', { class: 'dr-rec-primes' }, x.primes.join(', ')), el('span', {}, x.done ? drMmss(x.seconds) : 'not done')))),
+    t.timerStartAt && t.timerEndAt ? el('div', { class: 'dr-rec-line dim' }, 'War timer: ' + drMmss(Math.round((t.timerEndAt - t.timerStartAt) / 1000)) + (r.commandeered ? '; Commandeered Primes: ' + r.commandeered : '')) : null,
+    rounds.length ? el('div', { class: 'dr-rec-finale' }, el('b', {}, 'FINALE' + (f.completeAt ? ', WON' : '') + (r.finaleSeconds != null ? ' IN ' + drMmss(r.finaleSeconds) : '')),
+      ...rounds.map(x => el('span', {}, x.name.charAt(0) + x.name.slice(1).toLowerCase() + ': ' + ((x.bosses || []).map(P.tauPrime).join(', ') || '?') +
+        (x.startedAt != null && x.endedAt != null ? ' (' + drMmss(Math.round((x.endedAt - x.startedAt) / 1000)) + ')' : '')))) : null
+  ] : [el('div', { class: 'dr-rec-line dim' }, 'No step-by-step record: this run was read before the game’s log described Recalls.')];
+  return el('article', { class: 'dr-rec-run' },
+    el('header', {}, el('b', {}, 'RECALL: ' + r.id.toUpperCase()), el('span', {}, new Date(r.at).toLocaleString()), el('span', { class: 'dr-rec-facts' }, facts.join(' · ')),
+      ...marks.map(m => el('span', { class: 'dr-rec-mark' }, '★ ' + m))),
+    lo ? el('div', { class: 'dr-rec-line dr-rec-lo' }, (lo.preset ? lo.preset + ': ' : '') + lo.gear.join(', ') + (r.focus ? ' · Focus: ' + r.focus : '')) : (r.focus ? el('div', { class: 'dr-rec-line dr-rec-lo' }, 'Focus: ' + r.focus) : null),
+    ...body);
+}
+
 function drPerita(stage, redraw) {
   const R = PantheonRefractory, runs = R.recalls(typeof accountMissions !== 'undefined' ? accountMissions || [] : []);
   const steel = refractoryState.steel;
@@ -387,6 +497,8 @@ function drPerita(stage, redraw) {
     ghPos(el('button', { class: 'dr-steel' + (steel ? ' dr-on' : ''), type: 'button', 'aria-pressed': String(steel), 'aria-label': 'The Steel Path', title: 'The Steel Path: enemies +100 levels, 250% health and shields, more resources and mods drop.', onclick: () => { refractoryState.steel = !refractoryState.steel; redraw(); } },
       el('span', { class: 'dr-steel-chev', 'aria-hidden': 'true' })), 1778, 512, 44, 106),
     ghPos(el('span', { class: 'dr-btn dr-btn-flat', 'aria-hidden': 'true' }, 'THE GUILTY ', el('i', { class: 'dr-box' })), 1540, 985, 196, 40),
+    // (s59) Not the game's: Pantheon's own page of every Recall run (drRecords).
+    ghPos(el('button', { class: 'dr-btn dr-records-btn', type: 'button', onclick: () => { refractoryState.view = 'records'; redraw(); } }, 'MISSION RECORDS'), 1260, 985, 250, 40),
     drLoadout());
 }
 // Gold-rimmed discs floating on the water, drifting slowly.

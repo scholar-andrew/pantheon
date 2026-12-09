@@ -258,6 +258,8 @@
     const fis = full && x.fissure ? fissureText(x.fissure, x.name) : '';
     const tail = s => s + (fis ? (s ? '. ' : '') + fis : '');
     const kind = o && o.kind;
+    // (s59) A Recall (Dark Refractory, MT_TAU_WAR): its objectives, the Primes and its finale (the mission's `tau`).
+    if (x.tau) return tail(tauText(x.tau, full));
     if (kind === 'defense' && o.waves) return tail('Wave ' + o.waves + (full && o.enemies ? ' (' + plural(o.enemies, 'enemy', 'enemies') + ' sent in)' : '') + rot);
     if (kind === 'disruption') {
       const held = o.conduitsHeld || 0, started = Math.max(o.conduitsStarted || 0, held);
@@ -323,7 +325,28 @@
     return out;
   }
 
-  const api = { filter, newest, byType, preferredType, soloSquad, usage, loadoutOf, loadoutsByType, totals, isSolo, rewards, presetOf, presetMatch, byPreset, delta, objectiveText, objectives, objectivesBySquad, rotations, relicName, fissureText, isArbitration };
+  // (s59) A Recall run in words: "10 of 11 objectives, Mesa Prime fought, finale won in 5 rounds"; in full also the
+  // Primes met and the Focus upgrades. t: a mission's `tau` (helper/Pantheon.EeLog.psm1).
+  function tauSteps(t) {
+    return ((t && t.objectives) || []).map(o => ({ name: String(o.kind || '').replace(/([a-z])([A-Z])/g, '$1 $2'), done: !!o.doneAt,
+      seconds: o.doneAt != null && o.startedAt != null ? Math.round((o.doneAt - o.startedAt) / 1000) : null, primes: (o.primes || []).map(tauPrime) }));
+  }
+  function tauPrime(p) { return String(p || '').replace(/Prime$/, ' Prime'); }
+  function tauText(t, full) {
+    if (!t) return '';
+    const steps = tauSteps(t), done = steps.filter(x => x.done).length, parts = [];
+    if (steps.length) parts.push(done + ' of ' + plural(steps.length, 'objective'));
+    const fought = (t.primeFights || []).length;
+    const met = [...new Set(steps.flatMap(x => x.primes))];
+    if (full && met.length) parts.push('Primes met: ' + met.join(', '));
+    else if (fought) parts.push(plural(fought, 'Prime') + ' fought');
+    const f = t.finale;
+    if (f && (f.rounds || []).length) parts.push('finale ' + (f.completeAt ? 'won' : 'reached') + ' in ' + plural(f.rounds.length, 'round'));
+    if (full && t.focusUpgrades) parts.push(plural(t.focusUpgrades, 'Focus upgrade') + (t.upgrade ? ' (' + String(t.upgrade).replace(/^.*\/TauBattle|Upgrade$/g, '') + ')' : ''));
+    return parts.join(', ');
+  }
+
+  const api = { tauSteps, tauPrime, tauText, filter, newest, byType, preferredType, soloSquad, usage, loadoutOf, loadoutsByType, totals, isSolo, rewards, presetOf, presetMatch, byPreset, delta, objectiveText, objectives, objectivesBySquad, rotations, relicName, fissureText, isArbitration };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonPlay = api;
 })(typeof window !== 'undefined' ? window : globalThis);

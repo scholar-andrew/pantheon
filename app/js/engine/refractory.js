@@ -83,7 +83,9 @@
   }
   // Each memory's runs from the mission history: [{ id, runs, steelPath, done (succeeded), last (unix ms) }].
   function recalls(missions) {
-    const out = RECALLS.map(r => ({ id: r.id, node: r.node, runs: 0, steelPath: 0, done: 0, last: 0 }));
+    // (s59) lastRun: the newest run the game's log described (its `tau`: objectives, Primes, finale), with when it
+    // was and whether it was on the Steel Path; null until one is read.
+    const out = RECALLS.map(r => ({ id: r.id, node: r.node, runs: 0, steelPath: 0, done: 0, last: 0, lastRun: null }));
     for (const m of missions || []) {
       const id = recallOf(m);
       if (!id) continue;
@@ -92,6 +94,7 @@
       if (m.steelPath) r.steelPath++;
       if (/^(success|succeeded|complete|completed)$/i.test(String(m.outcome || ''))) r.done++;
       r.last = Math.max(r.last, Number(m.startedAt) || 0);
+      if (m.tau && (!r.lastRun || (Number(m.startedAt) || 0) > r.lastRun.at)) r.lastRun = { at: Number(m.startedAt) || 0, steelPath: !!m.steelPath, outcome: m.outcome || null, tau: m.tau };
     }
     return out;
   }
@@ -151,7 +154,143 @@
       lit: f => f <= n, badgeY, medalY: f => badgeY(f) - 6, lineY };
   }
 
-  const api = { REWARD_FLOORS, MODES, modeName, penanceName, tower, STARTS, RECALLS, recallOf, recalls, INITIATIVES, DESCENDIA, descendiaLayout };
+  // (s59) The Mission Records page: every Recall run in the missions, newest first, optionally of one Recall only.
+  // Each: { key, id, at, steelPath, outcome, done, durationMs, seconds, credits, standing, squad, tau (the log's
+  // description, or null for a run read before the log described Recalls), loadout: { preset, frame, gear } (names from
+  // opts.presetOf(m) and opts.nameOf(itemId, slot), page-side; null when the run has no gear recorded), focus (the
+  // Focus school the run's upgrades came from, e.g. 'Zenurik'), objectivesDone, objectivesTotal, commandeered (the
+  // Primes the Anarchs sent in mid-mission, one per objective they came in), primes (their names), finaleSeconds }.
+  // The player does not choose the objectives (owner, 2026-12-09): the game picks them.
+  const GEAR_SLOTS = ['SUIT_SLOT', 'LONG_GUN_SLOT', 'PISTOL_SLOT', 'MELEE_SLOT', 'HEAVY_GUN_SLOT'];
+  function recallRuns(missions, only, opts) {
+    const o = opts || {}, out = [];
+    for (const m of missions || []) {
+      const id = recallOf(m);
+      if (!id || (only && only !== id)) continue;
+      const t = m.tau || null, objs = (t && t.objectives) || [];
+      const used = (m.used || []).filter(e => e && e.itemId && GEAR_SLOTS.includes(e.slot)).sort((a, b) => GEAR_SLOTS.indexOf(a.slot) - GEAR_SLOTS.indexOf(b.slot));
+      const nameOf = (e) => (o.nameOf ? o.nameOf(e.itemId, e.slot) : null) || String(e.itemId).slice(-6);
+      const frame = used.find(e => e.slot === 'SUIT_SLOT');
+      const preset = (o.presetOf ? o.presetOf(m) : null) || (m.loadout && m.loadout.preset && m.loadout.preset.name) || null;
+      const ms = Number(m.inMissionMs || m.durationMs) || null;
+      const fin = t && t.finale;
+      out.push({ key: id + '@' + (Number(m.startedAt) || 0), id, at: Number(m.startedAt) || 0, steelPath: !!m.steelPath, outcome: m.outcome || null,
+        done: /^(success|succeeded|complete|completed)$/i.test(String(m.outcome || '')), durationMs: ms, seconds: ms ? Math.round(ms / 1000) : null,
+        credits: m.creditsReward != null ? Number(m.creditsReward) : null, standing: m.standingXp != null ? Number(m.standingXp) : null,
+        squad: Number(m.squadMax) || 1, tau: t,
+        loadout: used.length || preset ? { preset, frame: frame ? nameOf(frame) : null, gear: used.map(nameOf) } : null,
+        focus: t && t.upgrade ? String(t.upgrade).replace(/^.*\/TauBattle|Upgrade$/g, '') || null : null,
+        objectivesDone: t ? objs.filter(x => x.doneAt != null).length : null, objectivesTotal: t ? objs.length : null,
+        commandeered: t ? objs.reduce((n, x) => n + (x.primes || []).length, 0) : null,
+        primes: t ? [...new Set(objs.flatMap(x => x.primes || []))] : [],
+        finaleSeconds: fin && fin.completeAt != null && fin.startedAt != null ? Math.round((fin.completeAt - fin.startedAt) / 1000) : null });
+    }
+    return out.sort((a, b) => b.at - a.at);
+  }
+
+  // Grouping for the page: by 'none', 'recall', 'squad', 'mode' (Steel Path or normal), 'focus', 'loadout' (the saved
+  // loadout, else the Warframe) or 'frame'. Squad sizes are always kept apart (a bigger squad faces more enemies),
+  // solo first. Returns [{ key, label, runs }].
+  const GROUPS = { none: 'Nothing', recall: 'Recall', squad: 'Squad size', mode: 'Steel Path or normal', focus: 'Focus school', loadout: 'Loadout', frame: 'Warframe' };
+  const squadLabel = n => n <= 1 ? 'Solo' : 'Squad of ' + n;
+  function groupPart(r, by) {
+    if (by === 'recall') return r.id;
+    if (by === 'mode') return r.steelPath ? 'Steel Path' : 'Normal';
+    if (by === 'focus') return r.focus || 'Focus school not recorded';
+    if (by === 'loadout') return (r.loadout && (r.loadout.preset || r.loadout.frame)) || 'No loadout recorded';
+    if (by === 'frame') return (r.loadout && r.loadout.frame) || 'No Warframe recorded';
+    return '';
+  }
+  function groupRuns(runs, by) {
+    const map = new Map();
+    for (const r of runs || []) {
+      const part = by === 'squad' || by === 'none' || !by ? '' : groupPart(r, by);
+      const key = r.squad + '|' + part;
+      if (!map.has(key)) map.set(key, { key, squad: r.squad, part, label: [squadLabel(r.squad), part].filter(Boolean).join(' · '), runs: [] });
+      map.get(key).runs.push(r);
+    }
+    return [...map.values()].sort((a, b) => a.squad - b.squad || a.part.localeCompare(b.part));
+  }
+
+  // Personal bests in a set of runs (a tie goes to the newer run): the fastest completed run, the most objectives done, the fastest finale, the most
+  // Commandeered Primes, and the fastest time for each objective kind; each with the run that set it (null if none).
+  function recallBests(runs) {
+    const pick = (list, better) => list.reduce((b, r) => (!b || better(r, b) ? r : b), null);
+    const done = (runs || []).filter(r => r.done && r.seconds != null);
+    const told = (runs || []).filter(r => r.tau);
+    const out = {
+      fastest: pick(done, (a, b) => a.seconds < b.seconds),
+      mostObjectives: pick(told, (a, b) => a.objectivesDone > b.objectivesDone || (a.objectivesDone === b.objectivesDone && (a.seconds || 1e9) < (b.seconds || 1e9))),
+      fastestFinale: pick(told.filter(r => r.finaleSeconds != null), (a, b) => a.finaleSeconds < b.finaleSeconds),
+      mostCommandeered: pick(told.filter(r => r.commandeered), (a, b) => a.commandeered > b.commandeered),
+      objectives: {}
+    };
+    for (const r of told) for (const x of r.tau.objectives || []) {
+      if (x.doneAt == null || x.startedAt == null) continue;
+      const sec = Math.round((x.doneAt - x.startedAt) / 1000), cur = out.objectives[x.kind];
+      if (!cur || sec < cur.seconds) out.objectives[x.kind] = { seconds: sec, run: r };
+    }
+    return out;
+  }
+  // The runs that hold a best, by key (for the marks on the list).
+  function recordKeys(b) {
+    const keys = new Set([b.fastest, b.mostObjectives, b.fastestFinale, b.mostCommandeered].filter(Boolean).map(r => r.key));
+    for (const k in b.objectives) keys.add(b.objectives[k].run.key);
+    return keys;
+  }
+
+  // Per objective kind: { kind, name, seen, done, avg, best } (seconds), most seen first.
+  const kindName = k => String(k || '').replace(/([a-z])([A-Z])/g, '$1 $2');
+  function objectiveStats(runs) {
+    const map = new Map();
+    for (const r of runs || []) for (const x of (r.tau && r.tau.objectives) || []) {
+      const s = map.get(x.kind) || { kind: x.kind, name: kindName(x.kind), seen: 0, done: 0, total: 0, best: null, primes: 0 };
+      s.seen++; s.primes += (x.primes || []).length;
+      if (x.doneAt != null && x.startedAt != null) { const sec = Math.round((x.doneAt - x.startedAt) / 1000); s.done++; s.total += sec; if (s.best == null || sec < s.best) s.best = sec; }
+      map.set(x.kind, s);
+    }
+    return [...map.values()].map(s => Object.assign(s, { avg: s.done ? Math.round(s.total / s.done) : null })).sort((a, b) => b.seen - a.seen || a.name.localeCompare(b.name));
+  }
+
+  // Per Prime: { prime, name, commandeered (times sent in mid-mission), during: { objective kind: times },
+  // finaleRounds, roundAvg (seconds of the rounds it was in) }, most met first.
+  function primeStats(runs) {
+    const map = new Map();
+    const get = p => map.get(p) || map.set(p, { prime: p, name: String(p).replace(/Prime$/, ' Prime'), commandeered: 0, during: {}, finaleRounds: 0, roundTotal: 0, roundTimed: 0 }).get(p);
+    for (const r of runs || []) {
+      const t = r.tau; if (!t) continue;
+      for (const x of t.objectives || []) for (const p of x.primes || []) { const s = get(p); s.commandeered++; s.during[kindName(x.kind)] = (s.during[kindName(x.kind)] || 0) + 1; }
+      for (const rd of (t.finale && t.finale.rounds) || []) for (const p of rd.bosses || []) {
+        const s = get(p); s.finaleRounds++;
+        if (rd.startedAt != null && rd.endedAt != null) { s.roundTotal += Math.round((rd.endedAt - rd.startedAt) / 1000); s.roundTimed++; }
+      }
+    }
+    return [...map.values()].map(s => Object.assign(s, { roundAvg: s.roundTimed ? Math.round(s.roundTotal / s.roundTimed) : null }))
+      .sort((a, b) => (b.commandeered + b.finaleRounds) - (a.commandeered + a.finaleRounds) || a.name.localeCompare(b.name));
+  }
+
+  // Per loadout (by 'loadout': the saved loadout, else the Warframe; by 'frame': the Warframe), squad sizes apart:
+  // { label, squad, runs, done, best, avg (seconds of completed runs), avgObjectives, focus: { school: runs } }.
+  function loadoutStats(runs, by) {
+    return groupRuns(runs, by === 'frame' ? 'frame' : 'loadout').map(g => {
+      const done = g.runs.filter(r => r.done && r.seconds != null), told = g.runs.filter(r => r.tau), focus = {};
+      for (const r of g.runs) if (r.focus) focus[r.focus] = (focus[r.focus] || 0) + 1;
+      return { label: g.part, squad: g.squad, runs: g.runs.length, done: g.runs.filter(r => r.done).length,
+        best: done.length ? Math.min(...done.map(r => r.seconds)) : null, avg: done.length ? Math.round(done.reduce((n, r) => n + r.seconds, 0) / done.length) : null,
+        avgObjectives: told.length ? Math.round(told.reduce((n, r) => n + r.objectivesDone, 0) / told.length * 10) / 10 : null, focus };
+    }).sort((a, b) => a.squad - b.squad || b.runs - a.runs || a.label.localeCompare(b.label));
+  }
+
+  // The list's sorts: 'newest', 'fastest' (completed runs first), 'objectives' (most done), 'primes' (most Commandeered).
+  function sortRuns(runs, how) {
+    const r = (runs || []).slice(), last = (v, big) => v == null ? (big ? 1e12 : -1) : v;
+    if (how === 'fastest') return r.sort((a, b) => (b.done - a.done) || last(a.seconds, true) - last(b.seconds, true) || b.at - a.at);
+    if (how === 'objectives') return r.sort((a, b) => last(b.objectivesDone) - last(a.objectivesDone) || last(a.seconds, true) - last(b.seconds, true) || b.at - a.at);
+    if (how === 'primes') return r.sort((a, b) => last(b.commandeered) - last(a.commandeered) || b.at - a.at);
+    return r.sort((a, b) => b.at - a.at);
+  }
+
+  const api = { recallRuns, GROUPS, groupRuns, recallBests, recordKeys, objectiveStats, primeStats, loadoutStats, sortRuns, REWARD_FLOORS, MODES, modeName, penanceName, tower, STARTS, RECALLS, recallOf, recalls, INITIATIVES, DESCENDIA, descendiaLayout };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonRefractory = api;
 })(typeof window !== 'undefined' ? window : globalThis);

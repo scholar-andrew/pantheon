@@ -125,6 +125,25 @@ $script:EeLineRx = '(?m)^\s*(\d+\.\d+)\s(?:' +
         '|.*?Created /Lotus/Interface/(?<pdone>PurchaseCelebration|DialogWithCards)\.swf' +
         # the shop's list loading names the shop: "Resloader 0x... (/Lotus/Syndicates/SteelMeridianManifest) starting"
         '|.*?Resloader 0x[0-9A-Fa-f]+ \((?<vman>/Lotus/(?:Syndicates/[A-Za-z0-9_]+Manifest|Types/Game/VendorManifests/[A-Za-z0-9_/]+))\) starting' +
+        # (s59) The Dark Refractory's Recall missions (MT_TAU_WAR), as the game's mission script writes them (seen
+        # 2026-12-09 in a Recall): the script starting ("TauBattleMission.lua: MasterInit!"), its
+        # states ("ModeState = TIMER_START (TauMission)", SELECT_OBJECTIVE, DEFEAT_PRIME, TIMER_EXPIRED, FINALE,
+        # COMPLETED), each objective started ("Objective started: /Layer4/Layer23/SupplyBeaconObjective0") and done
+        # ("Objective Complete"), the Focus upgrades counted ("NetVar FocusUpgradesRewarded set to 3") and which one
+        # ("Added focus upgrade /Lotus/Upgrades/Tau/TauBattleZenurikUpgrade to <avatar> of <player>": the name is not
+        # read), the finale ("TauBattleMissionFinale, selected boss battle tag: PrimeWarframeArenaLogic") and its arena's
+        # states ("PrimeWarframeArenaScript.lua: New Arena State:  ROUND 2 ACTIVE"), and each Prime that comes in, mid-
+        # mission ("OnAgentCreated /Npc/MesaPrimeTMWAgent453") or in a finale round ("/Npc/MesaPrimeBossAgent955").
+        # Read after the loop.
+        '|.*?TauBattleMission\.lua: (?<tauinit>MasterInit)!' +
+        '|.*?TauBattleMission\.lua: ModeState = (?<taustate>[A-Z_]+) \(TauMission\)' +
+        '|.*?TauBattleMission\.lua: Objective started: (?<tauobj>/[A-Za-z0-9_/]+)' +
+        '|.*?TauBattleMission\.lua: (?<taudone>Objective Complete)' +
+        '|.*?TauBattleMission\.lua: NetVar FocusUpgradesRewarded set to (?<taufocus>\d+)' +
+        '|.*?TauBattleMission\.lua: Added focus upgrade (?<tauupg>/Lotus/Upgrades/Tau/[A-Za-z0-9_]+) to ' +
+        '|.*?TauBattleMissionFinale, selected boss battle tag: (?<taufin>[A-Za-z0-9_]+)' +
+        '|.*?(?<tauarenas>[A-Za-z]+)ArenaScript\.lua: New Arena State: +(?<tauarena>[A-Z0-9][A-Z0-9 ]*[A-Z0-9])' +
+        '|.*?OnAgentCreated /Npc/(?<tauprime>[A-Za-z]+Prime)(?<tauprimek>TMW|Boss)Agent\d+' +
         ')'
 
 function ConvertFrom-PantheonEeValue {
@@ -504,6 +523,9 @@ function ConvertFrom-PantheonEeLog {
         }
         if ($m.Groups['inv'].Success) { [void]$refreshes.Add($t); continue }
         if ($m.Groups['cpfloor'].Success) { continue }   # (s59) the Descendia's checkpoints are read after the loop
+        # (s59) the Recalls' objectives, Primes and finale are read after the loop
+        if ($m.Groups['tauinit'].Success -or $m.Groups['taustate'].Success -or $m.Groups['tauobj'].Success -or $m.Groups['taudone'].Success -or $m.Groups['taufocus'].Success -or
+            $m.Groups['tauupg'].Success -or $m.Groups['taufin'].Success -or $m.Groups['tauarena'].Success -or $m.Groups['tauprime'].Success) { continue }
         if ($m.Groups['conv'].Success -or $m.Groups['vman'].Success -or $m.Groups['vscreen'].Success -or $m.Groups['pitem'].Success -or $m.Groups['pask'].Success -or $m.Groups['pprog'].Success -or $m.Groups['pdone'].Success) { continue }   # (s59) purchases: after the loop
         # (s58, plan 40 phase 4) The Arbitration's bonus gear: the boosts line written just before the
         # "EliteAlertMission at" line (written on login and on each return to the orbiter or a hub).
@@ -688,6 +710,63 @@ function ConvertFrom-PantheonEeLog {
             steelPath = $(if ($run) { [bool]$run['steelPath'] } else { $null }) })
     }
 
+    # (s59) The Recall missions' runs, one from each "MasterInit!" (see the pattern): { at, timerStartAt, timerEndAt,
+    # objectives: [{ kind ("SupplyBeacon", from the objective's path), startedAt, doneAt, primes }], primeFights (the
+    # DEFEAT_PRIME states' times), focusUpgrades (the last count), upgrade (/Lotus/Upgrades/Tau/...), finale: { tag,
+    # startedAt, rounds: [{ name ("ROUND 1", "FINAL ROUND"), startedAt, endedAt, bosses }], completeAt }, completedAt }.
+    # A Prime is kept with the objective that was running when it came in (TMW) or with its finale round (Boss).
+    # Each run is then laid on the mission it happened in (`tau` on the activity).
+    $recallRuns = New-Object System.Collections.ArrayList
+    $run = $null; $obj = $null; $round = $null
+    $tauRx = '(?m)^\s*(\d+\.\d+)[^\r\n]*?(?:TauBattleMission\.lua: (?<tauinit>MasterInit)!|TauBattleMission\.lua: ModeState = (?<taustate>[A-Z_]+) \(TauMission\)|TauBattleMission\.lua: Objective started: (?<tauobj>/[A-Za-z0-9_/]+)|TauBattleMission\.lua: (?<taudone>Objective Complete)|TauBattleMission\.lua: NetVar FocusUpgradesRewarded set to (?<taufocus>\d+)|TauBattleMission\.lua: Added focus upgrade (?<tauupg>/Lotus/Upgrades/Tau/[A-Za-z0-9_]+) to |TauBattleMissionFinale, selected boss battle tag: (?<taufin>[A-Za-z0-9_]+)|(?<tauarenas>[A-Za-z]+)ArenaScript\.lua: New Arena State: +(?<tauarena>[A-Z0-9][A-Z0-9 ]*[A-Z0-9])|OnAgentCreated /Npc/(?<tauprime>[A-Za-z]+Prime)(?<tauprimek>TMW|Boss)Agent\d+)'
+    foreach ($m in [regex]::Matches($Text, $tauRx)) {
+        $tt = & $at $m.Groups[1].Value
+        if ($m.Groups['tauinit'].Success) {
+            $run = [ordered]@{ at = $tt; timerStartAt = $null; timerEndAt = $null; objectives = (New-Object System.Collections.ArrayList); primeFights = (New-Object System.Collections.ArrayList)
+                focusUpgrades = 0; upgrade = $null; finale = $null; completedAt = $null }
+            [void]$recallRuns.Add($run); $obj = $null; $round = $null; continue
+        }
+        if (-not $run) { continue }
+        if ($m.Groups['taustate'].Success) {
+            switch ($m.Groups['taustate'].Value) {
+                'TIMER_START' { if (-not $run.timerStartAt) { $run.timerStartAt = $tt } }
+                'TIMER_EXPIRED' { $run.timerEndAt = $tt }
+                'DEFEAT_PRIME' { [void]$run.primeFights.Add($tt) }
+                'COMPLETED' { $run.completedAt = $tt }
+            }
+            continue
+        }
+        if ($m.Groups['tauobj'].Success) {
+            $kind = (($m.Groups['tauobj'].Value -split '/')[-1]) -replace '\d+$', '' -replace 'Objective$', ''
+            $obj = [ordered]@{ kind = $kind; startedAt = $tt; doneAt = $null; primes = (New-Object System.Collections.ArrayList) }
+            [void]$run.objectives.Add($obj); continue
+        }
+        if ($m.Groups['taudone'].Success) { if ($obj -and -not $obj.doneAt) { $obj.doneAt = $tt }; continue }
+        if ($m.Groups['taufocus'].Success) { $run.focusUpgrades = [Math]::Max([int]$run.focusUpgrades, [int]$m.Groups['taufocus'].Value); continue }
+        if ($m.Groups['tauupg'].Success) { if (-not $run.upgrade) { $run.upgrade = [string]$m.Groups['tauupg'].Value }; continue }
+        if ($m.Groups['taufin'].Success) { $run.finale = [ordered]@{ tag = [string]$m.Groups['taufin'].Value; startedAt = $tt; rounds = (New-Object System.Collections.ArrayList); completeAt = $null }; continue }
+        if ($m.Groups['tauarena'].Success) {
+            if (-not $run.finale) { $run.finale = [ordered]@{ tag = $null; startedAt = $tt; rounds = (New-Object System.Collections.ArrayList); completeAt = $null } }
+            $st = $m.Groups['tauarena'].Value
+            if ($st -match '^((?:FINAL )?ROUND(?: \d+)?) STARTING$') { $round = [ordered]@{ name = $matches[1]; startedAt = $tt; endedAt = $null; bosses = (New-Object System.Collections.ArrayList) }; [void]$run.finale.rounds.Add($round) }
+            elseif ($st -match ' ENDING$') { if ($round) { $round.endedAt = $tt } }
+            elseif ($st -eq 'ENCOUNTER COMPLETE') { $run.finale.completeAt = $tt; $round = $null }
+            continue
+        }
+        if ($m.Groups['tauprime'].Success) {
+            $who = [string]$m.Groups['tauprime'].Value
+            if ($m.Groups['tauprimek'].Value -eq 'Boss') { if ($round -and -not $round.endedAt -and -not $round.bosses.Contains($who)) { [void]$round.bosses.Add($who) } }
+            elseif ($obj -and -not $obj.primes.Contains($who)) { [void]$obj.primes.Add($who) }
+        }
+    }
+    foreach ($r in $recallRuns) {
+        $r.objectives = @($r.objectives | ForEach-Object { $_.primes = @($_.primes); $_ }); $r.primeFights = @($r.primeFights)
+        if ($r.finale) { $r.finale.rounds = @($r.finale.rounds | ForEach-Object { $_.bosses = @($_.bosses); $_ }) }
+        $hit = $null
+        foreach ($a in $activities) { if ($a['missionType'] -eq 'MT_TAU_WAR' -and $null -ne $a['startedAt'] -and [long]$a['startedAt'] -le [long]$r.at + 60000) { $hit = $a } }
+        if ($hit) { $hit['tau'] = $r }
+    }
+
     # (s59) Purchases from vendors. Two purchase windows are seen (2026-12-09):
     #  - the shop window names the store item ("ThemedDetailedPurchaseDialog.lua: PopulateInfo-><store item>"); the
     #    count and the price are not in the log (the price is looked up in the shop table);
@@ -730,10 +809,10 @@ function ConvertFrom-PantheonEeLog {
     return [pscustomobject]@{ startedAt = $startMs; endedAt = $lastT; build = $build; displayName = $who; inventoryRefreshes = @($refreshes); activities = @($activities); missions = @($missions); trades = @($trades)
         parserVersion = $script:EeParserVersion; checks = $checkSummary; arbitration = $arbitration
         conquests = @(ConvertFrom-PantheonEeConquests -Text $Text -StartMs $startMs)
-        checkpoints = @($checkpoints); purchases = @($purchases) }
+        checkpoints = @($checkpoints); purchases = @($purchases); recalls = @($recallRuns) }
 }
 
-$script:EeParserVersion = 10         # 10 (s59): pack counts and the priced purchase question; 9 (s59): purchases from vendors; 8 (s59, plan 43): the Descendia's checkpoints; 7 (s58): the Archimedea setup (conquests); 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
+$script:EeParserVersion = 11         # 11 (s59): the Recalls' objectives, Primes and finale; 10 (s59): pack counts and the priced purchase question; 9 (s59): purchases from vendors; 8 (s59, plan 43): the Descendia's checkpoints; 7 (s58): the Archimedea setup (conquests); 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
 $script:EeResultsGraceMs = 180000   # results written up to 3 minutes after leaving a mission still belong to it
 $script:EeMissionKinds = @('mission', 'open world', 'railjack', 'duviri', 'quest')
 $script:EeHubLevelRx = '/Hub/|HUB|Hub\.level|LabHub|(?i)/[A-Za-z]*Hub/'
@@ -943,6 +1022,16 @@ function Get-PantheonEeEvidence {
         elseif ($g['pprog'].Success) { $line = "$s Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=/Lotus/Language/Menu/PurchaseInProgress, title= leftItem=nil, rightItem=nil)" }
         elseif ($g['pdone'].Success) { $line = "$s Sys [Info]: Created /Lotus/Interface/$($g['pdone'].Value).swf" }
         elseif ($g['vman'].Success) { $line = "$s Sys [Info]: Resloader 0x0 ($($g['vman'].Value)) starting" }
+        # (s59) the Recalls: game paths and states only; the player's name in the upgrade line is not kept
+        elseif ($g['tauinit'].Success) { $line = "$s Script [Info]: TauBattleMission.lua: MasterInit!" }
+        elseif ($g['taustate'].Success) { $line = "$s Script [Info]: TauBattleMission.lua: ModeState = $($g['taustate'].Value) (TauMission)" }
+        elseif ($g['tauobj'].Success) { $line = "$s Script [Info]: TauBattleMission.lua: Objective started: $($g['tauobj'].Value)" }
+        elseif ($g['taudone'].Success) { $line = "$s Script [Info]: TauBattleMission.lua: Objective Complete" }
+        elseif ($g['taufocus'].Success) { $line = "$s Script [Info]: TauBattleMission.lua: NetVar FocusUpgradesRewarded set to $($g['taufocus'].Value)" }
+        elseif ($g['tauupg'].Success) { $line = "$s Script [Info]: TauBattleMission.lua: Added focus upgrade $($g['tauupg'].Value) to TennoAvatar0 of player" }
+        elseif ($g['taufin'].Success) { $line = "$s Script [Info]: LiminalBossArenaScript.lua: TauBattleMissionFinale, selected boss battle tag: $($g['taufin'].Value)" }
+        elseif ($g['tauarena'].Success) { $line = "$s Script [Info]: $($g['tauarenas'].Value)ArenaScript.lua: New Arena State:  $($g['tauarena'].Value)" }
+        elseif ($g['tauprime'].Success) { $line = "$s AI [Info]: OnAgentCreated /Npc/$($g['tauprime'].Value)$($g['tauprimek'].Value)Agent0 Live 0" }
         if ($line) { [void]$sb.Append($line).Append("`n") }
     }
     # (s58) The Archimedea setup, rebuilt from what was read: no player name, no seed.
@@ -1010,9 +1099,11 @@ function Save-PantheonEeSession {
         arbitration = (Get-PantheonEeField $Session 'arbitration')   # s58 (plan 40 phase 4): the Arbitration's bonus gear
         conquests = @(Get-PantheonEeField $Session 'conquests' | Where-Object { $_ })   # s58: the week's Archimedea setup
         checkpoints = @(Get-PantheonEeField $Session 'checkpoints' | Where-Object { $_ })   # s59 (plan 43): the Descendia's checkpoints
-        purchases = @(Get-PantheonEeField $Session 'purchases' | Where-Object { $_ }) }   # s59: purchases from vendors
+        purchases = @(Get-PantheonEeField $Session 'purchases' | Where-Object { $_ })   # s59: purchases from vendors
+        recalls = @(Get-PantheonEeField $Session 'recalls' | Where-Object { $_ }) }   # s59: the Recalls' objectives and finale (also on their missions as `tau`)
     # ConvertTo-Json, not the .NET serializer: pipeline output here is wrapped in PSObject, which that one cannot write.
-    Write-PantheonJsonFile -Path (Join-Path $dir ([string]$Session.startedAt + '.json')) -Json ($record | ConvertTo-Json -Depth 8 -Compress)
+    # (s59) Depth 10: a Recall's finale rounds and their bosses sit eight levels down (record, activities, tau, finale, rounds).
+    Write-PantheonJsonFile -Path (Join-Path $dir ([string]$Session.startedAt + '.json')) -Json ($record | ConvertTo-Json -Depth 10 -Compress)
     $evDir = Get-PantheonEeEvidenceDir -Settings $Settings
     if ($Evidence) {
         if (-not (Test-Path -LiteralPath $evDir)) { New-Item -ItemType Directory -Path $evDir -Force | Out-Null }
@@ -1229,6 +1320,7 @@ function ConvertTo-PantheonMissionRecord {
         objective = (Get-PantheonEeField $Activity 'objective'); rewardsGiven = (Get-PantheonEeField $Activity 'rewardsGiven'); extractAt = (Get-PantheonEeField $Activity 'extractAt')
         # s58 (plan 40): endless rewards paid out with their rotations; a fissure's relics, relic rounds and own rewards
         endless = (Get-PantheonEeField $Activity 'endless'); fissure = (Get-PantheonEeField $Activity 'fissure')
+        tau = (Get-PantheonEeField $Activity 'tau')   # s59: a Recall's objectives, Primes, Focus upgrades and finale
         checks = @(Get-PantheonEeField $Activity 'checks' | Where-Object { $_ })   # layer 2 (and 3, 4 at the ledger)
         squadMax = $Activity.squadMax; outcome = $Activity.outcome; outcomeAt = $Activity.outcomeAt; creditsReward = $Activity.creditsReward; standingXp = $Activity.standingXp
         used = @($Activity.used); usage = (Get-PantheonMissionUsage -Used $Activity.used)

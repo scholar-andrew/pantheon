@@ -3113,6 +3113,6 @@ setInterval(refreshAccounts, 10000);
 // (s58, plan 40) The parts of a mission record that go with its objective text (PantheonPlay.objectiveText): endless
 // rewards with their rotations, a Void Fissure's relics and rewards, and names for game paths.
 function missionObjectiveExtra(m) {
-  return { endless: (m && m.endless) || null, fissure: (m && m.fissure) || null, arbitration: PantheonPlay.isArbitration(m),
+  return { endless: (m && m.endless) || null, fissure: (m && m.fissure) || null, arbitration: PantheonPlay.isArbitration(m), tau: (m && m.tau) || null,
     name: id => { try { return typeof kairosItemName === 'function' ? kairosItemName(id) : ''; } catch (e) { return ''; } } };
 }

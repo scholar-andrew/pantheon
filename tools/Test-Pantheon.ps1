@@ -1949,6 +1949,49 @@ try {
             $b[1].item -match 'RandomSyndicateProjectionPack$' -and $b[1].outcome -eq 'done' -and $b[1].via -eq '/Lotus/Syndicates/RedVeilManifest' -and
             -not ($b | Where-Object { $_.item -match 'LookedAtMod' }) -and $r[1].via -eq '/Lotus/Syndicates/RedVeilManifest' -and $r[3].outcome -eq 'unconfirmed'
     }
+    # (s59) A Recall (MT_TAU_WAR): its objectives in order with their times and the Prime that came in during one, the
+    # Focus upgrades, the finale's rounds and their Primes; the extract keeps them without the player's name.
+    $tauLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "100.000 Script [Info]: TauBattleMission.lua: MasterInit!`n" +
+        "101.000 Script [Info]: TauBattleMission.lua: ModeState = TIMER_START (TauMission)`n" +
+        "102.000 Script [Info]: TauBattleMission.lua: Objective started: /Layer4/Layer23/SupplyBeaconObjective0`n" +
+        "120.000 AI [Info]: OnAgentCreated /Npc/CalibanPrimeTMWAgent206 Live 28 Spawned 156`n" +
+        "150.000 Script [Info]: TauBattleMission.lua: Objective Complete`n" +
+        "150.100 Script [Info]: TauBattleMission.lua: NetVar FocusUpgradesRewarded set to 1`n" +
+        "150.200 Script [Info]: TauBattleMission.lua: Added focus upgrade /Lotus/Upgrades/Tau/TauBattleZenurikUpgrade to TennoAvatar1 of SomePlayer`n" +
+        "153.000 Script [Info]: TauBattleMission.lua: Objective started: /Layer2/Layer16/ExterminateObjective1`n" +
+        "160.000 Script [Info]: TauBattleMission.lua: ModeState = DEFEAT_PRIME (TauMission)`n" +
+        "200.000 Script [Info]: TauBattleMission.lua: Objective Complete`n" +
+        "200.100 Script [Info]: TauBattleMission.lua: NetVar FocusUpgradesRewarded set to 2`n" +
+        "203.000 Script [Info]: TauBattleMission.lua: Objective started: /Layer4/Layer17/DefenseObjective0`n" +
+        "220.000 Script [Info]: TauBattleMission.lua: ModeState = TIMER_EXPIRED (TauMission)`n" +
+        "220.000 Script [Info]: LiminalBossArenaScript.lua: TauBattleMissionFinale, selected boss battle tag: PrimeWarframeArenaLogic`n" +
+        "225.000 Script [Info]: PrimeWarframeArenaScript.lua: New Arena State:  ROUND 1 STARTING`n" +
+        "225.100 AI [Info]: OnAgentCreated /Npc/AshPrimeBossAgent945 Live 5`n" +
+        "226.000 AI [Info]: OnAgentCreated /Npc/AshPrimeBladestormCloneAgent946 Live 6`n" +
+        "250.000 Script [Info]: PrimeWarframeArenaScript.lua: New Arena State:  ROUND 1 ENDING`n" +
+        "252.000 Script [Info]: PrimeWarframeArenaScript.lua: New Arena State:  FINAL ROUND STARTING`n" +
+        "252.100 AI [Info]: OnAgentCreated /Npc/AshPrimeBossAgent988 Live 4`n" +
+        "252.200 AI [Info]: OnAgentCreated /Npc/VoltPrimeBossAgent993 Live 9`n" +
+        "290.000 Script [Info]: PrimeWarframeArenaScript.lua: New Arena State:  FINAL ROUND ENDING`n" +
+        "293.000 Script [Info]: PrimeWarframeArenaScript.lua: New Arena State:  ENCOUNTER COMPLETE`n" +
+        "293.100 Script [Info]: TauBattleMission.lua: ModeState = COMPLETED (TauMission)`n"
+    $tauS = ConvertFrom-PantheonEeLog -Text $tauLog
+    $tauEv = Get-PantheonEeEvidence -Text $tauLog
+    $tauR = ConvertFrom-PantheonEeLog -Text $tauEv
+    Test-Check 'EE.log (s59): a Recall''s objectives with their times and Primes, Focus upgrades and the finale''s rounds; the extract keeps them without the player''s name' {
+        $ok = $true
+        foreach ($x in @($tauS, $tauR)) {
+            $r = @($x.recalls)
+            if ($r.Count -ne 1) { $ok = $false; continue }
+            $o = @($r[0].objectives); $f = $r[0].finale; $rd = @($f.rounds)
+            $ok = $ok -and $o.Count -eq 3 -and $o[0].kind -eq 'SupplyBeacon' -and ($o[0].doneAt - $o[0].startedAt) -eq 48000 -and @($o[0].primes)[0] -eq 'CalibanPrime' -and
+                $o[1].kind -eq 'Exterminate' -and $null -eq $o[2].doneAt -and $r[0].focusUpgrades -eq 2 -and $r[0].upgrade -eq '/Lotus/Upgrades/Tau/TauBattleZenurikUpgrade' -and
+                @($r[0].primeFights).Count -eq 1 -and ($r[0].timerEndAt - $r[0].timerStartAt) -eq 119000 -and $f.tag -eq 'PrimeWarframeArenaLogic' -and $null -ne $f.completeAt -and
+                $rd.Count -eq 2 -and $rd[0].name -eq 'ROUND 1' -and (@($rd[0].bosses) -join ',') -eq 'AshPrime' -and $rd[1].name -eq 'FINAL ROUND' -and (@($rd[1].bosses) -join ',') -eq 'AshPrime,VoltPrime' -and $null -ne $r[0].completedAt
+        }
+        $ok -and $tauEv -notmatch 'SomePlayer'
+    }
     # (s59, plan 43) The merge lays what the log saw after the copy over it: only after the copy's time; a mission saved
     # in two sessions once; sorties, periodic missions and checkpoints with their times. The profile's display name has a
     # platform symbol EE.log does not write: the sessions still belong to the account.

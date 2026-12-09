@@ -212,6 +212,48 @@
 .dr-tip-sub { color: #ffc84a; }
 .dr-tip-note { color: #c8d4e4; font-size: 18px; }
 .dr-recall-tip { left: 236px; top: 60px; width: 380px; }
+/* (s59) Mission Records: Pantheon's own page of every Recall run (drRecords), opened from the Perita screen. */
+.dr-records-bg { filter: brightness(.45); }
+.dr-rec-page { display: flex; flex-direction: column; gap: 14px; padding: 22px 28px; background: rgba(10, 16, 28, .9); border: 2px solid #d8b46a; color: #e8eef4; font: 16px/1.35 'Pom Roboto', sans-serif; z-index: 4; }
+.dr-rec-head h2 { margin: 0; color: #d8b46a; font: 700 30px/1 'Pom Roboto', serif; letter-spacing: 4px; }
+.dr-rec-head p { margin: 6px 0 10px; color: #c8d4e4; }
+.dr-rec-sums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.dr-rec-sum { display: grid; gap: 2px; padding: 8px 12px; border: 1px solid rgba(216, 180, 106, .5); }
+.dr-rec-sum b, .dr-rec-run header b { color: #ffd25a; letter-spacing: 1px; }
+.dr-rec-chips { display: flex; gap: 8px; margin-top: 10px; }
+.dr-rec-chip { font: 700 15px/1 'Pom Roboto', sans-serif !important; color: #c8d4e4 !important; background: transparent !important; border: 1px solid rgba(216, 180, 106, .6) !important; padding: 7px 16px !important; cursor: pointer; }
+.dr-rec-chip.on, .dr-rec-chip:hover { color: #10141c !important; background: #d8b46a !important; }
+.dr-rec-list { flex: 1; overflow-y: auto; display: grid; align-content: start; gap: 12px; padding-right: 8px; }
+.dr-rec-run { display: grid; gap: 6px; padding: 12px 16px; border: 1px solid rgba(216, 180, 106, .45); background: rgba(20, 28, 44, .7); }
+.dr-rec-run header { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+.dr-rec-facts { color: #c8d4e4; }
+.dr-rec-line { color: #e8eef4; }
+.dr-rec-page .dim { color: #8d9aab; }
+.dr-rec-steps { margin: 0; padding-left: 8px; list-style: none; display: grid; grid-template-columns: 1fr; gap: 1px; max-width: 760px; }
+.dr-rec-steps li { display: grid; grid-template-columns: 28px 220px 1fr 70px; gap: 12px; }
+.dr-rec-steps li span:first-child { color: #8d9aab; text-align: right; }
+.dr-rec-steps li span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.dr-rec-steps li.open { color: #8d9aab; }
+.dr-rec-primes { color: #ffb35a; }
+.dr-rec-finale { display: flex; flex-wrap: wrap; gap: 4px 18px; color: #c8d4e4; }
+.dr-rec-finale b { color: #d8b46a; }
+.dr-rec-tabs { display: flex; gap: 0; margin-top: 12px; border-bottom: 2px solid #d8b46a; }
+.dr-rec-tab { font: 700 18px/1 'Pom Roboto', sans-serif !important; letter-spacing: 2px; color: #c8d4e4 !important; background: transparent !important; border: 0 !important; padding: 10px 22px !important; cursor: pointer; }
+.dr-rec-tab.on { color: #10141c !important; background: #d8b46a !important; }
+.dr-rec-tab:hover:not(.on) { color: #fff !important; }
+.dr-rec-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 10px; }
+.dr-rec-label { color: #8d9aab; font-size: 13px; letter-spacing: 1px; margin-left: 10px; }
+.dr-rec-label:first-child { margin-left: 0; }
+.dr-rec-group { display: grid; gap: 8px; }
+.dr-rec-group h3 { margin: 6px 0 0; color: #d8b46a; font: 700 18px/1.2 'Pom Roboto', sans-serif; letter-spacing: 1px; }
+.dr-rec-best { display: grid; grid-template-columns: 260px 110px 1fr; gap: 12px; align-items: baseline; }
+.dr-rec-best b { color: #fff; font-variant-numeric: tabular-nums; }
+.dr-rec-sub { color: #8d9aab; font-size: 13px; letter-spacing: 1px; margin-top: 6px; }
+.dr-rec-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.dr-rec-table th { text-align: left; color: #8d9aab; font-weight: 400; font-size: 13px; letter-spacing: 1px; border-bottom: 1px solid rgba(216, 180, 106, .45); padding: 4px 10px; }
+.dr-rec-table td { padding: 4px 10px; border-bottom: 1px solid rgba(216, 180, 106, .15); }
+.dr-rec-mark { color: #10141c; background: #ffd25a; font-size: 13px; font-weight: 700; padding: 1px 8px; }
+.dr-rec-lo { color: #c8d4e4; }
 .dr-recall:hover .dr-recall-tip, .dr-recall:focus-visible .dr-recall-tip { display: flex; }
 .dr-focus-head { text-align: center; font: 400 31px/1 Georgia, serif; letter-spacing: 10px; color: #f0f4f8; z-index: 2; text-shadow: 0 0 8px rgba(0, 30, 60, .8); }
 .dr-focus-frame { z-index: 2; }

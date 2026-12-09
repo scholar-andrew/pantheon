@@ -1,5 +1,16 @@
 # Version history
 
+## 0.1.32
+- The Dark Refractory's Recall missions are read from the game's log (when reading it is on): each objective in
+  order with its time (the game picks them), the Commandeered Primes sent in during them, the Focus school and its
+  upgrades, the war timer, and the finale round by round with its Primes. A Recall's line in the mission records
+  says what it came to.
+- A MISSION RECORDS button on the Perita Rebellion opens every Recall run on one page, in five tabs: Bests (fastest
+  run, most objectives, fastest finale, most Commandeered Primes, fastest time for each objective), Runs (sortable,
+  records marked), Objectives, Primes and Loadouts. Runs can be grouped by squad size, Recall, Steel Path, Focus
+  school, saved loadout or Warframe, with squad sizes always kept apart. Runs from before this version count toward
+  totals, times and loadouts only.
+
 ## 0.1.31
 - The Perita Rebellion's Focus School bar shows each school's own symbol (Madurai, Vazarin, Naramon, Unairu,
   Zenurik), as the game does, instead of the mod polarity of the same name.
