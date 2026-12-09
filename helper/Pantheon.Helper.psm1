@@ -43,7 +43,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.Updater.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.27'
+$script:PantheonVersion = '0.1.28'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -393,6 +393,11 @@ $script:Themes = @('vitruvian', 'pantheon', 'nocturne', 'dune', 'tide', 'wash', 
 $script:MotionModes = @('auto', 'reduced', 'full')
 # (s57) The re-created game screens: in the game's own colours, or in the theme's (app/css/game-themed.css).
 $script:GameLooks = @('game', 'theme')
+# (s59, the owner: performance options, each off by default) Moving effects at full rate or on a 30 or 15 a second
+# clock; paused or not while Pantheon is not in front; the re-created screens scaled by CSS zoom (exact) or transform.
+$script:FxRates = @('full', '30', '15')
+$script:FxPauses = @('off', 'on')
+$script:StageScales = @('zoom', 'transform')
 
 # s47: the player's own boosters, entered by hand in the page's header (they cannot be read from anywhere): which kind,
 # when it was started and when it ends (unix ms). The kinds are the page's (app/js/engine/boosters.js, KINDS).
@@ -425,7 +430,7 @@ function ConvertTo-PantheonBoosters {
 function Get-PantheonUserSettings {
     # Defaults merged with %APPDATA%\Pantheon\settings.json (or PANTHEON_CONFIG). Unknown or bad values fall back to defaults.
     param($Settings)
-    $result = [ordered]@{ theme = 'vitruvian'; motion = 'auto'; gameLook = 'game'; account = $null; alecaframe = 'on'; eelog = 'off'   # EE.log is opt-in (planning Q10)
+    $result = [ordered]@{ theme = 'vitruvian'; motion = 'auto'; gameLook = 'game'; fxRate = 'full'; fxPause = 'off'; stageScale = 'zoom'; account = $null; alecaframe = 'on'; eelog = 'off'   # EE.log is opt-in (planning Q10)
         news = 'on'; newsBackfillMonths = 12; newsRegularHours = 6; newsAnticipationMinutes = 10; newsAlerts = 'off'
         icon = 'tile'; shortcutsAt = $null   # Session 6: icon style; when the shortcuts were made (once, then by the Settings button)
         boosters = @()
@@ -461,6 +466,9 @@ function Get-PantheonUserSettings {
             if ($saved.PSObject.Properties.Name -contains 'theme' -and $script:Themes -contains $saved.theme) { $result.theme = [string]$saved.theme }
             if ($saved.PSObject.Properties.Name -contains 'motion' -and $script:MotionModes -contains $saved.motion) { $result.motion = [string]$saved.motion }
             if ($saved.PSObject.Properties.Name -contains 'gameLook' -and $script:GameLooks -contains $saved.gameLook) { $result.gameLook = [string]$saved.gameLook }
+            if ($saved.PSObject.Properties.Name -contains 'fxRate' -and $script:FxRates -contains $saved.fxRate) { $result.fxRate = [string]$saved.fxRate }
+            if ($saved.PSObject.Properties.Name -contains 'fxPause' -and $script:FxPauses -contains $saved.fxPause) { $result.fxPause = [string]$saved.fxPause }
+            if ($saved.PSObject.Properties.Name -contains 'stageScale' -and $script:StageScales -contains $saved.stageScale) { $result.stageScale = [string]$saved.stageScale }
             if ($saved.PSObject.Properties.Name -contains 'account' -and [string]$saved.account -match '^[0-9a-f]{64}$') { $result.account = [string]$saved.account }
             if ($saved.PSObject.Properties.Name -contains 'alecaframe' -and @('on', 'off') -contains $saved.alecaframe) { $result.alecaframe = [string]$saved.alecaframe }
             if ($saved.PSObject.Properties.Name -contains 'eelog' -and @('on', 'off') -contains $saved.eelog) { $result.eelog = [string]$saved.eelog }
@@ -1140,6 +1148,9 @@ function Invoke-PantheonApi {
                     'theme' { if ($script:Themes -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown theme' }; return }; $changes.theme = [string]$p.Value }
                     'motion' { if ($script:MotionModes -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown motion setting' }; return }; $changes.motion = [string]$p.Value }
                     'gameLook' { if ($script:GameLooks -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown game screen look' }; return }; $changes.gameLook = [string]$p.Value }
+                    'fxRate' { if ($script:FxRates -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown effects rate' }; return }; $changes.fxRate = [string]$p.Value }
+                    'fxPause' { if ($script:FxPauses -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.fxPause = [string]$p.Value }
+                    'stageScale' { if ($script:StageScales -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown screen scaling' }; return }; $changes.stageScale = [string]$p.Value }
                     'alecaframe' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.alecaframe = [string]$p.Value }
                     'eelog' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.eelog = [string]$p.Value }
                     'icon' { if ((Get-PantheonIconStyles) -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Unknown icon' }; return }; $changes.icon = [string]$p.Value }

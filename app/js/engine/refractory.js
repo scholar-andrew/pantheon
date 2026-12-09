@@ -40,8 +40,10 @@
   // { from, to, levels: '65-85' | '165-185', claimed (the highest Infernum claimed this week, 0 if none),
   //   floors: [{ floor, mode: { name, guessed }, penance, boss, start (a starting point's name or null), done,
   //     reward: { kind: 'items' (this week's, from the account) | 'unknown' (a reward floor, the item not known yet) |
-  //     null, items: [{ id, count }] } }], starts: [{ floor, name, open }], boons (the protoframe boons picked this
-  //     week: the game's short names, e.g. "WispEnergyHealthRegen") }.
+  //     null, items: [{ id, count }] } }], starts: [{ floor, name, open }] (open once the Infernum before it is
+  //     claimed: the game opens Marie's when 6 is claimed), next (the first reward floor not claimed yet, the only one
+  //     the game shows without a lock; 0 when none), boons (the protoframe boons picked this week: the game's short
+  //     names, e.g. "WispEnergyHealthRegen") }.
   // world: the helper's world view (or null); descent: PantheonAccount's kairos.descent (or []).
   function tower(world, descent, now, steel) {
     const d = world && world.descendia, list = (d && Array.isArray(d.floors) ? d.floors : []).slice().sort((a, b) => a.floor - b.floor);
@@ -64,7 +66,8 @@
         start: start ? start.name : null, done: n <= claimed, reward: { kind, items: items || [] } });
     }
     return { from, to, levels: steel ? '165-185' : '65-85', claimed, known: !!mine, floors,
-      starts: STARTS.map(s => ({ floor: s.floor, name: s.name, place: s.place, open: s.floor === 1 || claimed >= s.floor })), boons: (mine && mine.boons) || [] };
+      starts: STARTS.map(s => ({ floor: s.floor, name: s.name, place: s.place, open: s.floor === 1 || claimed >= s.floor - 1 })),
+      next: floors.filter(f => f.reward.kind && !f.done).map(f => f.floor)[0] || 0, boons: (mine && mine.boons) || [] };
   }
 
   // The Perita Rebellion's three Recall missions (MT_TAU_WAR; SolNode250-252, the log names each "Recall: <memory>").
@@ -103,7 +106,52 @@
     { school: 'Unairu', ability: 'Cogron Tauron Strike', what: 'A hammer blow sends out a shockwave.', bonus: '+25% Armor and +25% Bonus Impact Damage' },
     { school: 'Madurai', ability: 'Thara Tauron Strike', what: 'A bow fires into the sky and rains explosive arrows.', bonus: '+25% Primary and Secondary Damage and +25% Fire Rate' }];
 
-  const api = { REWARD_FLOORS, MODES, modeName, penanceName, tower, STARTS, RECALLS, recallOf, recalls, INITIATIVES };
+  // The Descendia's scene as the game composes it (plan 42, measured in the game on 2026-12-08). Rows are stage px of
+  // the scene with every tier lit and Infernum 21 chosen (the lit plate, 3568 high); x is the stage's.
+  //   badge: each Infernum's badge centre. lineOpen / lineClosed: the row of a starting point's ring line (and its
+  //   card's middle) when it is the chosen start or not. badgeOpen: the chosen start's badge under its open ring.
+  //   scroll: the scene rows at the screen's top at the scroll's two ends, for each chosen start.
+  // A chosen 7 or 14 opens its ring and pushes everything under it 121 rows down; a chosen 1 opens the crown; 21 opens
+  // the base, and the others leave it closed (and dark). [?] marks the closed base's rows, which are estimated.
+  // Where a chosen start opens (phase 5, fitted to the game): 1 at the top of its scroll, 7 and 14 with the ring's line
+  // at screen row 462, 21 at the bottom.
+  const DESCENDIA = {
+    width: 640, left: 280, height: 3568, tile: 892, fireLoopMs: 13333, fireFrames: 40, rockRate: 0.95, dark: 0.19,
+    badge: [643, 736, 857, 950, 1072, 1165, 1358, 1457, 1551, 1672, 1765, 1886, 1980, 2173, 2273, 2366, 2488, 2581, 2703, 2796, 3037],
+    lineOpen: { 1: 531, 7: 1377, 14: 2193, 21: 3015 }, lineClosed: { 1: 519, 7: 1256, 14: 2072, 21: 2936 },
+    badgeOpen: { 1: 650, 7: 1512, 14: 2328, 21: 3037 }, badgeClosed21: 2950,
+    scroll: { 1: [57, 2369], 7: [114, 2490], 14: [150, 2490], 21: [0, 2488] }, ringScreenY: 462
+  };
+  // The layout for a chosen start (1, 7, 14 or 21): the pictures to draw, back to front ({ pic, y } for a whole picture,
+  // { pic: 'plate', from, to, y } for rows from..to of the lit plate; dark: drawn at DESCENDIA.dark), the fire's bands
+  // ({ from, to, y }: plate rows drawn at y), the scroll's ends, where the chosen start is shown, and functions for each
+  // Infernum's badge row, medallion row and starting point's line row. light: a picture laid over the fire with a
+  // "screen" blend ({ pic, y }), or null: the open crown's light on the fire behind it (phase 5).
+  function descendiaLayout(start) {
+    const D = DESCENDIA, n = D.scroll[start] ? start : 21;
+    const ring = { 7: { pic: 'ring07', y: 1130, end: 1745 }, 14: { pic: 'ring14', y: 1946, end: 2561 } }[n];
+    // Everything under the opened tier moves down (inside its ring's picture too); the plate resumes at ring.end.
+    const shift = ring ? 121 : 0, at = ring ? D.badge[n - 1] : Infinity;
+    const map = row => row > at ? row + shift : row;
+    let pieces, fire;
+    if (n === 21) { pieces = [{ pic: 'floor', y: 3428 }, { pic: 'plate', from: 0, to: D.height, y: 0 }]; fire = [{ from: 0, to: D.height, y: 0 }]; }
+    else if (n === 1) {
+      pieces = [{ pic: 'floor', y: 3309 }, { pic: 'base-closed', y: 2699 }, { pic: 'plate', from: 798, to: 2699, y: 798, dark: true }, { pic: 'crown', y: 167 }];
+      fire = [{ from: 0, to: D.height, y: 0 }];
+    } else {
+      pieces = [{ pic: 'floor', y: 3309 + shift }, { pic: 'base-closed', y: 2699 + shift }, { pic: 'plate', from: ring.end, to: 2699, y: ring.end + shift, dark: true },
+        { pic: 'plate', from: 0, to: ring.y, y: 0 }, { pic: ring.pic, y: ring.y }];
+      fire = [{ from: 0, to: ring.end + shift, y: 0 }, { from: ring.end, to: D.height, y: ring.end + shift }];
+    }
+    const badgeY = f => f === n ? D.badgeOpen[f] : f === 21 ? D.badgeClosed21 + shift : map(D.badge[f - 1]);
+    const lineY = f => f === n ? D.lineOpen[f] : map(D.lineClosed[f]);
+    const [top, bottom] = D.scroll[n];
+    return { start: n, pieces, fire, top, bottom, height: bottom + 1080, shift, light: n === 1 ? { pic: 'crown-light', y: 57 } : null,
+      focus: n === 1 ? top : Math.max(top, Math.min(bottom, D.lineOpen[n] - D.ringScreenY)),
+      lit: f => f <= n, badgeY, medalY: f => badgeY(f) - 6, lineY };
+  }
+
+  const api = { REWARD_FLOORS, MODES, modeName, penanceName, tower, STARTS, RECALLS, recallOf, recalls, INITIATIVES, DESCENDIA, descendiaLayout };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonRefractory = api;
 })(typeof window !== 'undefined' ? window : globalThis);

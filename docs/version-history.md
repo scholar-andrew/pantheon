@@ -1,5 +1,14 @@
 # Version history
 
+## 0.1.28
+- The Descendia is drawn from the game's own pictures, layer by layer: the rock wall, the lit tower, the crown and its light, the rings at Marie and Lyon, the closed base, the floor, the floating rocks and the game's 40-frame fire. Each starting point opens where the game's does, the screen opens on your deepest unlocked start, and claimed rewards show the game's white tick.
+- Only the next reward to claim is open; the later ones keep the game's lock pin.
+- The Perita Rebellion's card no longer has a dark notch in its lower left corner.
+- Settings > Look has a Performance section. The moving effects (sparks, embers, fire, glows and the theme's dust)
+  can run at 30 or 15 frames a second instead of smoothly, and can pause while Pantheon is not in front; the
+  re-created game screens can be scaled a lighter way. Each starts as Pantheon has always drawn; on The Descendia
+  15 a second uses about 40 per cent of the CPU, and pausing almost none (one helper update).
+
 ## 0.1.27
 - The Dark Refractory looks more like the game's: the hub's two portals are the game's own pictures, on a soft teal
   marble with the cyan shards that drift and flicker as the game's do; The Descendia's cards show the game's

@@ -44,9 +44,48 @@ const ICONS = [
   { id: 'disc', name: 'Disc', about: 'Dark temple on a gold disc' },
   { id: 'temple', name: 'Temple', about: 'Gold temple, no background' }
 ];
-let userSettings = { theme: 'vitruvian', motion: 'auto', icon: 'tile' };
+let userSettings = { theme: 'vitruvian', motion: 'auto', icon: 'tile', fxRate: 'full', fxPause: 'off', stageScale: 'zoom' };
 // The helper's settings file is the record; this browser copy only avoids a flash of the default theme on start.
 try { const cached = JSON.parse(localStorage.getItem('pantheon.look') || 'null'); if (cached && cached.theme) userSettings = Object.assign(userSettings, cached); } catch (e) { /* storage unavailable */ }
+
+// (s59, the owner: "Look into ways to improve performance, but make them configurable options in 'settings', with the
+// default its current state") Measured on The Descendia: nearly all of its CPU is the page drawing 60 frames a second
+// while anything moves, so the options cut frames, not effects.
+// - fxRate 30 or 15: every looping CSS animation (the screens' sparks, embers and glows, the themes' dust) and the
+//   Descendia fire's fade is paused and stepped forward by one timer, so the page draws at most that many frames a
+//   second. Hover and click transitions keep their own smooth timing.
+// - fxPause on: they all stop while Pantheon's window is hidden or not in front (the fire's timer too).
+const fxClock = { timer: 0 };
+function fxTracked(a) {
+  if (typeof CSSAnimation !== 'undefined' && a instanceof CSSAnimation) return true;
+  const t = a.effect && a.effect.target;
+  return !!(t && t.classList && t.classList.contains('dr-fire-b'));
+}
+function fxRateNow() { return userSettings.fxRate === '30' ? 30 : userSettings.fxRate === '15' ? 15 : 0; }
+function fxStep() {
+  const now = performance.now();
+  for (const a of document.getAnimations()) {
+    if (!fxTracked(a)) continue;
+    if (!a._fx) { a._fx = { base: Number(a.currentTime) || 0, t0: now }; a.pause(); }
+    a.currentTime = a._fx.base + (now - a._fx.t0);
+  }
+}
+function fxApply() {
+  const rate = fxRateNow(), away = userSettings.fxPause === 'on' && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
+  document.documentElement.dataset.fxPaused = away ? 'yes' : 'no';
+  clearInterval(fxClock.timer); fxClock.timer = 0;
+  if (typeof document.getAnimations !== 'function') return;
+  const now = performance.now();
+  for (const a of document.getAnimations()) {
+    if (!fxTracked(a)) continue;
+    if (away) { a.pause(); a._fxAway = true; }
+    else if (rate) { a.pause(); a._fx = { base: Number(a.currentTime) || 0, t0: now }; a._fxAway = false; }
+    else if (a._fx || a._fxAway) { a._fx = null; a._fxAway = false; a.play(); }
+  }
+  if (!away && rate) fxClock.timer = setInterval(fxStep, 1000 / rate);
+}
+for (const ev of ['focus', 'blur']) window.addEventListener(ev, () => { if (userSettings.fxPause === 'on') fxApply(); });
+document.addEventListener('visibilitychange', () => { if (userSettings.fxPause === 'on') fxApply(); });
 
 function applyTheme() {
   const theme = THEMES.find(t => t.id === userSettings.theme) || THEMES[0];
@@ -54,10 +93,14 @@ function applyTheme() {
   document.documentElement.dataset.motion = userSettings.motion;
   // (s57) The re-created game screens in the game's colours or the theme's (app/css/game-themed.css).
   document.documentElement.dataset.gameLook = userSettings.gameLook === 'theme' ? 'theme' : 'game';
+  // (s59) The performance options (fxApply above; the stage's scaling in ghFit, game-helminth.js).
+  document.documentElement.dataset.stageScale = userSettings.stageScale === 'transform' ? 'transform' : 'zoom';
+  if (typeof ghRefit === 'function') ghRefit();
+  fxApply();
   const icon = ICONS.find(i => i.id === userSettings.icon) || ICONS[0];
   const favicon = document.getElementById('favicon');
   if (favicon && !favicon.href.endsWith('/icons/pantheon-' + icon.id + '.ico')) favicon.href = '/icons/pantheon-' + icon.id + '.ico';
-  try { localStorage.setItem('pantheon.look', JSON.stringify({ theme: theme.id, motion: userSettings.motion, icon: icon.id, gameLook: userSettings.gameLook === 'theme' ? 'theme' : 'game' })); } catch (e) { /* storage unavailable */ }
+  try { localStorage.setItem('pantheon.look', JSON.stringify({ theme: theme.id, motion: userSettings.motion, icon: icon.id, gameLook: userSettings.gameLook === 'theme' ? 'theme' : 'game', fxRate: userSettings.fxRate, fxPause: userSettings.fxPause, stageScale: userSettings.stageScale })); } catch (e) { /* storage unavailable */ }
   // Decoration is fixed markup from THEMES above (no user text), so innerHTML is safe here.
   const fx = document.getElementById('fx');
   fx.innerHTML = theme.decor;
@@ -137,6 +180,21 @@ function renderSettings() {
     const on = (userSettings.gameLook === 'theme' ? 'theme' : 'game') === id;
     gameLookRow.append(el('button', { class: 'btn ' + (on ? 'btn-main' : 'btn-secondary'), type: 'button', role: 'radio', 'aria-checked': String(on), onclick: () => saveSettings({ gameLook: id }) }, name));
   }
+  // (s59) The performance options: each row's first choice is how Pantheon has always drawn.
+  const perfRow = (label, key, choices, fallback) => {
+    const row = el('div', { class: 'choice-row', role: 'radiogroup', 'aria-label': label });
+    const now = choices.some(([id]) => id === userSettings[key]) ? userSettings[key] : fallback;
+    for (const [id, name] of choices) row.append(el('button', { class: 'btn ' + (id === now ? 'btn-main' : 'btn-secondary'), type: 'button', role: 'radio', 'aria-checked': String(id === now), onclick: () => saveSettings({ [key]: id }) }, name));
+    return row;
+  };
+  const perfSection = () => el('section', { class: 'section' }, el('h2', {}, 'Performance'),
+    el('p', { class: 'dim' }, 'Moving effects cost CPU while they are on screen, because the page redraws up to 60 times a second (The Descendia: about a third to a half of one CPU core). Each first choice is how Pantheon draws them now.'),
+    el('h3', {}, 'Moving effects'), el('p', { class: 'dim' }, 'Sparks, embers, fire and glows on the re-created screens, and the theme\'s dust. A slower rate keeps every effect, a little less smooth, and uses less CPU (The Descendia: about half as much at 30 a second, about 40 per cent at 15).'),
+    perfRow('Moving effects', 'fxRate', [['full', 'Smooth'], ['30', '30 a second'], ['15', '15 a second']], 'full'),
+    el('h3', {}, 'When Pantheon is not in front'), el('p', { class: 'dim' }, 'Stop the moving effects while Pantheon\'s window is hidden or another window has the focus.'),
+    perfRow('When Pantheon is not in front', 'fxPause', [['off', 'Keep moving'], ['on', 'Pause']], 'off'),
+    el('h3', {}, 'Re-created screens\' scaling'), el('p', { class: 'dim' }, 'How a 1920 x 1080 game screen is shrunk to the window. Lighter uses less CPU when the window is small (The Descendia: about a third less), and can look a little softer.'),
+    perfRow('Re-created screens\' scaling', 'stageScale', [['zoom', 'Exact'], ['transform', 'Lighter']], 'zoom'));
   for (const m of MOTION) {
     motionRow.append(el('button', { class: 'btn ' + (m.id === userSettings.motion ? 'btn-main' : 'btn-secondary'), type: 'button', role: 'radio', 'aria-checked': String(m.id === userSettings.motion), onclick: () => saveSettings({ motion: m.id }) }, m.name));
   }
@@ -149,6 +207,7 @@ function renderSettings() {
         el('p', { class: 'dim' }, 'Drifting dust, halos and light. "Follow Windows" turns it off when Windows\' reduce-motion setting is on.'), motionRow),
       el('section', { class: 'section' }, el('h2', {}, 'Re-created game screens'),
         el('p', { class: 'dim' }, 'The screens Pantheon draws as the game does (the Helminth and Archon Shards, Nightwave, the Foundry and Void Relics, the 1999 calendar, the Focus tree, the Plexus, the upgrade bench and its questions): in the game\'s own colours, or in this theme\'s. Their layout stays the game\'s either way; greens and reds keep their meaning.'), gameLookRow),
+      perfSection(),
       renderIconAndShortcuts()] },
     { id: 'window', label: 'Window', draw: () => [renderOwnWindow()] },
     { id: 'data', label: 'Data and sites', draw: () => [renderKeepRules(), renderWikiData(), renderOutsideSites()] },
@@ -161,6 +220,7 @@ function renderSettings() {
   const theme = THEMES.find(t => t.id === userSettings.theme), motion = MOTION.find(m => m.id === userSettings.motion);
   const tiles = [
     ['Theme', theme ? theme.name : '—', null, 'look', 'Theme'], ['Background motion', motion ? motion.name : '—', null, 'look', 'Background motion'], ['Re-created game screens', userSettings.gameLook === 'theme' ? 'In this theme' : 'As in the game', null, 'look', 'Re-created game screens'],
+    ['Performance', [userSettings.fxRate === '30' ? '30 a second' : userSettings.fxRate === '15' ? '15 a second' : 'Smooth', userSettings.fxPause === 'on' ? 'pause' : null, userSettings.stageScale === 'transform' ? 'lighter scaling' : null].filter(Boolean).join(', '), null, 'look', 'Performance'],
     ['Own window', null, userSettings.ownWindow === 'on', 'window', 'Window'], ['Keep running when closed', null, userSettings.keepRunning === 'on', 'window', 'Window'],
     ['Things to keep', String(typeof PantheonGuard !== 'undefined' && PantheonGuard.keepList ? PantheonGuard.keepList(userSettings.keep).length : 0), null, 'data', 'Things to keep'],
     ['WARFRAME Wiki reading', null, userSettings.wikiData !== 'off', 'data', 'WARFRAME Wiki'], ['Trade prices', null, userSettings.marketPrices !== 'off', 'data', 'Trade prices'],

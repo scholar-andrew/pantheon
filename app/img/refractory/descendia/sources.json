@@ -1,0 +1,214 @@
+{
+    "_licence":  "Game art (c) Digital Extremes. Cut out for Pantheon\u0027s Descendia view on 2026-12-08 (plan 42, session s58); Pantheon is free and non-commercial.",
+    "source":  "Warframe, THE DESCENDIA screen captured in the game and separated into layers offline: the rock wall (screen-fixed, the currency readout painted out), the tower plate with every tier lit (four tiles), the crown, the rings at 7 and 14 and the closed base as the game shows them chosen or not, the floor, the floating rocks, the open crown\u0027s light on the fire (measured from the game\u0027s frames), and one 13.3 s loop of the fire in 40 frames. No account figures, names, currencies, rewards or Operator are in any picture.",
+    "files":  {
+                  "base-closed.webp":  {
+                                           "bytes":  71770,
+                                           "sha256":  "20aae52fdbea4f536cb3b90f3e7db1a1c66e9ad736ab39e0cbc88c766505db2d"
+                                       },
+                  "crown.webp":  {
+                                     "bytes":  193488,
+                                     "sha256":  "27205a332e60b5d9a3cf198cc11f86a9d288617d25bca2ae0066c31ced8ab274"
+                                 },
+                  "fire-00.webp":  {
+                                       "bytes":  24492,
+                                       "sha256":  "420125516d3ab2ec1104c43b4efc8914e4656b50c0afbf7e6adf69692192ab4b"
+                                   },
+                  "fire-01.webp":  {
+                                       "bytes":  24552,
+                                       "sha256":  "a6a80c35d829786fcdc8508a73d8230491f2f37ddbfb4565cf5f0c35eee725a7"
+                                   },
+                  "fire-02.webp":  {
+                                       "bytes":  24352,
+                                       "sha256":  "2e4f141a28a53a1aaa6f190665d612369e89ec28ccffa90d9e06e4d2072656a0"
+                                   },
+                  "fire-03.webp":  {
+                                       "bytes":  24520,
+                                       "sha256":  "0c9b0a165a5f36304fede5d852e4a467b77330bead6ae6a95981968dbf980d89"
+                                   },
+                  "fire-04.webp":  {
+                                       "bytes":  24438,
+                                       "sha256":  "1ce655b9ac5cb94cf2b3dee10423b8a12965ba4a6290ba79587ad3c447e8566f"
+                                   },
+                  "fire-05.webp":  {
+                                       "bytes":  24176,
+                                       "sha256":  "1cfeec7a8ad68e0d0f8629477e21a7afcd0ed427cba7e060340a91f111086c6c"
+                                   },
+                  "fire-06.webp":  {
+                                       "bytes":  24276,
+                                       "sha256":  "dc6f072fd16911fc5239eca7f70c8cb91849c50cd6f28be1f21138de6a616622"
+                                   },
+                  "fire-07.webp":  {
+                                       "bytes":  24996,
+                                       "sha256":  "13950180e4efcab2f4f2c66f7054b696de105afae8aca49d19ae666d732f0dd2"
+                                   },
+                  "fire-08.webp":  {
+                                       "bytes":  24540,
+                                       "sha256":  "d7aa78db40af9839a689bdf45eccaadc5db25cec968d680351c8620b5b1a5946"
+                                   },
+                  "fire-09.webp":  {
+                                       "bytes":  24800,
+                                       "sha256":  "c38dbfb4904d31f483073f0528c4bce2e814ed948555cc100bf81b6f6e0f65a0"
+                                   },
+                  "fire-10.webp":  {
+                                       "bytes":  24794,
+                                       "sha256":  "017fdaf4f8cd57e49744cf5a9c54801130ce3583ed735348cfb30a8d076edbc3"
+                                   },
+                  "fire-11.webp":  {
+                                       "bytes":  24864,
+                                       "sha256":  "fdd219668c0e85a309bd5e032fc5140e4694726e8296abffdaae05b480bec964"
+                                   },
+                  "fire-12.webp":  {
+                                       "bytes":  25134,
+                                       "sha256":  "6bc4fab566562a88f9afe824b94dc59f1086f3997e744b10c5f96dcbf8b4a30c"
+                                   },
+                  "fire-13.webp":  {
+                                       "bytes":  25024,
+                                       "sha256":  "e65c26e1a24881541bd7163057d0a0ea4a9ea8f0b5a33955af93c00eb08a0283"
+                                   },
+                  "fire-14.webp":  {
+                                       "bytes":  25092,
+                                       "sha256":  "97db006f0e6e995cdd0c439bdaae92b125887340259c586ca68e7e54400ceeed"
+                                   },
+                  "fire-15.webp":  {
+                                       "bytes":  24992,
+                                       "sha256":  "91f35bc3cc9b7dec4dedf1688f2d8a4bb425efd37771a228dcc05fa6051f8992"
+                                   },
+                  "fire-16.webp":  {
+                                       "bytes":  24958,
+                                       "sha256":  "d5224ec62b4135b0151a50dbe0c49d417fca2db3191e7e8a094e8256d5fff5af"
+                                   },
+                  "fire-17.webp":  {
+                                       "bytes":  25194,
+                                       "sha256":  "3450b979d599958e35957f66b5e4d6cbdd85ac8ebb19d37f0f99ea6806b125a7"
+                                   },
+                  "fire-18.webp":  {
+                                       "bytes":  24756,
+                                       "sha256":  "a039a5cb88415764eebbcf108f65ed115d3dfb892c8a577f13cac0c0ca0b537d"
+                                   },
+                  "fire-19.webp":  {
+                                       "bytes":  24424,
+                                       "sha256":  "a4649d6cf387df9888c33bbf2487e256e0d5aad08b9f93acae9c82bcf25c659c"
+                                   },
+                  "fire-20.webp":  {
+                                       "bytes":  24326,
+                                       "sha256":  "cc4f487e6dbd59c6aea1e2230f45ea5d1004638fe6f9394248b357998cbc3a10"
+                                   },
+                  "fire-21.webp":  {
+                                       "bytes":  24428,
+                                       "sha256":  "10e10fe5a23e17046068f48e4fd4955322d49e15775a50a4407bed5d4ff6b854"
+                                   },
+                  "fire-22.webp":  {
+                                       "bytes":  24594,
+                                       "sha256":  "73b23d7aa6aaf84d2f79ed89003ab4bfc0a556ed19c5d52df11cea89d266575f"
+                                   },
+                  "fire-23.webp":  {
+                                       "bytes":  24238,
+                                       "sha256":  "3bea2aabca6adb005edb940900515605d784986233aec9f16d6d790614bfafad"
+                                   },
+                  "fire-24.webp":  {
+                                       "bytes":  24512,
+                                       "sha256":  "043cd64f614877d1b264cf2695e30c2c16f5b27687547bd02fc59b148c9e1025"
+                                   },
+                  "fire-25.webp":  {
+                                       "bytes":  24184,
+                                       "sha256":  "325e795b830b929581c66d0cd7ce80cb5c0eb1696142e36e4a02ae807750c967"
+                                   },
+                  "fire-26.webp":  {
+                                       "bytes":  24184,
+                                       "sha256":  "196dd324cf964286e592a6301537c0a1b829dddf6cb27df353e86ad8365235b8"
+                                   },
+                  "fire-27.webp":  {
+                                       "bytes":  24276,
+                                       "sha256":  "7895fe7d9954496dd08ea6dec77081d995408e95857d585575a4cd9d6bea1b8c"
+                                   },
+                  "fire-28.webp":  {
+                                       "bytes":  24402,
+                                       "sha256":  "faf1575176e5d9fc01d1fb7083733e943585f6f3f5ecdd147680ea7012be0078"
+                                   },
+                  "fire-29.webp":  {
+                                       "bytes":  24234,
+                                       "sha256":  "3f96f922b5c84c5b98407234ff92876258f0a3f6df1f458240d2ad72267ef645"
+                                   },
+                  "fire-30.webp":  {
+                                       "bytes":  24176,
+                                       "sha256":  "fb40841c85ed2ab68972820bac8d541b7f4076a8991324118847e3e5b0516af0"
+                                   },
+                  "fire-31.webp":  {
+                                       "bytes":  24458,
+                                       "sha256":  "11b9f71bd26b70808dc0a3ac6d57ab5c1f74c914604a1eedaeb227df64e1d8ab"
+                                   },
+                  "fire-32.webp":  {
+                                       "bytes":  24600,
+                                       "sha256":  "55d828ac4fa625b03553715ca845f38674ea329ef43b070deeb9e9fee33fc122"
+                                   },
+                  "fire-33.webp":  {
+                                       "bytes":  24420,
+                                       "sha256":  "872ffb41d5b67bd9df5394db5df975091d498857a2b5f9a200d7c63b4670a19e"
+                                   },
+                  "fire-34.webp":  {
+                                       "bytes":  24380,
+                                       "sha256":  "4d2a6d4b9e08cfe64b8ab944b9c412937fdf3f67e60ebaaa5124c2def839b10d"
+                                   },
+                  "fire-35.webp":  {
+                                       "bytes":  24108,
+                                       "sha256":  "a7e5649ba8212d163d5f89ca2339e3b273db1acb21ed79b466099eba9263cfa1"
+                                   },
+                  "fire-36.webp":  {
+                                       "bytes":  24002,
+                                       "sha256":  "4299240cec105ee3a2b92fc0c4995a12a88a53e5cadaf595ae622929fd527b81"
+                                   },
+                  "fire-37.webp":  {
+                                       "bytes":  24230,
+                                       "sha256":  "406b093e9dfff4595f9894e653c132ba948167d603065a47df36f3377278aea1"
+                                   },
+                  "fire-38.webp":  {
+                                       "bytes":  24526,
+                                       "sha256":  "e300f2d203dffdf566e0555f8e3e7fd89120f00add91d403fe5aecad52f2b6f3"
+                                   },
+                  "fire-39.webp":  {
+                                       "bytes":  24372,
+                                       "sha256":  "bf6a9761ebe9fbc03751b19464a548912a91a93138ef9cbcf38c7c16dc03affe"
+                                   },
+                  "floor.jpg":  {
+                                    "bytes":  10233,
+                                    "sha256":  "f1170a26338db3f877cf868f49fc0f28b06083b51670e4942316ba1a10d691d2"
+                                },
+                  "plate-0.webp":  {
+                                       "bytes":  198848,
+                                       "sha256":  "07fbc2cb752a3dd88e9aa25cb4d71fbc7e9d935485945ed42d31c20c9ea537b4"
+                                   },
+                  "plate-1.webp":  {
+                                       "bytes":  344218,
+                                       "sha256":  "50ed9a2fd873cde09c8ce228fb9a2499ac8cb5d9d8ddd884a4b302a880cd20e5"
+                                   },
+                  "plate-2.webp":  {
+                                       "bytes":  356322,
+                                       "sha256":  "a10447accc7525165fd59ae6f902a05e5ba86c6191de35a6faa4a5405178ff89"
+                                   },
+                  "plate-3.webp":  {
+                                       "bytes":  299726,
+                                       "sha256":  "cb7eac6a226c61a37cc553ae76ea164188a1dca1b22253dbb3a2d729b7ae3462"
+                                   },
+                  "ring07.webp":  {
+                                      "bytes":  299864,
+                                      "sha256":  "0f146f7cd480225ded432c17ae7e70f4f1e81be5252ced0ee43781eec9eb7aa1"
+                                  },
+                  "ring14.webp":  {
+                                      "bytes":  307574,
+                                      "sha256":  "0d98abbd46981298aa2c74b831b5bb5c243fb85179db7b36433752bae9ad728e"
+                                  },
+                  "rocks.webp":  {
+                                     "bytes":  24842,
+                                     "sha256":  "e2ec4ea0c47216b29fcd90d048c1bb03a0dafe39250c779ee3e781141f2d1ff6"
+                                 },
+                  "wall.jpg":  {
+                                   "bytes":  44258,
+                                   "sha256":  "892d0ff8073edfc467839851f4585e530b4f9be489480788737f7a1c0373b656"
+                               },
+                  "crown-light.jpg":  {
+                                          "bytes":  11309,
+                                          "sha256":  "f33c8984be48eb96e4cbf0fde9d6e823354b9101fdd1801ef9fd97920f84dc56"
+                                      }
+              }
+}

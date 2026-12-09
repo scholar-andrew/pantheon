@@ -282,6 +282,15 @@ try {
         [void](Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $setAuth -Body '{"gameLook":"game"}')
         $s0.settings.gameLook -eq 'game' -and $gl.Status -eq 200 -and $glBad -eq 400 -and $glNow -eq 'theme'
     }
+    # (s59) The performance options: today's drawing at first; each saved and read back; anything else refused.
+    Test-Check 'performance options: full rate, no pause and zoom at first; saved and read back; unknown values refused' {
+        $p1 = Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $setAuth -Body '{"fxRate":"15","fxPause":"on","stageScale":"transform"}'
+        $pBad = @('{"fxRate":"60"}', '{"fxPause":"yes"}', '{"stageScale":"css"}') | ForEach-Object { (Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $setAuth -Body $_).Status }
+        $pNow = ((Invoke-TestRequest -Path '/api/settings' -Headers $setAuth).Body | ConvertFrom-Json).settings
+        [void](Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $setAuth -Body '{"fxRate":"full","fxPause":"off","stageScale":"zoom"}')
+        $s0.settings.fxRate -eq 'full' -and $s0.settings.fxPause -eq 'off' -and $s0.settings.stageScale -eq 'zoom' -and $p1.Status -eq 200 -and
+            (@($pBad | Where-Object { $_ -ne 400 }).Count -eq 0) -and $pNow.fxRate -eq '15' -and $pNow.fxPause -eq 'on' -and $pNow.stageScale -eq 'transform'
+    }
     # s47: the player's own boosters, entered by hand (made-up times).
     Test-Check 'boosters: none to begin with; a list of your own is saved, read back and replaced; a bad one is refused and changes nothing' {
         $none = @($s0.settings.boosters).Count

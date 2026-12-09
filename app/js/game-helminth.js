@@ -115,10 +115,18 @@ function ghShard(colour, tauforged, size, alt) {
   return box;
 }
 
+// The stage is shrunk to the box by CSS zoom (exact), or, with the "Lighter" scaling setting (s59), by a transform,
+// which the browser can scale without repainting the stage when something on it moves.
 function ghFit(box) {
   const room = box ? box.clientWidth : 0, stage = box ? box.querySelector('.gh-stage') : null;
-  if (stage && room > 0) { const z = Math.min(1, room / 1920); stage.style.setProperty('--gh-zoom', String(z)); box.style.height = Math.round(1080 * z) + 'px'; }
+  if (!stage || room <= 0) return;
+  const z = Math.min(1, room / 1920), light = document.documentElement.dataset.stageScale === 'transform';
+  stage.style.setProperty('--gh-zoom', light ? '1' : String(z));
+  stage.style.transformOrigin = light ? '0 0' : '';
+  stage.style.transform = light && z < 1 ? 'scale(' + z + ')' : '';
+  box.style.height = Math.round(1080 * z) + 'px';
 }
+function ghRefit() { for (const box of document.querySelectorAll('.gh-fit')) ghFit(box); }
 const ghFitWatch = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(entries => { for (const e of entries) ghFit(e.target); }) : null;
 
 function helminthScreen(redraw) {
