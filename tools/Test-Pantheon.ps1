@@ -1895,6 +1895,66 @@ try {
         $abKinds -eq 'orbiter,mission,orbiter,hub,orbiter,mission,orbiter' -and $abS.missions[0].outcome -eq 'aborted' -and $abS.missions[0].outcomeAt -gt $abS.missions[0].startedAt -and
             $null -eq $abHub.outcome -and $abS.missions[1].outcome -eq 'succeeded' -and (Get-PantheonEeEvidence -Text $abLog) -match 'TopMenu\.lua: Abort: \(1\)'
     }
+    # (s59, plan 43) The Descendia's checkpoints: each "CommitInventoryCheckpointToDB" line with its time, floor and the
+    # run's Steel Path flag; kept by the evidence extract; a checkpoint with no Descendia run before it has no flag.
+    $cpLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "50.000 Sys [Info]: CommitInventoryCheckpointToDB(1, 2, 0)`n" +
+        "100.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Descend (Tau) - THE STEEL PATH`n" +
+        "100.001 Script [Info]: ThemedSquadOverlay.lua: Host loading {""difficulty"":1,""name"":""SolNode253_Hard""} with MissionInfo:`n" +
+        "110.000 Sys [Info]: /Lotus/Levels/DevilTower/SpawnLobby.level(4294967295) finished loading resources, connect mode=0`n" +
+        "110.500 Sys [Info]: for mission MT_DESCENT with location SolNode253`n" +
+        "300.000 Sys [Info]: CommitInventoryCheckpointToDB(1, 3, 0)`n" +
+        "600.000 Sys [Info]: CommitInventoryCheckpointToDB(1, 6, 0)`n"
+    $cpS = ConvertFrom-PantheonEeLog -Text $cpLog
+    $cpR = ConvertFrom-PantheonEeLog -Text (Get-PantheonEeEvidence -Text $cpLog)
+    $cp0 = [DateTimeOffset]::new(2026, 11, 23, 5, 34, 41, [TimeSpan]::Zero).ToUnixTimeMilliseconds()
+    Test-Check 'EE.log (plan 43): the Descendia''s checkpoints are read with their time, floor and Steel Path, and survive the evidence extract' {
+        $c = @($cpS.checkpoints); $r = @($cpR.checkpoints)
+        $c.Count -eq 3 -and $null -eq $c[0].steelPath -and $c[1].floor -eq 3 -and $c[1].steelPath -eq $true -and $c[2].floor -eq 6 -and $c[2].at -eq ($cp0 + 600000) -and $c[2].a -eq 1 -and
+            $r.Count -eq 3 -and $r[2].floor -eq 6 -and $r[2].steelPath -eq $true -and @($cpS.activities | Where-Object { $_.kind -eq 'mission' }).Count -eq 1
+    }
+    # (s59, plan 43) The merge lays what the log saw after the copy over it: only after the copy's time; a mission saved
+    # in two sessions once; sorties, periodic missions and checkpoints with their times. The profile's display name has a
+    # platform symbol EE.log does not write: the sessions still belong to the account.
+    $pkey = 'e4' * 32; $pdir = Join-Path $env:PANTHEON_HOME "accounts\$pkey"
+    New-Item -ItemType Directory -Path $pdir -Force | Out-Null
+    $pT = [long]1800000000000
+    [IO.File]::WriteAllText((Join-Path $pdir 'meta.json'), (@{ key = $pkey; source = 'aleca'; importedAt = $pT + 5000; sourceTime = $pT } | ConvertTo-Json), $u8nb)
+    [IO.File]::WriteAllText((Join-Path $pdir 'inventory.json'), '{"Suits":[]}', $u8nb)
+    [IO.File]::WriteAllText((Join-Path $pdir 'source-de-profile.json'), (@{ source = 'de-profile'; fetchedAt = $pT; displayName = ('PlanFortyThree' + [char]0xE000) } | ConvertTo-Json), $u8nb)
+    $pAct = {
+        param([long]$At, [string]$Node, [string]$Out, $Info, $Used)
+        [ordered]@{ kind = 'mission'; startedAt = $At; endedAt = $At + 60000; node = $Node; outcome = $Out; info = $Info; used = @($Used) }
+    }
+    $pBefore = & $pAct ($pT - 600000) 'SolNode1' 'succeeded' @{ sortieId = ('SolNode1_' + 'b' * 24) } @(@{ slot = 'SUIT_SLOT'; itemId = ('c' * 24); xp = 999 })
+    $pSortie = & $pAct ($pT + 100000) 'SolNode2' 'succeeded' @{ sortieId = ('SolNode2_' + 'b' * 24) } @(@{ slot = 'SUIT_SLOT'; itemId = ('c' * 24); xp = 1000 })
+    $pIncur = & $pAct ($pT + 300000) 'SolNode3' 'succeeded' @{ periodicMissionTag = 'HardDaily4'; periodicMissionCooldown = 86400 } @(@{ slot = 'SUIT_SLOT'; itemId = ('c' * 24); xp = 500 })
+    $pLost = & $pAct ($pT + 500000) 'SolNode4' 'failed' @{ periodicMissionTag = 'HardDaily5'; periodicMissionCooldown = 86400 } @()
+    $pSess = { param([long]$Start, $Acts, $Cps) [pscustomobject]@{ startedAt = $Start; endedAt = $Start + 900000; build = 'x'; displayName = 'PlanFortyThree'; inventoryRefreshes = @(); activities = @($Acts); missions = @($Acts); trades = @(); parserVersion = 8; checks = $null; arbitration = $null; conquests = @(); checkpoints = @($Cps) } }
+    $pCps = @([ordered]@{ at = $pT - 1000; floor = 9; a = 1; c = 0; steelPath = $true }, [ordered]@{ at = $pT + 200000; floor = 4; a = 1; c = 0; steelPath = $true }, [ordered]@{ at = $pT + 250000; floor = 2; a = 0; c = 0; steelPath = $false })
+    $pSessDir = Join-Path $env:PANTHEON_HOME 'eelog\sessions'
+    New-Item -ItemType Directory -Path $pSessDir -Force | Out-Null
+    foreach ($ps in @((& $pSess ($pT - 700000) @($pBefore, $pSortie, $pIncur, $pLost) $pCps), (& $pSess ($pT + 50000) @($pSortie) @()))) {
+        $ps | Add-Member -NotePropertyName source -NotePropertyValue 'eelog'; $ps | Add-Member -NotePropertyName readAt -NotePropertyValue ($pT + 900000)
+        [IO.File]::WriteAllText((Join-Path $pSessDir ([string]$ps.startedAt + '.json')), ($ps | ConvertTo-Json -Depth 8 -Compress), $u8nb)
+    }
+    $pB = Get-PantheonAccountBaseline -Settings $mset -Key $pkey
+    $pE = $pB.eelogSince
+    Test-Check 'merge (plan 43): only what the log saw after the copy, each mission once, the platform symbol ignored' {
+        $pE -and $pE.since -eq $pT -and $pE.missions -eq 3 -and $pE.won -eq 2 -and $pE.xp[('c' * 24)] -eq 1500 -and
+            @($pE.sorties).Count -eq 1 -and $pE.sorties[0].id -eq ('SolNode2_' + 'b' * 24) -and @($pE.periodic).Count -eq 1 -and $pE.periodic[0].tag -eq 'HardDaily4' -and $pE.periodic[0].cooldown -eq 86400
+    }
+    Test-Check 'merge (plan 43): the Descendia''s highest checkpoint after the copy per mode; one before the copy is left to the copy' {
+        $h = @($pE.descent | Where-Object { $_.category -eq 'DM_COH_HARD' }); $n = @($pE.descent | Where-Object { $_.category -eq 'DM_COH_NORMAL' })
+        $h.Count -eq 1 -and $h[0].floor -eq 4 -and $n.Count -eq 1 -and $n[0].floor -eq 2 -and $pE.lastAt -eq ($pT + 360000 + 200000)
+    }
+    [IO.File]::WriteAllText((Join-Path $pdir 'meta.json'), (@{ key = $pkey; source = 'aleca'; importedAt = $pT + 999000; sourceTime = $pT + 990000 } | ConvertTo-Json), $u8nb)
+    $pB2 = Get-PantheonAccountBaseline -Settings $mset -Key $pkey
+    Test-Check 'merge (plan 43): a newer copy takes over: nothing the log saw before it is laid over again' {
+        $pB2.eelogSince.missions -eq 0 -and $pB2.eelogSince.xp.Count -eq 0 -and @($pB2.eelogSince.descent).Count -eq 0 -and @($pB2.eelogSince.sorties).Count -eq 0
+    }
+    Remove-Item -Recurse -Force $pdir -ErrorAction SilentlyContinue
+    foreach ($st in @(($pT - 700000), ($pT + 50000))) { Remove-Item -Force (Join-Path $env:PANTHEON_HOME "eelog\sessions\$st.json") -ErrorAction SilentlyContinue }
     # s58: a mission joined in progress (lines as in WFHelper's tests from real logs): no "Mission name:" and no "Host
     # loading"; the cached name names it, the join marks it, and the squad member's "Client loaded" settings (after
     # the level loaded) fill in its type and enemy levels. Then a normal start as a squad member ("Client loaded"

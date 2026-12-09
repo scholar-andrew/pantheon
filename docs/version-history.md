@@ -1,5 +1,16 @@
 # Version history
 
+## 0.1.29
+- Between AlecaFrame's copies, Pantheon now follows the game's own log (when EE.log reading is on): The Descendia's
+  checkpoints, Sortie and Archon Hunt missions, Steel Path incursions, Maroo's and Clem's weeklies and elite alerts
+  count as soon as you finish them, and item ranks include the affinity the game logged (marked "from the game's
+  log", an estimate until AlecaFrame's next copy, since the log does not show a Forma). The log only adds what came
+  after the copy, never lowers it, and a newer copy always takes over. Muninn lists what the log added.
+- Play sessions read from the game's log were not matched to an account whose name carries a platform symbol, so for
+  those players the Archimedea screens showed no loadout options, and trades and the "newer than the copy" note were
+  missing. They are matched now (one helper update).
+- The Descendia's tower pictures are stored without loss, so its stone keeps the game's fine detail.
+
 ## 0.1.28
 - The Descendia is drawn from the game's own pictures, layer by layer: the rock wall, the lit tower, the crown and its light, the rings at Marie and Lyon, the closed base, the floor, the floating rocks and the game's 40-frame fire. Each starting point opens where the game's does, the screen opens on your deepest unlocked start, and claimed rewards show the game's white tick.
 - Only the next reward to claim is open; the later ones keep the game's lock pin.

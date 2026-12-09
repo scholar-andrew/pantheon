@@ -127,6 +127,7 @@ function Get-PantheonAccountBaseline {
     }
     $freshness = $null
     $tradesSince = @()
+    $eelogSince = $null
     $eeSessions = @(Get-PantheonEeSessionsForAccount -Settings $Settings -Key $Key -Limit 50)
     if ($eeSessions.Count -gt 0) {
         $gameAt = [long]0
@@ -137,6 +138,50 @@ function Get-PantheonAccountBaseline {
             $delta = [long]0; $lastAt = [long]0
             foreach ($t in $tradesSince) { $delta += [long]$t.platinumGot - [long]$t.platinumGave; if ([long]$t.doneAt -gt $lastAt) { $lastAt = [long]$t.doneAt } }
             [void]$platCandidates.Add([pscustomobject]@{ value = $invPlat + $delta; source = 'eelog'; at = $lastAt })
+        }
+        # (s59, plan 43) What the log saw after the copy was taken, for the page to lay over the copy: item XP gained,
+        # sortie and Archon Hunt missions won, periodic missions won (with their cooldown), and the Descendia's highest
+        # checkpoint per mode this week. Only events after the copy's time: earlier ones are in the copy already. A
+        # mission saved in two sessions counts once (its start and node).
+        if ($hasInventory -and $inventoryAt -gt 0) {
+            $seen = @{}; $xp = @{}; $sorties = @{}; $periodic = New-Object System.Collections.ArrayList; $won = 0; $last = [long]0
+            $F = { param($o, $n) Get-PantheonEeField $o $n }   # sessions saved before a field existed do not have it
+            foreach ($s in $eeSessions) {
+                foreach ($a in @(& $F $s 'activities' | Where-Object { $_ })) {
+                    $end = & $F $a 'endedAt'
+                    if ($null -eq $end -or [long]$end -le $inventoryAt) { continue }
+                    $id = [string](& $F $a 'startedAt') + '|' + [string](& $F $a 'node')
+                    if ($seen.ContainsKey($id)) { continue }
+                    $seen[$id] = 1
+                    if ([long]$end -gt $last) { $last = [long]$end }
+                    foreach ($u in @(& $F $a 'used' | Where-Object { $_ })) {
+                        $uid = [string](& $F $u 'itemId'); $ux = & $F $u 'xp'
+                        if ($uid -match '^[0-9a-f]{24}$' -and $null -ne $ux -and [long]$ux -gt 0) { $xp[$uid] = [long]$xp[$uid] + [long]$ux }
+                    }
+                    if ((& $F $a 'outcome') -ne 'succeeded') { continue }
+                    $won++
+                    $info = & $F $a 'info'
+                    $sid = [string](& $F $info 'sortieId')
+                    if ($sid -match '^[A-Za-z0-9_]+_[0-9a-f]{24}$') { $sorties[$sid] = [long]$end }
+                    $tag = [string](& $F $info 'periodicMissionTag')
+                    if ($tag -match '^[A-Za-z0-9_]{1,40}$') {
+                        $cd = [long]0; $c0 = & $F $info 'periodicMissionCooldown'; if ($null -ne $c0) { $cd = [long]$c0 }
+                        [void]$periodic.Add([ordered]@{ tag = $tag; at = [long]$end; cooldown = $cd })
+                    }
+                }
+            }
+            $floors = @{}
+            foreach ($s in $eeSessions) {
+                foreach ($c in @(& $F $s 'checkpoints' | Where-Object { $_ })) {
+                    $cpAt = & $F $c 'at'; $sp = & $F $c 'steelPath'; $fl = & $F $c 'floor'
+                    if ($null -eq $cpAt -or [long]$cpAt -le $inventoryAt -or $null -eq $sp -or $null -eq $fl) { continue }
+                    $mode = $(if ([bool]$sp) { 'DM_COH_HARD' } else { 'DM_COH_NORMAL' })
+                    if (-not $floors.ContainsKey($mode) -or [int]$fl -gt $floors[$mode].floor) { $floors[$mode] = [ordered]@{ category = $mode; floor = [int]$fl; at = [long]$cpAt } }
+                    if ([long]$cpAt -gt $last) { $last = [long]$cpAt }
+                }
+            }
+            $eelogSince = [ordered]@{ since = $inventoryAt; lastAt = $last; missions = $seen.Count; won = $won; xp = $xp
+                sorties = @($sorties.Keys | ForEach-Object { [ordered]@{ id = $_; at = $sorties[$_] } }); periodic = @($periodic); descent = @($floors.Values) }
         }
         $eeAt = [long](($eeSessions | ForEach-Object { [long]$_.readAt } | Measure-Object -Maximum).Maximum)
         $eeProvides = @('sessions')
@@ -162,6 +207,7 @@ function Get-PantheonAccountBaseline {
         platinum        = $(if ($plat) { [ordered]@{ value = $plat.value; source = $plat.source; at = $plat.at; chain = $plat.chain } } else { $null })   # a trade update, never a conflict
         freshness       = $freshness
         tradesSinceSnapshot = $tradesSince.Count
+        eelogSince      = $eelogSince   # (s59, plan 43) the log since the copy, laid over it by the page (PantheonAccount.withEeLog)
         sources         = @($sources)
         conflicts       = @($conflicts)
     }

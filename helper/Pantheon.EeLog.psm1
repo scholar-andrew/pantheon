@@ -110,6 +110,9 @@ $script:EeLineRx = '(?m)^\s*(\d+\.\d+)\s(?:' +
         # The second boosts line is the bonus (owner, 2026-12-07: Harrow at Ganymede). The name is never captured.
         '|.*?Background\.lua: EliteAlert: generated boosts for [^:\r\n]*: suitType=(?<arbsuit>\S+) wepTypes=(?<arbweps>[^\r\n]*)' +
         '|.*?Background\.lua: EliteAlertMission at (?<arbnode>[A-Za-z0-9_]+) \((?<arbname>[^)\r\n]+)\)' +
+        # (s59, plan 43) The Descendia: one line each time a checkpoint is claimed, "CommitInventoryCheckpointToDB(1, 6, 0)"
+        # (the floor claimed, as AlecaFrame's next copy confirmed in DescentRewards' FloorClaimed).
+        '|.*?CommitInventoryCheckpointToDB\((?<cpa>\d+), *(?<cpfloor>\d+), *(?<cpc>\d+)\)' +
         ')'
 
 function ConvertFrom-PantheonEeValue {
@@ -488,6 +491,7 @@ function ConvertFrom-PantheonEeLog {
             continue
         }
         if ($m.Groups['inv'].Success) { [void]$refreshes.Add($t); continue }
+        if ($m.Groups['cpfloor'].Success) { continue }   # (s59) the Descendia's checkpoints are read after the loop
         # (s58, plan 40 phase 4) The Arbitration's bonus gear: the boosts line written just before the
         # "EliteAlertMission at" line (written on login and on each return to the orbiter or a hub).
         if ($m.Groups['arbsuit'].Success) {
@@ -660,12 +664,24 @@ function ConvertFrom-PantheonEeLog {
         [void]$trades.Add([ordered]@{ at = (& $at $m.Groups[1].Value); doneAt = $doneAt; outcome = $outcome; gave = @($gave.items); got = @($got.items); platinumGave = $gave.platinum; platinumGot = $got.platinum; creditsGave = $gave.credits; creditsGot = $got.credits })
     }
 
+    # (s59, plan 43) The Descendia's checkpoints: when, the floor, and whether the run it belongs to (the last
+    # MT_DESCENT mission started before it) was on the Steel Path. The line's other two numbers are kept as written [?].
+    $checkpoints = New-Object System.Collections.ArrayList
+    foreach ($m in [regex]::Matches($Text, '(?m)^\s*(\d+\.\d+)[^\r\n]*?CommitInventoryCheckpointToDB\((\d+), *(\d+), *(\d+)\)')) {
+        $cpAt = & $at $m.Groups[1].Value
+        $run = $null
+        foreach ($a in $activities) { if ($a['missionType'] -eq 'MT_DESCENT' -and $null -ne $a['startedAt'] -and [long]$a['startedAt'] -le $cpAt) { $run = $a } }
+        [void]$checkpoints.Add([ordered]@{ at = $cpAt; floor = [int]$m.Groups[3].Value; a = [int]$m.Groups[2].Value; c = [int]$m.Groups[4].Value
+            steelPath = $(if ($run) { [bool]$run['steelPath'] } else { $null }) })
+    }
+
     return [pscustomobject]@{ startedAt = $startMs; endedAt = $lastT; build = $build; displayName = $who; inventoryRefreshes = @($refreshes); activities = @($activities); missions = @($missions); trades = @($trades)
         parserVersion = $script:EeParserVersion; checks = $checkSummary; arbitration = $arbitration
-        conquests = @(ConvertFrom-PantheonEeConquests -Text $Text -StartMs $startMs) }
+        conquests = @(ConvertFrom-PantheonEeConquests -Text $Text -StartMs $startMs)
+        checkpoints = @($checkpoints) }
 }
 
-$script:EeParserVersion = 7          # 7 (s58): the Archimedea setup (conquests); 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
+$script:EeParserVersion = 8          # 8 (s59, plan 43): the Descendia's checkpoints; 7 (s58): the Archimedea setup (conquests); 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
 $script:EeResultsGraceMs = 180000   # results written up to 3 minutes after leaving a mission still belong to it
 $script:EeMissionKinds = @('mission', 'open world', 'railjack', 'duviri', 'quest')
 $script:EeHubLevelRx = '/Hub/|HUB|Hub\.level|LabHub|(?i)/[A-Za-z]*Hub/'
@@ -866,6 +882,7 @@ function Get-PantheonEeEvidence {
         # (the player's name in the boosts line is not kept)
         elseif ($g['arbsuit'].Success) { $line = "$s Script [Info]: Background.lua: EliteAlert: generated boosts for player: suitType=$($g['arbsuit'].Value) wepTypes=$($g['arbweps'].Value)" }
         elseif ($g['arbnode'].Success) { $line = "$s Script [Info]: Background.lua: EliteAlertMission at $($g['arbnode'].Value) ($($g['arbname'].Value))" }
+        elseif ($g['cpfloor'].Success) { $line = "$s Sys [Info]: CommitInventoryCheckpointToDB($($g['cpa'].Value), $($g['cpfloor'].Value), $($g['cpc'].Value))" }
         if ($line) { [void]$sb.Append($line).Append("`n") }
     }
     # (s58) The Archimedea setup, rebuilt from what was read: no player name, no seed.
@@ -931,7 +948,8 @@ function Save-PantheonEeSession {
         inventoryRefreshes = @($Session.inventoryRefreshes); activities = @($Session.activities); missions = @($Session.missions); trades = @($Session.trades)
         parserVersion = (Get-PantheonEeField $Session 'parserVersion'); checks = (Get-PantheonEeField $Session 'checks')
         arbitration = (Get-PantheonEeField $Session 'arbitration')   # s58 (plan 40 phase 4): the Arbitration's bonus gear
-        conquests = @(Get-PantheonEeField $Session 'conquests' | Where-Object { $_ }) }   # s58: the week's Archimedea setup
+        conquests = @(Get-PantheonEeField $Session 'conquests' | Where-Object { $_ })   # s58: the week's Archimedea setup
+        checkpoints = @(Get-PantheonEeField $Session 'checkpoints' | Where-Object { $_ }) }   # s59 (plan 43): the Descendia's checkpoints
     # ConvertTo-Json, not the .NET serializer: pipeline output here is wrapped in PSObject, which that one cannot write.
     Write-PantheonJsonFile -Path (Join-Path $dir ([string]$Session.startedAt + '.json')) -Json ($record | ConvertTo-Json -Depth 8 -Compress)
     $evDir = Get-PantheonEeEvidenceDir -Settings $Settings
@@ -1000,7 +1018,11 @@ function Get-PantheonEeSessionsForAccount {
     param($Settings, [string]$Key, [int]$Limit = 50)
     $all = @(Get-PantheonEeSessions -Settings $Settings -Limit $Limit)
     $name = Get-PantheonAccountDisplayName -Settings $Settings -Key $Key
-    if ($name) { return @($all | Where-Object { $_.displayName -and ([string]$_.displayName).ToLowerInvariant() -eq $name.ToLowerInvariant() }) }
+    # (s59) DE's profile writes the name with the platform's symbol after it (a private-use character), EE.log without
+    # it: both are compared without such symbols and spaces (before, such players' sessions never matched).
+    $pua = '[' + [char]0xE000 + '-' + [char]0xF8FF + '\s]'
+    $plain = { param([string]$n) return (($n -replace $pua, '').ToLowerInvariant()) }
+    if ($name) { $want = & $plain $name; return @($all | Where-Object { $_.displayName -and (& $plain ([string]$_.displayName)) -eq $want }) }
     if (@(Get-PantheonAccounts -Settings $Settings).Count -eq 1) { return $all }
     return @()
 }
@@ -1409,4 +1431,4 @@ function Update-PantheonMissionLedger {
     return $total
 }
 
-Export-ModuleMember -Function Get-PantheonMissionBoosts, Get-PantheonOtherBoosterSpans, ConvertFrom-PantheonEeLog, Update-PantheonEeLogRead, Get-PantheonEeSessions, Get-PantheonEeSessionsForAccount, Get-PantheonEeLogPath, Get-PantheonAccountDisplayName, Get-PantheonMissionUsage, Get-PantheonMissions, Update-PantheonMissionLedger, Set-PantheonMissionAttribution, Get-PantheonSnapshotTimeline, Get-PantheonEeInvasionRewards, Set-PantheonMissionInvasionReward, Get-PantheonEeEvidence, Update-PantheonEeReread, Repair-PantheonEeActivities, Test-PantheonMissionCredits, Get-PantheonEePlaceFamily, Set-PantheonMissionCheck
+Export-ModuleMember -Function Get-PantheonMissionBoosts, Get-PantheonOtherBoosterSpans, ConvertFrom-PantheonEeLog, Update-PantheonEeLogRead, Get-PantheonEeSessions, Get-PantheonEeSessionsForAccount, Get-PantheonEeLogPath, Get-PantheonAccountDisplayName, Get-PantheonMissionUsage, Get-PantheonMissions, Update-PantheonMissionLedger, Set-PantheonMissionAttribution, Get-PantheonSnapshotTimeline, Get-PantheonEeInvasionRewards, Set-PantheonMissionInvasionReward, Get-PantheonEeEvidence, Update-PantheonEeReread, Repair-PantheonEeActivities, Test-PantheonMissionCredits, Get-PantheonEePlaceFamily, Set-PantheonMissionCheck, Get-PantheonEeField

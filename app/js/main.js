@@ -930,6 +930,7 @@ let accountHistory = [];
 let accountFeedingLog = [];  // /api/account/file feedings.json: imports where a Helminth secretion changed (s57)
 let accountInfusionLog = []; // /api/account/file infusions.json: the helper's log of Helminth infusions (s32)
 let accountBaseline = null;   // /api/account/baseline: each value chosen across sources, with provenance
+let accountEeApplied = null;   // (s59, plan 43) what the EE.log readings since the copy changed in the account (PantheonAccount.withEeLog)
 let accountPlay = null;       // /api/eelog: EE.log setting, status and play sessions for the current account
 let accountMissions = [];     // /api/missions: the mission ledger (P1), newest first
 let lachesisView = { period: 'all', steelPath: '', squad: '', type: '' };
@@ -972,12 +973,16 @@ async function refreshAccounts() {
   if (meta) { try { accountBaseline = await api('/api/account/baseline?key=' + meta.key); } catch (e) { accountBaseline = null; } }
   else { accountBaseline = null; }
   if (meta && dataStatus && dataStatus.current) {
-    const stamp = meta.key + '|' + meta.importedAt + '|' + dataStatus.current.build;
+    // (s59, plan 43) What EE.log saw since the copy (the baseline's eelogSince) is laid over it: rebuilt when it grows.
+    const ee = accountBaseline && accountBaseline.eelogSince ? accountBaseline.eelogSince : null;
+    const stamp = meta.key + '|' + meta.importedAt + '|' + dataStatus.current.build + '|' + (ee ? ee.lastAt + ':' + ee.missions : '');
     if (stamp !== accountLoadedFor) {
       try {
         const cat = await loadCatalogue();
         const inv = await api('/api/account/file?key=' + meta.key + '&name=inventory.json');
-        account = PantheonAccount.buildAccount(inv, cat, { guess: guessedName });
+        const laid = PantheonAccount.withEeLog(inv, ee);
+        account = PantheonAccount.buildAccount(laid.inv, cat, { guess: guessedName, eelog: ee });
+        accountEeApplied = ee ? Object.assign({ since: ee.since, missions: ee.missions, xpItems: account.arsenal.filter(a => a.xpFromLog > 0).length }, laid.applied) : null;
         accountInventory = inv;
         accountProblem = '';
         accountHistory = (await api('/api/account/history?key=' + meta.key)).history || [];
@@ -1150,6 +1155,8 @@ function sourcesLine() {
   return el('p', { class: 'dim' }, 'Read from: ' + b.sources.map(s => sourceLabel(s.source) + (s.at ? ' (' + fmtAge(s.at) + ')' : '')).join(' · '));
 }
 function leafName(t) { return String(t).split('/').pop(); }
+// (s59, plan 43) The tooltip of a rank that includes affinity the game logged since AlecaFrame's copy.
+function logTip(a) { return a && a.xpFromLog > 0 ? 'Includes ' + a.xpFromLog.toLocaleString() + " affinity the game logged since AlecaFrame's copy (an estimate until its next copy)" : null; }
 function baselinePanel() {
   const b = accountBaseline;
   const card = (t, v, n) => el('section', { class: 'card' }, el('h2', {}, t), el('div', { class: 'value' }, v), el('div', { class: 'note' }, n || ''));
@@ -1175,6 +1182,19 @@ function baselinePanel() {
     }
     if (rows.length) parts.push(el('section', { class: 'section' }, el('h2', {}, 'Equipped (public)'),
       el('div', { class: 'table-wrap' }, el('table', { class: 'data' }, ...rows)), el('p', { class: 'dim' }, provNote(b.equippedLoadout))));
+  }
+  // (s59, plan 43) What the game's log added since the copy was taken.
+  const ee = accountEeApplied;
+  if (ee) {
+    const when = new Date(ee.since).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    const bits = [];
+    for (const d of ee.descent) bits.push('The Descendia (' + (d.category === 'DM_COH_HARD' ? 'Steel Path' : 'normal') + '): Infernum ' + d.floor + ' claimed');
+    if (ee.sorties) bits.push(ee.sorties + ' Sortie or Archon Hunt mission' + (ee.sorties === 1 ? '' : 's') + ' done');
+    if (ee.periodic) bits.push(ee.periodic + ' Steel Path incursion, Maroo, Clem or alert mission' + (ee.periodic === 1 ? '' : 's') + ' done');
+    if (ee.xpItems) bits.push('affinity for ' + ee.xpItems + ' item' + (ee.xpItems === 1 ? '' : 's') + ' (an estimate: a Forma since then is not in the log)');
+    parts.push(el('section', { class: 'section' }, el('h2', {}, 'From the game\'s log since the copy'),
+      el('p', { class: 'dim' }, ee.missions ? ee.missions + ' activit' + (ee.missions === 1 ? 'y' : 'ies') + ' logged since AlecaFrame\'s copy of ' + when + '. Laid over the copy until AlecaFrame writes a newer one:' : 'Nothing logged since AlecaFrame\'s copy of ' + when + '.'),
+      bits.length ? el('ul', {}, ...bits.map(t => el('li', {}, t))) : null));
   }
   return parts;
 }
@@ -1344,7 +1364,7 @@ function renderMuninn() {
         return el('div', { class: 'ars-tile' + (a.mastered ? '' : ' ars-new'), role: 'listitem', title: details.join(' \u00b7 ') },
           itemPicture(a.picture || a.type, 'm', ''),
           el('div', { class: 'ars-name' }, a.name), a.customName ? el('div', { class: 'ars-custom dim' }, '\u201c' + a.customName + '\u201d') : null,
-          el('div', { class: 'ars-meta dim' }, 'Rank ' + a.rank + (a.mastered ? '' : ' \u00b7 not mastered')),
+          el('div', { class: 'ars-meta dim', title: logTip(a) }, 'Rank ' + a.rank + (a.xpFromLog > 0 ? ' \u00b7 from the game\'s log' : '') + (a.mastered ? '' : ' \u00b7 not mastered')),
           marks.length ? el('div', { class: 'ars-marks' }, ...marks) : null);
       }));
       tableWrap.replaceChildren(rows.length ? grid : el('p', { class: 'dim' }, 'Nothing here matches.'));
@@ -1354,7 +1374,7 @@ function renderMuninn() {
     for (const a of rows) {
       const details = detailsOf(a);
       t.append(el('tr', {}, el('td', {}, a.name + (a.customName ? ' "' + a.customName + '"' : '')),
-        el('td', {}, String(a.rank) + (a.mastered ? '' : ' · not mastered')), el('td', {}, String(a.forma)),
+        el('td', { title: logTip(a) }, String(a.rank) + (a.xpFromLog > 0 ? ' · from the game\'s log' : '') + (a.mastered ? '' : ' · not mastered')), el('td', {}, String(a.forma)),
         el('td', {}, a.features.join(', ') || '—'), el('td', {}, details.join(' · '))));
     }
     tableWrap.replaceChildren(t);

@@ -385,7 +385,7 @@
     return out;
   }
 
-  function arsenal(inv, names) {
+  function arsenal(inv, names, eeXp) {
     const mastered = new Set((inv.XPInfo || []).map(x => x.ItemType));
     const incarnon = new Map((inv.EvolutionProgress || []).map(e => [e.ItemType, e.Rank]));
     const index = upgradeIndex(inv);
@@ -407,6 +407,8 @@
         // (DE's export names an Arch-melee with "<ARCHWING> " in front: taken off.)
         const itemName = String((mainPart && mainPart.name) || names.name(item.ItemType) || (g.key === 'OperatorAmps' ? 'Amp' : tail(item.ItemType))).replace(/^<ARCHWING> /, '');
         const cap = maxRankOf(item, g.key, itemName);
+        const xpBase = Number(item.XP) || 0, xpGain = eeXp ? Number(eeXp[oid(item.ItemId)]) || 0 : 0;
+        const xpNow = xpGain > 0 ? Math.max(xpBase, Math.min(xpBase + xpGain, g.xp * cap * cap)) : xpBase;
         out.push({
           group: g.label, source: g.key, type: item.ItemType,
           name: itemName, maxRank: cap,
@@ -416,7 +418,9 @@
           picture: mainPart ? mainPart.type : item.ItemType,
           // Lich/Sister weapons store "<game text key>|NAME"; only the name part is meant for people.
           customName: item.ItemName ? String(item.ItemName).split('|').pop() : null,
-          rank: rankOf(item.XP, g.xp, cap), xp: Number(item.XP) || 0,
+          // (s59, plan 43) XP EE.log saw since the copy, up to the rank cap: an estimate (a Forma since the copy, which
+          // the log never shows, would make it too high until the next copy).
+          rank: rankOf(xpNow, g.xp, cap), xp: xpNow, xpFromLog: xpNow - xpBase,
           mastered: mastered.has(item.ItemType),
           forma: Number(item.Polarized) || 0,
           // Slot polarities Forma set, as the file lists them ({ Slot, Value }); engine/capacity.js turns them into the game's slots.
@@ -717,13 +721,57 @@
   }
   function tidy(inv) { return tidyValue(inv && typeof inv === 'object' && !Array.isArray(inv) ? inv : {}); }
   // opts (optional): { guess(id) } a guessed name for what the catalogue does not name (PantheonNamer, s57).
+  // (s59, plan 43) What EE.log saw after the copy was taken (the helper's baseline `eelogSince`), laid over a copy
+  // of the inventory's weekly records, so every screen reads one picture. Rules (plan 43): only events after the
+  // copy; nothing that lowers what the copy says; one entry per periodic mission and period, as the game keeps it.
+  // - the Descendia: this week's record per mode gets the log's highest checkpoint (made when the copy has none yet);
+  // - sortie and Archon Hunt missions won: added to CompletedSorties ("<node>_<id>", the copy's own form);
+  // - periodic missions won (Steel Path incursions, Maroo, Clem, elite alerts): kept only when the copy has no
+  //   completion of that tag in the same period (a day, a week or an hour, by the mission's cooldown).
+  // Item XP is added where the arsenal is read (buildAccount's opts.eelog). Returns { inv, applied }.
+  function withEeLog(inventory, since) {
+    const inv = Object.assign({}, inventory || {});
+    const applied = { descent: [], sorties: 0, periodic: 0 };
+    if (!since || typeof since !== 'object') return { inv, applied };
+    const DAY = 86400000, WEEK = 7 * DAY;
+    const monday = at => Math.floor((at - 4 * DAY) / WEEK) * WEEK + 4 * DAY;   // (1970-01-05 was a Monday)
+    const stamp = ms => ({ $date: { $numberLong: String(ms) } });
+    const descent = (Array.isArray(inv.DescentRewards) ? inv.DescentRewards : []).slice();
+    for (const d of Array.isArray(since.descent) ? since.descent : []) {
+      const at = Number(d.at) || 0, floor = Number(d.floor) || 0;
+      if (!at || !floor || !/^DM_COH_(NORMAL|HARD)$/.test(d.category)) continue;
+      const end = monday(at) + WEEK, i = descent.findIndex(r => r && r.Category === d.category && dateMs(r.Expiry) === end);
+      if (i < 0) { descent.push({ Category: d.category, Expiry: stamp(end), FloorClaimed: floor, PendingRewards: [] }); applied.descent.push({ category: d.category, floor, from: 0 }); }
+      else if ((Number(descent[i].FloorClaimed) || 0) < floor) { applied.descent.push({ category: d.category, floor, from: Number(descent[i].FloorClaimed) || 0 }); descent[i] = Object.assign({}, descent[i], { FloorClaimed: floor }); }
+    }
+    inv.DescentRewards = descent;
+    const sorties = (Array.isArray(inv.CompletedSorties) ? inv.CompletedSorties : []).slice();
+    for (const s of Array.isArray(since.sorties) ? since.sorties : []) {
+      if (s && /^[A-Za-z0-9_]+_[0-9a-f]{24}$/.test(s.id) && !sorties.includes(s.id)) { sorties.push(s.id); applied.sorties++; }
+    }
+    inv.CompletedSorties = sorties;
+    const periodic = (Array.isArray(inv.PeriodicMissionCompletions) ? inv.PeriodicMissionCompletions : []).slice();
+    for (const p of (Array.isArray(since.periodic) ? since.periodic : []).slice().sort((a, b) => a.at - b.at)) {
+      const at = Number(p.at) || 0, cd = (Number(p.cooldown) || 0) * 1000;
+      if (!at || !p.tag) continue;
+      const start = cd === WEEK ? monday(at) : cd > 0 ? Math.floor(at / cd) * cd : Math.floor(at / DAY) * DAY;
+      const i = periodic.findIndex(x => x && (x.tag || x.Tag) === p.tag);
+      if (i >= 0 && dateMs(periodic[i].date || periodic[i].Date) >= start) continue;
+      const entry = { tag: p.tag, date: stamp(at) };
+      if (i >= 0) periodic[i] = entry; else periodic.push(entry);
+      applied.periodic++;
+    }
+    inv.PeriodicMissionCompletions = periodic;
+    return { inv, applied };
+  }
+
   function buildAccount(inventory, catalogue, opts) {
     const inv = tidy(inventory);
     const names = buildNames(catalogue, opts && opts.guess);
     const ups = upgrades(inv, names);
     return {
       summary: summary(inv, names),
-      arsenal: arsenal(inv, names),
+      arsenal: arsenal(inv, names, opts && opts.eelog ? opts.eelog.xp : null),
       resources: countsFrom(inv.MiscItems, names).sort((a, b) => a.name.localeCompare(b.name)),
       blueprints: countsFrom(inv.Recipes, names).sort((a, b) => a.name.localeCompare(b.name)),
       // (s57) Ciphers, restoratives and other gear items (the Foundry's OWNED count for what it builds)
@@ -1266,7 +1314,7 @@
       .map(p => ({ store: p, id: p.replace('/Lotus/Types/StoreItems/', '/Lotus/Types/').replace('/Lotus/StoreItems/', '/Lotus/') }));
   }
 
-  const api = { buildAccount, loadoutsWith, adversaries, adversaryExtras, progenitorElement, progressLines, beasts, crew, specters, wishlist, SHARD_BUFFS, shardBuffName, railjack, describeChanges, pickChanges, features, valence, shards, lensOf, fittings, rankOf, gameWeek, invigorationState, invigoration, invigorationOf, invigorationActive, infusions, infusionCosts, INVIGORATIONS, presets, vehicles, parazon, nightwave, nightwaveSeason, syndicateName, actName, buildNames, kairosFacts, slotFor, intrinsicPoints, slotBins };
+  const api = { buildAccount, withEeLog, loadoutsWith, adversaries, adversaryExtras, progenitorElement, progressLines, beasts, crew, specters, wishlist, SHARD_BUFFS, shardBuffName, railjack, describeChanges, pickChanges, features, valence, shards, lensOf, fittings, rankOf, gameWeek, invigorationState, invigoration, invigorationOf, invigorationActive, infusions, infusionCosts, INVIGORATIONS, presets, vehicles, parazon, nightwave, nightwaveSeason, syndicateName, actName, buildNames, kairosFacts, slotFor, intrinsicPoints, slotBins };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonAccount = api;
 })(typeof window !== 'undefined' ? window : globalThis);
