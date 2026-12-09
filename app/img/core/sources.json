@@ -596,6 +596,36 @@
    "bytes": 7020,
    "sha256": "40287f15783742d23f4e46f6083508bf432b3abb25e40a8f2bba52eb6b4c32c4"
   },
+  "focus-school-madurai.png": {
+   "source": "WARFRAME Wiki, File:IconFocusCleanMadurai(xWhite).png",
+   "url": "https://wiki.warframe.com/images/IconFocusCleanMadurai%28xWhite%29.png?0b5ee",
+   "bytes": 9467,
+   "sha256": "c4023c1d35426665c8b5bcff0df08ef62f827e7154f92a8c5adcbe808f6bc910"
+  },
+  "focus-school-vazarin.png": {
+   "source": "WARFRAME Wiki, File:IconFocusCleanVazarin(xWhite).png",
+   "url": "https://wiki.warframe.com/images/IconFocusCleanVazarin%28xWhite%29.png?8fab2",
+   "bytes": 8182,
+   "sha256": "3712c40a48fedb04b18d3c7b535a478913a0b6e31990995b35ca632817c36b07"
+  },
+  "focus-school-naramon.png": {
+   "source": "WARFRAME Wiki, File:IconFocusCleanNaramon(xWhite).png",
+   "url": "https://wiki.warframe.com/images/IconFocusCleanNaramon%28xWhite%29.png?15798",
+   "bytes": 9010,
+   "sha256": "41ff235f5ad289fbddd624bfefde59973e8c3cef2580cdd67c3e8000670b6e5b"
+  },
+  "focus-school-unairu.png": {
+   "source": "WARFRAME Wiki, File:IconFocusCleanUnairu(xWhite).png",
+   "url": "https://wiki.warframe.com/images/IconFocusCleanUnairu%28xWhite%29.png?25b47",
+   "bytes": 9792,
+   "sha256": "17d81d0e93bb11b62bfcbe126eddfa57e8bd7d86164fb14c087348f97eebb3b0"
+  },
+  "focus-school-zenurik.png": {
+   "source": "WARFRAME Wiki, File:IconFocusCleanZenurik(xWhite).png",
+   "url": "https://wiki.warframe.com/images/IconFocusCleanZenurik%28xWhite%29.png?b21d4",
+   "bytes": 6035,
+   "sha256": "06296188e78f46be85481ac28ccee20a26967e1067febd5e28ff1d1740c5ccef"
+  },
   "polarity-madurai.svg": {
    "source": "WARFRAME Wiki, File:Madurai_Pol(xBlack).svg",
    "url": "https://wiki.warframe.com/images/Madurai_Pol%28xBlack%29.svg?5760d",

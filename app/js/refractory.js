@@ -375,7 +375,8 @@ function drPerita(stage, redraw) {
     const glyph = '/img/focus/' + x.ability.toLowerCase().replace(/ /g, '-') + '.png';
     bar.append(el('span', { class: 'dr-focus-item', role: 'listitem', tabindex: '0', 'aria-label': x.school + ': ' + x.ability + '. Initiative: ' + x.bonus },
       // (s58, owner) the row shows each school's own symbol, as the game does; the Tauron Strike stays in the tooltip.
-      el('i', { class: 'dr-focus-ico', 'aria-hidden': 'true', style: '--dr-glyph:url("/img/core/polarity-' + x.school.toLowerCase() + '.svg")' }),
+      // (s59, owner) the school's own bare symbol (app/img/core/focus-school-*.png), not its mod polarity.
+      el('i', { class: 'dr-focus-ico', 'aria-hidden': 'true', style: '--dr-glyph:url("/img/core/focus-school-' + x.school.toLowerCase() + '.png")' }),
       el('span', { class: 'dr-tip dr-focus-tip', role: 'tooltip' }, el('b', {}, x.school.toUpperCase()), el('span', { class: 'dr-tip-sub' }, x.ability), el('span', {}, x.what),
         el('span', { class: 'dr-focus-init' }, el('i', { class: 'dr-focus-badge', 'aria-hidden': 'true', style: '--dr-glyph:url("' + glyph + '")' }),
           el('span', {}, el('b', {}, 'INITIATIVE'), ': complete orders and find pickups to boost your Warframe with ', el('span', { class: 'dr-tip-hot' }, x.bonus + '.'))))));

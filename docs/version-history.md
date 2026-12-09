@@ -1,5 +1,9 @@
 # Version history
 
+## 0.1.31
+- The Perita Rebellion's Focus School bar shows each school's own symbol (Madurai, Vazarin, Naramon, Unairu,
+  Zenurik), as the game does, instead of the mod polarity of the same name.
+
 ## 0.1.30
 - Pantheon notices what you buy from vendors (when reading the game's log is on): what, when, at which shop, and for
   relic packs how many (one card reveal a pack). It is priced from the shop tables, or with the game's own price

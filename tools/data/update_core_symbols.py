@@ -94,6 +94,9 @@ def wiki_files():
         out["arcane-%s.png" % rarity.lower()] = "ArcaneBackground%s.png" % rarity
     out["arcane-rank-on.png"] = "IconArcaneRank(xWhite).png"
     out["arcane-rank-off.png"] = "IconArcaneRankOutline(xWhite).png"
+    # (s59) The Focus schools' own symbols, bare (no frame), as the game's FOCUS SCHOOL bar draws them (not the polarities).
+    for school in ["Madurai", "Vazarin", "Naramon", "Unairu", "Zenurik"]:
+        out["focus-school-%s.png" % school.lower()] = "IconFocusClean%s(xWhite).png" % school
     # A body DE's picture list has no picture for: Sevagoth's Shadow and Sevagoth Prime's (the wiki's thumbnails).
     out["frame-sevagoth-shadow.png"] = "Sevagoth-Shadow_Thumb.png"
     out["frame-sevagoth-prime-shadow.png"] = "SevagothPrime-Shadow_Thumb.png"
