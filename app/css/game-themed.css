@@ -336,3 +336,11 @@ html[data-game-look="theme"] .gc-lines { background: linear-gradient(to bottom r
     linear-gradient(to top right, transparent calc(50% - 1px), color-mix(in srgb, var(--accent) 80%, transparent) 50%, transparent calc(50% + 1px)) 0 0 / 60px 100% repeat-x,
     linear-gradient(color-mix(in srgb, var(--accent) 70%, transparent), color-mix(in srgb, var(--accent) 70%, transparent)) 0 4px / 100% 1px no-repeat,
     linear-gradient(color-mix(in srgb, var(--accent) 70%, transparent), color-mix(in srgb, var(--accent) 70%, transparent)) 0 calc(100% - 4px) / 100% 1px no-repeat; }
+/* (s59) The relics screen's filters, saved views and recently added list in the theme's colours. */
+html[data-game-look="theme"] .gsr-btn, html[data-game-look="theme"] .gsr-era-new { background: var(--panel-solid); color: var(--accent-hot); border-color: var(--accent); }
+html[data-game-look="theme"] .gsr-filters, html[data-game-look="theme"] .gsr-batch { background: var(--panel-2); border-color: var(--accent); }
+html[data-game-look="theme"] .gsr-filter, html[data-game-look="theme"] .gsr-batch { color: var(--accent-hot); }
+html[data-game-look="theme"] .gsr-check, html[data-game-look="theme"] .gsr-batch-head, html[data-game-look="theme"] .gsr-chip { color: var(--text); }
+html[data-game-look="theme"] .gsr-chip { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+html[data-game-look="theme"] .gsr-shown, html[data-game-look="theme"] .gsr-hint-small, html[data-game-look="theme"] .gsr-vaulted, html[data-game-look="theme"] .gsr-batch-buys, html[data-game-look="theme"] .gsr-batch-check, html[data-game-look="theme"] .gsr-add-tools { color: var(--text-dim); }
+html[data-game-look="theme"] .gsr-era-new[aria-selected="true"] { background: var(--accent); color: var(--text); }

@@ -1681,6 +1681,27 @@ button.cal-app { cursor: pointer; } button.cal-app:focus-visible { outline: 3px 
 .gsr-sort, .gsr-search { background: #111a26; color: #f5a52a; border: 0; border-bottom: 1px solid #f5a52a; padding: 4px 6px; font: 14px 'Pom Roboto', 'Segoe UI', sans-serif; }
 .gsr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; max-height: 720px; overflow: auto; padding-right: 4px; }
 .gsr-none { color: #c9b98f; }
+.gsr-btn { background: #111a26; color: #f5a52a; border: 1px solid #6b4a1e; padding: 4px 10px; font: 13px 'Pom Roboto', 'Segoe UI', sans-serif; letter-spacing: .4px; cursor: pointer; }
+.gsr-btn:hover, .gsr-btn:focus-visible, .gsr-btn.on { border-color: #f5a52a; outline: none; } .gsr-btn[disabled] { opacity: .45; cursor: default; }
+.gsr-tools-2 { justify-content: flex-start; } .gsr-shown { color: #c9b98f; font-size: 13px; margin-left: auto; }
+.gsr-filters { display: flex; flex-wrap: wrap; gap: 10px 18px; padding: 10px; margin-bottom: 8px; background: rgba(12, 20, 30, .7); border: 1px solid #6b4a1e; }
+.gsr-filter { display: flex; align-items: center; gap: 6px; color: #f5a52a; font-size: 13px; } .gsr-filter > span:first-child { letter-spacing: .4px; }
+.gsr-check { display: inline-flex; align-items: center; gap: 4px; color: #fff; font-size: 13px; } .gsr-hint-small { color: #c9b98f; font-size: 12px; }
+.gsr-num { width: 64px; } .gsr-tools .gsr-search:not(.gsr-num) { min-width: 230px; }
+.gsr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.gsr-chip { background: rgba(253, 53, 1, .14); color: #fff; border: 1px solid #fd3501; border-radius: 12px; padding: 2px 10px; font: 12px 'Pom Roboto', 'Segoe UI', sans-serif; cursor: pointer; }
+.gsr-new { position: absolute; right: 6px; top: 4px; color: #5fd35f; font-size: 11px; font-weight: 700; letter-spacing: .3px; }
+.gsr-vaulted { color: #c9b98f; font-size: 10px; letter-spacing: .5px; }
+.gsr-era-new { width: auto; display: inline-flex; align-items: center; padding: 0 10px; color: #f5a52a; font: 700 12px 'Pom Roboto', 'Segoe UI', sans-serif; letter-spacing: .5px; position: relative; }
+.gsr-era-new[aria-selected="true"] { color: #fff; }
+.gsr-era-dot { margin-left: 6px; background: #5fd35f; color: #08110a; border-radius: 9px; padding: 0 6px; font-size: 11px; }
+.gsr-additions { display: grid; gap: 8px; } .gsr-add-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #c9b98f; font-size: 13px; }
+.gsr-batches { display: grid; gap: 8px; max-height: 720px; overflow: auto; padding-right: 4px; }
+.gsr-batch { background: rgba(12, 20, 30, .7); border: 1px solid transparent; padding: 8px 10px; color: #e8a13c; } .gsr-batch.unseen { border-color: #5fd35f; }
+.gsr-batch-head { color: #fff; font-size: 14px; } .gsr-batch-new { margin-left: 8px; color: #5fd35f; font-weight: 700; font-size: 12px; }
+.gsr-batch-buys, .gsr-batch-check { font-size: 13px; color: #c9b98f; margin-top: 3px; } .gsr-batch-check.ok { color: #5fd35f; }
+.gsr-batch-relics { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; }
+.gsr-batch-relic { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; } .gsr-batch-relic img { width: 28px; height: 28px; object-fit: contain; }
 .gsr-tile { position: relative; display: grid; justify-items: center; gap: 2px; padding: 22px 4px 6px; background: rgba(12, 20, 30, .7); border: 1px solid transparent; color: #e8a13c; cursor: pointer; font: inherit; }
 .gsr-tile:hover, .gsr-tile:focus-visible { border-color: #6b4a1e; outline: none; }
 .gsr-tile.selected { background: rgba(167, 177, 161, .25); border-color: #a7b1a1; }

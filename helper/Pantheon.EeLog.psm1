@@ -113,6 +113,18 @@ $script:EeLineRx = '(?m)^\s*(\d+\.\d+)\s(?:' +
         # (s59, plan 43) The Descendia: one line each time a checkpoint is claimed, "CommitInventoryCheckpointToDB(1, 6, 0)"
         # (the floor claimed, as AlecaFrame's next copy confirmed in DescentRewards' FloorClaimed).
         '|.*?CommitInventoryCheckpointToDB\((?<cpa>\d+), *(?<cpfloor>\d+), *(?<cpc>\d+)\)' +
+        # (s59) Buying from a vendor: the conversation option that opened the shop ("Conversation option selected:
+        # /Lotus/Language/CircleOfHell/BrowseCosmetics"), the shop screen, the item the purchase window shows
+        # ("ThemedDetailedPurchaseDialog.lua: PopulateInfo-><store item>"), the confirmation ("PurchaseInProgress") and
+        # the game's purchased screen ("Created /Lotus/Interface/PurchaseCelebration.swf"). Seen 2026-12-09; read after the loop.
+        '|.*?Conversation option selected: (?<conv>/Lotus/Language/[A-Za-z0-9_/]+)' +
+        '|.*?Created /Lotus/Interface/(?<vscreen>[A-Za-z]*Vendor)\.swf' +
+        '|.*?PurchaseDialog\.lua: PopulateInfo->(?<pitem>/Lotus/StoreItems/[A-Za-z0-9_/]+)' +
+        '|.*?Dialog::CreateOkCancel\(description=Purchase (?<pask>[^\r\n?]{1,80}?) for (?<pcur>[^\r\n?]{1,40}?) x (?<pamt>[0-9,]{1,9})\?' +
+        '|.*?description=/Lotus/Language/Menu/(?<pprog>PurchaseInProgress)' +
+        '|.*?Created /Lotus/Interface/(?<pdone>PurchaseCelebration|DialogWithCards)\.swf' +
+        # the shop's list loading names the shop: "Resloader 0x... (/Lotus/Syndicates/SteelMeridianManifest) starting"
+        '|.*?Resloader 0x[0-9A-Fa-f]+ \((?<vman>/Lotus/(?:Syndicates/[A-Za-z0-9_]+Manifest|Types/Game/VendorManifests/[A-Za-z0-9_/]+))\) starting' +
         ')'
 
 function ConvertFrom-PantheonEeValue {
@@ -492,6 +504,7 @@ function ConvertFrom-PantheonEeLog {
         }
         if ($m.Groups['inv'].Success) { [void]$refreshes.Add($t); continue }
         if ($m.Groups['cpfloor'].Success) { continue }   # (s59) the Descendia's checkpoints are read after the loop
+        if ($m.Groups['conv'].Success -or $m.Groups['vman'].Success -or $m.Groups['vscreen'].Success -or $m.Groups['pitem'].Success -or $m.Groups['pask'].Success -or $m.Groups['pprog'].Success -or $m.Groups['pdone'].Success) { continue }   # (s59) purchases: after the loop
         # (s58, plan 40 phase 4) The Arbitration's bonus gear: the boosts line written just before the
         # "EliteAlertMission at" line (written on login and on each return to the orbiter or a hub).
         if ($m.Groups['arbsuit'].Success) {
@@ -675,13 +688,52 @@ function ConvertFrom-PantheonEeLog {
             steelPath = $(if ($run) { [bool]$run['steelPath'] } else { $null }) })
     }
 
+    # (s59) Purchases from vendors. Two purchase windows are seen (2026-12-09):
+    #  - the shop window names the store item ("ThemedDetailedPurchaseDialog.lua: PopulateInfo-><store item>"); the
+    #    count and the price are not in the log (the price is looked up in the shop table);
+    #  - a plain question names the item, the price and its currency ("Dialog::CreateOkCancel(description=Purchase <item>
+    #    for <currency> x <amount>?", as Eleanor's Coda weapons): kept as name, priceCurrency, priceAmount.
+    # Either is confirmed ("PurchaseInProgress") and followed by the game's purchased screen, or for packs by their card
+    # reveals (DialogWithCards), one screen a pack (checked against the packs bought, 2026-12-09): outcome 'done', and
+    # `count` is the number of card screens (1 otherwise). Confirmed but never followed by it (the next window opened,
+    # or the log ended): 'unconfirmed' (a failed purchase is not seen in the log yet [?]). A window closed without
+    # confirming is no purchase. The vendor (`via`) is whichever came last before it: a conversation option (a game
+    # path, as /Lotus/Language/CircleOfHell/BrowseCosmetics) or a shop's list loading (/Lotus/Syndicates/<X>Manifest).
+    $purchases = New-Object System.Collections.ArrayList
+    $pRx = '(?m)^\s*(\d+\.\d+)[^\r\n]*?(?:Conversation option selected: (?<conv>/Lotus/Language/[A-Za-z0-9_/]+)|Created /Lotus/Interface/(?<vscreen>[A-Za-z]*Vendor)\.swf|PurchaseDialog\.lua: PopulateInfo->(?<pitem>/Lotus/StoreItems/[A-Za-z0-9_/]+)|Dialog::CreateOkCancel\(description=Purchase (?<pask>[^\r\n?]{1,80}?) for (?<pcur>[^\r\n?]{1,40}?) x (?<pamt>[0-9,]{1,9})\?|description=/Lotus/Language/Menu/(?<pprog>PurchaseInProgress)|Created /Lotus/Interface/(?<pdone>PurchaseCelebration|DialogWithCards)\.swf|Resloader 0x[0-9A-Fa-f]+ \((?<vman>/Lotus/(?:Syndicates/[A-Za-z0-9_]+Manifest|Types/Game/VendorManifests/[A-Za-z0-9_/]+))\) starting)'
+    $conv = $null; $screen = $null; $open = $null; $cards = $null
+    $close = { param($o, [string]$How) $o.outcome = $How; [void]$purchases.Add($o) }
+    foreach ($m in [regex]::Matches($Text, $pRx)) {
+        $pt = & $at $m.Groups[1].Value
+        if ($m.Groups['conv'].Success) { $conv = [string]$m.Groups['conv'].Value; $cards = $null; continue }
+        if ($m.Groups['vman'].Success) { $conv = [string]$m.Groups['vman'].Value; $cards = $null; continue }
+        if ($m.Groups['vscreen'].Success) { $screen = [string]$m.Groups['vscreen'].Value; continue }
+        if ($m.Groups['pitem'].Success -or $m.Groups['pask'].Success) {
+            $cards = $null
+            if ($open -and $open.confirmedAt) { & $close $open 'unconfirmed' }
+            $open = [ordered]@{ at = $pt; item = $null; name = $null; priceCurrency = $null; priceAmount = $null; count = 1; via = $conv; screen = $screen; confirmedAt = $null; outcome = $null }
+            if ($m.Groups['pitem'].Success) { $open.item = [string]$m.Groups['pitem'].Value }
+            else { $open.name = $m.Groups['pask'].Value.Trim(); $open.priceCurrency = $m.Groups['pcur'].Value.Trim(); $open.priceAmount = [long]($m.Groups['pamt'].Value -replace ',', '') }
+            continue
+        }
+        if ($m.Groups['pprog'].Success) { if ($open -and -not $open.confirmedAt) { $open.confirmedAt = $pt }; continue }
+        if ($m.Groups['pdone'].Success) {
+            if ($open -and $open.confirmedAt) {
+                $open.at = $pt; & $close $open 'done'
+                $cards = $(if ($m.Groups['pdone'].Value -eq 'DialogWithCards') { $open } else { $null }); $open = $null
+            }
+            elseif ($cards -and $m.Groups['pdone'].Value -eq 'DialogWithCards') { $cards.count = [int]$cards.count + 1 }
+        }
+    }
+    if ($open -and $open.confirmedAt) { & $close $open 'unconfirmed' }
+
     return [pscustomobject]@{ startedAt = $startMs; endedAt = $lastT; build = $build; displayName = $who; inventoryRefreshes = @($refreshes); activities = @($activities); missions = @($missions); trades = @($trades)
         parserVersion = $script:EeParserVersion; checks = $checkSummary; arbitration = $arbitration
         conquests = @(ConvertFrom-PantheonEeConquests -Text $Text -StartMs $startMs)
-        checkpoints = @($checkpoints) }
+        checkpoints = @($checkpoints); purchases = @($purchases) }
 }
 
-$script:EeParserVersion = 8          # 8 (s59, plan 43): the Descendia's checkpoints; 7 (s58): the Archimedea setup (conquests); 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
+$script:EeParserVersion = 10         # 10 (s59): pack counts and the priced purchase question; 9 (s59): purchases from vendors; 8 (s59, plan 43): the Descendia's checkpoints; 7 (s58): the Archimedea setup (conquests); 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
 $script:EeResultsGraceMs = 180000   # results written up to 3 minutes after leaving a mission still belong to it
 $script:EeMissionKinds = @('mission', 'open world', 'railjack', 'duviri', 'quest')
 $script:EeHubLevelRx = '/Hub/|HUB|Hub\.level|LabHub|(?i)/[A-Za-z]*Hub/'
@@ -883,6 +935,14 @@ function Get-PantheonEeEvidence {
         elseif ($g['arbsuit'].Success) { $line = "$s Script [Info]: Background.lua: EliteAlert: generated boosts for player: suitType=$($g['arbsuit'].Value) wepTypes=$($g['arbweps'].Value)" }
         elseif ($g['arbnode'].Success) { $line = "$s Script [Info]: Background.lua: EliteAlertMission at $($g['arbnode'].Value) ($($g['arbname'].Value))" }
         elseif ($g['cpfloor'].Success) { $line = "$s Sys [Info]: CommitInventoryCheckpointToDB($($g['cpa'].Value), $($g['cpfloor'].Value), $($g['cpc'].Value))" }
+        # (s59) purchases: game paths only
+        elseif ($g['conv'].Success) { $line = "$s Script [Info]: Conversation.lua: Conversation option selected: $($g['conv'].Value)" }
+        elseif ($g['vscreen'].Success) { $line = "$s Sys [Info]: Created /Lotus/Interface/$($g['vscreen'].Value).swf" }
+        elseif ($g['pitem'].Success) { $line = "$s Script [Info]: ThemedDetailedPurchaseDialog.lua: PopulateInfo->$($g['pitem'].Value)" }
+        elseif ($g['pask'].Success) { $line = "$s Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Purchase $($g['pask'].Value) for $($g['pcur'].Value) x $($g['pamt'].Value)?, title= leftItem=/Menu/Confirm_Item_Yes, rightItem=/Menu/Confirm_Item_No)" }
+        elseif ($g['pprog'].Success) { $line = "$s Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=/Lotus/Language/Menu/PurchaseInProgress, title= leftItem=nil, rightItem=nil)" }
+        elseif ($g['pdone'].Success) { $line = "$s Sys [Info]: Created /Lotus/Interface/$($g['pdone'].Value).swf" }
+        elseif ($g['vman'].Success) { $line = "$s Sys [Info]: Resloader 0x0 ($($g['vman'].Value)) starting" }
         if ($line) { [void]$sb.Append($line).Append("`n") }
     }
     # (s58) The Archimedea setup, rebuilt from what was read: no player name, no seed.
@@ -949,7 +1009,8 @@ function Save-PantheonEeSession {
         parserVersion = (Get-PantheonEeField $Session 'parserVersion'); checks = (Get-PantheonEeField $Session 'checks')
         arbitration = (Get-PantheonEeField $Session 'arbitration')   # s58 (plan 40 phase 4): the Arbitration's bonus gear
         conquests = @(Get-PantheonEeField $Session 'conquests' | Where-Object { $_ })   # s58: the week's Archimedea setup
-        checkpoints = @(Get-PantheonEeField $Session 'checkpoints' | Where-Object { $_ }) }   # s59 (plan 43): the Descendia's checkpoints
+        checkpoints = @(Get-PantheonEeField $Session 'checkpoints' | Where-Object { $_ })   # s59 (plan 43): the Descendia's checkpoints
+        purchases = @(Get-PantheonEeField $Session 'purchases' | Where-Object { $_ }) }   # s59: purchases from vendors
     # ConvertTo-Json, not the .NET serializer: pipeline output here is wrapped in PSObject, which that one cannot write.
     Write-PantheonJsonFile -Path (Join-Path $dir ([string]$Session.startedAt + '.json')) -Json ($record | ConvertTo-Json -Depth 8 -Compress)
     $evDir = Get-PantheonEeEvidenceDir -Settings $Settings

@@ -180,8 +180,25 @@ function Get-PantheonAccountBaseline {
                     if ([long]$cpAt -gt $last) { $last = [long]$cpAt }
                 }
             }
+            # (s59) purchases from vendors after the copy, each once (the same item at the same time in two sessions).
+            $bought = [ordered]@{}
+            foreach ($s in $eeSessions) {
+                foreach ($p in @(& $F $s 'purchases' | Where-Object { $_ })) {
+                    $pAt = & $F $p 'at'; $pItem = [string](& $F $p 'item'); $pName = [string](& $F $p 'name')
+                    if ($null -eq $pAt -or [long]$pAt -le $inventoryAt) { continue }
+                    if ($pItem -notmatch '^/Lotus/StoreItems/[A-Za-z0-9_/]+$') { $pItem = $null }
+                    if (-not $pItem -and -not $pName) { continue }
+                    $k = [string]$pAt + '|' + $(if ($pItem) { $pItem } else { $pName })
+                    $pCount = & $F $p 'count'; $pAmt = & $F $p 'priceAmount'
+                    if (-not $bought.Contains($k)) { $bought[$k] = [ordered]@{ at = [long]$pAt; item = $pItem; name = $(if ($pName) { $pName } else { $null })
+                        priceCurrency = (& $F $p 'priceCurrency'); priceAmount = $(if ($null -ne $pAmt) { [long]$pAmt } else { $null })
+                        count = $(if ($pCount) { [int]$pCount } else { 1 }); via = (& $F $p 'via'); outcome = (& $F $p 'outcome') } }
+                    if ([long]$pAt -gt $last) { $last = [long]$pAt }
+                }
+            }
             $eelogSince = [ordered]@{ since = $inventoryAt; lastAt = $last; missions = $seen.Count; won = $won; xp = $xp
-                sorties = @($sorties.Keys | ForEach-Object { [ordered]@{ id = $_; at = $sorties[$_] } }); periodic = @($periodic); descent = @($floors.Values) }
+                sorties = @($sorties.Keys | ForEach-Object { [ordered]@{ id = $_; at = $sorties[$_] } }); periodic = @($periodic); descent = @($floors.Values)
+                purchases = @($bought.Values) }
         }
         $eeAt = [long](($eeSessions | ForEach-Object { [long]$_.readAt } | Measure-Object -Maximum).Maximum)
         $eeProvides = @('sessions')

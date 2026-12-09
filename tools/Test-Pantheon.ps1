@@ -1913,6 +1913,42 @@ try {
         $c.Count -eq 3 -and $null -eq $c[0].steelPath -and $c[1].floor -eq 3 -and $c[1].steelPath -eq $true -and $c[2].floor -eq 6 -and $c[2].at -eq ($cp0 + 600000) -and $c[2].a -eq 1 -and
             $r.Count -eq 3 -and $r[2].floor -eq 6 -and $r[2].steelPath -eq $true -and @($cpS.activities | Where-Object { $_.kind -eq 'mission' }).Count -eq 1
     }
+    # (s59) Purchases from vendors: the item a purchase window showed, confirmed and followed by the purchased screen
+    # (or a pack's card reveal); a window closed unconfirmed is no purchase; one confirmed and never finished is
+    # 'unconfirmed'; the vendor is the last conversation option or shop list before it; the extract keeps them.
+    $buyLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "10.000 Script [Info]: Conversation.lua: Conversation option selected: /Lotus/Language/CircleOfHell/BrowseCosmetics`n" +
+        "10.100 Sys [Info]: Created /Lotus/Interface/GenericVendor.swf`n" +
+        "20.000 Script [Info]: ThemedDetailedPurchaseDialog.lua: PopulateInfo->/Lotus/StoreItems/Types/Items/Test/TestArena`n" +
+        "21.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=/Lotus/Language/Menu/PurchaseInProgress, title= leftItem=nil, rightItem=nil)`n" +
+        "21.200 Sys [Info]: Created /Lotus/Interface/PurchaseCelebration.swf`n" +
+        "30.000 Script [Info]: ThemedDetailedPurchaseDialog.lua: PopulateInfo->/Lotus/StoreItems/Upgrades/Mods/Test/LookedAtMod`n" +
+        "40.000 Sys [Info]: Resloader 0x00000264CF2B7F00 (/Lotus/Syndicates/RedVeilManifest) starting`n" +
+        "41.000 Script [Info]: ThemedDetailedPurchaseDialog.lua: PopulateInfo->/Lotus/StoreItems/Types/BoosterPacks/RandomSyndicateProjectionPack`n" +
+        "42.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=/Lotus/Language/Menu/PurchaseInProgress, title= leftItem=nil, rightItem=nil)`n" +
+        "42.300 Sys [Info]: Created /Lotus/Interface/DialogWithCards.swf`n" +
+        "43.000 Script [Info]: DialogWithCards.lua: Dialog::SendResult(Yes)`n" +
+        "43.100 Sys [Info]: Created /Lotus/Interface/DialogWithCards.swf`n" +
+        "44.000 Script [Info]: DialogWithCards.lua: Dialog::SendResult(Yes)`n" +
+        "44.100 Sys [Info]: Created /Lotus/Interface/DialogWithCards.swf`n" +
+        "45.000 Script [Info]: Conversation.lua: Conversation option selected: /Lotus/Language/1999/TestViewWeapons`n" +
+        "46.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Purchase Test Blade for Live Heartcell x 10?, title= leftItem=/Menu/Confirm_Item_Yes, rightItem=/Menu/Confirm_Item_No)`n" +
+        "47.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=/Lotus/Language/Menu/PurchaseInProgress, title= leftItem=nil, rightItem=nil)`n" +
+        "47.200 Sys [Info]: Created /Lotus/Interface/PurchaseCelebration.swf`n" +
+        "50.000 Script [Info]: ThemedDetailedPurchaseDialog.lua: PopulateInfo->/Lotus/StoreItems/Types/Items/Test/NeverFinished`n" +
+        "51.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=/Lotus/Language/Menu/PurchaseInProgress, title= leftItem=nil, rightItem=nil)`n"
+    $buyS = ConvertFrom-PantheonEeLog -Text $buyLog
+    $buyR = ConvertFrom-PantheonEeLog -Text (Get-PantheonEeEvidence -Text $buyLog)
+    Test-Check 'EE.log (s59): purchases from vendors: finished, packs counted by their card reveals, a priced purchase question, unconfirmed; a window closed without buying is none; the extract keeps them' {
+        $b = @($buyS.purchases); $r = @($buyR.purchases)
+        $q = @($b | Where-Object { $_.name -eq 'Test Blade' }); $rq = @($r | Where-Object { $_.name -eq 'Test Blade' })
+        $b.Count -eq 4 -and $b[0].count -eq 1 -and $b[1].count -eq 3 -and $r[1].count -eq 3 -and
+            $q.Count -eq 1 -and $q[0].priceAmount -eq 10 -and $q[0].priceCurrency -eq 'Live Heartcell' -and $q[0].via -eq '/Lotus/Language/1999/TestViewWeapons' -and $q[0].outcome -eq 'done' -and $q[0].item -eq $null -and
+            $rq.Count -eq 1 -and $rq[0].priceAmount -eq 10 -and
+            $b[3].item -match 'NeverFinished$' -and $b[3].outcome -eq 'unconfirmed' -and $r.Count -eq 4 -and $b[0].item -eq '/Lotus/StoreItems/Types/Items/Test/TestArena' -and $b[0].outcome -eq 'done' -and $b[0].via -eq '/Lotus/Language/CircleOfHell/BrowseCosmetics' -and $b[0].at -eq ($cp0 + 21200) -and
+            $b[1].item -match 'RandomSyndicateProjectionPack$' -and $b[1].outcome -eq 'done' -and $b[1].via -eq '/Lotus/Syndicates/RedVeilManifest' -and
+            -not ($b | Where-Object { $_.item -match 'LookedAtMod' }) -and $r[1].via -eq '/Lotus/Syndicates/RedVeilManifest' -and $r[3].outcome -eq 'unconfirmed'
+    }
     # (s59, plan 43) The merge lays what the log saw after the copy over it: only after the copy's time; a mission saved
     # in two sessions once; sorties, periodic missions and checkpoints with their times. The profile's display name has a
     # platform symbol EE.log does not write: the sessions still belong to the account.
@@ -1930,11 +1966,14 @@ try {
     $pSortie = & $pAct ($pT + 100000) 'SolNode2' 'succeeded' @{ sortieId = ('SolNode2_' + 'b' * 24) } @(@{ slot = 'SUIT_SLOT'; itemId = ('c' * 24); xp = 1000 })
     $pIncur = & $pAct ($pT + 300000) 'SolNode3' 'succeeded' @{ periodicMissionTag = 'HardDaily4'; periodicMissionCooldown = 86400 } @(@{ slot = 'SUIT_SLOT'; itemId = ('c' * 24); xp = 500 })
     $pLost = & $pAct ($pT + 500000) 'SolNode4' 'failed' @{ periodicMissionTag = 'HardDaily5'; periodicMissionCooldown = 86400 } @()
-    $pSess = { param([long]$Start, $Acts, $Cps) [pscustomobject]@{ startedAt = $Start; endedAt = $Start + 900000; build = 'x'; displayName = 'PlanFortyThree'; inventoryRefreshes = @(); activities = @($Acts); missions = @($Acts); trades = @(); parserVersion = 8; checks = $null; arbitration = $null; conquests = @(); checkpoints = @($Cps) } }
+    $pSess = { param([long]$Start, $Acts, $Cps, $Buys) [pscustomobject]@{ startedAt = $Start; endedAt = $Start + 900000; build = 'x'; displayName = 'PlanFortyThree'; inventoryRefreshes = @(); activities = @($Acts); missions = @($Acts); trades = @(); parserVersion = 8; checks = $null; arbitration = $null; conquests = @(); checkpoints = @($Cps); purchases = @($Buys) } }
+    $pBuys = @([ordered]@{ at = $pT - 500; item = '/Lotus/StoreItems/Types/Items/Test/BeforeCopy'; via = $null; screen = $null; confirmedAt = $pT - 600; outcome = 'done' },
+        [ordered]@{ at = $pT + 150000; item = '/Lotus/StoreItems/Types/Items/Test/AfterCopy'; via = '/Lotus/Syndicates/RedVeilManifest'; screen = 'GenericVendor'; confirmedAt = $pT + 149000; outcome = 'done'; count = 6 },
+        [ordered]@{ at = $pT + 160000; item = $null; name = 'Test Blade'; priceCurrency = 'Live Heartcell'; priceAmount = 10; count = 1; via = $null; screen = $null; confirmedAt = $pT + 159000; outcome = 'done' })
     $pCps = @([ordered]@{ at = $pT - 1000; floor = 9; a = 1; c = 0; steelPath = $true }, [ordered]@{ at = $pT + 200000; floor = 4; a = 1; c = 0; steelPath = $true }, [ordered]@{ at = $pT + 250000; floor = 2; a = 0; c = 0; steelPath = $false })
     $pSessDir = Join-Path $env:PANTHEON_HOME 'eelog\sessions'
     New-Item -ItemType Directory -Path $pSessDir -Force | Out-Null
-    foreach ($ps in @((& $pSess ($pT - 700000) @($pBefore, $pSortie, $pIncur, $pLost) $pCps), (& $pSess ($pT + 50000) @($pSortie) @()))) {
+    foreach ($ps in @((& $pSess ($pT - 700000) @($pBefore, $pSortie, $pIncur, $pLost) $pCps $pBuys), (& $pSess ($pT + 50000) @($pSortie) @() @($pBuys[1])))) {
         $ps | Add-Member -NotePropertyName source -NotePropertyValue 'eelog'; $ps | Add-Member -NotePropertyName readAt -NotePropertyValue ($pT + 900000)
         [IO.File]::WriteAllText((Join-Path $pSessDir ([string]$ps.startedAt + '.json')), ($ps | ConvertTo-Json -Depth 8 -Compress), $u8nb)
     }
@@ -1950,6 +1989,10 @@ try {
     }
     [IO.File]::WriteAllText((Join-Path $pdir 'meta.json'), (@{ key = $pkey; source = 'aleca'; importedAt = $pT + 999000; sourceTime = $pT + 990000 } | ConvertTo-Json), $u8nb)
     $pB2 = Get-PantheonAccountBaseline -Settings $mset -Key $pkey
+    Test-Check 'merge (s59): purchases after the copy only, each once though saved in two sessions, with the shop the log named' {
+        $pp = @($pE.purchases); $pp.Count -eq 2 -and $pp[0].item -eq '/Lotus/StoreItems/Types/Items/Test/AfterCopy' -and $pp[0].via -eq '/Lotus/Syndicates/RedVeilManifest' -and $pp[0].outcome -eq 'done' -and $pp[0].count -eq 6 -and
+            $pp[1].name -eq 'Test Blade' -and $pp[1].priceAmount -eq 10 -and $pp[1].priceCurrency -eq 'Live Heartcell' -and $pp[1].count -eq 1
+    }
     Test-Check 'merge (plan 43): a newer copy takes over: nothing the log saw before it is laid over again' {
         $pB2.eelogSince.missions -eq 0 -and $pB2.eelogSince.xp.Count -eq 0 -and @($pB2.eelogSince.descent).Count -eq 0 -and @($pB2.eelogSince.sorties).Count -eq 0
     }

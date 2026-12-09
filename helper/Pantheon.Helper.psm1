@@ -43,7 +43,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.Updater.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.29'
+$script:PantheonVersion = '0.1.30'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -1292,6 +1292,8 @@ function Invoke-PantheonApi {
             $kept = $(if ($k) { @(Get-PantheonEeSessionsForAccount -Settings $State.Settings -Key $k -Limit 50) } else { @(Get-PantheonEeSessions -Settings $State.Settings -Limit 50) })
             $sessions = @($kept | Select-Object -First 20)
             $conquests = @($kept | ForEach-Object { if ($_.PSObject.Properties.Name -contains 'conquests') { @($_.conquests) } } | Where-Object { $_ })
+            # (s59) purchases from vendors, from every kept session (the page prices them from the shop table).
+            $purchases = @($kept | ForEach-Object { if ($_.PSObject.Properties.Name -contains 'purchases') { @($_.purchases) } } | Where-Object { $_ })
             Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{
                 setting    = $user.eelog
                 found      = [bool]$State.EeWatch.found
@@ -1299,6 +1301,7 @@ function Invoke-PantheonApi {
                 lastResult = $State.EeWatch.lastResult
                 sessions   = @($sessions)
                 conquests  = @($conquests)
+                purchases  = @($purchases)
             })
         }
         '/api/missions' {

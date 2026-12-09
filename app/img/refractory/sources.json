@@ -1,6 +1,6 @@
 {
   "_licence": "Game art (c) Digital Extremes. Cut out for Pantheon's Dark Refractory screens on 2026-12-08 (session s58); Pantheon is free and non-commercial.",
-  "source": "Warframe, the DARK REFRACTORY screens captured in the game: the two portals of the hub (the Operator who stands between them painted out), the starting-point cards of THE DESCENDIA (The Precipice open; 7, 14 and 21 as the game shows them locked, chains and seal included) and the three Recall pictures of THE PERITA REBELLION. No account figures, names or currencies are in any picture.",
+  "source": "Warframe, the DARK REFRACTORY screens captured in the game: the two portals of the hub (the Operator who stands between them painted out), the starting-point cards of THE DESCENDIA (The Precipice open; 7, 14 and 21 as the game shows them locked, chains and seal included; Marie's open card, card-7-open.jpg, captured on 2026-12-09) and the three Recall pictures of THE PERITA REBELLION. No account figures, names or currencies are in any picture.",
   "files": {
     "card-1.jpg": {
       "bytes": 34205,
@@ -17,6 +17,10 @@
     "card-7.jpg": {
       "bytes": 22607,
       "sha256": "20b01d1efdaa2238211af69b422e11d891b3c962690ab632ddb1b5af258f4956"
+    },
+    "card-7-open.jpg": {
+      "bytes": 32327,
+      "sha256": "bfd6a66752ab96337dbd7b193391c133e8ea025cdaabd55fad91cc483a432ecc"
     },
     "portal-descendia.jpg": {
       "bytes": 63030,

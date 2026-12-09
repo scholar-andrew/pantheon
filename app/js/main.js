@@ -982,7 +982,7 @@ async function refreshAccounts() {
         const inv = await api('/api/account/file?key=' + meta.key + '&name=inventory.json');
         const laid = PantheonAccount.withEeLog(inv, ee);
         account = PantheonAccount.buildAccount(laid.inv, cat, { guess: guessedName, eelog: ee });
-        accountEeApplied = ee ? Object.assign({ since: ee.since, missions: ee.missions, xpItems: account.arsenal.filter(a => a.xpFromLog > 0).length }, laid.applied) : null;
+        accountEeApplied = ee ? Object.assign({ since: ee.since, missions: ee.missions, xpItems: account.arsenal.filter(a => a.xpFromLog > 0).length, purchases: Array.isArray(ee.purchases) ? ee.purchases : [] }, laid.applied) : null;
         accountInventory = inv;
         accountProblem = '';
         accountHistory = (await api('/api/account/history?key=' + meta.key)).history || [];
@@ -1155,6 +1155,21 @@ function sourcesLine() {
   return el('p', { class: 'dim' }, 'Read from: ' + b.sources.map(s => sourceLabel(s.source) + (s.at ? ' (' + fmtAge(s.at) + ')' : '')).join(' · '));
 }
 function leafName(t) { return String(t).split('/').pop(); }
+// (s59) Purchases the game logged, priced from Ebisu's shop table (read once, when first needed; the page that asked
+// is drawn again when it is in). The game's name for an item, or null when Pantheon only has its id.
+function purchaseShops() {
+  if (typeof ebisuShops === 'undefined' || typeof ebisuLoadShops !== 'function') return null;
+  if (ebisuShops === null) ebisuLoadShops().then(() => { if (current === 'muninn' || current === 'seshat') show(current); });
+  return ebisuShops || null;
+}
+function purchaseName(id) { const n = typeof kairosItemName === 'function' ? kairosItemName(id) : null; return n && String(n).indexOf('/') < 0 ? n : null; }
+function pricedPurchases(list) { return PantheonPurchases.priceAll(list, purchaseShops(), purchaseName); }
+// A priced purchase in words: "2 x Syndicate Relic Pack, 40,000 Red Veil standing" (or "price not known").
+function purchaseText(r) {
+  const p = PantheonPurchases.priceText(r);
+  return (r.count > 1 ? r.count + ' x ' : '') + r.name + (p ? ', ' + p + (r.sure ? '' : " (if it was this shop's)") : r.choices && r.choices.length ? ', one of ' + r.choices.map(c => PantheonPurchases.priceText(Object.assign({}, c, { shopName: c.shopName }))).join(' or ') : ', price not known')
+    + (r.outcome === 'done' ? '' : ' (not seen to finish)');
+}
 // (s59, plan 43) The tooltip of a rank that includes affinity the game logged since AlecaFrame's copy.
 function logTip(a) { return a && a.xpFromLog > 0 ? 'Includes ' + a.xpFromLog.toLocaleString() + " affinity the game logged since AlecaFrame's copy (an estimate until its next copy)" : null; }
 function baselinePanel() {
@@ -1192,8 +1207,10 @@ function baselinePanel() {
     if (ee.sorties) bits.push(ee.sorties + ' Sortie or Archon Hunt mission' + (ee.sorties === 1 ? '' : 's') + ' done');
     if (ee.periodic) bits.push(ee.periodic + ' Steel Path incursion, Maroo, Clem or alert mission' + (ee.periodic === 1 ? '' : 's') + ' done');
     if (ee.xpItems) bits.push('affinity for ' + ee.xpItems + ' item' + (ee.xpItems === 1 ? '' : 's') + ' (an estimate: a Forma since then is not in the log)');
+    // (s59) Purchases from vendors: listed, not counted into the copy (the log has no count and no price).
+    for (const r of pricedPurchases(ee.purchases || []).rows) bits.push('Bought: ' + purchaseText(r));
     parts.push(el('section', { class: 'section' }, el('h2', {}, 'From the game\'s log since the copy'),
-      el('p', { class: 'dim' }, ee.missions ? ee.missions + ' activit' + (ee.missions === 1 ? 'y' : 'ies') + ' logged since AlecaFrame\'s copy of ' + when + '. Laid over the copy until AlecaFrame writes a newer one:' : 'Nothing logged since AlecaFrame\'s copy of ' + when + '.'),
+      el('p', { class: 'dim' }, ee.missions || (ee.purchases && ee.purchases.length) ? ee.missions + ' activit' + (ee.missions === 1 ? 'y' : 'ies') + ' logged since AlecaFrame\'s copy of ' + when + '. Laid over the copy until AlecaFrame writes a newer one:' : 'Nothing logged since AlecaFrame\'s copy of ' + when + '.'),
       bits.length ? el('ul', {}, ...bits.map(t => el('li', {}, t))) : null));
   }
   return parts;

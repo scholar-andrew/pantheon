@@ -294,14 +294,18 @@ function drHideTip() { const box = document.querySelector('.dr-stage .dr-tip'); 
 // A starting point's card: open (the picture, the name, then the switch, DESCEND, the reset, Respawns) or locked
 // (chains held by a red seal, and what unlocks it).
 const DR_CARD_ART = [1, 7, 14, 21];
+// (s59) The open cards captured so far besides The Precipice's (card-<floor>-open.jpg): Marie, cut 2026-12-09.
+const DR_CARD_OPEN = [7];
 function drCard(sp, chosen, t, L, redraw) {
   const s = refractoryState, ry = L.lineY(sp.floor), out = [];
   // (s58) The game's own card pictures (app/img/refractory/card-<floor>.jpg, cut 2026-12-08): The Precipice open, and
   // 7, 14 and 21 as the game shows them locked (the chains and the red seal are in the picture). Where the picture
-  // already holds the name and the chains Pantheon does not draw them again; an open 7, 14 or 21 keeps the drawing.
-  const art = sp.floor === 1 ? sp.open : (DR_CARD_ART.includes(sp.floor) && !sp.open);
+  // already holds the name and the chains Pantheon does not draw them again. (s59) An open 7 uses the game's open card
+  // (card-7-open.jpg); an open 14 or 21 keeps the drawing until its open card is captured.
+  const openPic = sp.open && DR_CARD_OPEN.includes(sp.floor);
+  const art = sp.floor === 1 ? sp.open : openPic || (DR_CARD_ART.includes(sp.floor) && !sp.open);
   const card = el('div', { class: 'dr-card dr-card-' + sp.floor + (sp.open ? '' : ' dr-card-locked') + (chosen ? ' dr-card-chosen' : '') + (art ? ' dr-card-art' : '') },
-    el('span', { class: 'dr-card-pic', 'aria-hidden': 'true', style: art ? 'background-image:url(/img/refractory/card-' + sp.floor + '.jpg)' : null }),
+    el('span', { class: 'dr-card-pic', 'aria-hidden': 'true', style: art ? 'background-image:url(/img/refractory/card-' + sp.floor + (openPic ? '-open' : '') + '.jpg)' : null }),
     drSvg('<svg viewBox="0 0 363 380" width="363" height="380"><path d="M22 4 H341 L359 22 V358 L341 376 H22 L4 358 V22Z" fill="none" stroke="#3e3430" stroke-width="7"/><path d="M22 4 H341 L359 22 V358 L341 376 H22 L4 358 V22Z" fill="none" stroke="#b8aca0" stroke-width="1.6"/><path d="M28 11 H335 L352 28 V352 L335 369 H28 L11 352 V28Z" fill="none" stroke="#7a6a5c" stroke-width="1.2"/>'
       + '<g fill="#4a3e36" stroke="#d8ccbe" stroke-width="1.4"><path d="M10 168 Q12 186 30 190 Q12 194 10 212 Q8 194 -10 190 Q8 186 10 168Z"/><path d="M353 168 Q355 186 373 190 Q355 194 353 212 Q351 194 333 190 Q351 186 353 168Z"/></g></svg>', 'dr-card-frame'),
     el('span', { class: 'dr-card-name' }, el('i', {}), sp.name.toUpperCase(), el('i', {})),

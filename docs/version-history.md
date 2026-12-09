@@ -1,5 +1,21 @@
 # Version history
 
+## 0.1.30
+- Pantheon notices what you buy from vendors (when reading the game's log is on): what, when, at which shop, and for
+  relic packs how many (one card reveal a pack). It is priced from the shop tables, or with the game's own price
+  when the game asks it in words (Eleanor's Coda weapons). Seshat's Income and spending tab lists the purchases with
+  totals per currency, and Muninn lists those since AlecaFrame's last copy. Seen so far at Roathe, the syndicates,
+  Teshin and Eleanor; other vendors may need a look at their log lines (one helper update).
+- The Void Relics screen has a NEW tab: what came in between AlecaFrame's copies, batch by batch, where it came from
+  (vendors, missions, a trade, or mixed, from what the game's log saw then), what was bought, and whether every pack
+  card is accounted for (three a pack, each a relic or Aya). New relics carry a "+n NEW" mark until marked seen.
+- The Void Relics search also finds relics by what they drop. A FILTERS panel adds refinement, vaulted or not (what
+  Varzia sells counts as not vaulted), Prime set, how many owned, recently added (from vendors or missions) and
+  "rewards I still need"; each filter in use is a chip that removes it. New sorts: recently added, rewards still
+  needed, Ducats a run, the rare reward's Ducats, and era. A view (era, search, sort and filters) can be saved under
+  a name.
+- Marie's card on The Descendia shows the game's own open picture of her.
+
 ## 0.1.29
 - Between AlecaFrame's copies, Pantheon now follows the game's own log (when EE.log reading is on): The Descendia's
   checkpoints, Sortie and Archon Hunt missions, Steel Path incursions, Maroo's and Clem's weeklies and elite alerts

@@ -177,6 +177,21 @@ function renderSeshat() {
     }
   }
   tabsOf.flows.push(el('section', { class: 'section' }, ...flowParts));
+  // (s59) What was bought from vendors, as the game's log recorded it (EE.log reading on): the shop and the table's
+  // price; the log has no count (one is assumed) and no price of its own. The kept sessions reach back about 50 starts.
+  const bought = typeof accountPlay !== 'undefined' && accountPlay && Array.isArray(accountPlay.purchases) ? pricedPurchases(accountPlay.purchases) : null;
+  const boughtParts = [el('h2', {}, 'Bought from vendors')];
+  if (!bought) boughtParts.push(el('p', { class: 'dim' }, "Turn on reading the game's log (Settings) and Pantheon lists what you buy from vendors as you buy it."));
+  else if (!bought.rows.length) boughtParts.push(el('p', { class: 'dim' }, 'Nothing bought from a vendor in the game sessions Pantheon has kept.'));
+  else {
+    const when = ms => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    boughtParts.push(el('div', { class: 'table-wrap' }, el('table', { class: 'data', 'data-seshat-bought': String(bought.rows.length) }, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'What'), el('th', {}, 'Where'), el('th', {}, 'Price')),
+      ...bought.rows.map(r => el('tr', {}, el('td', {}, when(r.at)), el('td', {}, r.item ? pic(PantheonPurchases.typeOf(r.item)) : '', ' ', (r.count > 1 ? r.count + ' x ' : '') + r.name + (r.outcome === 'done' ? '' : ' (not seen to finish)')),
+        el('td', {}, r.shopName || '?'), el('td', {}, PantheonPurchases.priceText(r) ? PantheonPurchases.priceText(r) + (r.sure ? '' : ' ?') + (r.fromLog ? " (the game's price)" : '') : r.choices.length ? 'one of ' + r.choices.length + ' prices' : 'not known'))))));
+    if (bought.totals.length) boughtParts.push(el('p', {}, 'In all: ' + bought.totals.map(t => PantheonPurchases.priceText(t)).join(', ') + '.'));
+    boughtParts.push(el('p', { class: 'dim' }, "From the game's log: what was bought, when, and at which shop. A pack's count is its card reveals. The shop window does not say what was paid, so the price is the shop table's (a plain purchase question gives the game's own). AlecaFrame's next copy shows what actually came in and went out."));
+  }
+  tabsOf.flows.push(el('section', { class: 'section', 'data-seshat-purchases': '' }, ...boughtParts));
 
   // ---------- What you could sell (s52) ----------
   const reservedOf = new Map(marks.rows.map(r => [r.id, r.reserved]));
