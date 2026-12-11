@@ -120,8 +120,57 @@ function heimdallActivityCards(a, now, live) {
         + (o.targetHealthFirst && o.targetHealthFirst !== o.targetHealth ? ' (' + Math.round(100 * o.targetHealth / o.targetHealthFirst) + '% of the first)' : '') : null;
     }
     else if (o.mode === 'voidcascade') { value = o.pillars ? o.pillars + ' pillars used' : 'Void Cascade'; }
+    // (s59) The modes of the owner's gauntlet, from objective.detail (Pantheon.Live.psm1, Add-PantheonLiveModeLine).
+    else if (o.mode === 'disruption') {
+      const d = o.detail || {};
+      value = d.round ? 'Round ' + d.round + ': ' + (d.roundDone || 0) + ' of 4 conduits' : 'Disruption';
+      note = d.active && !ended ? 'Conduit running for ' + heimdallSpan(now - d.activeAt) + ': kill the Demolyst before it reaches one' : d.round && (d.roundDone || 0) + (d.roundLost || 0) < 4 && !ended ? 'Find the next key' : null;
+      extra = [(d.done || 0) + ' conduits done in all', d.lost ? d.lost + ' lost' : null, d.demolysts ? d.demolysts + ' Demolysts killed' : null, d.score ? 'score ' + d.score : null].filter(Boolean).join(', ');
+    }
+    else if (o.mode === 'voidflood') {
+      const d = o.detail || {};
+      value = d.meter != null ? 'Corruption ' + Math.round(100 * d.meter / (d.meterMax || 100)) + '%' : 'Void Flood';
+      note = [d.round ? 'Round ' + d.round : null, (d.closed || 0) + ' fractures closed', d.thrax ? 'Thrax ' + d.thrax + (d.thrax === 1 ? ' time' : ' times') : null].filter(Boolean).join(' · ');
+      extra = (d.conditions || []).length ? 'Conditions now: ' + d.conditions.join(', ') : 'No condition now';
+    }
+    else if (o.mode === 'armageddon') {
+      const d = o.detail || {};
+      value = d.attacked && !ended ? 'Exodamper ' + d.attacked + ' under attack' : d.round ? 'Round ' + d.round + ' done' : 'Void Armageddon';
+      note = d.attacked && d.attackedAt && !ended ? 'for ' + heimdallSpan(now - d.attackedAt) : null;
+      extra = d.defended ? 'Attacks held off: ' + d.defended : null;
+    }
+    else if (o.mode === 'mirrordefense') {
+      const d = o.detail || {};
+      value = d.wave ? 'Wave ' + d.wave : 'Mirror Defense';
+      note = [d.targets ? d.targets + ' targets' : null, d.moves ? 'moved ' + d.moves + (d.moves === 1 ? ' time' : ' times') : null, d.rewards ? d.rewards + (d.rewards === 1 ? ' reward' : ' rewards') : null].filter(Boolean).join(' · ') || null;
+      extra = 'Glyph pickups and the targets\' health are on the screen only';
+    }
+    else if (o.mode === 'interception') {
+      const d = o.detail || {};
+      value = d.rounds ? d.rounds + (d.rounds === 1 ? ' round won' : ' rounds won') : 'Interception';
+      note = (d.points || []).length ? 'Points: ' + d.points.join(', ') + '; the enemy took one ' + d.enemyTook + (d.enemyTook === 1 ? ' time' : ' times') : null;
+      extra = 'Your own captures are not in the log';
+    }
+    else if (o.mode === 'alchemy') {
+      const d = o.detail || {};
+      value = (d.crucibles || 0) + (d.crucibles === 1 ? ' crucible' : ' crucibles') + ' completed';
+      note = d.phase === 'mix' && !ended ? 'Mixing' + (d.pressure === 'high' ? ': pressure too high, vent it' : d.pressure ? ': watch the pressure' : '') : d.phase === 'collect' && !ended ? 'Collecting' : null;
+      extra = d.element ? 'Element wanted: ' + d.element : null;
+    }
+    else if (o.mode === 'netracell') {
+      const d = o.detail || {};
+      const steps = { 1: 'Claim the keyglyphs', 2: 'Find the Netracell', 3: 'Eliminations charge the door', 4: 'Destroy the drones', 5: 'Search the Netracell', 6: 'Looted: extract' };
+      const rate = d.power != null && d.powerAt > d.powerFirstAt ? (d.power - d.powerFirst) / (d.powerAt - d.powerFirstAt) : 0;
+      value = d.power != null && d.state >= 3 && d.state <= 4 ? 'Power ' + d.power + ' / ' + (d.powerMax || 200) : steps[d.state || 1];
+      note = [d.state >= 3 && d.state <= 4 ? steps[d.state] : null, rate > 0 && d.power < (d.powerMax || 200) && !ended ? 'about ' + heimdallSpan(((d.powerMax || 200) - d.power) / rate) + ' to go' : null,
+        d.state <= 2 && d.terminals ? d.terminals + ' of 3 search terminals' : null].filter(Boolean).join(' · ') || null;
+      extra = ['Keyglyphs ' + (d.keyglyphs || 0) + ' of 4', (d.burdens || []).length ? 'burdens: ' + d.burdens.join(', ') : null, d.bleeding ? 'bleeding' : null].filter(Boolean).join(' · ');
+    }
     else if (o.mode) { value = o.mode.charAt(0).toUpperCase() + o.mode.slice(1); note = 'Its progress is not in the game\'s log yet'; }
     cards.push(heimdallCard('Objective', value, note, extra,
+      a.focus ? 'Focus from orbs: ' + Number(a.focus).toLocaleString() : null,
+      a.gruzzlings ? a.gruzzlings + (a.gruzzlings === 1 ? ' Gruzzling' : ' Gruzzlings') : null,
+      a.mechReadyAt && !ended ? (a.mechReadyAt > now ? 'Necramech console ready in ' + heimdallSpan(a.mechReadyAt - now) : 'Necramech console ready') : null,
       a.jesters ? a.jesters + ' Jesters in the mission' : null,
       a.bypassKeys || a.bypassUsed ? 'Bypass keys dropped: ' + (a.bypassKeys || 0) + ', used: ' + (a.bypassUsed || 0) : null));
     // The gear that gained XP (written at the mission's end), named from the account when it is loaded.
@@ -138,10 +187,12 @@ function heimdallActivityCards(a, now, live) {
     const bosses = a.bosses || [];
     if (bosses.length) {
       const alive = bosses.filter(b => !b.killedAt);
-      cards.push(heimdallCard('Bosses', alive.length ? alive.map(b => b.name).join(', ') + ' alive' : bosses.length + ' killed',
+      const gone = bosses.filter(b => b.escaped).length;
+      cards.push(heimdallCard('Bosses', alive.length ? alive.map(b => b.name).join(', ') + ' alive' : (bosses.length - gone) + ' killed' + (gone ? ', ' + gone + ' got away' : ''),
         ...bosses.map(b => {
-          const r = typeof PantheonLiveBosses !== 'undefined' && typeof wiki !== 'undefined' && wiki ? PantheonLiveBosses.bossRate(wiki.enemies, b, a.steelPath) : null;
-          return b.name + (b.level ? ' (level ' + b.level + ')' : '') + ': ' + (b.killedAt ? 'killed in ' + heimdallSpan(b.killedAt - b.spawnedAt) : 'spawned ' + heimdallClock(b.spawnedAt))
+          // A boss that got away (an Acolyte not killed in time) has no kill rate.
+          const r = !b.escaped && typeof PantheonLiveBosses !== 'undefined' && typeof wiki !== 'undefined' && wiki ? PantheonLiveBosses.bossRate(wiki.enemies, b, a.steelPath) : null;
+          return b.name + (b.level ? ' (level ' + b.level + ')' : '') + ': ' + (b.killedAt ? (b.escaped ? 'got away after ' : 'killed in ') + heimdallSpan(b.killedAt - b.spawnedAt) : 'spawned ' + heimdallClock(b.spawnedAt))
             + (r ? ' · ' + heimdallBig(r.pool) + ' health and shields, ' + heimdallBig(r.perSecond) + ' a second' : '')
             + heimdallBarLine(b, r);
         }),

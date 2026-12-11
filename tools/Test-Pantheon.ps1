@@ -2882,6 +2882,104 @@ info={
         @($tv.purchases).Count -eq 1 -and $tv.purchases[0].outcome -eq 'done' -and $tv.purchases[0].via -eq '/Lotus/Language/CircleOfHell/BrowseCosmetics' -and
         $tEv.Count -eq 2 -and $tEv[0] -eq 'Trade done: gave Vitus Essence x2; got 45 platinum' -and $tEv[1] -eq 'Bought Test Arena' -and
         -not (($tv | ConvertTo-Json -Depth 8) -match 'Trader') }
+    # --- (s59) Each mode's progress, in the lines the owner's gauntlet logged (2026-12-10) ---
+    $mode = { param([string]$mt, [string[]]$body)
+        $s = New-PantheonLiveState -Path 'none'
+        Add-PantheonLiveLines -Live $s -Lines (@('0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]', '20.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: TEST', "21.000 Sys [Info]: SyncAutoPopulatedConsumables for mission $mt with location TestNode") + $body)
+        $v = Get-PantheonLiveView -Live $s
+        return @{ a = $v.activity; d = $v.activity.objective.detail; ev = @($v.events | ForEach-Object { $_.text }); notify = @($v.events | Where-Object { $_.notify } | ForEach-Object { $_.text }) } }
+    $ds = & $mode 'MT_ARTIFACT' @(
+        '30.000 Script [Info]: SentientArtifactMission.lua: Disruption: State change: ARTIFACT_ROUND'
+        '40.000 Script [Info]: SentientArtifactMission.lua: Disruption: Starting defense for artifact 1'
+        '50.000 Script [Info]: SentientArtifactMission.lua: Disruption: Boss Killed for artifact 1'
+        '50.001 Script [Info]: SentientArtifactMission.lua: Disruption: Completed defense for artifact 1'
+        '60.000 Script [Info]: SentientArtifactMission.lua: Disruption: Starting defense for artifact 2'
+        '70.000 Script [Info]: SentientArtifactMission.lua: Disruption: Demolyst reached conduit 3!'
+        '70.006 Script [Info]: SentientArtifactMission.lua: Disruption: Failed defense for artifact 2'
+        '80.000 Script [Info]: SentientArtifactMission.lua: Disruption: State change: ARTIFACT_ROUND_DONE'
+        '80.000 Script [Info]: SentientArtifactMission.lua: Disruption: Total score is 747')
+    Test-Check 'Live modes (s59): Disruption: rounds, conduits done and lost, Demolysts, the score; a Demolyst reaching a conduit and a lost conduit are alerts' {
+        $ds.a.objective.mode -eq 'disruption' -and $ds.d.round -eq 1 -and $ds.d.roundDone -eq 1 -and $ds.d.lost -eq 1 -and $ds.d.demolysts -eq 1 -and $ds.d.score -eq 747 -and
+        ($ds.notify -contains 'A Demolyst reached conduit 3') -and ($ds.notify -contains 'Conduit lost') -and ($ds.ev -contains 'Round 1 done: 1 of 4 conduits') }
+    $vf = & $mode 'MT_CORRUPTION' @(
+        '30.000 Script [Info]: ZarimanCorruptionMission.lua: |     Report Event: New round'
+        '30.000 Script [Info]: ZarimanCorruptionMission.lua: |     Corruption Meter: 0% of 200'
+        '30.001 Script [Info]: ZarimanCorruptionMission.lua: New void fracture spawned with id 1'
+        '40.000 Script [Info]: ZarimanCorruptionMission.lua: Void fracture closed, new closed count is 1'
+        '41.000 Script [Info]: ZarimanCorruptionMission.lua: |     Corruption Meter: 46.5% of 184'
+        '50.000 Script [Info]: ZarimanCorruptionMission.lua: Debuff level increased to level 1, added debuff /Lotus/Language/Zariman/CorruptionMissionDebuffChaos'
+        '51.000 Script [Info]: ZarimanCorruptionMission.lua: Debuff level increased to level 2, added debuff /Lotus/Language/Zariman/CorruptionMissionDebuffRiotMoas'
+        '52.000 Script [Info]: ZarimanCorruptionMission.lua: Debuff level decreased to level 1, removed debuff /Lotus/Language/Zariman/CorruptionMissionDebuffRiotMoas'
+        '60.000 Script [Info]: ZarimanCorruptionMission.lua: New State: End of round'
+        '60.100 Script [Info]: ZarimanCorruptionMission.lua: Spawned wraith squad member 1')
+    Test-Check 'Live modes (s59): Void Flood: fractures closed, the corruption meter, conditions by their screen names (added and removed), the Thrax' {
+        $vf.a.objective.mode -eq 'voidflood' -and $vf.d.closed -eq 1 -and $vf.d.meter -eq 46.5 -and $vf.d.meterMax -eq 184 -and (@($vf.d.conditions) -join ',') -eq 'Chaotic Vitoplast' -and
+        ($vf.notify -contains 'Condition added: Riot Moas') -and ($vf.ev -contains 'Condition removed: Riot Moas') -and $vf.d.thrax -eq 1 -and ($vf.notify -contains 'Thrax spawned') }
+    $va = & $mode 'MT_ARMAGEDDON' @(
+        '30.000 Script [Info]: DynamicAssassinateEndless.lua: Active branch is Alpha, target is Barracks2240'
+        '40.000 Script [Info]: DynamicAssassinateEndless.lua: Clearing target Barracks2240 in  branch Alpha'
+        '45.000 Script [Info]: DynamicAssassinateEndless.lua: Active branch is Beta, target is Barracks2241'
+        '50.000 Script [Info]: DynamicAssassinateEndless.lua: Angel branch: Beta'
+        '50.300 Script [Info]: DynamicAssassinateEndless.lua: All angels were spawned'
+        '70.000 Script [Info]: VoidAngel.lua: Ethereal Angel destroyed, removing Angel buff'
+        '90.000 Script [Info]: DynamicAssassinateEndless.lua: Killed all the angels'
+        '90.000 Script [Info]: DynamicAssassinateEndless.lua: Gave reward tier 1 after Round 1')
+    Test-Check 'Live modes (s59): Void Armageddon: the exodamper under attack and held, the Void Angel as a boss (spawn, kill), the round''s reward (not taken by Survival''s reward line)' {
+        $va.a.objective.mode -eq 'armageddon' -and $va.d.attacked -eq 'B' -and $va.d.defended -eq 1 -and $va.d.round -eq 1 -and ($va.notify -contains 'Exodamper A is under attack') -and
+        @($va.a.bosses).Count -eq 1 -and $va.a.bosses[0].name -eq 'Void Angel' -and ($va.a.bosses[0].killedAt - $va.a.bosses[0].spawnedAt) -eq 39700 -and ($va.ev -contains 'Round 1 done: reward 1') }
+    $mi = & $mode 'MT_DEFENSE' @(
+        '30.000 Script [Info]: LoopDefend.lua: SetupDefenseTargetsInformation - Done, there are 2 targets'
+        '40.000 Script [Info]: LoopDefend.lua: Loop Defense wave: 1'
+        '40.001 Script [Info]: LoopDefend.lua: Loop Defense wave: 1'
+        '60.000 Script [Info]: LoopDefend.lua: move to next finished'
+        '60.001 Script [Info]: LoopDefend.lua: Loop Defense wave: 2'
+        '90.000 Script [Info]: LoopDefend.lua: Mission continue. Waiting for stalkers...')
+    $ic = & $mode 'MT_TERRITORY' @(
+        '30.000 Script [Info]: TerritoryMission.lua: Charlie has is now under Enemy control'
+        '31.000 Script [Info]: TerritoryMission.lua: Alpha has is now under Enemy control'
+        '40.000 Script [Info]: TerritoryMission.lua: Charlie has is now under Enemy control'
+        '90.000 Script [Info]: TerritoryMission.lua: Players won - rewarding items')
+    Test-Check 'Live modes (s59): Mirror Defense: waves once each, the targets moving, rewards; Interception: the points the enemy took, rounds won' {
+        $mi.a.objective.mode -eq 'mirrordefense' -and $mi.d.wave -eq 2 -and $mi.d.targets -eq 2 -and $mi.d.moves -eq 1 -and $mi.d.rewards -eq 1 -and @($mi.ev | Where-Object { $_ -like 'Wave *' }).Count -eq 2 -and
+        $ic.a.objective.mode -eq 'interception' -and (@($ic.d.points) -join ',') -eq 'Charlie,Alpha' -and $ic.d.enemyTook -eq 3 -and $ic.d.rounds -eq 1 }
+    $al = & $mode 'MT_ALCHEMY' @(
+        '30.000 Script [Info]: EntratiLabAlchemy.lua: ModeState = 3 (EntratiLabsAlchemy)'
+        '31.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/EntratiAlchemy/DRadiation0100Fib'
+        '40.000 Script [Info]: EntratiLabAlchemy.lua: ModeState = 4 (EntratiLabsAlchemy)'
+        '41.000 Script [Info]: LotusGameRules.lua: spawned persistent enemy!'
+        '45.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/EntratiAlchemy/DVentHigh0290Fib'
+        '50.000 Script [Info]: LotusGameRules.lua: persistent enemy wins! leaving.'
+        '60.000 Script [Info]: EntratiLabAlchemy.lua: Alchemy: Host signalling reward 1'
+        '60.001 Script [Info]: EntratiLabAlchemy.lua: Gave reward tier 1'
+        '60.002 Script [Info]: EntratiLabAlchemy.lua: ModeState = 3 (EntratiLabsAlchemy)')
+    Test-Check 'Live modes (s59): Alchemy: the element wanted, mixing, pressure too high is an alert, a crucible counts at its reward; an Acolyte that wins and leaves got away' {
+        $al.a.objective.mode -eq 'alchemy' -and $al.d.element -eq 'Radiation' -and $al.d.crucibles -eq 1 -and $al.d.phase -eq 'collect' -and ($al.notify -contains 'Pressure too high: vent it') -and
+        ($al.ev -contains 'Mixing: keep the pressure right') -and $al.a.bosses[0].escaped -and ($al.ev -contains 'Acolyte got away') -and @($al.a.objective.tier).Count -le 1 -and -not $al.a.objective.tier }
+    $nc = & $mode 'MT_VAULTS' @(
+        '30.000 Script [Info]: EntratiVoidVaults.lua: Power Required is 200'
+        '30.100 Script [Info]: EntratiVoidVaults.lua: ModeState = 1 (ModeState)'
+        '40.000 Script [Info]: EntratiBurdenAuras.lua: Activating key'
+        '40.000 Script [Info]: EntratiBurdenAuras.lua: Setting up EnergyDrain'
+        '50.000 Script [Info]: EntratiBurdenAuras.lua: Activating key'
+        '50.000 Script [Info]: EntratiBurdenAuras.lua: Adding Challenge to player'
+        '60.000 Script [Info]: EntratiVoidVaults.lua: SEARCHING TERMINAL ACTIVATED '
+        '60.000 Script [Info]: EntratiVoidVaults.lua: ENTRANCE DOOR ACTIVATED '
+        '60.007 Script [Info]: EntratiVoidVaults.lua: ModeState = 2 (ModeState)'
+        '61.000 Script [Info]: EntratiBurdenAuras.lua: ====== BLEEEEEDING ACTIVATED ======='
+        '61.500 Script [Info]: EntratiBurdenAuras.lua: ====== BLEEEEEDING ACTIVATED ======='
+        '70.000 Script [Info]: EntratiVoidVaults.lua: SEARCHING TERMINAL ACTIVATED '
+        '80.000 Script [Info]: EntratiVoidVaults.lua: ModeState = 3 (ModeState)'
+        '81.000 Script [Info]: EntratiVoidVaults.lua: Power: 10 / 200'
+        '91.000 Script [Info]: EntratiVoidVaults.lua: Power: 60 / 200'
+        '92.000 Script [Info]: EntratiVoidVaults.lua: ModeState = 4 (ModeState)'
+        '95.000 Script [Info]: EntratiDoppelgangerSpawner.lua: Doppelganger spawned'
+        '99.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/EntratiDoppelganger/DGrimDestroyed0400Tagfer'
+        '99.500 Script [Info]: FocusBoost.lua: Awarding  10000 to AdultOperatorAvatar3900'
+        '99.600 Script [Info]: NecramechSummonConsole.lua: Starting summon console cooldown: 300 sec')
+    Test-Check 'Live modes (s59): Netracell: keyglyphs and their burdens (bleeding told once), search terminals (not the entrance one), the stage, Power; the Doppelganger as a boss; Focus orbs; the Necramech console''s cooldown' {
+        $nc.a.objective.mode -eq 'netracell' -and $nc.d.keyglyphs -eq 2 -and (@($nc.d.burdens) -join ',') -eq 'Energy drain,Challenge' -and @($nc.notify | Where-Object { $_ -like 'Bleeding*' }).Count -eq 1 -and
+        $nc.d.terminals -eq 1 -and $nc.d.state -eq 4 -and $nc.d.power -eq 60 -and $nc.d.powerMax -eq 200 -and $nc.d.dronePhases -eq 1 -and ($nc.notify -contains 'Drone phase: destroy the drones') -and
+        $nc.a.bosses[0].name -eq 'Doppelganger' -and $nc.a.bosses[0].killedAt -and $nc.a.focus -eq 10000 -and $nc.a.mechReadyAt -eq ($nc.a.bosses[0].spawnedAt + 4600 + 300000) }
     # --- Plan 46 section 8: the objective lines the log already has ---
     $ol = New-PantheonLiveState -Path 'none'
     Add-PantheonLiveLines -Live $ol -Lines @(

@@ -51,7 +51,7 @@ function New-PantheonLiveActivity {
     return @{
         kind = $Kind; name = $Name; node = $null; missionType = $null; steelPath = $false; fissure = $false
         startedAt = $At; endedAt = [long]0; state = 'loading'; outcome = $null; squad = 0; players = New-Object System.Collections.ArrayList
-        objective = @{ mode = $null; wave = $null; waveTotal = $null; tier = $null; tierAt = $null; clockAt = [long]0; capsules = 0; capsuleAt = $null; stage = 0; stages = 0; stageSeconds = 0; stageAt = [long]0; stageDone = 0; targetHealth = $null; targetHealthFirst = $null; pillars = 0 }
+        objective = @{ mode = $null; wave = $null; waveTotal = $null; tier = $null; tierAt = $null; clockAt = [long]0; capsules = 0; capsuleAt = $null; stage = 0; stages = 0; stageSeconds = 0; stageAt = [long]0; stageDone = 0; targetHealth = $null; targetHealthFirst = $null; pillars = 0; detail = @{} }
         relics = New-Object System.Collections.ArrayList; relicRounds = 0
         bosses = New-Object System.Collections.ArrayList; pendingBossLevel = $null; lastBark = $null
         blackRain = @{ possible = $false; starts = 0; lastStart = [long]0 }
@@ -61,6 +61,7 @@ function New-PantheonLiveActivity {
         downs = New-Object System.Collections.ArrayList; left = New-Object System.Collections.ArrayList
         migrations = 0; jesters = 0; bypassKeys = 0; bypassUsed = 0; secondChances = 0; companionDeaths = 0
         used = New-Object System.Collections.ArrayList
+        gruzzlings = 0; focus = [long]0; mechReadyAt = [long]0   # (s59) Gruzzlings seen, Focus from orbs, when the Necramech console is ready again
         barSpans = New-Object System.Collections.ArrayList   # (s59) the boss bar seen on screen: when it showed and went
     }
 }
@@ -93,7 +94,7 @@ $script:LiveRules = @(
     @{ key = 'CreatePlayerForClient'; rx = 'CreatePlayerForClient\. id=(?<id>\d+), user name=(?<who>.+?)\s*$'; name = 'player' }
     @{ key = 'EndOfMatch.lua: Mission '; rx = 'EndOfMatch\.lua: Mission (?<res>Succeeded|Failed)'; name = 'result' }
     @{ key = 'MISSION_SCORE'; rx = 'Sys \[Info\]: MISSION_SCORE (?<node>\S+)'; name = 'score' }
-    @{ key = 'Gave reward tier'; rx = 'SurvivalMission\.lua: Survival: Gave reward tier (?<tier>\d+) at (?<el>[\d.]+)'; name = 'survivalTier' }
+    @{ key = 'Survival: Gave reward tier'; rx = 'SurvivalMission\.lua: Survival: Gave reward tier (?<tier>\d+) at (?<el>[\d.]+)'; name = 'survivalTier' }
     # (s59) Survival's clock starts at ENDLESS; a capsule used is written with the clock's second. Mobile Defense
     # writes each terminal's stage with its length and the target's health then. Void Cascade counts pillars.
     @{ key = 'State Change: ENDLESS'; rx = 'SurvivalMission\.lua: Survival: State Change: ENDLESS'; name = 'survivalClock' }
@@ -124,7 +125,201 @@ $script:LiveRules = @(
     @{ key = 'TauSurvivalSecurityCredentialsAction'; rx = 'TauSurvivalSecurityCredentialsAction'; name = 'bypassUsed' }
     @{ key = 'has gained'; rx = 'Weapon in slot (?<slot>\w+) with ID (?<id>[0-9a-fA-F]{24}) has gained (?<xp>\d+) XP'; name = 'xp' }
     @{ key = 'Created /Lotus/Interface/'; rx = 'Created /Lotus/Interface/(?<swf>\w+)\.swf'; name = 'screen' }
+    # (s59) Each mode's progress, as the owner's gauntlet logged it (2026-12-10; planning note 46). Read by
+    # Add-PantheonLiveModeLine; `what` says which line it is. Keys are chosen so no rule above takes the line first.
+    # Disruption
+    @{ key = 'State change: ARTIFACT_ROUND'; rx = 'Disruption: State change: ARTIFACT_ROUND(?<done>_DONE)?\s*$'; name = 'mode'; what = 'dsRound' }
+    @{ key = 'Starting defense for artifact'; rx = 'Disruption: Starting defense for artifact (?<n>\d+)'; name = 'mode'; what = 'dsStart' }
+    @{ key = 'Completed defense for artifact'; rx = 'Disruption: Completed defense for artifact (?<n>\d+)'; name = 'mode'; what = 'dsDone' }
+    @{ key = 'Failed defense for artifact'; rx = 'Disruption: Failed defense for artifact (?<n>\d+)'; name = 'mode'; what = 'dsLost' }
+    @{ key = 'reached conduit'; rx = 'Disruption: Demolyst reached conduit (?<c>\w+)'; name = 'mode'; what = 'dsReached' }
+    @{ key = 'Boss Killed for artifact'; rx = 'Disruption: Boss Killed for artifact (?<n>\d+)'; name = 'mode'; what = 'dsDemolyst' }
+    @{ key = 'Total score is'; rx = 'Disruption: Total score is (?<n>\d+)'; name = 'mode'; what = 'dsScore' }
+    @{ key = 'complete so far this mission'; rx = 'Disruption: Total artifacts complete so far this mission: (?<n>\d+)'; name = 'mode'; what = 'dsTotal' }
+    # Void Flood
+    @{ key = 'Report Event: New round'; rx = 'ZarimanCorruptionMission\.lua: \|\s+Report Event: New round'; name = 'mode'; what = 'vfRound' }
+    @{ key = 'Corruption Meter:'; rx = 'ZarimanCorruptionMission\.lua: \|\s+Corruption Meter: (?<p>[\d.]+)% of (?<max>[\d.]+)'; name = 'mode'; what = 'vfMeter' }
+    @{ key = 'new closed count is'; rx = 'Void fracture closed, new closed count is (?<n>\d+)'; name = 'mode'; what = 'vfClosed' }
+    @{ key = 'New void fracture spawned'; rx = 'New void fracture spawned with id (?<n>\d+)'; name = 'mode'; what = 'vfOpened' }
+    @{ key = 'New State: End of round'; rx = 'ZarimanCorruptionMission\.lua: New State: End of round'; name = 'mode'; what = 'vfRoundEnd' }
+    @{ key = 'Spawned wraith squad member'; rx = 'Spawned wraith squad member (?<n>\d+)'; name = 'mode'; what = 'vfThrax' }
+    @{ key = 'Debuff level '; rx = 'Debuff level (?<dir>increased|decreased) to level (?<lvl>\d+), (?:added|removed) debuff \S*?CorruptionMissionDebuff(?<id>\w+)'; name = 'mode'; what = 'vfCondition' }
+    # Void Armageddon (the exodampers are the branches' barracks; the Void Angel is its boss)
+    @{ key = 'Active branch is'; rx = 'DynamicAssassinateEndless\.lua: Active branch is (?<b>\w+), target is'; name = 'mode'; what = 'vaAttack' }
+    @{ key = 'Clearing target'; rx = 'DynamicAssassinateEndless\.lua: Clearing target \S+ in\s+branch (?<b>\w+)'; name = 'mode'; what = 'vaDefended' }
+    @{ key = 'Angel branch:'; rx = 'DynamicAssassinateEndless\.lua: Angel branch: (?<b>\w+)'; name = 'mode'; what = 'vaAngelComing' }
+    @{ key = 'All angels were spawned'; rx = 'DynamicAssassinateEndless\.lua: All angels were spawned'; name = 'mode'; what = 'vaAngel' }
+    @{ key = 'Ethereal Angel destroyed'; rx = 'VoidAngel\.lua: Ethereal Angel destroyed'; name = 'mode'; what = 'vaEthereal' }
+    @{ key = 'Killed all the angels'; rx = 'DynamicAssassinateEndless\.lua: Killed all the angels'; name = 'mode'; what = 'vaAngelKilled' }
+    @{ key = 'after Round'; rx = 'DynamicAssassinateEndless\.lua: Gave reward tier (?<tier>\d+) after Round (?<r>\d+)'; name = 'mode'; what = 'vaRound' }
+    # Mirror Defense
+    @{ key = 'Loop Defense wave:'; rx = 'LoopDefend\.lua: Loop Defense wave: (?<n>\d+)'; name = 'mode'; what = 'mdWave' }
+    @{ key = 'move to next finished'; rx = 'LoopDefend\.lua: move to next finished'; name = 'mode'; what = 'mdMoved' }
+    @{ key = 'Waiting for stalkers'; rx = 'LoopDefend\.lua: Mission continue\. Waiting for stalkers'; name = 'mode'; what = 'mdRewards' }
+    @{ key = 'there are '; rx = 'LoopDefend\.lua: SetupDefenseTargetsInformation - Done, there are (?<n>\d+) targets'; name = 'mode'; what = 'mdTargets' }
+    # Interception
+    @{ key = 'is now under Enemy control'; rx = 'TerritoryMission\.lua: (?<p>\w+) has is now under Enemy control'; name = 'mode'; what = 'icLost' }
+    @{ key = 'Players won - rewarding'; rx = 'TerritoryMission\.lua: Players won - rewarding items'; name = 'mode'; what = 'icRound' }
+    # Alchemy (ModeState 3 collecting, 4 mixing; MeltdownMode is the pressure while it mixes, 9 when done)
+    @{ key = 'Host signalling reward'; rx = 'EntratiLabAlchemy\.lua: Alchemy: Host signalling reward (?<n>\d+)'; name = 'mode'; what = 'alCrucible' }
+    @{ key = 'EntratiAlchemy/D'; rx = 'Received Transmission: /Lotus/Sounds/Dialog/EntratiAlchemy/D(?<v>[A-Za-z]+?)\d{4}'; name = 'mode'; what = 'alVoice' }
+    # Netracell (ModeState 1 keyglyphs, 2 find the cell, 3 eliminations, 4 drones, 5 vault open, 6 looted)
+    @{ key = 'ModeState = '; rx = '(?<f>EntratiLabAlchemy|EntratiVoidVaults|MeltdownMode)\.lua: ModeState = (?<n>\d+)'; name = 'mode'; what = 'state' }
+    @{ key = 'Power Required is'; rx = 'EntratiVoidVaults\.lua: Power Required is (?<n>\d+)'; name = 'mode'; what = 'ncPowerMax' }
+    @{ key = 'Power: '; rx = 'EntratiVoidVaults\.lua: Power: (?<n>\d+) / (?<max>\d+)'; name = 'mode'; what = 'ncPower' }
+    @{ key = 'Activating key'; rx = 'EntratiBurdenAuras\.lua: Activating key'; name = 'mode'; what = 'ncKey' }
+    @{ key = 'Setting up '; rx = 'EntratiBurdenAuras\.lua: Setting up (?<k>[A-Za-z ]+?)\s*$'; name = 'mode'; what = 'ncBurden' }
+    @{ key = 'Adding Challenge to player'; rx = 'EntratiBurdenAuras\.lua: Adding Challenge to player'; name = 'mode'; what = 'ncChallenge' }
+    @{ key = 'BLEEEEEDING ACTIVATED'; rx = 'EntratiBurdenAuras\.lua: =+ BLE+DING ACTIVATED'; name = 'mode'; what = 'ncBleed' }
+    @{ key = 'SEARCHING TERMINAL ACTIVATED'; rx = 'EntratiVoidVaults\.lua: SEARCHING TERMINAL ACTIVATED'; name = 'mode'; what = 'ncTerminal' }
+    @{ key = 'DCellReached'; rx = 'Received Transmission: \S*EntratiNetracells/DCellReached'; name = 'mode'; what = 'ncFound' }
+    # Extras: the Doppelganger (a boss), Gruzzlings, enemy Necramechs, the player's own Necramech, Focus orbs
+    @{ key = 'Doppelganger spawned'; rx = 'EntratiDoppelgangerSpawner\.lua: Doppelganger spawned'; name = 'mode'; what = 'dpSpawned' }
+    @{ key = 'DGrimDestroyed'; rx = 'Received Transmission: \S*DGrimDestroyed'; name = 'mode'; what = 'dpKilled' }
+    @{ key = 'MITWTreasureBoxAgent'; rx = 'OnAgentCreated /Npc/MITWTreasureBoxAgent'; name = 'mode'; what = 'gruzzling' }
+    @{ key = 'GruzzlingVocaPickup'; rx = 'Snapping pickup to ground \(GruzzlingVocaPickup\)'; name = 'mode'; what = 'gruzzlingKilled' }
+    @{ key = 'OnAgentCreated /Npc/Necramech'; rx = 'OnAgentCreated /Npc/Necramech(?<k>VoidRig|Voidrig|Bonewidow)Agent'; name = 'mode'; what = 'necramech' }
+    @{ key = 'summon console cooldown'; rx = 'NecramechSummonConsole\.lua: Starting summon console cooldown: (?<s>\d+) sec'; name = 'mode'; what = 'ownMech' }
+    @{ key = 'persistent enemy wins'; rx = 'LotusGameRules\.lua: persistent enemy wins! leaving'; name = 'mode'; what = 'bossLeft' }
+    @{ key = 'FocusBoost.lua: Awarding'; rx = 'FocusBoost\.lua: Awarding\s+(?<n>\d+)'; name = 'mode'; what = 'focus' }
 )
+
+# (s59) The names the screen gives Void Flood's conditions, where the log's own name differs (owner's gauntlet).
+# The rules' keys as plain strings, in the rules' order: looking them up in each rule's hashtable for every line was
+# most of the time a long log took to read (s59).
+$script:LiveKeys = [string[]]@($script:LiveRules | ForEach-Object { $_.key })
+
+$script:LiveConditionNames = @{ Chaos = 'Chaotic Vitoplast'; RiotMoas = 'Riot Moas'; Damaging = 'Hazardous Vitoplast' }
+$script:LiveElements = @('Heat', 'Cold', 'Electricity', 'Toxin', 'Radiation', 'Blast', 'Corrosive', 'Gas', 'Magnetic', 'Viral', 'Void')
+
+function Add-PantheonLiveModeLine {
+    # (s59, plan 46 section 8) One line of a mode's progress: updates objective.detail (plain values) and the timeline.
+    param($Live, $A, $M, [string]$What, [long]$At)
+    $o = $A.objective; $d = $o.detail
+    $ev = { param([string]$Kind, [string]$Text, [switch]$Notify) if ($Notify) { Add-PantheonLiveEvent -Live $Live -At $At -Kind $Kind -Text $Text -Notify } else { Add-PantheonLiveEvent -Live $Live -At $At -Kind $Kind -Text $Text } }
+    $n = $(if ($M.Groups['n'].Success) { [int]$M.Groups['n'].Value } else { 0 })
+    $set = { param([string]$Mode) $o.mode = $Mode }
+    switch ($What) {
+        # --- Disruption: rounds of four conduits; each conduit's Demolyst
+        'dsRound' {
+            & $set 'disruption'
+            if ($M.Groups['done'].Success) { & $ev 'objective' ("Round $($d.round) done: $($d.roundDone) of 4 conduits") }
+            else { $d.round = [int]$d.round + 1; $d.roundDone = 0; $d.roundLost = 0; $d.active = $null; & $ev 'objective' ("Round $($d.round) started") }
+        }
+        'dsStart' { & $set 'disruption'; $d.active = $n; $d.activeAt = $At; & $ev 'objective' ('Conduit started: a Demolyst is coming') }
+        'dsDone' { & $set 'disruption'; $d.roundDone = [int]$d.roundDone + 1; $d.done = [int]$d.done + 1; $d.active = $null; & $ev 'objective' ("Conduit done ($($d.roundDone) this round)") }
+        'dsLost' { & $set 'disruption'; $d.roundLost = [int]$d.roundLost + 1; $d.lost = [int]$d.lost + 1; $d.active = $null; & $ev 'objective' 'Conduit lost' -Notify }
+        'dsReached' { & $set 'disruption'; & $ev 'objective' ("A Demolyst reached conduit $($M.Groups['c'].Value)") -Notify }
+        'dsDemolyst' { & $set 'disruption'; $d.demolysts = [int]$d.demolysts + 1 }
+        'dsScore' { & $set 'disruption'; $d.score = $n }
+        'dsTotal' { & $set 'disruption'; $d.done = $n }
+        # --- Void Flood: fractures closed, the corruption meter, the Thrax at a round's end, conditions
+        'vfRound' { & $set 'voidflood'; $d.round = [int]$d.round + 1; if ($d.round -gt 1) { & $ev 'objective' ("Round $($d.round) started") } }
+        'vfMeter' { & $set 'voidflood'; $d.meter = [double]::Parse($M.Groups['p'].Value, [Globalization.CultureInfo]::InvariantCulture); $d.meterMax = [double]::Parse($M.Groups['max'].Value, [Globalization.CultureInfo]::InvariantCulture); $d.meterAt = $At }
+        'vfClosed' { & $set 'voidflood'; $d.closed = $n; $d.open = [math]::Max(0, [int]$d.open - 1); & $ev 'objective' ("Fracture closed ($n so far)") }
+        'vfOpened' { & $set 'voidflood'; $d.open = [int]$d.open + 1 }
+        'vfRoundEnd' { & $set 'voidflood'; & $ev 'objective' 'Round over: the Thrax are coming' }
+        'vfThrax' { & $set 'voidflood'; $d.thrax = [int]$d.thrax + 1; & $ev 'boss' 'Thrax spawned' -Notify }
+        'vfCondition' {
+            & $set 'voidflood'
+            $id = $M.Groups['id'].Value; $nm = $(if ($script:LiveConditionNames.ContainsKey($id)) { $script:LiveConditionNames[$id] } else { $id -creplace '([a-z])([A-Z])', '$1 $2' })
+            if (-not $d.conditions) { $d.conditions = New-Object System.Collections.ArrayList }
+            if ($M.Groups['dir'].Value -eq 'increased') { if (-not ($d.conditions -contains $nm)) { [void]$d.conditions.Add($nm) }; & $ev 'objective' ("Condition added: $nm") -Notify }
+            else { [void]$d.conditions.Remove($nm); & $ev 'objective' ("Condition removed: $nm") }
+        }
+        # --- Void Armageddon: which exodamper is attacked, the Void Angel, rounds
+        'vaAttack' { & $set 'armageddon'; $b = $(if ($M.Groups['b'].Value -eq 'Alpha') { 'A' } else { 'B' }); $d.attacked = $b; $d.attackedAt = $At; & $ev 'objective' ("Exodamper $b is under attack") -Notify }
+        'vaDefended' { & $set 'armageddon'; $b = $(if ($M.Groups['b'].Value -eq 'Alpha') { 'A' } else { 'B' }); $d.defended = [int]$d.defended + 1; $d.attacked = $null; & $ev 'objective' ("Exodamper $b held") }
+        'vaAngelComing' { & $set 'armageddon'; & $ev 'boss' ('The Void Angel is coming (exodamper ' + $(if ($M.Groups['b'].Value -eq 'Alpha') { 'A' } else { 'B' }) + "'s side)") -Notify }
+        'vaAngel' {
+            & $set 'armageddon'
+            [void]$A.bosses.Add(@{ name = 'Void Angel'; level = $A.pendingBossLevel; spawnedAt = $At; killedAt = [long]0 })
+            & $ev 'boss' 'Void Angel spawned' -Notify
+        }
+        'vaEthereal' { & $set 'armageddon'; & $ev 'boss' 'Ethereal Angel destroyed: the Void Angel lost its buff' }
+        'vaAngelKilled' {
+            & $set 'armageddon'
+            foreach ($b in $A.bosses) { if ($b.name -eq 'Void Angel' -and -not $b.killedAt) { $b.killedAt = $At } }
+            & $ev 'boss' 'Void Angel killed'
+        }
+        'vaRound' { & $set 'armageddon'; $d.round = [int]$M.Groups['r'].Value; & $ev 'objective' ("Round $($d.round) done: reward $($M.Groups['tier'].Value)") }
+        # --- Mirror Defense: waves, the targets moving, rewards
+        'mdTargets' { & $set 'mirrordefense'; $d.targets = $n }
+        'mdWave' { & $set 'mirrordefense'; if ([int]$d.wave -ne $n) { $d.wave = $n; $d.waveAt = $At; & $ev 'objective' ("Wave $n") } }
+        'mdMoved' { & $set 'mirrordefense'; $d.moves = [int]$d.moves + 1; & $ev 'objective' 'The defense targets moved' }
+        'mdRewards' { & $set 'mirrordefense'; $d.rewards = [int]$d.rewards + 1; & $ev 'objective' ("Rewards after wave $($d.wave)") }
+        # --- Interception: points the enemy took (the players' captures are not logged), rounds won
+        'icLost' {
+            & $set 'interception'; $p = $M.Groups['p'].Value
+            if (-not $d.points) { $d.points = New-Object System.Collections.ArrayList }
+            if (-not ($d.points -contains $p)) { [void]$d.points.Add($p) }
+            $d.enemyTook = [int]$d.enemyTook + 1; & $ev 'objective' ("The enemy took $p")
+        }
+        'icRound' { & $set 'interception'; $d.rounds = [int]$d.rounds + 1; & $ev 'objective' ("Round $($d.rounds) won") }
+        # --- Alchemy: collecting, mixing, the pressure, the element wanted, crucibles done (at the reward)
+        'alCrucible' { & $set 'alchemy'; $d.crucibles = $n; $d.phase = 'collect'; & $ev 'objective' ("Crucible $n completed") }
+        'alVoice' {
+            & $set 'alchemy'; $v = $M.Groups['v'].Value
+            if ($script:LiveElements -contains $v) { $d.element = $v; & $ev 'objective' ("Element wanted: $v") }
+            elseif ($v -eq 'VentHigh') { $d.pressure = 'high'; $d.pressureAt = $At; & $ev 'objective' 'Pressure too high: vent it' -Notify }
+            elseif ($v -eq 'VentStart') { $d.pressure = 'building'; $d.pressureAt = $At }
+            elseif ($v -eq 'VentChange') { $d.pressure = 'changed'; $d.pressureAt = $At }
+            elseif ($v -eq 'ElementCreated') { $d.pressure = $null }
+        }
+        'state' {
+            $f = $M.Groups['f'].Value
+            if ($f -eq 'EntratiLabAlchemy') {
+                & $set 'alchemy'
+                if ($n -eq 3) { $d.phase = 'collect' } elseif ($n -eq 4) { $d.phase = 'mix'; $d.mixAt = $At; & $ev 'objective' 'Mixing: keep the pressure right' }
+            } elseif ($f -eq 'MeltdownMode') {
+                if ($o.mode -eq 'alchemy' -and $n -eq 9) { $d.pressure = $null }
+            } else {
+                & $set 'netracell'; $prev = [int]$d.state; $d.state = $n; $d.stateAt = $At
+                switch ($n) {
+                    2 { if ($prev -lt 2) { $d.entranceAt = $At; & $ev 'objective' 'Entrance open: find the Netracell' } }
+                    3 { if ($prev -lt 3) { & $ev 'objective' 'Netracell started: eliminations charge the door' } elseif ($prev -eq 4) { & $ev 'objective' 'Drones done: back to eliminations' } }
+                    4 { $d.dronePhases = [int]$d.dronePhases + 1; & $ev 'objective' 'Drone phase: destroy the drones' -Notify }
+                    5 { & $ev 'objective' 'Vault open: search the Netracell' }
+                    6 { & $ev 'objective' 'Netracell looted' }
+                }
+            }
+        }
+        # --- Netracell
+        'ncPowerMax' { & $set 'netracell'; $d.powerMax = $n }
+        'ncPower' {
+            & $set 'netracell'
+            if ($null -eq $d.powerFirstAt) { $d.powerFirstAt = $At; $d.powerFirst = $n }
+            $d.power = $n; $d.powerMax = [int]$M.Groups['max'].Value; $d.powerAt = $At
+        }
+        'ncKey' { & $set 'netracell'; $d.keyglyphs = [int]$d.keyglyphs + 1; $d.keyAt = $At; & $ev 'objective' ("Keyglyph $($d.keyglyphs) of 4 claimed") }   # (not $d.keys: a hashtable's own Keys)
+        'ncBurden' {
+            & $set 'netracell'; $k = $M.Groups['k'].Value.Trim() -replace ' Burden$', ''
+            $k = $(if ($k -eq 'EnergyDrain') { 'Energy drain' } else { $k })
+            if (-not $d.burdens) { $d.burdens = New-Object System.Collections.ArrayList }
+            [void]$d.burdens.Add($k); & $ev 'objective' ("Burden: $k")
+        }
+        'ncChallenge' { & $set 'netracell'; if (-not $d.burdens) { $d.burdens = New-Object System.Collections.ArrayList }; [void]$d.burdens.Add('Challenge') }
+        'ncBleed' { & $set 'netracell'; if (-not $d.bleeding) { $d.bleeding = $true; & $ev 'objective' 'Bleeding burden active' -Notify } }
+        'ncTerminal' {
+            & $set 'netracell'
+            # The entrance terminal writes this too, just before the entrance opens (ModeState 2): only later ones are search terminals.
+            if ([int]$d.state -ge 2 -and $d.entranceAt -and ($At - $d.entranceAt) -gt 1000) { $d.terminals = [int]$d.terminals + 1; & $ev 'objective' ("Search terminal $($d.terminals) of 3: the search area narrows") }
+        }
+        'ncFound' { & $set 'netracell'; $d.foundAt = $At; & $ev 'objective' 'Netracell found' }
+        # --- Extras
+        'dpSpawned' { [void]$A.bosses.Add(@{ name = 'Doppelganger'; level = $null; spawnedAt = $At; killedAt = [long]0 }); & $ev 'boss' 'Doppelganger spawned' -Notify }
+        'dpKilled' { foreach ($b in $A.bosses) { if ($b.name -eq 'Doppelganger' -and -not $b.killedAt) { $b.killedAt = $At; & $ev 'boss' 'Doppelganger killed: its Grimoire is destroyed' } } }
+        'gruzzling' { $A.gruzzlings = [int]$A.gruzzlings + 1; & $ev 'extra' 'A Gruzzling is here: catch it before it runs' -Notify }
+        'gruzzlingKilled' { & $ev 'extra' 'Gruzzling killed: its drop is on the ground' }
+        'necramech' { $k = $(if ($M.Groups['k'].Value -match 'Bone') { 'Bonewidow' } else { 'Voidrig' }); & $ev 'extra' ("Enemy Necramech: $k") -Notify }
+        'ownMech' { $A.mechReadyAt = $At + [long]$M.Groups['s'].Value * 1000; & $ev 'extra' ('Your Necramech is coming; the console is ready again in ' + [math]::Round([int]$M.Groups['s'].Value / 60) + ' min') }
+        'bossLeft' {
+            # The Acolyte got away (it wins when it is not killed in time; owner's Alchemy, 2026-12-10).
+            for ($i = $A.bosses.Count - 1; $i -ge 0; $i--) { $b = $A.bosses[$i]; if (-not $b.killedAt) { $b.killedAt = $At; $b.escaped = $true; & $ev 'boss' ($b.name + ' got away'); break } }
+        }
+        'focus' { $A.focus = [long]$A.focus + $n; & $ev 'extra' ("Focus orb: +$n Focus") }
+    }
+}
 
 
 function Get-PantheonLiveObjectiveMode {
@@ -161,7 +356,7 @@ function Add-PantheonLiveLines {
         }
         try {
         $rule = $null
-        foreach ($r in $script:LiveRules) { if ($line.Contains($r.key)) { $rule = $r; break } }
+        $k = 0; foreach ($key in $script:LiveKeys) { if ($line.Contains($key)) { $rule = $script:LiveRules[$k]; break }; $k++ }
         if (-not $rule) { continue }
         $m = [regex]::Match($line, $rule.rx)
         if (-not $m.Success) { continue }
@@ -238,6 +433,7 @@ function Add-PantheonLiveLines {
                     Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "Survival reward $($a.objective.tier) ($mins min)"
                 }
             }
+            'mode' { if ($a -and $a.kind -eq 'mission') { Add-PantheonLiveModeLine -Live $Live -A $a -M $m -What $rule.what -At $at } }
             'survivalClock' { if ($a) { $a.objective.mode = 'survival'; if (-not $a.objective.clockAt) { $a.objective.clockAt = $at } } }
             'capsule' {
                 if ($a) {
@@ -556,14 +752,14 @@ function Get-PantheonLiveView {
         [ordered]@{
             kind = $a.kind; name = $a.name; node = $a.node; missionType = $a.missionType; steelPath = [bool]$a.steelPath; fissure = [bool]$a.fissure
             state = $a.state; outcome = $a.outcome; startedAt = $a.startedAt; endedAt = $a.endedAt; squad = $a.squad; players = @($a.players)
-            objective = [ordered]@{ mode = $a.objective.mode; wave = $a.objective.wave; waveTotal = $a.objective.waveTotal; tier = $a.objective.tier; tierAt = $a.objective.tierAt; clockAt = $a.objective.clockAt; capsules = $a.objective.capsules; capsuleAt = $a.objective.capsuleAt; stage = $a.objective.stage; stages = $a.objective.stages; stageSeconds = $a.objective.stageSeconds; stageAt = $a.objective.stageAt; stageDone = $a.objective.stageDone; targetHealth = $a.objective.targetHealth; targetHealthFirst = $a.objective.targetHealthFirst; pillars = $a.objective.pillars }
+            objective = [ordered]@{ mode = $a.objective.mode; wave = $a.objective.wave; waveTotal = $a.objective.waveTotal; tier = $a.objective.tier; tierAt = $a.objective.tierAt; clockAt = $a.objective.clockAt; capsules = $a.objective.capsules; capsuleAt = $a.objective.capsuleAt; stage = $a.objective.stage; stages = $a.objective.stages; stageSeconds = $a.objective.stageSeconds; stageAt = $a.objective.stageAt; stageDone = $a.objective.stageDone; targetHealth = $a.objective.targetHealth; targetHealthFirst = $a.objective.targetHealthFirst; pillars = $a.objective.pillars; detail = $a.objective.detail }
             relics = @($a.relics); relicRounds = $a.relicRounds
-            bosses = @($a.bosses | ForEach-Object { [ordered]@{ name = $_.name; level = $_.level; spawnedAt = $_.spawnedAt; killedAt = $_.killedAt; bar = (Get-PantheonLiveBarFor -Activity $a -Boss $_) } })
+            bosses = @($a.bosses | ForEach-Object { [ordered]@{ name = $_.name; level = $_.level; spawnedAt = $_.spawnedAt; killedAt = $_.killedAt; escaped = [bool]$_.escaped; bar = (Get-PantheonLiveBarFor -Activity $a -Boss $_) } })
             blackRain = [ordered]@{ possible = [bool]$a.blackRain.possible; starts = $a.blackRain.starts; lastStart = $a.blackRain.lastStart }
             screens = @($a.screens.Keys | Sort-Object | ForEach-Object { [ordered]@{ name = $_; count = $a.screens[$_] } })
             downs = @($a.downs | ForEach-Object { [ordered]@{ who = $_.who; what = $_.what; how = $_.how; at = $_.at; by = $_.by; level = $_.level; with = $_.with; revivedAt = $_.revivedAt } })
             left = @($a.left); migrations = $a.migrations; jesters = $a.jesters; bypassKeys = $a.bypassKeys; bypassUsed = $a.bypassUsed
-            secondChances = $a.secondChances; companionDeaths = $a.companionDeaths
+            secondChances = $a.secondChances; companionDeaths = $a.companionDeaths; gruzzlings = $a.gruzzlings; focus = $a.focus; mechReadyAt = $a.mechReadyAt
             used = @($a.used | ForEach-Object { [ordered]@{ slot = $_.slot; itemId = $_.itemId; xp = $_.xp } })
         }
     }
