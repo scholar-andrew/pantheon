@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.43
+- Heimdall follows Fornax's own missions. Racket: each district, the chips delivered (per delivery and per district), districts cleared and the extraction. Mayhem: destruction points, each danger level with its hit squad (an alert), squads killed and the extraction. Void Cascade on Fornax is recognised from the start and shows the pillars the Thrax corrupted.
+
 ## 0.1.42
 - Heimdall names the Fornax Ante challenges as the game's Fornax Ante screen does: hub, rank and task ('Elder Rustgarden Ante 5: Kill Vomvalysts' rather than 'Junkyard node E'), for Lastbloom Lounge, Manifold 90-BF and Elder Rustgarden. Where the screen gives a target, the Challenges card shows your count against it ('40/100'). Ranks already finished show no target, since the screen then shows only their upgrades.
 

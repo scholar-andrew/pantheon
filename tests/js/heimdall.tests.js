@@ -42,7 +42,14 @@
     return c.lines[0] === 'Elder Rustgarden Ante 5: Kill Vomvalysts · 3 steps reached · 40/100 at the last account read' &&
       c.lines[1] === 'Lastbloom Lounge Ante 2 · complete (1 step this mission) · 300 in all at the last account read';
   });
-  T('Heimdall (s59): an attacker\'s weapon in words; an enemy\'s body (…Suit, …PowerSuit) is no weapon and gives none', () =>
+  T('Heimdall (s59): Fornax\'s Racket and Mayhem on the Objective card: district and chips, danger level and hit squads', () => {
+    const text = a => [].concat(heimdallActivityCards(a, 100000, {})).flat().filter(Boolean).map(c => c.textContent).join(' | ');
+    const base = { kind: 'mission', state: 'playing', startedAt: 1000, node: 'TestNode', bosses: [], downs: [], challenges: [] };
+    const rk = text(Object.assign({}, base, { missionType: 'MT_RACKET', objective: { mode: 'racket', detail: { state: 3, district: 2, districtChips: 2000, chips: 5500, cleared: 1, loadCap: 2000, carryCap: 4000 } } }));
+    const mh = text(Object.assign({}, base, { missionType: 'MT_MAYHEM', objective: { mode: 'mayhem', detail: { state: 'KILL_HIT_SQUAD', level: 2, squadAt: 70000, squadSize: 3, squadLevel: '205-210', squads: 2, squadsKilled: 1, score: 1500 } } }));
+    return rk.includes('District 2: 2,000 chips delivered') && rk.includes('Deliver chips to the recipients (up to 2,000 a delivery)') && rk.includes('5,500 chips in all · 1 district cleared · you carry up to 4,000') &&
+      mh.includes('Danger level 2') && mh.includes('Hit squad of 3, level 205-210 for') && mh.includes('1,500 destruction points · 1 of 2 hit squads killed');
+  });  T('Heimdall (s59): an attacker\'s weapon in words; an enemy\'s body (…Suit, …PowerSuit) is no weapon and gives none', () =>
     heimdallWeapon('TscSoldatoQuadPistols') === 'Soldato Quad Pistols' && heimdallWeapon('EsoptrolystDashTrigger') === 'Esoptrolyst Dash Trigger' &&
     heimdallWeapon('TscEsoptrolystSuitC') === '' && heimdallWeapon('TscVulchieUnclePowerSuit') === '' && heimdallWeapon('') === '' && heimdallWeapon(null) === '');
 })(window.PantheonTest);

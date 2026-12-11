@@ -3125,6 +3125,45 @@ info={
     Test-Check 'Live modes (s59): Disruption: rounds, conduits done and lost, Demolysts, the score; a Demolyst reaching a conduit and a lost conduit are alerts' {
         $ds.a.objective.mode -eq 'disruption' -and $ds.d.round -eq 1 -and $ds.d.roundDone -eq 1 -and $ds.d.lost -eq 1 -and $ds.d.demolysts -eq 1 -and $ds.d.score -eq 747 -and
         ($ds.notify -contains 'A Demolyst reached conduit 3') -and ($ds.notify -contains 'Conduit lost') -and ($ds.ev -contains 'Round 1 done: 1 of 4 conduits') }
+    $rk = & $mode 'MT_RACKET' @(
+        '30.000 Script [Info]: TauRacketMission.lua: Racket Debug - Deposit Cap Updated: 2000 - Player Cap Updated: 4000'
+        '30.100 Script [Info]: TauRacketMission.lua: ModeState = 2 (ModeState)'
+        '40.000 Script [Info]: TauRacketMission.lua: ModeState = 3 (ModeState)'
+        '50.000 Script [Info]: TauRacketDepositAvatar.lua: Racket Debug - Deposit Ended. Amount Deposited: 2000 | Time Taken: 1.5'
+        '60.000 Script [Info]: TauRacketDepositAvatar.lua: Racket Debug - Deposit Ended. Amount Deposited: 1500.4 | Time Taken: 1.2'
+        '60.010 Script [Info]: TauRacketMission.lua: ModeState = 4 (ModeState)'
+        '60.010 Script [Info]: TauRacketMission.lua: Racket Debug - Deposit Ended. Amount Deposited: 0 | Time Taken: 0'
+        '70.000 Script [Info]: TauRacketMission.lua: ModeState = 5 (ModeState)'
+        '70.010 Script [Info]: TauRacketMission.lua: ModeState = 2 (ModeState)'
+        '80.000 Script [Info]: TauRacketMission.lua: ModeState = 3 (ModeState)'
+        '90.000 Script [Info]: TauRacketDepositAvatar.lua: Racket Debug - Deposit Ended. Amount Deposited: 2000 | Time Taken: 1.5'
+        '95.000 Script [Info]: TauRacketMission.lua: ModeState = 4 (ModeState)'
+        '95.010 Script [Info]: TauRacketMission.lua: ModeState = 5 (ModeState)'
+        '95.020 Script [Info]: TauRacketMission.lua: ModeState = 7 (ModeState)')
+    Test-Check 'Live modes (s59): Racket (Fornax): districts opened and cleared, chips per delivery and district (no empty ones), the extraction an alert' {
+        $rk.a.objective.mode -eq 'racket' -and $rk.d.district -eq 2 -and $rk.d.cleared -eq 2 -and $rk.d.chips -eq 5500 -and $rk.d.districtChips -eq 2000 -and $rk.d.deposits -eq 3 -and
+        $rk.d.loadCap -eq 2000 -and $rk.d.carryCap -eq 4000 -and ($rk.ev -contains 'District 1 cleared (3,500 chips)') -and ($rk.ev -contains 'Chips delivered: 1,500 (3,500 this district)') -and
+        ($rk.notify -contains 'Racket done: extract') -and @($rk.ev | Where-Object { $_ -like 'District 2: *' }).Count -eq 1 }
+    $mh = & $mode 'MT_MAYHEM' @(
+        '30.000 Script [Info]: MayhemMission.lua: ModeState = MISSION_START (TauMission)'
+        '31.000 Script [Info]: MayhemMission.lua: Awarding 300 value'
+        '32.000 Script [Info]: MayhemMission.lua: Awarding 1200 value'
+        '40.000 Script [Info]: MayhemMission.lua: Reached danger level 1'
+        '40.010 Script [Info]: MayhemMission.lua: ModeState = KILL_HIT_SQUAD (TauMission)'
+        '40.010 Script [Info]: MayhemMission.lua: Spawning hit squad: num=2, level=Range[200, 205]'
+        '60.000 Script [Info]: MayhemMission.lua: ModeState = MISSION_START (TauMission)'
+        '70.000 Script [Info]: MayhemMission.lua: Reached danger level 2'
+        '70.010 Script [Info]: MayhemMission.lua: ModeState = KILL_HIT_SQUAD (TauMission)'
+        '70.010 Script [Info]: MayhemMission.lua: Spawning hit squad: num=3, level=Range[205, 210]'
+        '80.000 Script [Info]: MayhemMission.lua: ModeState = EXTRACT (TauMission)')
+    Test-Check 'Live modes (s59): Mayhem (Fornax): destruction points, each danger level an alert with its hit squad (size, levels), squads killed, the extraction' {
+        $mh.a.objective.mode -eq 'mayhem' -and $mh.d.score -eq 1500 -and $mh.d.level -eq 2 -and $mh.d.squads -eq 2 -and $mh.d.squadsKilled -eq 1 -and $mh.d.squadSize -eq 3 -and
+        $mh.d.squadLevel -eq '205-210' -and $mh.d.state -eq 'EXTRACT' -and ($mh.notify -contains 'Danger level 2: a hit squad is coming') -and ($mh.ev -contains 'Hit squad killed: keep wrecking') -and
+        ($mh.notify -contains 'Mayhem done: extract') }
+    $vc = & $mode 'MT_VOID_CASCADE' @(
+        '30.000 Script [Info]: ZarimanSurvivalMission.lua: Zariman Survival (Void Cascade): Pillars corrupted increased to: 2')
+    Test-Check 'Live modes (s59): Void Cascade on Fornax (MT_VOID_CASCADE) is Void Cascade from the start, with the pillars the Thrax corrupted' {
+        $vc.a.objective.mode -eq 'voidcascade' -and $vc.d.corrupted -eq 2 }
     $vf = & $mode 'MT_CORRUPTION' @(
         '30.000 Script [Info]: ZarimanCorruptionMission.lua: |     Report Event: New round'
         '30.000 Script [Info]: ZarimanCorruptionMission.lua: |     Corruption Meter: 0% of 200'

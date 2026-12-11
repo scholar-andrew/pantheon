@@ -201,6 +201,18 @@ $script:LiveRules = @(
     @{ key = 'Created /Lotus/Interface/'; rx = 'Created /Lotus/Interface/(?<swf>\w+)\.swf'; name = 'screen' }
     # (s59) Each mode's progress, as the owner's gauntlet logged it (2026-12-10; planning note 46). Read by
     # Add-PantheonLiveModeLine; `what` says which line it is. Keys are chosen so no rule above takes the line first.
+    # (s59) Fornax's own modes, from the owner's runs of 2026-12-11. Racket: districts open (TauRacketMission ModeState 3),
+    # chips are delivered in loads of up to 2,000 at a recipient (TauRacketDepositAvatar), the district clears (4), and
+    # 7 is the extraction. Mayhem: destruction scores points ('Awarding N value'), each danger level sends a hit squad
+    # (KILL_HIT_SQUAD, back to MISSION_START when it is dead), EXTRACT at the end. Before the generic 'ModeState = '.
+    @{ key = 'TauRacketMission.lua: ModeState = '; rx = 'TauRacketMission\.lua: ModeState = (?<n>\d+)'; name = 'mode'; what = 'rkState' }
+    @{ key = 'TauRacketDepositAvatar.lua: Racket Debug - Deposit Ended'; rx = 'Amount Deposited: (?<amt>[\d.]+)'; name = 'mode'; what = 'rkDeposit' }
+    @{ key = 'Racket Debug - Deposit Cap Updated'; rx = 'Deposit Cap Updated: (?<cap>\d+) - Player Cap Updated: (?<carry>\d+)'; name = 'mode'; what = 'rkCap' }
+    @{ key = 'MayhemMission.lua: Awarding'; rx = 'MayhemMission\.lua: Awarding (?<n>\d+) value'; name = 'mode'; what = 'mhScore' }
+    @{ key = 'MayhemMission.lua: Reached danger level'; rx = 'MayhemMission\.lua: Reached danger level (?<n>\d+)'; name = 'mode'; what = 'mhLevel' }
+    @{ key = 'MayhemMission.lua: Spawning hit squad'; rx = 'Spawning hit squad: num=(?<n>\d+), level=Range\[(?<lo>\d+), (?<hi>\d+)\]'; name = 'mode'; what = 'mhSquad' }
+    @{ key = 'MayhemMission.lua: ModeState = '; rx = 'MayhemMission\.lua: ModeState = (?<s>[A-Z_]+)'; name = 'mode'; what = 'mhState' }
+    @{ key = 'Pillars corrupted increased'; rx = 'Void Cascade\): Pillars corrupted increased to: (?<n>\d+)'; name = 'mode'; what = 'vcCorrupted' }
     # Disruption
     @{ key = 'State change: ARTIFACT_ROUND'; rx = 'Disruption: State change: ARTIFACT_ROUND(?<done>_DONE)?\s*$'; name = 'mode'; what = 'dsRound' }
     @{ key = 'Starting defense for artifact'; rx = 'Disruption: Starting defense for artifact (?<n>\d+)'; name = 'mode'; what = 'dsStart' }
@@ -380,6 +392,33 @@ function Add-PantheonLiveModeLine {
             if ([int]$d.state -ge 2 -and $d.entranceAt -and ($At - $d.entranceAt) -gt 1000) { $d.terminals = [int]$d.terminals + 1; & $ev 'objective' ("Search terminal $($d.terminals) of 3: the search area narrows") }
         }
         'ncFound' { & $set 'netracell'; $d.foundAt = $At; & $ev 'objective' 'Netracell found' }
+        # --- Racket (Fornax): districts, chips delivered at the recipients
+        'rkCap' { & $set 'racket'; $d.loadCap = [int]$M.Groups['cap'].Value; $d.carryCap = [int]$M.Groups['carry'].Value }
+        'rkState' {
+            & $set 'racket'; $prev = [int]$d.state; $d.state = $n; $d.stateAt = $At
+            if ($n -eq 3 -and $prev -ne 3) { $d.district = [int]$d.district + 1; $d.districtChips = 0; $d.districtAt = $At; & $ev 'objective' ("District $($d.district): deliver the chips") }
+            elseif ($n -eq 4 -and $prev -eq 3) { $d.cleared = [int]$d.cleared + 1; & $ev 'objective' ("District $($d.district) cleared (" + ([long]$d.districtChips).ToString('N0') + ' chips)') }
+            elseif ($n -eq 7 -and $prev -ne 7) { & $ev 'objective' 'Racket done: extract' -Notify }
+        }
+        'rkDeposit' {
+            $amt = [math]::Round([double]::Parse($M.Groups['amt'].Value, [Globalization.CultureInfo]::InvariantCulture))
+            if ($amt -gt 0) {
+                & $set 'racket'; $d.chips = [long]$d.chips + $amt; $d.districtChips = [long]$d.districtChips + $amt; $d.deposits = [int]$d.deposits + 1
+                & $ev 'objective' ('Chips delivered: ' + ([long]$amt).ToString('N0') + ' (' + ([long]$d.districtChips).ToString('N0') + ' this district)')
+            }
+        }
+        # --- Mayhem (Fornax): destruction points, danger levels, hit squads
+        'mhScore' { & $set 'mayhem'; $d.score = [long]$d.score + $n }
+        'mhLevel' { & $set 'mayhem'; $d.level = $n; $d.levelAt = $At; & $ev 'objective' ("Danger level $($n): a hit squad is coming") -Notify }
+        'mhSquad' { & $set 'mayhem'; $d.squads = [int]$d.squads + 1; $d.squadSize = $n; $d.squadLevel = "$($M.Groups['lo'].Value)-$($M.Groups['hi'].Value)" }
+        'mhState' {
+            & $set 'mayhem'; $s = $M.Groups['s'].Value; $prev = $d.state; $d.state = $s
+            if ($s -eq 'KILL_HIT_SQUAD') { $d.squadAt = $At }
+            elseif ($s -eq 'MISSION_START' -and $prev -eq 'KILL_HIT_SQUAD') { $d.squadsKilled = [int]$d.squadsKilled + 1; $d.squadAt = $null; & $ev 'objective' 'Hit squad killed: keep wrecking' }
+            elseif ($s -eq 'EXTRACT') { $d.squadAt = $null; & $ev 'objective' 'Mayhem done: extract' -Notify }
+        }
+        # --- Void Cascade: pillars the Thrax corrupted (the used ones are counted by the 'pillars' rule)
+        'vcCorrupted' { & $set 'voidcascade'; $d.corrupted = $n }
         # --- Extras
         'dpSpawned' { [void]$A.bosses.Add(@{ name = 'Doppelganger'; level = $null; spawnedAt = $At; killedAt = [long]0 }); & $ev 'boss' 'Doppelganger spawned' -Notify }
         'dpKilled' { foreach ($b in $A.bosses) { if ($b.name -eq 'Doppelganger' -and -not $b.killedAt) { $b.killedAt = $At; & $ev 'boss' 'Doppelganger killed: its Grimoire is destroyed' } } }
@@ -401,6 +440,7 @@ function Get-PantheonLiveObjectiveMode {
     param([string]$MissionType)
     if (-not $MissionType) { return $null }
     if ($MissionType -match 'MOBILE_DEFENSE') { return 'mobiledefense' }
+    if ($MissionType -match 'VOID_CASCADE') { return 'voidcascade' }
     if ($MissionType -match 'SURVIVAL') { return 'survival' }
     if ($MissionType -match 'DEFENSE') { return 'defense' }
     if ($MissionType -match 'EXCAVAT') { return 'excavation' }

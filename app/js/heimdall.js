@@ -171,7 +171,25 @@ function heimdallActivityCards(a, now, live) {
       extra = o.targetHealth != null ? 'Target health at the last terminal: ' + Math.round(o.targetHealth).toLocaleString()
         + (o.targetHealthFirst && o.targetHealthFirst !== o.targetHealth ? ' (' + Math.round(100 * o.targetHealth / o.targetHealthFirst) + '% of the first)' : '') : null;
     }
-    else if (o.mode === 'voidcascade') { value = o.pillars ? o.pillars + ' pillars used' : 'Void Cascade'; }
+    else if (o.mode === 'voidcascade') {
+      const d = o.detail || {};
+      value = o.pillars ? o.pillars + (o.pillars === 1 ? ' pillar used' : ' pillars used') : 'Void Cascade';
+      note = d.corrupted ? 'The Thrax corrupted ' + d.corrupted + (d.corrupted === 1 ? ' pillar' : ' pillars') : null;
+    }
+    // (s59) Fornax's own modes (Pantheon.Live.psm1: rkState/rkDeposit, mhLevel/mhSquad/mhState).
+    else if (o.mode === 'racket') {
+      const d = o.detail || {};
+      const n = v => Number(v || 0).toLocaleString();
+      value = d.state === 7 ? 'Done: extract' : d.district ? 'District ' + d.district + ': ' + n(d.districtChips) + ' chips delivered' : 'Racket';
+      note = d.state === 3 && !ended ? 'Deliver chips to the recipients' + (d.loadCap ? ' (up to ' + n(d.loadCap) + ' a delivery)' : '') : d.state === 4 || d.state === 5 || d.state === 2 && d.cleared ? 'District cleared: on to the next' : null;
+      extra = [n(d.chips) + ' chips in all', (d.cleared || 0) + (d.cleared === 1 ? ' district cleared' : ' districts cleared'), d.carryCap ? 'you carry up to ' + n(d.carryCap) : null].join(' · ');
+    }
+    else if (o.mode === 'mayhem') {
+      const d = o.detail || {};
+      value = d.state === 'EXTRACT' ? 'Done: extract' : d.level ? 'Danger level ' + d.level : 'Mayhem';
+      note = d.squadAt && !ended ? 'Hit squad' + (d.squadSize ? ' of ' + d.squadSize : '') + (d.squadLevel ? ', level ' + d.squadLevel : '') + ' for ' + heimdallSpan(now - d.squadAt) : d.level && d.state !== 'EXTRACT' && !ended ? 'Keep wrecking to raise the danger' : null;
+      extra = [Number(d.score || 0).toLocaleString() + ' destruction points', d.squads ? (d.squadsKilled || 0) + ' of ' + d.squads + ' hit squads killed' : null].filter(Boolean).join(' · ');
+    }
     // (s59) The modes of the owner's gauntlet, from objective.detail (Pantheon.Live.psm1, Add-PantheonLiveModeLine).
     else if (o.mode === 'disruption') {
       const d = o.detail || {};
