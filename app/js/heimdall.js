@@ -77,13 +77,33 @@ function heimdallWeapon(w) {
   if (!w || /Suit[A-Z]?$/.test(w)) return '';
   return String(w).replace(/^Tsc(?=[A-Z])/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim();
 }
+// (s59) The challenges of a mission as the log tells them: each step the game's pop-up showed (Fornax node challenges,
+// Nightwave), each one finished, and a bounty's own challenge. The log gives no counts or targets, so none are shown.
+function heimdallChallengeLines(a) {
+  const list = a.challenges || [], lines = [];
+  if (a.job) lines.push('Bounty: ' + a.job.name + (a.job.doneAt ? ', done' : ', not done yet'));
+  for (const c of list) {
+    const steps = c.steps ? c.steps + (c.steps === 1 ? ' step' : ' steps') : '';
+    lines.push(c.name + ': ' + (c.doneAt ? 'complete' + (steps ? ' (' + steps + ' this mission)' : '') : steps + ' reached'));
+  }
+  const done = list.filter(c => c.doneAt).length + (a.job && a.job.doneAt ? 1 : 0), steps = list.reduce((n, c) => n + (c.steps || 0), 0);
+  const value = [done ? done + ' complete' : '', steps ? steps + (steps === 1 ? ' step' : ' steps') + ' reached' : ''].filter(Boolean).join(' · ') || 'In progress';
+  return { value, lines };
+}
+function heimdallChallengeCard(a) {
+  if (a.kind !== 'mission' || (!(a.challenges || []).length && !a.job)) return null;
+  const c = heimdallChallengeLines(a);
+  return heimdallCard('Challenges', c.value, ...c.lines);
+}
 function heimdallActivityCards(a, now, live) {
   const cards = [];
   // A closed game's activity ends at the log's last line, not now.
   const until = a.endedAt || (live.writing === false && live.lastLineMs ? live.lastLineMs : now);
   const ran = a.startedAt ? until - a.startedAt : null;
   const where = a.kind === 'hub' ? 'In a hub' : heimdallWhere(a);
-  cards.push(heimdallCard(a.kind === 'hub' ? 'Where you are' : 'Mission', a.name, where,
+  // A mission the log gave no name for is named by its node ("TauNode125"): its place in words stands for the name.
+  const unnamed = a.kind !== 'hub' && a.node && a.name === a.node;
+  cards.push(heimdallCard(a.kind === 'hub' ? 'Where you are' : 'Mission', unnamed ? where : a.name, unnamed ? null : where,
     a.kind === 'mission' ? [HEIMDALL_STATES[a.state] || a.state, a.outcome ? (a.state === 'ended' ? a.outcome : 'so far ' + a.outcome) : null, a.steelPath ? 'Steel Path' : null].filter(Boolean).join(' · ') : null,
     ran != null ? (until !== now ? (a.endedAt ? 'Lasted ' : 'Stayed ') : 'Running for ') + heimdallSpan(ran) : null));
   // C2: each player's downs (revived or not) beside their name; who left.
@@ -212,6 +232,8 @@ function heimdallActivityCards(a, now, live) {
       const label = s => (typeof SLOT_LABEL !== 'undefined' && SLOT_LABEL[s]) || s;
       cards.push(heimdallCard('Your gear', a.used.length + (a.used.length === 1 ? ' item' : ' items') + ' gained XP', ...a.used.map(u => label(u.slot) + ': ' + name(u) + ' (+' + (u.xp || 0).toLocaleString() + ' XP)')));
     }
+    const challenges = heimdallChallengeCard(a);
+    if (challenges) cards.push(challenges);
     if (a.fissure || (a.relics || []).length) {
       const last = (a.relics || []).slice(-1)[0];
       cards.push(heimdallCard('Void Fissure', last || 'Fissure', a.relicRounds ? a.relicRounds + (a.relicRounds === 1 ? ' relic round' : ' relic rounds') : null,

@@ -2834,6 +2834,33 @@ info={
         (ConvertTo-PantheonLiveMissionName -Name 'SURVIVAL (FORNAX)') -eq 'SURVIVAL (FORNAX)' -and
         (ConvertTo-PantheonLiveMissionName -Name '/Lotus/Language/TauMafiaBounties/Challenge_TauKillWithSlotMachineWeaponChallenge_Name') -eq 'Bounty: Kill With Slot Machine Weapon' -and
         (ConvertTo-PantheonLiveWeaponText -With 'TscVulchieUnclePowerSuit') -eq '' -and (ConvertTo-PantheonLiveWeaponText -With 'EsoptrolystDashTrigger') -eq 'Esoptrolyst Dash Trigger' }
+    # (s59) Challenges as the log tells them (the owner's Fornax missions of 2026-12-11).
+    $ch = New-PantheonLiveState -Path 'none'
+    Add-PantheonLiveLines -Live $ch -Lines @(
+        '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
+        '5.000 Sys [Info]: Display Progress: SeasonWeeklyHardHighGround'
+        '20.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: TEST (FORNAX)'
+        '21.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_SURVIVAL with location TauNode999'
+        '22.000 Script [Info]: TauChallengeMgr.lua: Beginning challenge mission: /Lotus/Types/Challenges/Tau/TauKillEximusEasyChallenge'
+        '22.001 Script [Info]: TauChallengeMgr.lua: Setting JobChallengeState to 0. ''IN PROGRESS'''
+        '30.000 Sys [Info]: Display Progress: CasinoNodeBChallenge'
+        '30.000 Sys [Info]: Created /Lotus/Interface/ChallengePopUp.swf'
+        '30.002 Sys [Info]: Display Progress: CasinoNodeBChallenge'
+        '40.000 Sys [Info]: Display Progress: CasinoNodeBChallenge'
+        '40.002 Sys [Info]: Display Progress: CasinoNodeBChallenge'
+        '41.000 Sys [Info]: LotusProfileData::NotifyWorldStateChallengeCompleted for faction upgrade challenge /Lotus/Types/Challenges/FactionUpgrades/CasinoNodeBChallenge'
+        '45.000 Sys [Info]: Display Progress: DocksNodeCChallenge'
+        '50.000 Script [Info]: TauChallengeMgr.lua: Setting JobChallengeState to 1. ''COMPLETE'''
+    )
+    $chv = Get-PantheonLiveView -Live $ch -NowMs 1797013000000; $cha = $chv.activity; $cht = @($chv.events).text
+    Test-Check 'Live challenges (s59): each step the game showed (its two lines one step), each finished one, and a bounty''s own challenge, named in words' {
+        @($cha.challenges).Count -eq 2 -and $cha.challenges[0].name -eq 'Casino node B' -and $cha.challenges[0].steps -eq 2 -and $cha.challenges[0].doneAt -gt 0 -and
+        $cha.challenges[1].name -eq 'Docks node C' -and $cha.challenges[1].steps -eq 1 -and $cha.challenges[1].doneAt -eq 0 -and
+        $cha.job.name -eq 'Kill Eximus (easy)' -and $cha.job.doneAt -gt 0 -and
+        ($cht -contains 'Challenge step: Nightwave elite weekly: High Ground') -and ($cht -contains 'Challenge step: Casino node B (2 this mission)') -and
+        ($cht -contains 'Challenge complete: Casino node B') -and ($cht -contains 'Bounty challenge: Kill Eximus (easy)') -and ($cht -contains 'Bounty challenge done: Kill Eximus (easy)') -and
+        @($chv.events | Where-Object { $_.kind -eq 'challenge' -and $_.notify }).Count -eq 0 -and
+        (ConvertTo-PantheonLiveChallengeName -Key 'TauKillBlackRainEnemiesVeryHardChallenge') -eq 'Kill Black Rain Enemies (very hard)' }
     Test-Check 'Live C2: a companion down and revive are kept; converted enemies and Railjack crew are not; the owner "killed" beside a Sentinel death is the Sentinel' {
         $wd[2].what -eq 'companion' -and $wd[2].revivedAt -gt 0 -and ($wt -contains 'A companion was revived') -and -not ($wt -match 'Drowner|RJCrew|You were killed') -and
         $wa.companionDeaths -eq 1 -and ($wt -contains 'Your companion died') }

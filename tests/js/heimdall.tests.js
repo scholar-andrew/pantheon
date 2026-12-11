@@ -14,6 +14,16 @@
         heimdallWhere({ node: 'Node7' }) === 'Apollodorus (Mercury)';
     } finally { if (!had) delete window.placeLabel; }
   });
+  T('Heimdall (s59): the challenges card: a bounty\'s own challenge, each step and finished one, no counts the log does not give', () => {
+    const a = { kind: 'mission', job: { name: 'Kill Eximus (easy)', doneAt: 5 },
+      challenges: [{ name: 'Casino node B', steps: 12, doneAt: 9 }, { name: 'Casino node E', steps: 1, doneAt: 0 }, { name: 'Junkyard node D', steps: 0, doneAt: 7 }] };
+    const c = heimdallChallengeLines(a);
+    const none = heimdallChallengeCard({ kind: 'mission', challenges: [] }) === null && heimdallChallengeCard({ kind: 'hub', challenges: a.challenges }) === null;
+    const open = heimdallChallengeLines({ kind: 'mission', job: { name: 'Kill Black Rain Enemies (hard)', doneAt: 0 }, challenges: [] });
+    return none && c.value === '3 complete · 13 steps reached' &&
+      c.lines.join('|') === 'Bounty: Kill Eximus (easy), done|Casino node B: complete (12 steps this mission)|Casino node E: 1 step reached|Junkyard node D: complete' &&
+      open.value === 'In progress' && open.lines[0] === 'Bounty: Kill Black Rain Enemies (hard), not done yet';
+  });
   T('Heimdall (s59): an attacker\'s weapon in words; an enemy\'s body (…Suit, …PowerSuit) is no weapon and gives none', () =>
     heimdallWeapon('TscSoldatoQuadPistols') === 'Soldato Quad Pistols' && heimdallWeapon('EsoptrolystDashTrigger') === 'Esoptrolyst Dash Trigger' &&
     heimdallWeapon('TscEsoptrolystSuitC') === '' && heimdallWeapon('TscVulchieUnclePowerSuit') === '' && heimdallWeapon('') === '' && heimdallWeapon(null) === '');

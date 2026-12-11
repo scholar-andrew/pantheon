@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.40
+- Heimdall follows your challenges as the game shows them: each step of a Fornax node challenge or a Nightwave challenge as its pop-up comes up ('Casino node B'), each one finished, and a bounty's own challenge ('Kill Eximus (easy)') and when it is done. A Challenges card sums them up for the mission, and the timeline lists each step. The game's log gives no counts or targets, so none are shown. A mission the log names only by its node now shows its place in words.
+
 ## 0.1.39
 - Alerts over the game now show. Since 0.1.36 the helper's first look at the screen stopped with an error (a flag read before it was ever set), so no alert came up over the game, and the boss health bar, the mission panel's numbers and teammates' reactant were never read either. All of these work again. A new check loads the screen reader in a fresh helper, as it starts for real.
 

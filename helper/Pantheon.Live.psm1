@@ -18,7 +18,7 @@ function New-PantheonLiveState {
     $live = @{
         path = $Path; offset = [long]0; carry = ''; checkedAt = [long]0; panelLookAt = [long]0; squadLookAt = [long]0; fileLength = [long]0; lastWriteMs = [long]0
         logStartMs = [long]0; build = $null; lastLineMs = [long]0
-        activity = $null; previous = $null; events = New-Object System.Collections.ArrayList; nextEventId = 1
+        activity = $null; previous = $null; events = New-Object System.Collections.ArrayList; nextEventId = 1; lastStepKey = $null; lastStepAt = [long]0
         screen = $null; pendingRelics = New-Object System.Collections.ArrayList; self = $null
         # (s59) Trades with players and purchases from vendors this game session: the lines that tell them are kept
         # (in memory only) and read with the saved sessions' readers after each batch of lines.
@@ -63,6 +63,9 @@ function New-PantheonLiveActivity {
         used = New-Object System.Collections.ArrayList
         gruzzlings = 0; focus = [long]0; mechReadyAt = [long]0   # (s59) Gruzzlings seen, Focus from orbs, when the Necramech console is ready again
         barSpans = New-Object System.Collections.ArrayList   # (s59) the boss bar seen on screen: when it showed and went
+        # (s59) Challenges: each step the game showed (Fornax node challenges, Nightwave), each finished one, and a
+        # bounty's own challenge. The log gives no counts or targets, only that a step was reached.
+        challenges = New-Object System.Collections.ArrayList; job = $null
     }
 }
 
@@ -97,6 +100,21 @@ function ConvertTo-PantheonLiveMissionName {
     if (-not $words) { return $Name }
     return $(if ($Name -match 'Bount') { "Bounty: $words" } else { $words })
 }
+# A challenge as the log names it, in words: "CasinoNodeBChallenge" -> "Casino node B" (a Fornax node's challenge);
+# "SeasonWeeklyHardHighGround" -> "Nightwave elite weekly: High Ground"; "TauKillEximusEasyChallenge" -> "Kill Eximus
+# (easy)" (a bounty's own). The game data has no names or targets for them.
+function ConvertTo-PantheonLiveChallengeName {
+    param([string]$Key)
+    $words = { param($s) ($s -creplace '([a-z0-9])([A-Z])', '$1 $2').Trim() }
+    if ($Key -cmatch '^(?<hub>[A-Z]\w*?)Node(?<n>[A-Z0-9])Challenge$') { return "$(& $words $Matches.hub) node $($Matches.n)" }
+    if ($Key -cmatch '^Season(?<when>Daily|WeeklyHard|Weekly)(?<rest>\w+)$') {
+        $when = @{ Daily = 'daily'; WeeklyHard = 'elite weekly'; Weekly = 'weekly' }[$Matches.when]
+        return "Nightwave ${when}: $(& $words $Matches.rest)"
+    }
+    $k = $Key -creplace '^Tau(?=[A-Z])', '' -creplace 'Challenge$', ''
+    if ($k -cmatch '^(?<rest>\w+?)(?<level>VeryHard|Hard|Medium|Easy)$') { return "$(& $words $Matches.rest) ($((& $words $Matches.level).ToLower()))" }
+    return (& $words $k)
+}
 # What an attacker used, as the log names it ("TscSoldatoQuadPistols"): in words ("Soldato Quad Pistols"). Its body
 # ("TscEsoptrolystSuitC", "TscVulchieUnclePowerSuit") is no weapon and says no more than its name: none.
 function ConvertTo-PantheonLiveWeaponText {
@@ -127,6 +145,14 @@ $script:LiveRules = @(
     @{ key = 'persistent enemy was killed'; rx = 'LotusGameRules\.lua: persistent enemy was killed'; name = 'bossKilled' }
     @{ key = 'BbSpawnHokra'; rx = 'Received Transmission: \S*BbSpawnHokra(?<who>[A-Z][a-z]+)'; name = 'hokraName' }
     @{ key = 'TauBlackRainWeather'; rx = 'SpawnWeatherEffect: \S*TauBlackRainWeather'; name = 'rainPossible' }
+    # (s59) Challenges. A step reached: "Display Progress: CasinoNodeBChallenge", written twice as the game's pop-up
+    # opens. Finished: "NotifyWorldStateChallengeCompleted for faction upgrade challenge /Lotus/Types/Challenges/
+    # FactionUpgrades/CasinoNodeBChallenge". A bounty's own: "TauChallengeMgr.lua: Beginning challenge mission:
+    # /Lotus/Types/Challenges/Tau/TauKillEximusEasyChallenge", then "Setting JobChallengeState to 1. 'COMPLETE'".
+    @{ key = 'Display Progress: '; rx = 'Sys \[Info\]: Display Progress: (?<key>\w+)\s*$'; name = 'challengeStep' }
+    @{ key = 'NotifyWorldStateChallengeCompleted'; rx = 'NotifyWorldStateChallengeCompleted for .*?/(?<key>\w+)\s*$'; name = 'challengeDone' }
+    @{ key = 'Beginning challenge mission:'; rx = 'TauChallengeMgr\.lua: Beginning challenge mission: \S*/(?<key>\w+)\s*$'; name = 'jobChallenge' }
+    @{ key = 'Setting JobChallengeState to 1'; rx = 'TauChallengeMgr\.lua: Setting JobChallengeState to 1\b'; name = 'jobChallengeDone' }
     @{ key = '_RainCheck'; rx = '_RainCheck'; name = 'rainSign' }
     @{ key = 'TscVulchieAgent'; rx = 'OnAgentCreated /Npc/TscVulchieAgent'; name = 'rainSign' }
     @{ key = 'Relic for this mission'; rx = 'want to equip (?<relic>.+? Relic) for this mission'; name = 'relic' }
@@ -518,6 +544,40 @@ function Add-PantheonLiveLines {
                 }
             }
             'rainPossible' { if ($a) { $a.blackRain.possible = $true } }
+            'challengeStep' {
+                $key = $m.Groups['key'].Value
+                $c = $(if ($a -and $a.kind -eq 'mission') { ($a.challenges | Where-Object { $_.key -eq $key } | Select-Object -First 1) } else { $null })
+                # The two lines of one pop-up are one step.
+                if ($c -and ($at - $c.lastStepAt) -lt 1500) { break }
+                if (-not $c -and $a -and $a.kind -eq 'mission') { $c = @{ key = $key; name = (ConvertTo-PantheonLiveChallengeName -Key $key); steps = 0; lastStepAt = [long]0; doneAt = [long]0 }; [void]$a.challenges.Add($c) }
+                if ($c) { $c.steps++; $c.lastStepAt = $at }
+                elseif ($Live.lastStepKey -eq $key -and ($at - $Live.lastStepAt) -lt 1500) { break }
+                $Live.lastStepKey = $key; $Live.lastStepAt = $at
+                $name = ConvertTo-PantheonLiveChallengeName -Key $key
+                Add-PantheonLiveEvent -Live $Live -At $at -Kind 'challenge' -Text $(if ($c) { "Challenge step: $name ($($c.steps) this mission)" } else { "Challenge step: $name" })
+            }
+            'challengeDone' {
+                $key = $m.Groups['key'].Value
+                if ($a -and $a.kind -eq 'mission') {
+                    $c = ($a.challenges | Where-Object { $_.key -eq $key } | Select-Object -First 1)
+                    if (-not $c) { $c = @{ key = $key; name = (ConvertTo-PantheonLiveChallengeName -Key $key); steps = 0; lastStepAt = [long]0; doneAt = [long]0 }; [void]$a.challenges.Add($c) }
+                    $c.doneAt = $at
+                }
+                Add-PantheonLiveEvent -Live $Live -At $at -Kind 'challenge' -Text "Challenge complete: $(ConvertTo-PantheonLiveChallengeName -Key $key)"
+            }
+            'jobChallenge' {
+                if ($a -and $a.kind -eq 'mission') {
+                    $key = $m.Groups['key'].Value
+                    $a.job = @{ key = $key; name = (ConvertTo-PantheonLiveChallengeName -Key $key); startedAt = $at; doneAt = [long]0 }
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'challenge' -Text "Bounty challenge: $($a.job.name)"
+                }
+            }
+            'jobChallengeDone' {
+                if ($a -and $a.kind -eq 'mission' -and $a.job -and -not $a.job.doneAt) {
+                    $a.job.doneAt = $at
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'challenge' -Text "Bounty challenge done: $($a.job.name)"
+                }
+            }
             'rainSign' {
                 # Enemies turning hive-drowned and Vulchies arriving come only with the rain; a sign more than two
                 # minutes after the last start is a new rain (s59: starts were 6 to 7.5 minutes apart).
@@ -976,6 +1036,8 @@ function Get-PantheonLiveView {
             left = @($a.left); migrations = $a.migrations; jesters = $a.jesters; bypassKeys = $a.bypassKeys; bypassUsed = $a.bypassUsed
             secondChances = $a.secondChances; companionDeaths = $a.companionDeaths; gruzzlings = $a.gruzzlings; focus = $a.focus; mechReadyAt = $a.mechReadyAt
             used = @($a.used | ForEach-Object { [ordered]@{ slot = $_.slot; itemId = $_.itemId; xp = $_.xp } })
+            challenges = @($a.challenges | ForEach-Object { [ordered]@{ key = $_.key; name = $_.name; steps = $_.steps; lastStepAt = $_.lastStepAt; doneAt = $_.doneAt } })
+            job = $(if ($a.job) { [ordered]@{ key = $a.job.key; name = $a.job.name; startedAt = $a.job.startedAt; doneAt = $a.job.doneAt } } else { $null })
             # (s59) Reactant in a fissure: the player's (objective panel) and each teammate's (squad panel), in join order.
             reactant = $(if ($a.reactant) { $mates = @($a.players | Where-Object { $_ -ne $Live.self -and -not ($a.left -contains $_) }); [ordered]@{ own = $(if ($null -ne $a.reactant.ring.value) { [int]$a.reactant.ring.value } elseif ($a.objective.panel.reactant) { [int]$a.objective.panel.reactant.value } else { $null }); mates = @($a.reactant.rows.Keys | Sort-Object { [int]$_ } | ForEach-Object { $r = $a.reactant.rows[$_]; if ($null -ne $r.value) { [ordered]@{ name = $(if ([int]$_ -lt $mates.Count) { $mates[[int]$_] } else { 'Teammate ' + ([int]$_ + 1) }); value = $r.value; at = $r.hist[$r.hist.Count - 1].at } } }) } } else { $null })
         }
@@ -993,4 +1055,4 @@ function Get-PantheonLiveView {
     }
 }
 
-Export-ModuleMember -Function New-PantheonLiveState, ConvertTo-PantheonLiveMissionName, ConvertTo-PantheonLiveWeaponText, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample
+Export-ModuleMember -Function New-PantheonLiveState, ConvertTo-PantheonLiveMissionName, ConvertTo-PantheonLiveWeaponText, ConvertTo-PantheonLiveChallengeName, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample
