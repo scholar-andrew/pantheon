@@ -2853,14 +2853,16 @@ info={
         '50.000 Script [Info]: TauChallengeMgr.lua: Setting JobChallengeState to 1. ''COMPLETE'''
     )
     $chv = Get-PantheonLiveView -Live $ch -NowMs 1797013000000; $cha = $chv.activity; $cht = @($chv.events).text
-    Test-Check 'Live challenges (s59): each step the game showed (its two lines one step), each finished one, and a bounty''s own challenge, named in words' {
-        @($cha.challenges).Count -eq 2 -and $cha.challenges[0].name -eq 'Casino node B' -and $cha.challenges[0].steps -eq 2 -and $cha.challenges[0].doneAt -gt 0 -and
-        $cha.challenges[1].name -eq 'Docks node C' -and $cha.challenges[1].steps -eq 1 -and $cha.challenges[1].doneAt -eq 0 -and
+    Test-Check 'Live challenges (s59): each step the game showed (its two lines one step), each finished one, and a bounty''s own challenge, named in words (a Fornax Ante rank by its hub, rank and task, with the screen''s target)' {
+        @($cha.challenges).Count -eq 2 -and $cha.challenges[0].name -eq 'Lastbloom Lounge Ante 2' -and $null -eq $cha.challenges[0].target -and $cha.challenges[0].steps -eq 2 -and $cha.challenges[0].doneAt -gt 0 -and
+        $cha.challenges[1].name -eq 'Manifold 90-BF Ante 3: Complete bounties' -and $cha.challenges[1].target -eq 20 -and $cha.challenges[1].steps -eq 1 -and $cha.challenges[1].doneAt -eq 0 -and
         $cha.job.name -eq 'Kill Eximus (easy)' -and $cha.job.doneAt -gt 0 -and
-        ($cht -contains 'Challenge step: Nightwave elite weekly: High Ground') -and ($cht -contains 'Challenge step: Casino node B (2 this mission)') -and
-        ($cht -contains 'Challenge complete: Casino node B') -and ($cht -contains 'Bounty challenge: Kill Eximus (easy)') -and ($cht -contains 'Bounty challenge done: Kill Eximus (easy)') -and
+        ($cht -contains 'Challenge step: Nightwave elite weekly: High Ground') -and ($cht -contains 'Challenge step: Lastbloom Lounge Ante 2 (2 this mission)') -and
+        ($cht -contains 'Challenge complete: Lastbloom Lounge Ante 2') -and ($cht -contains 'Bounty challenge: Kill Eximus (easy)') -and ($cht -contains 'Bounty challenge done: Kill Eximus (easy)') -and
         @($chv.events | Where-Object { $_.kind -eq 'challenge' -and $_.notify }).Count -eq 0 -and
-        (ConvertTo-PantheonLiveChallengeName -Key 'TauKillBlackRainEnemiesVeryHardChallenge') -eq 'Kill Black Rain Enemies (very hard)' }
+        (ConvertTo-PantheonLiveChallengeName -Key 'TauKillBlackRainEnemiesVeryHardChallenge') -eq 'Kill Black Rain Enemies (very hard)' -and
+        (ConvertTo-PantheonLiveChallengeName -Key 'JunkyardNodeEChallenge') -eq 'Elder Rustgarden Ante 5: Kill Vomvalysts' -and (Get-PantheonLiveChallengeTarget -Key 'JunkyardNodeEChallenge') -eq 100 -and
+        (ConvertTo-PantheonLiveChallengeName -Key 'DocksNodeAChallenge') -eq 'Manifold 90-BF Ante 1: Collect chips on the Fornax Ringway' -and (ConvertTo-PantheonLiveChallengeName -Key 'HarborNodeCChallenge') -eq 'Harbor Ante 3' }
     Test-Check 'Live C2: a companion down and revive are kept; converted enemies and Railjack crew are not; the owner "killed" beside a Sentinel death is the Sentinel' {
         $wd[2].what -eq 'companion' -and $wd[2].revivedAt -gt 0 -and ($wt -contains 'A companion was revived') -and -not ($wt -match 'Drowner|RJCrew|You were killed') -and
         $wa.companionDeaths -eq 1 -and ($wt -contains 'Your companion died') }

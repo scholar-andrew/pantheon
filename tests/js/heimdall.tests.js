@@ -21,7 +21,7 @@
     const none = heimdallChallengeCard({ kind: 'mission', challenges: [] }) === null && heimdallChallengeCard({ kind: 'hub', challenges: a.challenges }) === null;
     const open = heimdallChallengeLines({ kind: 'mission', job: { name: 'Kill Black Rain Enemies (hard)', doneAt: 0 }, challenges: [] });
     return none && c.value === '3 complete · 13 steps reached' &&
-      c.lines.join('|') === 'Bounty: Kill Eximus (easy), done|Casino node B: complete (12 steps this mission)|Casino node E: 1 step reached|Junkyard node D: complete' &&
+      c.lines.join('|') === 'Bounty: Kill Eximus (easy), done|Casino node B · complete (12 steps this mission)|Casino node E · 1 step reached|Junkyard node D · complete' &&
       open.value === 'In progress' && open.lines[0] === 'Bounty: Kill Black Rain Enemies (hard), not done yet';
   });
   T('Heimdall (s59): each challenge\'s count from the account file, with when it was read; none where the file has none', () => {
@@ -31,9 +31,16 @@
     const c = heimdallChallengeLines(a, { counts: { CasinoNodeBChallenge: 1350, DocksNodeCChallenge: 25 }, at });
     const when = ' at the account read of ' + heimdallClock(at);
     const plain = heimdallChallengeLines(a, { counts: { DocksNodeCChallenge: 25 }, at: null });
-    return c.lines[0] === 'Bounty: Kill Eximus (easy), done' && c.lines[1] === 'Casino node B: complete (12 steps this mission) · ' + (1350).toLocaleString() + ' in all' + when &&
-      c.lines[2] === 'Docks node C: 2 steps reached · 25 in all' + when && plain.lines[1] === 'Casino node B: complete (12 steps this mission)' &&
-      plain.lines[2] === 'Docks node C: 2 steps reached · 25 in all at the last account read' && heimdallChallengeLines(a).lines[2] === 'Docks node C: 2 steps reached';
+    return c.lines[0] === 'Bounty: Kill Eximus (easy), done' && c.lines[1] === 'Casino node B · complete (12 steps this mission) · ' + (1350).toLocaleString() + ' in all' + when &&
+      c.lines[2] === 'Docks node C · 2 steps reached · 25 in all' + when && plain.lines[1] === 'Casino node B · complete (12 steps this mission)' &&
+      plain.lines[2] === 'Docks node C · 2 steps reached · 25 in all at the last account read' && heimdallChallengeLines(a).lines[2] === 'Docks node C · 2 steps reached';
+  });
+  T('Heimdall (s59): with the Ante screen\'s target the count reads as the screen does (40/100); without one, as a total', () => {
+    const a = { kind: 'mission', challenges: [{ key: 'JunkyardNodeEChallenge', name: 'Elder Rustgarden Ante 5: Kill Vomvalysts', target: 100, steps: 3, doneAt: 0 },
+      { key: 'CasinoNodeBChallenge', name: 'Lastbloom Lounge Ante 2', target: null, steps: 1, doneAt: 9 }] };
+    const c = heimdallChallengeLines(a, { counts: { JunkyardNodeEChallenge: 40, CasinoNodeBChallenge: 300 }, at: null });
+    return c.lines[0] === 'Elder Rustgarden Ante 5: Kill Vomvalysts · 3 steps reached · 40/100 at the last account read' &&
+      c.lines[1] === 'Lastbloom Lounge Ante 2 · complete (1 step this mission) · 300 in all at the last account read';
   });
   T('Heimdall (s59): an attacker\'s weapon in words; an enemy\'s body (…Suit, …PowerSuit) is no weapon and gives none', () =>
     heimdallWeapon('TscSoldatoQuadPistols') === 'Soldato Quad Pistols' && heimdallWeapon('EsoptrolystDashTrigger') === 'Esoptrolyst Dash Trigger' &&

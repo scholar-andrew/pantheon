@@ -103,9 +103,37 @@ function ConvertTo-PantheonLiveMissionName {
 # A challenge as the log names it, in words: "CasinoNodeBChallenge" -> "Casino node B" (a Fornax node's challenge);
 # "SeasonWeeklyHardHighGround" -> "Nightwave elite weekly: High Ground"; "TauKillEximusEasyChallenge" -> "Kill Eximus
 # (easy)" (a bounty's own). The game data has no names or targets for them.
+# (s59) The Fornax Ante screen (TauFornaxProgression), read on the owner's game 2026-12-11 by hovering each rank: three
+# hubs of five Ante ranks, each locked by one challenge. "<Hub>Node<Letter>Challenge" is that hub's Ante 1-5 (A-E);
+# every count on the screen matched the account file's ChallengeProgress. Tasks and targets are the screen's own, for
+# the ranks still locked then; a rank already done shows only its upgrades, so its target is not known.
+$script:LiveAnteHubs = @{ Casino = 'Lastbloom Lounge'; Docks = 'Manifold 90-BF'; Junkyard = 'Elder Rustgarden' }
+$script:LiveAnteTasks = @{
+    CasinoNodeCChallenge   = @('Complete Spy Vaults without being detected', 15)
+    CasinoNodeDChallenge   = @('Win games of Portau', 10)
+    DocksNodeAChallenge    = @('Collect chips on the Fornax Ringway', 100000)
+    DocksNodeBChallenge    = @('Mercy kill Aerolysts or Alkonosts', 25)
+    DocksNodeCChallenge    = @('Complete bounties', 20)
+    DocksNodeEChallenge    = @('Complete Assassinate missions', 10)
+    JunkyardNodeAChallenge = @('Destroy Vehiculysts on the Ringway', 100)
+    JunkyardNodeBChallenge = @('Destroy Dowagers', 50)
+    JunkyardNodeCChallenge = @('Grapple to Anchors', 100)
+    JunkyardNodeEChallenge = @('Kill Vomvalysts', 100)
+}
+# A challenge's target as the Ante screen gives it; $null when not known.
+function Get-PantheonLiveChallengeTarget {
+    param([string]$Key)
+    if ($script:LiveAnteTasks.ContainsKey($Key)) { return [long]$script:LiveAnteTasks[$Key][1] }
+    return $null
+}
 function ConvertTo-PantheonLiveChallengeName {
     param([string]$Key)
     $words = { param($s) ($s -creplace '([a-z0-9])([A-Z])', '$1 $2').Trim() }
+    if ($Key -cmatch '^(?<hub>[A-Z]\w*?)Node(?<n>[A-E])Challenge$') {
+        $hub = $(if ($script:LiveAnteHubs.ContainsKey($Matches.hub)) { $script:LiveAnteHubs[$Matches.hub] } else { & $words $Matches.hub })
+        $name = "$hub Ante $([int][char]$Matches.n - 64)"
+        return $(if ($script:LiveAnteTasks.ContainsKey($Key)) { "${name}: $($script:LiveAnteTasks[$Key][0])" } else { $name })
+    }
     if ($Key -cmatch '^(?<hub>[A-Z]\w*?)Node(?<n>[A-Z0-9])Challenge$') { return "$(& $words $Matches.hub) node $($Matches.n)" }
     if ($Key -cmatch '^Season(?<when>Daily|WeeklyHard|Weekly)(?<rest>\w+)$') {
         $when = @{ Daily = 'daily'; WeeklyHard = 'elite weekly'; Weekly = 'weekly' }[$Matches.when]
@@ -549,7 +577,7 @@ function Add-PantheonLiveLines {
                 $c = $(if ($a -and $a.kind -eq 'mission') { ($a.challenges | Where-Object { $_.key -eq $key } | Select-Object -First 1) } else { $null })
                 # The two lines of one pop-up are one step.
                 if ($c -and ($at - $c.lastStepAt) -lt 1500) { break }
-                if (-not $c -and $a -and $a.kind -eq 'mission') { $c = @{ key = $key; name = (ConvertTo-PantheonLiveChallengeName -Key $key); steps = 0; lastStepAt = [long]0; doneAt = [long]0 }; [void]$a.challenges.Add($c) }
+                if (-not $c -and $a -and $a.kind -eq 'mission') { $c = @{ key = $key; name = (ConvertTo-PantheonLiveChallengeName -Key $key); target = (Get-PantheonLiveChallengeTarget -Key $key); steps = 0; lastStepAt = [long]0; doneAt = [long]0 }; [void]$a.challenges.Add($c) }
                 if ($c) { $c.steps++; $c.lastStepAt = $at }
                 elseif ($Live.lastStepKey -eq $key -and ($at - $Live.lastStepAt) -lt 1500) { break }
                 $Live.lastStepKey = $key; $Live.lastStepAt = $at
@@ -560,7 +588,7 @@ function Add-PantheonLiveLines {
                 $key = $m.Groups['key'].Value
                 if ($a -and $a.kind -eq 'mission') {
                     $c = ($a.challenges | Where-Object { $_.key -eq $key } | Select-Object -First 1)
-                    if (-not $c) { $c = @{ key = $key; name = (ConvertTo-PantheonLiveChallengeName -Key $key); steps = 0; lastStepAt = [long]0; doneAt = [long]0 }; [void]$a.challenges.Add($c) }
+                    if (-not $c) { $c = @{ key = $key; name = (ConvertTo-PantheonLiveChallengeName -Key $key); target = (Get-PantheonLiveChallengeTarget -Key $key); steps = 0; lastStepAt = [long]0; doneAt = [long]0 }; [void]$a.challenges.Add($c) }
                     $c.doneAt = $at
                 }
                 Add-PantheonLiveEvent -Live $Live -At $at -Kind 'challenge' -Text "Challenge complete: $(ConvertTo-PantheonLiveChallengeName -Key $key)"
@@ -1036,7 +1064,7 @@ function Get-PantheonLiveView {
             left = @($a.left); migrations = $a.migrations; jesters = $a.jesters; bypassKeys = $a.bypassKeys; bypassUsed = $a.bypassUsed
             secondChances = $a.secondChances; companionDeaths = $a.companionDeaths; gruzzlings = $a.gruzzlings; focus = $a.focus; mechReadyAt = $a.mechReadyAt
             used = @($a.used | ForEach-Object { [ordered]@{ slot = $_.slot; itemId = $_.itemId; xp = $_.xp } })
-            challenges = @($a.challenges | ForEach-Object { [ordered]@{ key = $_.key; name = $_.name; steps = $_.steps; lastStepAt = $_.lastStepAt; doneAt = $_.doneAt } })
+            challenges = @($a.challenges | ForEach-Object { [ordered]@{ key = $_.key; name = $_.name; target = $_.target; steps = $_.steps; lastStepAt = $_.lastStepAt; doneAt = $_.doneAt } })
             job = $(if ($a.job) { [ordered]@{ key = $a.job.key; name = $a.job.name; startedAt = $a.job.startedAt; doneAt = $a.job.doneAt } } else { $null })
             # (s59) Reactant in a fissure: the player's (objective panel) and each teammate's (squad panel), in join order.
             reactant = $(if ($a.reactant) { $mates = @($a.players | Where-Object { $_ -ne $Live.self -and -not ($a.left -contains $_) }); [ordered]@{ own = $(if ($null -ne $a.reactant.ring.value) { [int]$a.reactant.ring.value } elseif ($a.objective.panel.reactant) { [int]$a.objective.panel.reactant.value } else { $null }); mates = @($a.reactant.rows.Keys | Sort-Object { [int]$_ } | ForEach-Object { $r = $a.reactant.rows[$_]; if ($null -ne $r.value) { [ordered]@{ name = $(if ([int]$_ -lt $mates.Count) { $mates[[int]$_] } else { 'Teammate ' + ([int]$_ + 1) }); value = $r.value; at = $r.hist[$r.hist.Count - 1].at } } }) } } else { $null })
@@ -1055,4 +1083,4 @@ function Get-PantheonLiveView {
     }
 }
 
-Export-ModuleMember -Function New-PantheonLiveState, ConvertTo-PantheonLiveMissionName, ConvertTo-PantheonLiveWeaponText, ConvertTo-PantheonLiveChallengeName, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample
+Export-ModuleMember -Function New-PantheonLiveState, ConvertTo-PantheonLiveMissionName, ConvertTo-PantheonLiveWeaponText, ConvertTo-PantheonLiveChallengeName, Get-PantheonLiveChallengeTarget, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample

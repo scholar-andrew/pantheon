@@ -83,11 +83,16 @@ function heimdallWeapon(w) {
 // its last read (it may be before this mission), told as such.
 function heimdallChallengeLines(a, totals) {
   const list = a.challenges || [], lines = [], counts = (totals && totals.counts) || {};
-  const total = key => (key && Object.prototype.hasOwnProperty.call(counts, key) ? ' · ' + Number(counts[key]).toLocaleString() + ' in all' + (totals.at ? ' at the account read of ' + heimdallClock(totals.at) : ' at the last account read') : '');
+  // (s59) With the Ante screen's target (c.target, from the helper), the count reads as the screen does: "40/100".
+  const total = (key, target) => {
+    if (!key || !Object.prototype.hasOwnProperty.call(counts, key)) return '';
+    const n = Number(counts[key]);
+    return ' · ' + (target ? n.toLocaleString() + '/' + Number(target).toLocaleString() : n.toLocaleString() + ' in all') + (totals.at ? ' at the account read of ' + heimdallClock(totals.at) : ' at the last account read');
+  };
   if (a.job) lines.push('Bounty: ' + a.job.name + (a.job.doneAt ? ', done' : ', not done yet') + total(a.job.key));
   for (const c of list) {
     const steps = c.steps ? c.steps + (c.steps === 1 ? ' step' : ' steps') : '';
-    lines.push(c.name + ': ' + (c.doneAt ? 'complete' + (steps ? ' (' + steps + ' this mission)' : '') : steps + ' reached') + total(c.key));
+    lines.push(c.name + ' · ' + (c.doneAt ? 'complete' + (steps ? ' (' + steps + ' this mission)' : '') : steps + ' reached') + total(c.key, c.target));
   }
   const done = list.filter(c => c.doneAt).length + (a.job && a.job.doneAt ? 1 : 0), steps = list.reduce((n, c) => n + (c.steps || 0), 0);
   const value = [done ? done + ' complete' : '', steps ? steps + (steps === 1 ? ' step' : ' steps') + ' reached' : ''].filter(Boolean).join(' · ') || 'In progress';

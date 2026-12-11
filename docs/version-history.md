@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.42
+- Heimdall names the Fornax Ante challenges as the game's Fornax Ante screen does: hub, rank and task ('Elder Rustgarden Ante 5: Kill Vomvalysts' rather than 'Junkyard node E'), for Lastbloom Lounge, Manifold 90-BF and Elder Rustgarden. Where the screen gives a target, the Challenges card shows your count against it ('40/100'). Ranks already finished show no target, since the screen then shows only their upgrades.
+
 ## 0.1.41
 - Heimdall's Challenges card adds each challenge's count so far from your account file ('Casino node B: complete (12 steps this mission) · 350 in all at the account read of 21:10'), with when the file was read, since the count can be from before the mission. The file has no targets, so none are shown.
 
