@@ -167,8 +167,21 @@ function heimdallActivityCards(a, now, live) {
       extra = ['Keyglyphs ' + (d.keyglyphs || 0) + ' of 4', (d.burdens || []).length ? 'burdens: ' + d.burdens.join(', ') : null, d.bleeding ? 'bleeding' : null].filter(Boolean).join(' · ');
     }
     else if (o.mode) { value = o.mode.charAt(0).toUpperCase() + o.mode.slice(1); note = 'Its progress is not in the game\'s log yet'; }
+    // (s59) The panel's numbers read from the screen (Pantheon.Live.psm1, Add-PantheonLivePanelSample).
+    const pn = o.panel || {};
+    const pct = (k, label) => pn[k] ? label + ' ' + (pn[k].max ? Math.round(100 * pn[k].value / pn[k].max) + '% (' + Number(pn[k].value).toLocaleString() + ')' : pn[k].value + '%') : null;
+    const raw = (k, label) => pn[k] ? label + ' ' + Number(pn[k].value).toLocaleString() + (pn[k].of ? ' / ' + pn[k].of : '') : null;
+    const screen = [
+      pn.lifeSupport ? 'Life support ' + pn.lifeSupport.value + '%' : null,
+      raw('glyphs', 'Glyphs'), pct('target', 'Target health'),
+      raw('reactant', 'Reactant'), pn.tenno ? 'Tenno ' + pn.tenno.value + '%' : null, pn.opponent ? 'Opponent ' + pn.opponent.value + '%' : null,
+      pct('exodamperA', 'Exodamper A'), pct('exodamperB', 'Exodamper B'),
+      pn.conversion ? 'Conversion ' + pn.conversion.value + '%' : null,
+      pn.alert ? 'Netracell alert level ' + pn.alert.value + '%' : null
+    ].filter(Boolean);
     cards.push(heimdallCard('Objective', value, note, extra,
-      a.focus ? 'Focus from orbs: ' + Number(a.focus).toLocaleString() : null,
+      screen.length ? 'On screen: ' + screen.join(' · ') : null,
+      a.focus ?'Focus from orbs: ' + Number(a.focus).toLocaleString() : null,
       a.gruzzlings ? a.gruzzlings + (a.gruzzlings === 1 ? ' Gruzzling' : ' Gruzzlings') : null,
       a.mechReadyAt && !ended ? (a.mechReadyAt > now ? 'Necramech console ready in ' + heimdallSpan(a.mechReadyAt - now) : 'Necramech console ready') : null,
       a.jesters ? a.jesters + ' Jesters in the mission' : null,

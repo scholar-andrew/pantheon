@@ -16,7 +16,7 @@ $script:LiveChunkBytes = 1048576   # at most 1 MB per look, so a long log read t
 function New-PantheonLiveState {
     param([string]$Path)
     $live = @{
-        path = $Path; offset = [long]0; carry = ''; checkedAt = [long]0; fileLength = [long]0; lastWriteMs = [long]0
+        path = $Path; offset = [long]0; carry = ''; checkedAt = [long]0; panelLookAt = [long]0; fileLength = [long]0; lastWriteMs = [long]0
         logStartMs = [long]0; build = $null; lastLineMs = [long]0
         activity = $null; previous = $null; events = New-Object System.Collections.ArrayList; nextEventId = 1
         screen = $null; pendingRelics = New-Object System.Collections.ArrayList; self = $null
@@ -659,6 +659,137 @@ function Update-PantheonLiveTrades {
 # is a span: it opens at the first look that sees it and closes when it has not been seen for 2 seconds (the close
 # time is the last look that saw it). Spans are matched to the log's bosses in Get-PantheonLiveView.
 
+# ---------- (s59, plan 46) The objective panel's numbers, read from the screen ----------
+# The log does not say life support, the targets' health, the glyphs, reactant or the Netracell's alert level: the
+# panel at the top left shows them. PantheonVision.cs cuts the panel into characters and reads its numbers with
+# shapes taught from the owner's pictures (helper\panel-glyphs.json); here they become each mode's values. A value is
+# taken once two looks in a row agree (a misread character seldom repeats). Health-like values alert at 75, 50 and
+# 25%, and more strongly under 20% (owner, 2026-12-10).
+$script:PanelModes = @('survival', 'mirrordefense', 'interception', 'armageddon', 'alchemy', 'netracell')
+$script:PanelAlertSteps = @(75, 50, 25)
+$script:PanelAlertLow = 20
+
+function Test-PantheonLivePanelWindow {
+    # Whether the panel is worth a look: a mission being played in a mode whose panel is read.
+    param($Live)
+    $a = $Live.activity
+    return [bool]($a -and $a.kind -eq 'mission' -and $a.state -eq 'playing' -and $a.objective.mode -in $script:PanelModes)
+}
+
+function ConvertTo-PantheonPanelValues {
+    # One look's tokens (kind percent/fraction/timer/number; value, of; x, y in 1080-high pixels; after: on a line
+    # that starts with words) as the mode's values: name -> @{ value; of }.
+    param([string]$Mode, $Tokens)
+    $t = @($Tokens | Sort-Object { $_.y }, { $_.x })
+    $v = [ordered]@{}
+    switch ($Mode) {
+        'survival' {
+            $p = @($t | Where-Object { $_.kind -eq 'percent' -and $_.x -lt 200 -and $_.value -le 100 })
+            if ($p.Count) { $v.lifeSupport = @{ value = $p[0].value } }
+        }
+        'mirrordefense' {
+            $f = @($t | Where-Object { $_.kind -eq 'fraction' -and $_.value -le $_.of -and $_.of -le 200 })
+            if ($f.Count) { $v.glyphs = @{ value = $f[0].value; of = $f[0].of } }
+            # The target's health is under the glyph counter (y 180 against 130): a number up there is the counter misread (7/50 as 7150).
+            $n = @($t | Where-Object { $_.kind -eq 'number' -and -not $_.after -and $_.value -ge 1000 -and $_.y -ge 160 })
+            if ($n.Count) { $v.target = @{ value = $n[0].value } }
+        }
+        'interception' {
+            $f = @($t | Where-Object { $_.kind -eq 'fraction' -and $_.value -le $_.of })
+            if ($f.Count) { $v.reactant = @{ value = $f[0].value; of = $f[0].of } }
+            $p = @($t | Where-Object { $_.kind -eq 'percent' -and $_.x -ge 200 -and $_.value -le 100 })
+            if ($p.Count -ge 1) { $v.tenno = @{ value = $p[0].value } }
+            if ($p.Count -ge 2) { $v.opponent = @{ value = $p[1].value } }
+        }
+        'armageddon' {
+            # ETERNAL RELIC n, then the exodampers A and B, each a line of words ending in its health. The panel moves
+            # up and down, but A is about 40 and B about 78 rows under the relic's line (owner's run, 2026-12-10); a
+            # look without the relic's line is not placed.
+            $n = @($t | Where-Object { $_.kind -eq 'number' -and $_.after -and $_.value -ge 100 })
+            # The relic's line is the top one; a single number could be any of the three, so it is not placed.
+            $n = @($n | Sort-Object { $_.y })
+            $relic = @($n | Where-Object { $_.value -ge 1000 } | Select-Object -First 1)
+            if ($relic.Count -and $n.Count -ge 2) {
+                $r = $relic[0]; $v.relic = @{ value = $r.value }
+                $ea = @($n | Where-Object { $_.y - $r.y -ge 25 -and $_.y - $r.y -le 55 }); if ($ea.Count) { $v.exodamperA = @{ value = $ea[0].value } }
+                $eb = @($n | Where-Object { $_.y - $r.y -ge 62 -and $_.y - $r.y -le 95 }); if ($eb.Count) { $v.exodamperB = @{ value = $eb[0].value } }
+            }
+        }
+        'alchemy' {
+            $p = @($t | Where-Object { $_.kind -eq 'percent' -and $_.value -le 100 })
+            if ($p.Count) { $v.conversion = @{ value = $p[0].value } }
+        }
+        'netracell' {
+            $p = @($t | Where-Object { $_.kind -eq 'percent' -and $_.value -le 100 })
+            if ($p.Count) { $v.alert = @{ value = $p[0].value } }
+        }
+    }
+    return $v
+}
+
+function Add-PantheonLivePanelSample {
+    # One look at the panel. Values agreed by two looks in a row go to objective.panel; health-like ones alert.
+    param($Live, [long]$At, $Tokens)
+    $a = $Live.activity
+    if (-not $a -or $a.kind -ne 'mission' -or $a.objective.mode -notin $script:PanelModes) { return }
+    $o = $a.objective
+    if (-not $o.panel) { $o.panel = @{}; $o.panelSeen = @{}; $o.panelMax = @{}; $o.panelAlerted = @{} }
+    $vals = ConvertTo-PantheonPanelValues -Mode $o.mode -Tokens $Tokens
+    foreach ($name in @($vals.Keys)) {
+        $nv = $vals[$name]
+        # An alert waits for a later look near the accepted value (a misread can repeat once: 30% read twice as 3%).
+        $acc = $o.panel[$name]
+        if ($acc -and $At -gt $acc.since -and [math]::Abs([double]$nv.value - [double]$acc.value) -le [math]::Max(3, 0.03 * [double]$acc.value)) { Test-PantheonLivePanelAlert -Live $Live -A $a -Name $name -Value ([double]$acc.value) -At $At }
+        $seen = $o.panelSeen[$name]
+        $agree = $(if ($seen -and $seen.value -eq $nv.value -and ($At - $seen.at) -le 6000) { $seen.agree + 1 } else { 1 })
+        $o.panelSeen[$name] = @{ value = $nv.value; of = $nv.of; at = $At; agree = $agree }
+        $old = $o.panel[$name]
+        if ($old -and $old.value -eq $nv.value) {
+            $old.at = $At
+            continue
+        }
+        # Two looks in a row; three for a jump faster than the panel can move (15 points of a %, or 15% of a health,
+        # and 3 points or 5% more for each second since the last value), which a misread can make.
+        $secs = $(if ($old) { [math]::Max(0, ($At - $old.at) / 1000.0) } else { 0 })
+        $big = $old -and $(if ($name -in 'lifeSupport', 'tenno', 'opponent', 'conversion', 'alert') { [math]::Abs($nv.value - $old.value) -gt 15 + 3 * $secs } else { [math]::Abs($nv.value - $old.value) -gt (0.15 + 0.05 * $secs) * [math]::Max([double]$old.value, [double]$o.panelMax[$name]) })
+        if ($agree -lt $(if ($big) { 3 } else { 2 })) { continue }
+        $o.panel[$name] = @{ value = $nv.value; of = $nv.of; at = $At; since = $At }
+        Test-PantheonLivePanelAlert -Live $Live -A $a -Name $name -Value ([double]$nv.value) -At $At -Rearm
+
+    }
+}
+
+function Test-PantheonLivePanelAlert {
+    # Health-like values: life support (a %), the defended targets' and exodampers' health (a number, as a share of
+    # the highest seen: a new target or a refill raises it). Each step alerts once until the value climbs back over it.
+    # -Rearm: only clear the steps the value has climbed back over (a value just taken, before a look confirms it).
+    param($Live, $A, [string]$Name, [double]$Value, [long]$At, [switch]$Rearm)
+    $o = $A.objective
+    $what = @{ lifeSupport = 'Life support'; target = 'The defense target'; exodamperA = 'Exodamper A'; exodamperB = 'Exodamper B' }[$Name]
+    if (-not $what) { return }
+    if ($Name -eq 'lifeSupport') { $pct = $Value }
+    else {
+        if (-not $o.panelMax[$Name] -or $Value -gt $o.panelMax[$Name]) { $o.panelMax[$Name] = $Value; $o.panelAlerted[$Name] = @{} }
+        $pct = 100.0 * $Value / $o.panelMax[$Name]
+    }
+    if (-not $o.panelAlerted[$Name]) { $o.panelAlerted[$Name] = @{} }
+    $done = $o.panelAlerted[$Name]
+    foreach ($k in @($done.Keys)) { if ($pct -gt [double]$k + 5) { $done.Remove($k) } }
+    if ($Rearm) { return }
+    $low = [string]$script:PanelAlertLow
+    if ($pct -lt $script:PanelAlertLow) {
+        if (-not $done[$low]) { $done[$low] = $true; foreach ($s in $script:PanelAlertSteps) { $done[[string]$s] = $true }; Add-PantheonLiveEvent -Live $Live -At $At -Kind 'alert' -Text ("$what is under 20%: " + [math]::Round($pct) + '%!') -Notify }
+        return
+    }
+    foreach ($s in $script:PanelAlertSteps) {
+        if ($pct -le $s -and -not $done[[string]$s]) {
+            foreach ($s2 in $script:PanelAlertSteps) { if ($s2 -ge $s) { $done[[string]$s2] = $true } }
+            Add-PantheonLiveEvent -Live $Live -At $At -Kind 'alert' -Text ("$what at " + [math]::Round($pct) + '%') -Notify
+            break
+        }
+    }
+}
+
 function Test-PantheonLiveBossWindow {
     # Whether the screen is worth a look: a mission, and a boss announced, alive, killed in the last 15 s, or a bar
     # span still open.
@@ -752,7 +883,8 @@ function Get-PantheonLiveView {
         [ordered]@{
             kind = $a.kind; name = $a.name; node = $a.node; missionType = $a.missionType; steelPath = [bool]$a.steelPath; fissure = [bool]$a.fissure
             state = $a.state; outcome = $a.outcome; startedAt = $a.startedAt; endedAt = $a.endedAt; squad = $a.squad; players = @($a.players)
-            objective = [ordered]@{ mode = $a.objective.mode; wave = $a.objective.wave; waveTotal = $a.objective.waveTotal; tier = $a.objective.tier; tierAt = $a.objective.tierAt; clockAt = $a.objective.clockAt; capsules = $a.objective.capsules; capsuleAt = $a.objective.capsuleAt; stage = $a.objective.stage; stages = $a.objective.stages; stageSeconds = $a.objective.stageSeconds; stageAt = $a.objective.stageAt; stageDone = $a.objective.stageDone; targetHealth = $a.objective.targetHealth; targetHealthFirst = $a.objective.targetHealthFirst; pillars = $a.objective.pillars; detail = $a.objective.detail }
+            objective = [ordered]@{ mode = $a.objective.mode; wave = $a.objective.wave; waveTotal = $a.objective.waveTotal; tier = $a.objective.tier; tierAt = $a.objective.tierAt; clockAt = $a.objective.clockAt; capsules = $a.objective.capsules; capsuleAt = $a.objective.capsuleAt; stage = $a.objective.stage; stages = $a.objective.stages; stageSeconds = $a.objective.stageSeconds; stageAt = $a.objective.stageAt; stageDone = $a.objective.stageDone; targetHealth = $a.objective.targetHealth; targetHealthFirst = $a.objective.targetHealthFirst; pillars = $a.objective.pillars; detail = $a.objective.detail
+                panel = $(if ($a.objective.panel) { $pv = [ordered]@{}; foreach ($k in ($a.objective.panel.Keys | Sort-Object)) { $x = $a.objective.panel[$k]; $pv[$k] = [ordered]@{ value = $x.value; of = $x.of; at = $x.at; max = $a.objective.panelMax[$k] } }; $pv } else { $null }) }
             relics = @($a.relics); relicRounds = $a.relicRounds
             bosses = @($a.bosses | ForEach-Object { [ordered]@{ name = $_.name; level = $_.level; spawnedAt = $_.spawnedAt; killedAt = $_.killedAt; escaped = [bool]$_.escaped; bar = (Get-PantheonLiveBarFor -Activity $a -Boss $_) } })
             blackRain = [ordered]@{ possible = [bool]$a.blackRain.possible; starts = $a.blackRain.starts; lastStart = $a.blackRain.lastStart }
@@ -776,4 +908,4 @@ function Get-PantheonLiveView {
     }
 }
 
-Export-ModuleMember -Function New-PantheonLiveState, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample
+Export-ModuleMember -Function New-PantheonLiveState, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues

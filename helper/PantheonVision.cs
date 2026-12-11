@@ -45,6 +45,24 @@ namespace Pantheon
         public int Distance;     // how many of the 256 cells differ from that template
     }
 
+    // (s59) One line of the objective panel: its characters left to right, and the usual character height.
+    public class PanelLine
+    {
+        public int X0, X1, Y0, Y1, Height;
+        public List<Glyph> Glyphs = new List<Glyph>();
+        public string Text;      // the characters read (digits, %, /, :; '?' for letters and the unknown)
+    }
+
+    // (s59) A number read on the objective panel.
+    public class PanelToken
+    {
+        public string Kind;      // percent, fraction, timer (Value in seconds), number
+        public string Text;
+        public long Value, Of;   // Of: a fraction's whole
+        public int X0, X1, Y, Height;
+        public bool AfterLetters; // on a line that starts with words (Overguard Exodamper 14583)
+    }
+
     // The text lines of a plate found around a bar: the name, the status icons with their stacks, the level.
     public class PlateText
     {
@@ -1277,6 +1295,289 @@ namespace Pantheon
                 if (t.Label != "." && (t.X1 - t.X0 + 1) <= (t.Y1 - t.Y0 + 1) * 0.35) list.RemoveAt(list.Count - 1); else break;
             }
             return list;
+        }
+
+        // (s59, plan 46) The characters of the objective panel (top left), for reading its numbers with shapes taught from
+        // the owner's pictures: Windows OCR reads the panel's labels but not its small numbers (the life support %, 7/10,
+        // red health numbers). A pixel is text when its brightest channel stands above the area's background (Otsu's
+        // threshold on the brightest channel, so white, grey, red, blue and gold text all count). Pieces that share
+        // columns are one character (the dots of % and :). Characters are grouped into lines by height, left to right.
+        public static List<PanelLine> PanelShapes(Bitmap src, Rectangle area)
+        {
+            var lines = new List<PanelLine>();
+            area.Intersect(new Rectangle(0, 0, src.Width, src.Height));
+            if (area.Width <= 4 || area.Height <= 4) return lines;
+            double s = src.Height / 1080.0;
+            int w = area.Width, h = area.Height;
+            var m = new byte[w * h];
+            BitmapData d = src.LockBits(area, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                byte[] px = new byte[d.Stride * h]; Marshal.Copy(d.Scan0, px, 0, px.Length);
+                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * d.Stride + x * 3; m[y * w + x] = Math.Max(px[i], Math.Max(px[i + 1], px[i + 2])); }
+            }
+            finally { src.UnlockBits(d); }
+            // Text stands above its surroundings: brighter than the mean of a square around it by PanelContrast (the
+            // mean from an integral image), and not dark itself.
+            var on = new bool[w * h];
+            var integ = new long[(w + 1) * (h + 1)];
+            for (int y = 0; y < h; y++) { long row = 0; for (int x = 0; x < w; x++) { row += m[y * w + x]; integ[(y + 1) * (w + 1) + x + 1] = integ[y * (w + 1) + x + 1] + row; } }
+            int r = Math.Max(4, (int)(PanelWindow * s));
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+            {
+                int ax = Math.Max(0, x - r), ay = Math.Max(0, y - r), bx = Math.Min(w, x + r + 1), by = Math.Min(h, y + r + 1);
+                long sum = integ[by * (w + 1) + bx] - integ[ay * (w + 1) + bx] - integ[by * (w + 1) + ax] + integ[ay * (w + 1) + ax];
+                double mean = sum / (double)((bx - ax) * (by - ay));
+                on[y * w + x] = m[y * w + x] > PanelThreshold && m[y * w + x] > mean + PanelContrast;
+            }
+            // The game's glow behind the text can light the gap between two lines and join a letter to the number below
+            // it ("LIFE" over "47%", owner's Survival): in narrow strips (the panel is tilted), a row with little text
+            // between two rows with much more is a gap, and nothing joins across it.
+            int strip = Math.Max(8, (int)(40 * s)), reach = Math.Max(3, (int)(8 * s));
+            for (int sx = 0; sx < w; sx += strip)
+            {
+                int ex = Math.Min(w, sx + strip); var ink = new int[h];
+                for (int y = 0; y < h; y++) for (int x = sx; x < ex; x++) if (on[y * w + x]) ink[y]++;
+                var gap = new bool[h];
+                for (int y = 1; y < h - 1; y++)
+                {
+                    int up = 0, down = 0;
+                    for (int k = Math.Max(0, y - reach); k < y; k++) up = Math.Max(up, ink[k]);
+                    for (int k = y + 1; k <= Math.Min(h - 1, y + reach); k++) down = Math.Max(down, ink[k]);
+                    if (ink[y] <= ink[y - 1] && ink[y] <= ink[y + 1] && ink[y] * 4 < Math.Min(up, down) && Math.Min(up, down) >= 3) gap[y] = true;
+                }
+                for (int y = 0; y < h; y++) if (gap[y]) for (int x = sx; x < ex; x++) on[y * w + x] = false;
+            }
+            // Connected pieces (8 neighbours).
+            var label = new int[w * h]; var pieces = new List<int[]>();   // x0, y0, x1, y1, count
+            var stack = new Stack<int>();
+            for (int k = 0; k < on.Length; k++)
+            {
+                if (!on[k] || label[k] != 0) continue;
+                int id = pieces.Count + 1; var b = new[] { w, h, -1, -1, 0 };
+                label[k] = id; stack.Push(k);
+                while (stack.Count > 0)
+                {
+                    int p = stack.Pop(), px0 = p % w, py0 = p / w;
+                    if (px0 < b[0]) b[0] = px0; if (py0 < b[1]) b[1] = py0; if (px0 > b[2]) b[2] = px0; if (py0 > b[3]) b[3] = py0; b[4]++;
+                    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = px0 + dx, ny = py0 + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                        int q = ny * w + nx; if (on[q] && label[q] == 0) { label[q] = id; stack.Push(q); }
+                    }
+                }
+                pieces.Add(b);
+            }
+            int minPx = Math.Max(2, (int)(3 * s * s)), maxH = (int)(40 * s), maxW = (int)(60 * s);
+            // Pieces too big for text (icons, bars, the scene) and specks are left out.
+            var keep = new List<int>();
+            for (int k = 0; k < pieces.Count; k++)
+            {
+                var b = pieces[k]; int bw = b[2] - b[0] + 1, bh = b[3] - b[1] + 1;
+                if (b[4] < minPx || bh > maxH || bw > maxW) continue;
+                keep.Add(k);
+            }
+            // A piece much wider than high is two characters touching (blurred "7%"): split where the ink is thinnest
+            // about one digit's width from its left (a digit is about 0.75 of its height wide).
+            foreach (int k in keep.ToList())
+            {
+                var pb = pieces[k]; int pw = pb[2] - pb[0] + 1, ph = pb[3] - pb[1] + 1;
+                if (pw <= ph * 1.1) continue;
+                int best = int.MaxValue, cut = -1;
+                for (int x = pb[0] + (int)(ph * 0.5); x <= Math.Min(pb[2] - 2, pb[0] + (int)(ph * 1.0)); x++)
+                { int inkc = 0; for (int y = pb[1]; y <= pb[3]; y++) if (label[y * w + x] == k + 1) inkc++; if (inkc < best) { best = inkc; cut = x; } }
+                if (cut < 0) continue;
+                int nid = pieces.Count + 1; var nb2 = new[] { w, h, -1, -1, 0 }; var lb = new[] { w, h, -1, -1, 0 };
+                for (int y = pb[1]; y <= pb[3]; y++) for (int x = pb[0]; x <= pb[2]; x++)
+                {
+                    int q = y * w + x; if (label[q] != k + 1) continue;
+                    if (x == cut) { label[q] = 0; continue; }
+                    var bb = lb; if (x > cut) { label[q] = nid; bb = nb2; }
+                    if (x < bb[0]) bb[0] = x; if (y < bb[1]) bb[1] = y; if (x > bb[2]) bb[2] = x; if (y > bb[3]) bb[3] = y; bb[4]++;
+                }
+                if (lb[4] == 0 || nb2[4] == 0) continue;
+                pieces[k] = lb; pieces.Add(nb2); keep.Add(pieces.Count - 1);
+            }
+            LastPieces = keep.Select(k => (int[])pieces[k].Clone()).ToList(); LastArea = area;
+            // One character from a small piece (a dot, the circles of %) and the piece it shares most columns with, close
+            // above or below; two letters of stacked lines stay apart (both are tall).
+            Func<int[], int[], bool> joins = (g, b) =>
+            {
+                int gx0 = g[0], gy0 = g[1], gx1 = g[2], gy1 = g[3];
+                int ov = Math.Min(gx1, b[2]) - Math.Max(gx0, b[0]) + 1, nw = Math.Min(gx1 - gx0, b[2] - b[0]) + 1;
+                int gap = Math.Max(b[1] - gy1, gy0 - b[3]);
+                int gh = gy1 - gy0 + 1, bh = b[3] - b[1] + 1;
+                bool small = Math.Min(gh, bh) < Math.Max(gh, bh) * 0.7 || (gh <= 7 * s && bh <= 7 * s);
+                // Joined, it must stay about one character high (a % circle is not joined to an icon below it).
+                int jh = Math.Max(gy1, b[3]) - Math.Min(gy0, b[1]) + 1;
+                bool fits = jh <= Math.Max(gh, bh) * 1.45 || (gh <= 7 * s && bh <= 7 * s && jh <= 16 * s);
+                // Or two pieces side by side on the same rows sharing most columns (the halves of a split %).
+                int vov = Math.Min(gy1, b[3]) - Math.Max(gy0, b[1]) + 1;
+                bool overlap = ov >= nw * 0.5 && vov >= Math.Min(gh, bh) * 0.5;
+                // Or two thin pieces touching side by side on the same rows (a colon's dot in two halves).
+                int hgap = Math.Max(b[0] - gx1, gx0 - b[2]);
+                if (hgap <= 2 && gx1 - gx0 + 1 <= 4 * s && b[2] - b[0] + 1 <= 4 * s && vov >= Math.Min(gh, bh) * 0.8) overlap = true;
+                bool dots = gh <= 7 * s && bh <= 7 * s && gap <= 9 * s;   // the two dots of a colon
+                return (small && fits && ov >= nw * 0.5 && (gap <= Math.Max(gh, bh) * 0.5 || dots)) || overlap;
+            };
+            // Groups start as single pieces and merge two at a time until no two join (a colon's dots may each come in
+            // halves, which must find each other before the dots do).
+            var groups = keep.OrderBy(k => pieces[k][0]).Select(k => new List<int> { k }).ToList();
+            var gbox = groups.Select(g => (int[])pieces[g[0]].Clone()).ToList();
+            for (bool merged = true; merged; )
+            {
+                merged = false;
+                for (int i = 0; i < groups.Count && !merged; i++)
+                    for (int j = i + 1; j < groups.Count; j++)
+                    {
+                        if (!joins(gbox[i], gbox[j])) continue;
+                        groups[i].AddRange(groups[j]);
+                        gbox[i] = new[] { Math.Min(gbox[i][0], gbox[j][0]), Math.Min(gbox[i][1], gbox[j][1]), Math.Max(gbox[i][2], gbox[j][2]), Math.Max(gbox[i][3], gbox[j][3]), gbox[i][4] + gbox[j][4] };
+                        groups.RemoveAt(j); gbox.RemoveAt(j); merged = true; break;
+                    }
+            }
+            var glyphs = new List<Glyph>();
+            var boxes = new List<Tuple<List<int>, int, int>>();
+            foreach (var g in groups) boxes.Add(Tuple.Create(g, g.Min(j => pieces[j][0]), g.Max(j => pieces[j][2])));
+            foreach (var bx in boxes)
+            {
+                var g = bx.Item1; int x0 = bx.Item2, x1 = bx.Item3, y0 = int.MaxValue, y1 = -1;
+                var idsB = new HashSet<int>(g.Select(j => j + 1));
+                for (int y = g.Min(j => pieces[j][1]); y <= g.Max(j => pieces[j][3]); y++) for (int x = x0; x <= x1; x++) if (idsB.Contains(label[y * w + x])) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
+                if (y1 < 0) continue;
+                int gw = x1 - x0 + 1, gh = y1 - y0 + 1;
+                var bits = new char[256]; for (int k = 0; k < 256; k++) bits[k] = '0';
+                int side = Math.Max(gw, gh), ox = (side - gw) / 2, oy = (side - gh) / 2;
+                var ids = new HashSet<int>(g.Select(j => j + 1));
+                for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++)
+                    if (ids.Contains(label[y * w + x])) { int cx = (x - x0 + ox) * 16 / side, cy = (y - y0 + oy) * 16 / side; bits[cy * 16 + cx] = '1'; }
+                glyphs.Add(new Glyph { X0 = x0 + area.X, X1 = x1 + area.X, Y0 = y0 + area.Y, Y1 = y1 + area.Y, Bits = new string(bits) });
+            }
+            // Lines: a character joins the line whose middle row it covers (the panel is drawn a little tilted, so the
+            // line's middle is followed from its last character).
+            foreach (var gl in glyphs.OrderBy(g => g.X0))
+            {
+                int mid = (gl.Y0 + gl.Y1) / 2; PanelLine best = null;
+                foreach (var ln in lines)
+                {
+                    var last = ln.Glyphs[ln.Glyphs.Count - 1]; int lm = (last.Y0 + last.Y1) / 2;
+                    if (gl.X0 - last.X1 > 30 * s) continue;
+                    if ((mid >= last.Y0 && mid <= last.Y1) || (lm >= gl.Y0 && lm <= gl.Y1)) { best = ln; break; }
+                }
+                if (best == null) { best = new PanelLine(); lines.Add(best); }
+                best.Glyphs.Add(gl);
+            }
+            // Specks far smaller than the line's characters are left out (they would break a number in two).
+            foreach (var ln in lines)
+            {
+                var hs0 = ln.Glyphs.Select(g => g.Y1 - g.Y0 + 1).OrderBy(v => v).ToList(); int med = hs0[hs0.Count / 2];
+                if (ln.Glyphs.Count > 1) ln.Glyphs.RemoveAll(g => (g.Y1 - g.Y0 + 1) < med * 0.3 && (g.X1 - g.X0 + 1) < med * 0.3);
+            }
+            lines.RemoveAll(l => l.Glyphs.Count == 0);
+            foreach (var ln in lines)
+            {
+                ln.Y0 = ln.Glyphs.Min(g => g.Y0); ln.Y1 = ln.Glyphs.Max(g => g.Y1); ln.X0 = ln.Glyphs[0].X0; ln.X1 = ln.Glyphs[ln.Glyphs.Count - 1].X1;
+                var hs = ln.Glyphs.Select(g => g.Y1 - g.Y0 + 1).OrderBy(v => v).ToList(); ln.Height = hs[hs.Count / 2];
+            }
+            lines.Sort((a, b) => a.Y0 != b.Y0 ? a.Y0.CompareTo(b.Y0) : a.X0.CompareTo(b.X0));
+            return lines;
+        }
+        public static List<int[]> LastPieces; public static Rectangle LastArea;   // for looking at the cut
+        public static int PanelThreshold = 60, PanelContrast = 30, PanelWindow = 12;
+
+        // The taught characters (helper\panel-glyphs.json), set once by the caller.
+        static List<Tuple<string, ulong[], double, double>> panelGlyphs = new List<Tuple<string, ulong[], double, double>>();
+        public static void SetPanelGlyphs(string[] labels, string[] bits, double[] aspect, double[] rise)
+        {
+            panelGlyphs.Clear();
+            for (int k = 0; k < labels.Length; k++) panelGlyphs.Add(Tuple.Create(labels[k], PackBits(bits[k]), aspect[k], rise[k]));
+        }
+        // 256 cells of 0/1 as four 64-bit words, so two shapes compare with XOR and a bit count.
+        static ulong[] PackBits(string bits)
+        {
+            var w = new ulong[4];
+            for (int i = 0; i < 256; i++) if (bits[i] == '1') w[i >> 6] |= 1UL << (i & 63);
+            return w;
+        }
+        static int PopCount(ulong v)
+        {
+            v = v - ((v >> 1) & 0x5555555555555555UL);
+            v = (v & 0x3333333333333333UL) + ((v >> 2) & 0x3333333333333333UL);
+            return (int)((((v + (v >> 4)) & 0x0F0F0F0F0F0F0F0FUL) * 0x0101010101010101UL) >> 56);
+        }
+        public static int PanelGlyphCount { get { return panelGlyphs.Count; } }
+        public static double PanelMaxScore = 40, PanelShapeWeight = 60;
+
+        // Each line's characters as text: the nearest taught shape (cells that differ, plus how far its width and
+        // height over the line's character height are from the taught one's), '?' when nothing is near (letters,
+        // icons); a space where the gap is wider than half the character height.
+        public static void ReadPanelText(List<PanelLine> lines)
+        {
+            foreach (var ln in lines)
+            {
+                var sb = new System.Text.StringBuilder();
+                double hgt = Math.Max(1, ln.Height);
+                for (int k = 0; k < ln.Glyphs.Count; k++)
+                {
+                    var g = ln.Glyphs[k];
+                    if (k > 0 && g.X0 - ln.Glyphs[k - 1].X1 > hgt * 0.5) sb.Append(' ');
+                    double asp = (g.X1 - g.X0 + 1) / hgt, rise = (g.Y1 - g.Y0 + 1) / hgt;
+                    string best = "?"; double bestScore = double.MaxValue;
+                    var gw = PackBits(g.Bits);
+                    foreach (var t in panelGlyphs)
+                    {
+                        int diff = PopCount(gw[0] ^ t.Item2[0]) + PopCount(gw[1] ^ t.Item2[1]) + PopCount(gw[2] ^ t.Item2[2]) + PopCount(gw[3] ^ t.Item2[3]);
+                        double score = diff + PanelShapeWeight * (Math.Abs(asp - t.Item3) + Math.Abs(rise - t.Item4));
+                        if (score < bestScore) { bestScore = score; best = t.Item1; }
+                    }
+                    if (bestScore > PanelMaxScore) best = "?";
+                    g.Label = best; g.Distance = (int)Math.Round(bestScore);
+                    sb.Append(best);
+                }
+                ln.Text = sb.ToString();
+            }
+        }
+
+        // The numbers on the panel's lines (after ReadPanelText): a percentage (80%), a fraction (47/50), a timer (14:42)
+        // or a plain number (40577), each with where it is. Only whole tokens that fit one of these count, so a misread
+        // character usually makes a token that is dropped rather than a wrong number.
+        public static List<PanelToken> PanelTokens(List<PanelLine> lines)
+        {
+            var list = new List<PanelToken>();
+            var rx = new System.Text.RegularExpressions.Regex(@"^(?:(\d{1,3})%|(\d{1,3})/(\d{1,3})|(\d{1,2}):(\d\d)|(\d{1,7}))$");
+            foreach (var ln in lines)
+            {
+                if (string.IsNullOrEmpty(ln.Text)) continue;
+                int k = 0;
+                foreach (string part in ln.Text.Split(' '))
+                {
+                    int first = k; k += part.Length;
+                    if (part.Length == 0) continue;
+                    var m = rx.Match(part); if (!m.Success) continue;
+                    var g0 = ln.Glyphs[first]; var g1 = ln.Glyphs[first + part.Length - 1];
+                    var t = new PanelToken { Text = part, X0 = g0.X0, X1 = g1.X1, Y = (ln.Y0 + ln.Y1) / 2, Height = ln.Height, AfterLetters = first > 0 && ln.Text.Substring(0, first).Contains("?") };
+                    if (m.Groups[1].Success) { t.Kind = "percent"; t.Value = int.Parse(m.Groups[1].Value); }
+                    else if (m.Groups[2].Success) { t.Kind = "fraction"; t.Value = int.Parse(m.Groups[2].Value); t.Of = int.Parse(m.Groups[3].Value); }
+                    else if (m.Groups[4].Success) { t.Kind = "timer"; t.Value = int.Parse(m.Groups[4].Value) * 60 + int.Parse(m.Groups[5].Value); if (int.Parse(m.Groups[5].Value) > 59) continue; }
+                    else { t.Kind = "number"; t.Value = long.Parse(m.Groups[6].Value); }
+                    list.Add(t);
+                }
+            }
+            return list;
+        }
+
+        public static int OtsuThreshold(byte[] v)
+        {
+            var hist = new int[256]; foreach (byte b in v) hist[b]++;
+            double sum = 0; for (int i = 0; i < 256; i++) sum += i * (double)hist[i];
+            double sumB = 0, best = -1; int wB = 0, t = 128;
+            for (int i = 0; i < 256; i++)
+            {
+                wB += hist[i]; if (wB == 0) continue; int wF = v.Length - wB; if (wF == 0) break;
+                sumB += i * (double)hist[i]; double mB = sumB / wB, mF = (sum - sumB) / wF, between = (double)wB * wF * (mB - mF) * (mB - mF);
+                if (between > best) { best = between; t = i; }
+            }
+            return t;
         }
 
         // Several numbers in one picture for OCR: each number's own colour as black on white, one per line, scaled to a

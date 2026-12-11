@@ -608,14 +608,45 @@ function Update-PantheonLiveWatch {
     $user = Get-PantheonUserSettings -Settings $State.Settings
     if ($user.liveScreen -eq 'off' -or $env:PANTHEON_NO_SCREEN) { return }
     $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    if (-not (Test-PantheonLiveBossWindow -Live $State.Live -NowMs $nowMs)) { return }
+    $boss = Test-PantheonLiveBossWindow -Live $State.Live -NowMs $nowMs
+    # (s59) The objective panel: every 2 seconds in a mode whose panel numbers are read.
+    $panel = (Test-PantheonLivePanelWindow -Live $State.Live) -and (($nowMs - [long]$State.Live.panelLookAt) -ge 2000)
+    if (-not $boss -and -not $panel) { return }
     if (-not (Import-PantheonLiveVision)) { return }
     $win = [Pantheon.Vision]::WarframeInFront()
     if ($win -eq [IntPtr]::Zero) { return }   # not in front: no look, and not counted as "no bar"
     $bmp = [Pantheon.Vision]::CaptureWindow($win)
     if (-not $bmp) { return }
-    try { $bar = [Pantheon.Vision]::ReadBossBar($bmp) } finally { $bmp.Dispose() }
-    Add-PantheonLiveBarSample -Live $State.Live -At $nowMs -Seen ([bool]$bar.Found) -Fill $bar.Fill -Grey ([bool]$bar.Invulnerable) -Shield $bar.Shield
+    try {
+        if ($boss) {
+            $bar = [Pantheon.Vision]::ReadBossBar($bmp)
+            Add-PantheonLiveBarSample -Live $State.Live -At $nowMs -Seen ([bool]$bar.Found) -Fill $bar.Fill -Grey ([bool]$bar.Invulnerable) -Shield $bar.Shield
+        }
+        if ($panel) {
+            $State.Live.panelLookAt = $nowMs
+            $tokens = Read-PantheonLivePanel -Bitmap $bmp
+            if ($null -ne $tokens) { Add-PantheonLivePanelSample -Live $State.Live -At $nowMs -Tokens $tokens }
+        }
+    } finally { $bmp.Dispose() }
+}
+
+function Read-PantheonLivePanel {
+    # (s59) The numbers on the objective panel (top left) of one frame, as tokens with places in 1080-high pixels.
+    # $null when the taught characters cannot be loaded.
+    param([System.Drawing.Bitmap]$Bitmap)
+    if ([Pantheon.Vision]::PanelGlyphCount -eq 0) {
+        if ($script:PanelGlyphsFailed) { return $null }
+        try {
+            $j = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'panel-glyphs.json') -Raw | ConvertFrom-Json
+            [Pantheon.Vision]::SetPanelGlyphs([string[]]@($j.glyphs.label), [string[]]@($j.glyphs.bits), [double[]]@($j.glyphs.aspect), [double[]]@($j.glyphs.rise))
+            [Pantheon.Vision]::PanelMaxScore = 90
+        } catch { $script:PanelGlyphsFailed = $true; return $null }
+    }
+    $s = $Bitmap.Height / 1080.0
+    $area = New-Object System.Drawing.Rectangle ([int](30 * $s)), ([int](60 * $s)), ([int](430 * $s)), ([int](260 * $s))
+    $lines = [Pantheon.Vision]::PanelShapes($Bitmap, $area)
+    [Pantheon.Vision]::ReadPanelText($lines)
+    return @([Pantheon.Vision]::PanelTokens($lines) | ForEach-Object { @{ kind = $_.Kind; value = $_.Value; of = $_.Of; x = [int]($_.X0 / $s); y = [int]($_.Y / $s); after = [bool]$_.AfterLetters } })
 }
 
 function Import-PantheonLiveVision {

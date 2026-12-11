@@ -2857,6 +2857,67 @@ info={
     Test-Check 'Boss bar: looked for only while a boss is announced or alive or just killed; a boss gone from the screen for 3 s makes two spans, joined for it: first shown, last gone, time on screen, how full it was last, how long it was grey' {
         $winComing -and -not $winAfter -and @($bv.bosses).Count -eq 1 -and $bar -and @($bl.activity.barSpans).Count -eq 2 -and
         $bar.shownAt -eq ($t0 + 108000) -and $bar.shownAfterSpawnMs -eq -2000 -and $bar.goneAt -eq ($t0 + 138000) -and $bar.goneAfterKillMs -eq 0 -and $bar.onScreenMs -eq 27000 -and $bar.spans -eq 2 -and $bar.fill -eq 0.25 -and $bar.shield -eq 0.5 -and $bar.greyMs -eq 2500 -and -not $bar.greyNow }
+    # --- (s59) The objective panel's numbers, read from the screen ---
+    $pf = New-Object System.Drawing.Bitmap 1920, 1080
+    $pg = [System.Drawing.Graphics]::FromImage($pf); $pg.Clear([System.Drawing.Color]::FromArgb(30, 34, 40)); $pg.TextRenderingHint = 'AntiAliasGridFit'
+    $pfont = New-Object System.Drawing.Font 'Arial', 13, ([System.Drawing.FontStyle]::Bold), ([System.Drawing.GraphicsUnit]::Pixel)
+    # One character at a time, at the last one's width, so no two touch (the game's font keeps them apart;
+    # Arial's 2 and / meet) and no gap looks like a space.
+    $ptypo = [System.Drawing.StringFormat]::GenericTypographic
+    $pdraw = { param($s, $brush, $x, $y) foreach ($ch in [char[]]$s) { $pg.DrawString([string]$ch, $pfont, $brush, [single]$x, [single]$y, $ptypo); $x += [math]::Ceiling($pg.MeasureString([string]$ch, $pfont, (New-Object System.Drawing.PointF 0, 0), $ptypo).Width) } }
+    & $pdraw '47%' ([System.Drawing.Brushes]::Gainsboro) 114 134
+    & $pdraw '12/50' (New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(200, 70, 70))) 114 180
+    & $pdraw '09:35' ([System.Drawing.Brushes]::Gainsboro) 40 230
+    $pg.Dispose()
+    $parea = New-Object System.Drawing.Rectangle 30, 60, 430, 260
+    $plines = [Pantheon.Vision]::PanelShapes($pf, $parea)
+    $pcounts = @($plines | ForEach-Object { $_.Glyphs.Count }) -join ','
+    # Teach the drawn characters as themselves, then read them back.
+    $plab = @(); $pbits = @(); $pasp = @(); $prise = @()
+    $ptexts = @('47%', '12/50', '09:35')
+    for ($i = 0; $i -lt [math]::Min(3, $plines.Count); $i++) { $ln = $plines[$i]; for ($k = 0; $k -lt $ln.Glyphs.Count -and $k -lt $ptexts[$i].Length; $k++) { $gl = $ln.Glyphs[$k]; $plab += [string]$ptexts[$i][$k]; $pbits += $gl.Bits; $pasp += ($gl.X1 - $gl.X0 + 1) / [double]$ln.Height; $prise += ($gl.Y1 - $gl.Y0 + 1) / [double]$ln.Height } }
+    [Pantheon.Vision]::SetPanelGlyphs([string[]]$plab, [string[]]$pbits, [double[]]$pasp, [double[]]$prise)
+    [Pantheon.Vision]::ReadPanelText($plines)
+    $ptok = @([Pantheon.Vision]::PanelTokens($plines))
+    $pf.Dispose()
+    Test-Check 'Panel reader (s59): a panel''s lines are cut into characters (the dots of % and : joined; grey and red text alike), read with taught shapes, and become a percentage, a fraction and a timer' {
+        $pcounts -eq '3,5,5' -and (@($plines | ForEach-Object { $_.Text }) -join '|') -eq '47%|12/50|09:35' -and
+        $ptok.Count -eq 3 -and $ptok[0].Kind -eq 'percent' -and $ptok[0].Value -eq 47 -and $ptok[1].Kind -eq 'fraction' -and $ptok[1].Value -eq 12 -and $ptok[1].Of -eq 50 -and $ptok[2].Kind -eq 'timer' -and $ptok[2].Value -eq 575 }
+    $pj = Get-Content (Join-Path $repoRoot 'helper\panel-glyphs.json') -Raw | ConvertFrom-Json
+    $pjLabels = @($pj.glyphs | ForEach-Object { $_.label } | Sort-Object -Unique) -join ''
+    Test-Check 'Panel reader (s59): the taught characters ship with every digit, %, / and : and letters, each a 16x16 shape' {
+        $pjLabels -eq '%/:?0123456789' -and @($pj.glyphs | Where-Object { $_.bits.Length -ne 256 -or $_.bits -match '[^01]' }).Count -eq 0 }
+    # The live side: each mode's values from one look's tokens, two looks to take a value, alerts at 75/50/25 and under 20.
+    $pv = @{
+        sv = ConvertTo-PantheonPanelValues -Mode 'survival' -Tokens @(@{ kind = 'percent'; value = 47; x = 114; y = 145 }, @{ kind = 'timer'; value = 575; x = 40; y = 225 })
+        md = ConvertTo-PantheonPanelValues -Mode 'mirrordefense' -Tokens @(@{ kind = 'number'; value = 7150; x = 113; y = 134 }, @{ kind = 'fraction'; value = 7; of = 50; x = 113; y = 134 }, @{ kind = 'number'; value = 43919; x = 78; y = 181 })
+        va = ConvertTo-PantheonPanelValues -Mode 'armageddon' -Tokens @(@{ kind = 'number'; value = 25000; x = 235; y = 152; after = $true }, @{ kind = 'number'; value = 16580; x = 294; y = 192; after = $true }, @{ kind = 'number'; value = 29041; x = 278; y = 230; after = $true })
+        vaNoRelic = ConvertTo-PantheonPanelValues -Mode 'armageddon' -Tokens @(@{ kind = 'number'; value = 16580; x = 294; y = 192; after = $true })
+        ic = ConvertTo-PantheonPanelValues -Mode 'interception' -Tokens @(@{ kind = 'fraction'; value = 9; of = 10; x = 113; y = 178 }, @{ kind = 'percent'; value = 52; x = 280; y = 215 }, @{ kind = 'percent'; value = 3; x = 290; y = 262 })
+    }
+    Test-Check 'Panel values (s59): life support; the Mirror target''s health under its glyph counter (not the counter misread as 7150); the exodampers placed from the relic''s line (none without it); reactant and both sides'' %' {
+        $pv.sv.lifeSupport.value -eq 47 -and $pv.md.glyphs.value -eq 7 -and $pv.md.glyphs.of -eq 50 -and $pv.md.target.value -eq 43919 -and
+        $pv.va.relic.value -eq 25000 -and $pv.va.exodamperA.value -eq 16580 -and $pv.va.exodamperB.value -eq 29041 -and $pv.vaNoRelic.Count -eq 0 -and
+        $pv.ic.reactant.value -eq 9 -and $pv.ic.tenno.value -eq 52 -and $pv.ic.opponent.value -eq 3 }
+    $plv = New-PantheonLiveState -Path 'none'
+    Add-PantheonLiveLines -Live $plv -Lines @('0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]', '20.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: TEST', '21.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_SURVIVAL with location TestNode', '22.000 Script [Info]: Survival.lua: ENDLESS')
+    $plv.activity.state = 'playing'; $plv.activity.objective.mode = 'survival'
+    $pt0 = [long]$plv.activity.startedAt + 10000
+    $look = { param([int]$v, [long]$at) Add-PantheonLivePanelSample -Live $plv -At $at -Tokens @(@{ kind = 'percent'; value = $v; x = 114; y = 145 }) }
+    & $look 100 $pt0; $pOne = $plv.activity.objective.panel.lifeSupport
+    & $look 100 ($pt0 + 2000); $pTwo = $plv.activity.objective.panel.lifeSupport.value
+    & $look 3 ($pt0 + 4000); & $look 3 ($pt0 + 6000); $pJump = $plv.activity.objective.panel.lifeSupport.value   # a misread twice: a jump needs three
+    & $look 70 ($pt0 + 30000); & $look 70 ($pt0 + 32000); & $look 69 ($pt0 + 34000)
+    & $look 48 ($pt0 + 60000); & $look 48 ($pt0 + 62000); & $look 48 ($pt0 + 64000)
+    & $look 18 ($pt0 + 120000); & $look 18 ($pt0 + 122000); & $look 17 ($pt0 + 124000)
+    & $look 90 ($pt0 + 130000); & $look 90 ($pt0 + 132000); & $look 90 ($pt0 + 134000); & $look 70 ($pt0 + 160000); & $look 70 ($pt0 + 162000); & $look 70 ($pt0 + 164000)
+    $pAlerts = @($plv.events | Where-Object { $_.kind -eq 'alert' } | ForEach-Object { $_.text })
+    $pView = (Get-PantheonLiveView -Live $plv).activity.objective.panel
+    Test-Check 'Panel values (s59): a value is taken at the second agreeing look, a big jump at the third; life support alerts at 75, 50, then under 20 (once each, confirmed by a later look near it) and again at 75 after a capsule refills it; the page gets the value' {
+        -not $pOne -and $pTwo -eq 100 -and $pJump -eq 100 -and
+        ($pAlerts -join '|') -eq 'Life support at 70%|Life support at 48%|Life support is under 20%: 18%!|Life support at 70%' -and
+        @($plv.events | Where-Object { $_.kind -eq 'alert' -and $_.notify }).Count -eq 4 -and $pView.lifeSupport.value -eq 70 -and
+        (Test-PantheonLivePanelWindow -Live $plv) }
     # --- (s59) Trades with players and purchases from vendors, followed live ---
     $tl = New-PantheonLiveState -Path 'none'
     Add-PantheonLiveLines -Live $tl -Lines @(
