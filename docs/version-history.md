@@ -1,5 +1,16 @@
 # Version history
 
+## 0.1.36
+- Alerts over the game: when a teammate goes down, a boss or Black Rain comes, something you defend gets low, or a
+  teammate is finding reactant faster, a short note shows near the top of the game for a few seconds. Clicks go
+  through it. It shows with the game in borderless or windowed mode, not in exclusive full screen. Turn it off on the
+  Heimdall page ("Alerts over the game"), where reading the game's screen can now be turned off too.
+- Reading the game's screen at other screen sizes: checked at heights from 720 to 2160 and on 16:9 screens as well
+  as wide ones. The boss bar, your reactant ring and the teammates' reactant counts read the same at every size; the
+  objective panel's numbers mostly do, and a value is only taken when two looks agree.
+- Teammates' reactant counts read more surely (the 6, 8 and 9 are taught too).
+- Disruption: the conduit's timer shows on Heimdall's Objective card while a conduit runs.
+
 ## 0.1.35
 - Heimdall (menu Live) is new: while you play (with reading the game's log on), it follows the log and shows the mission or hub you are in,
   the squad with its downs, revives and players who left, companions, the objective's progress, gear affinity,
