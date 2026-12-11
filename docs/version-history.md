@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.58
+- Portau: once your lead is safe (your opponent can't catch up even scoring every open slot at its best), Heimdall advises no more trades, and with no card to place it advises the free 'Trade all & end turn'. In 40,000 simulated games against the House it won 0.7% more often and lost no game it won before.
+
 ## 0.1.57
 - Portau: Heimdall says what kind of play it advises: offensive (the most points this turn), defensive (keeps your opponent off a slot it could score on) or setup (fewer points now for a better play later), and why.
 

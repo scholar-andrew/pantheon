@@ -197,6 +197,30 @@
 
   function count(hand, card) { let n = 0; for (const c of hand) if (c === card) n++; return n; }
 
+  // The most one side could still score on the open slots: every order the slots could fill in, each filled by that
+  // side (for its points) or the other (for none). A Joker taken back scores nothing and fills nothing new, so this
+  // bounds everything still to come.
+  function maxTake(board) {
+    const memo = new Map();
+    const go = (b, mask) => {
+      if (memo.has(mask)) return memo.get(mask);
+      let best = 0;
+      for (let s = 0; s < 13; s++) {
+        if (filled(b, s)) continue;
+        const p = points(b, s);
+        b[s] = 'card';
+        const rest = go(b, mask | (1 << s));
+        b[s] = null;
+        if (p + rest > best) best = p + rest;
+      }
+      memo.set(mask, best);
+      return best;
+    };
+    let m = 0;
+    for (let s = 0; s < 13; s++) if (filled(board, s)) m |= 1 << s;
+    return go(board.map((x) => (x ? 'card' : null)), m);
+  }
+
   // What kind of play the advice is, from the board (the owner's wish of 2026-12-11: say whether a play is for
   // points now, to keep the other side's points down, or to set up a bigger play later). { kind, line }, kind one of
   // 'offensive' (the most points this turn), 'defensive' (fewer points now, but it takes or keeps the other side off
@@ -269,7 +293,13 @@
     const after = best ? apply(board, mine, best) : { board, hand: mine };
     // A play that fills the board ends the game: a new card is worth nothing then (a Tenno game of 2026-12-11: three
     // dead cards traded before the last card went down).
-    const worth = full(after.board) ? 0 : drawWorth(after.board, mine, theirs, after.hand);
+    // A won game: the other side cannot catch up even taking every open slot at its best. A bet pays on the win, so a
+    // trade then only spends a point (House games 10-11 of 2026-12-11, where the trades advised were skipped by hand).
+    // With no card to place it holds too: the free 'Trade all & end turn' keeps the lead (paid trades spent a safe
+    // lead in simulated games).
+    const safe = typeof state.score === 'number' && typeof state.theirScore === 'number'
+      && state.score + (best ? best.points : 0) - state.theirScore > maxTake(after.board);
+    const worth = full(after.board) || safe ? 0 : drawWorth(after.board, mine, theirs, after.hand);
     const usable = locked.slice();
     const dead = [];
     for (const c of mine) {
@@ -289,7 +319,8 @@
       if (worth >= 1) { if (out.trades.length < budget) out.trades.push(d); else broke = true; }
     }
     if (broke) out.notes.unshift(budget ? 'Only ' + budget + ' trade' + (budget > 1 ? 's' : '') + ': each costs a point.' : 'No trades at 0 points: the game refuses them.');
-    if (dead.length && !out.trades.length && worth < 0.75 && !locked.length) out.notes.push('Keep the dead cards: a new card is worth less than the point a trade costs now.');
+    if (safe && dead.length) out.notes.unshift('Your lead is safe whatever comes: no trades needed.');
+    else if (dead.length && !out.trades.length && worth < 0.75 && !locked.length) out.notes.push('Keep the dead cards: a new card is worth less than the point a trade costs now.');
 
     if (out.trades.length) out.lines.push('Trade first: ' + out.trades.map((t) => name(t.card) + ' (' + t.why + ')').join(', ') + '.');
     if (!best) {
@@ -332,7 +363,7 @@
     return n > 52 ? JOKER : RANKS[(n - 1) % 13];
   }
 
-  const api = { RANKS, JOKER, points, plays, apply, search, unseen, drawWorth, opens, advise, cardOfId, slotOf };
+  const api = { RANKS, JOKER, points, plays, apply, search, unseen, drawWorth, opens, advise, cardOfId, slotOf, maxTake };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonPortau = api;
 })(typeof window !== 'undefined' ? window : globalThis);

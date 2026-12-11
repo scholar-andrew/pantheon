@@ -147,6 +147,17 @@
       && s.play.card === 'A' && s.style.kind === 'setup' && /7 on 2 that only you/.test(s.style.line) && at(s);
   });
 
+  T('portau: no trades once the lead is safe (the other side cannot catch up on the open slots)', () => {
+    // House game 10 of 2026-12-11: Q on Q leaves only 8 (worth 7 at most); 28 - 16 is safe, 28 - 21 is not.
+    const b = board({ A: 'card', 2: 'card', 3: 'card', 4: 'card', 5: 'card', 6: 'joker', 7: 'card', 9: 'card', 10: 'card', J: 'card', K: 'card' });
+    const s = { board: b, mine: ['Q', '3', '3', '2'], theirs: ['9', '9', '5', '6'], myTurn: true, score: 21 };
+    // With no card to place: only the free trade-all, not paid trades (they spent a safe lead in simulated games).
+    const none = P.advise({ board: b, mine: ['3', '3', '2', 'A'], theirs: ['9', '9', '5', '6'], myTurn: true, score: 28, theirScore: 10 });
+    const safe = P.advise(Object.assign({ theirScore: 16 }, s)), close = P.advise(Object.assign({ theirScore: 21 }, s));
+    return safe.play.card === 'Q' && safe.trades.length === 0 && /lead is safe/.test(safe.notes[0])
+      && close.trades.length > 0 && none.trades.length === 0 && none.play === null && P.maxTake(board({ A: 'card', 2: 'card', 3: 'card', 4: 'card', 7: 'card', 8: 'card', 9: 'card', 10: 'card', J: 'card', Q: 'card', K: 'card' })) === 11;
+  });
+
   T('portau: taking a Joker back is setup, or defensive when the other side holds the card that would take it', () => {
     const b = board({ A: 'joker', 3: 'card', 5: 'card', 7: 'card', 9: 'card', 10: 'card', K: 'card' });
     const set = P.advise({ board: b, mine: ['3', 'A', '10', 'A'], theirs: ['8', '6', '5', '9'], myTurn: true });
