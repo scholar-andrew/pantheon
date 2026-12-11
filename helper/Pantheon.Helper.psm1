@@ -45,7 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Overlay.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.43'
+$script:PantheonVersion = '0.1.44'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -617,7 +617,9 @@ function Update-PantheonLiveWatch {
     $panel = (Test-PantheonLivePanelWindow -Live $State.Live) -and (($nowMs - [long]$State.Live.panelLookAt) -ge 2000)
     # (s59) The squad panel's reactant counts: every 2 seconds in a fissure with others.
     $squad = (Test-PantheonLiveSquadWindow -Live $State.Live) -and (($nowMs - [long]$State.Live.squadLookAt) -ge 2000)
-    if (-not $boss -and -not $panel -and -not $squad) { return }
+    # (s59) Portau: the table twice a second while a game is on (the log says when), for the advice over the game.
+    $portau = $State.Live.portau -and $State.Live.portau.on -and (($nowMs - [long]$State.Live.portauLookAt) -ge 500)
+    if (-not $boss -and -not $panel -and -not $squad -and -not $portau) { return }
     if (-not (Import-PantheonLiveVision)) { return }
     $win = [Pantheon.Vision]::WarframeInFront()
     if ($win -eq [IntPtr]::Zero) { return }   # not in front: no look, and not counted as "no bar"
@@ -633,6 +635,10 @@ function Update-PantheonLiveWatch {
             $tokens = Read-PantheonLivePanel -Bitmap $bmp
             if ($null -ne $tokens) { Add-PantheonLivePanelSample -Live $State.Live -At $nowMs -Tokens $tokens }
         }
+        if ($portau) {
+            $State.Live.portauLookAt = $nowMs
+            Update-PantheonPortauAdvice -State $State -Bitmap $bmp -NowMs $nowMs -Window $win
+        }
         if ($squad) {
             $State.Live.squadLookAt = $nowMs
             $rows = Read-PantheonLiveSquad -Bitmap $bmp
@@ -641,6 +647,75 @@ function Update-PantheonLiveWatch {
             if ($null -ne $rows) { Add-PantheonLiveSquadSample -Live $State.Live -At $nowMs -Rows $rows -Own $ring }
         }
     } finally { $bmp.Dispose() }
+}
+
+function Read-PantheonPortau {
+    # (s59) The Portau table in one frame (board and both hands), or $null when the taught card shapes cannot be loaded.
+    param([System.Drawing.Bitmap]$Bitmap)
+    if ([Pantheon.Portau]::GlyphCount -eq 0) {
+        if ($script:PortauGlyphsFailed) { return $null }
+        try {
+            $j = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'portau-glyphs.json') -Raw | ConvertFrom-Json
+            [Pantheon.Portau]::SetGlyphs([string[]]@($j.glyphs.label), [string[]]@($j.glyphs.bits), [string[]]@($j.glyphs.kind))
+        } catch { $script:PortauGlyphsFailed = $true; return $null }
+    }
+    return [Pantheon.Portau]::Read($Bitmap)
+}
+
+function Update-PantheonPortauAdvice {
+    # (s59) Reads the Portau table, and when the same reading comes twice in a row (a card in motion reads wrong), works
+    # out the advice for the turn (app/js/engine/portau.js) and shows it over the game. The log gives the placements
+    # and whose turn it is; the screen gives the hands and the first card (which the log does not name). The cards
+    # drawn this turn by trades cannot be traded again this turn: they are the hand's new cards since the turn began.
+    param($State, [System.Drawing.Bitmap]$Bitmap, [long]$NowMs, [IntPtr]$Window)
+    $g = $State.Live.portau
+    $r = Read-PantheonPortau -Bitmap $Bitmap
+    if ($null -eq $r) { return }
+    $mine = @($r.Mine | ForEach-Object { $_.Rank }); $theirs = @($r.Theirs | ForEach-Object { $_.Rank })
+    $key = ($r.Board -join ',') + '|' + ($mine -join ',') + '|' + ($theirs -join ',')
+    $steady = $key -eq $g.lastKey
+    $g.lastKey = $key
+    if ($steady) {
+        if ($g.start -lt 0) {
+            # The first card: the one filled slot no placement in the log accounts for.
+            $placed = @($g.moves | ForEach-Object { $_.slot })
+            $extra = @(0..12 | Where-Object { $r.Board[$_] -ne '' -and $placed -notcontains $_ })
+            if ($extra.Count -eq 1) { $g.start = $extra[0] }
+        }
+        $g.mine = $mine; $g.theirs = $theirs; $g.seenAt = $NowMs
+    }
+    $st = Get-PantheonPortauState -Game $g
+    if ($steady -and $st.myTurn -and [int]$g.turnTrades -eq 0) { $g.turnHand = $mine }
+    $locked = @()
+    if ($st.myTurn -and [int]$g.turnTrades -gt 0 -and $g.turnHand) {
+        $was = [System.Collections.ArrayList]@($g.turnHand)
+        foreach ($c in $g.mine) { $i = $was.IndexOf($c); if ($i -ge 0) { $was.RemoveAt($i) } else { $locked += $c } }
+    }
+    $board = @(0..12 | ForEach-Object { if ($st.board[$_]) { $st.board[$_] } elseif ($r.Board[$_] -eq 'joker') { 'joker' } elseif ($r.Board[$_] -eq 'card') { 'card' } else { $null } })
+    $req = [ordered]@{ board = $board; mine = @($g.mine); theirs = @($g.theirs); myTurn = $st.myTurn; locked = $locked }
+    $json = $req | ConvertTo-Json -Compress -Depth 3
+    if ($json -ne $g.adviceFor) {
+        $g.adviceFor = $json
+        try {
+            $out = Invoke-PantheonEngine -AppRoot $State.Settings.AppRoot -Files @('portau') -Globals @{ portauState = $json } -Script 'JSON.stringify(PantheonPortau.advise(JSON.parse(portauState)))' -MaxMegabytes 64
+            $a = $out | ConvertFrom-Json
+            $g.advice = @($a.lines) + @($a.notes | Select-Object -First 1)
+        } catch { $g.advice = @(); Write-Host "Portau advice: $($_.Exception.Message)" }
+    }
+    $lines = @("Portau  $($st.me) - $($st.them)") + @($g.advice)
+    if (-not @($g.mine).Count) { $lines = @("Portau  $($st.me) - $($st.them)", 'Reading the table...') }
+    Show-PantheonPortauPanel -State $State -Lines $lines -Window $Window
+}
+
+function Show-PantheonPortauPanel {
+    # (s59) The advice box over the game (Pantheon.Overlay.psm1), with the same switch as the toasts (liveOverlay).
+    param($State, [string[]]$Lines, [IntPtr]$Window)
+    if ((Get-PantheonUserSettings -Settings $State.Settings).liveOverlay -eq 'off' -or $env:PANTHEON_OVERLAY -eq 'off') { return }
+    if ($State.Overlay -and $State.Overlay.Box.Ended) { $State.Overlay = $null }
+    if (-not $State.Overlay) { try { $State.Overlay = Start-PantheonOverlay } catch { Write-Host "No overlay: $($_.Exception.Message)"; return } }
+    $State.Overlay.Box.Area = [Pantheon.Vision]::ClientArea($Window)
+    $State.Overlay.Box.Panel = $Lines
+    $State.Overlay.Box.PanelAt = [DateTime]::UtcNow
 }
 
 function Update-PantheonOverlay {
@@ -662,7 +737,7 @@ function Update-PantheonOverlay {
 
 # Set before first use: under strict mode a flag never set cannot be read, and the first look threw (s59: the owner saw
 # no alerts over the game, and no boss bar, panel or reactant was read, in 0.1.36 to 0.1.38).
-$script:LiveVisionFailed = $false; $script:SquadGlyphsFailed = $false; $script:PanelGlyphsFailed = $false
+$script:LiveVisionFailed = $false; $script:SquadGlyphsFailed = $false; $script:PanelGlyphsFailed = $false; $script:PortauGlyphsFailed = $false
 
 function Read-PantheonLiveSquad {
     # (s59) Each teammate's reactant count in the squad panel (top right), top to bottom, as @{ y; text } (text '' or

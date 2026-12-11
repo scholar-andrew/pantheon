@@ -2030,4 +2030,232 @@ namespace Pantheon
             }
         }
     }
+    // (s59) Portau, the Fornax casino's card game: the board and both hands, read off one frame. Both hands are face
+    // up in the game, so this only reads what the player can already see. Places are measured on the screen's height
+    // from its middle, as the game draws the table; they were taken on a wide screen, and other shapes are unverified.
+    public class PortauCard
+    {
+        public string Rank = "?";   // A, 2..10, J, Q, K, JK (a Joker), or ? when it could not be read
+        public int X, Y, W, H;      // the card's box
+        public int Distance;        // how far its shape was from the nearest taught one
+    }
+
+    public class PortauReading
+    {
+        public string[] Board = new string[13];   // per slot: "" empty, "card", "joker"
+        public List<PortauCard> Mine = new List<PortauCard>();
+        public List<PortauCard> Theirs = new List<PortauCard>();
+    }
+
+    public static class Portau
+    {
+        class Blob { public int X0, Y0, X1, Y1, N, Kind; public string Bits; }
+
+        static readonly List<string> numLabels = new List<string>(), numBits = new List<string>();
+        static readonly List<string> faceLabels = new List<string>(), faceBits = new List<string>();
+
+        // The taught shapes (helper\portau-glyphs.json): the big number in a card's middle (A..9, 10, and its 0) and
+        // the letter in a picture card's corner (J, Q, K), each 16x16 bits.
+        public static void SetGlyphs(string[] labels, string[] bits, string[] kinds)
+        {
+            numLabels.Clear(); numBits.Clear(); faceLabels.Clear(); faceBits.Clear();
+            for (int i = 0; i < labels.Length && i < bits.Length && i < kinds.Length; i++)
+            {
+                if (bits[i] == null || bits[i].Length != 256) continue;
+                if (kinds[i] == "face") { faceLabels.Add(labels[i]); faceBits.Add(bits[i]); }
+                else { numLabels.Add(labels[i]); numBits.Add(bits[i]); }
+            }
+        }
+        public static int GlyphCount { get { return numBits.Count + faceBits.Count; } }
+
+        static byte[] px; static int W, H, S;
+
+        static bool White(int x, int y)
+        {
+            if (x < 0 || y < 0 || x >= W || y >= H) return false;
+            int i = y * S + x * 3, b = px[i], g = px[i + 1], r = px[i + 2];
+            int mn = Math.Min(r, Math.Min(g, b)), mx = Math.Max(r, Math.Max(g, b));
+            return mn > 165 && mx - mn < 60;
+        }
+        // Ink on a card: 1 red, 2 cyan, 3 dark, 0 none.
+        static int Ink(int x, int y)
+        {
+            int i = y * S + x * 3, b = px[i], g = px[i + 1], r = px[i + 2];
+            if (r > 140 && r - g > 55 && r - b > 40) return 1;
+            if (b > 120 && b - r > 45 && g > 90) return 2;
+            if (Math.Max(r, Math.Max(g, b)) < 95) return 3;
+            return 0;
+        }
+        static bool Gold(int x, int y)
+        {
+            int i = y * S + x * 3, b = px[i], g = px[i + 1], r = px[i + 2];
+            return r > 150 && g > 120 && r - b > 70 && g - b > 45;
+        }
+        static int Dist(string a, string b) { int d = 0; for (int i = 0; i < 256; i++) if (a[i] != b[i]) d++; return d; }
+
+        public static PortauReading Read(Bitmap bmp)
+        {
+            var d = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            W = bmp.Width; H = bmp.Height; S = d.Stride;
+            px = new byte[S * H]; Marshal.Copy(d.Scan0, px, 0, px.Length); bmp.UnlockBits(d);
+            var rd = new PortauReading();
+            double h = H; int cx = W / 2;
+            // The board: 13 slots in a row, each filled when card face covers it; a Joker has no red or cyan on it.
+            for (int i = 0; i < 13; i++)
+            {
+                int sx = (int)(cx + (i - 6) * 0.1254 * h), sy = (int)(0.485 * h);
+                int x0 = sx - (int)(0.042 * h), x1 = sx + (int)(0.042 * h), y0 = sy - (int)(0.058 * h), y1 = sy + (int)(0.058 * h);
+                int n = 0, w = 0, colour = 0;
+                for (int y = y0; y < y1; y += 2) for (int x = x0; x < x1; x += 2)
+                {
+                    if (x < 6 || y < 0 || x >= W - 6 || y >= H) continue;
+                    n++; if (White(x, y)) w++;
+                    int k = Ink(x, y);
+                    if ((k == 1 || k == 2) && White(x - 6, y) && White(x + 6, y)) colour++;
+                }
+                rd.Board[i] = n == 0 || (double)w / n < 0.30 ? "" : (colour < 6 ? "joker" : "card");
+            }
+            rd.Theirs = Hand(0.17 * h, 0.37 * h, 0.098 * h);
+            rd.Mine = Hand(0.63 * h, 0.97 * h, 0.155 * h);
+            px = null;
+            return rd;
+        }
+
+        // A hand: runs of card face along the band, cut into cards of the known width (the player's own overlap).
+        static List<PortauCard> Hand(double y0, double y1, double cardW)
+        {
+            var list = new List<PortauCard>();
+            int ya = (int)y0, yb = Math.Min(H - 1, (int)y1), xa = Math.Max(0, (int)(W / 2 - 0.55 * H)), xb = Math.Min(W, (int)(W / 2 + 0.55 * H));
+            var cov = new int[W];
+            for (int x = xa; x < xb; x++) { int c = 0; for (int y = ya; y < yb; y += 3) if (White(x, y)) c++; cov[x] = c; }
+            int need = Math.Max(3, (yb - ya) / 3 / 5);
+            var runs = new List<int[]>();
+            int s = -1;
+            for (int x = xa; x <= xb; x++)
+            {
+                bool on = x < xb && cov[x] >= need;
+                if (on && s < 0) s = x;
+                if (!on && s >= 0) { if (x - s > cardW * 0.45) runs.Add(new[] { s, x }); s = -1; }
+            }
+            var merged = new List<int[]>();
+            foreach (var r in runs) { if (merged.Count > 0 && r[0] - merged[merged.Count - 1][1] < cardW * 0.12) merged[merged.Count - 1][1] = r[1]; else merged.Add(new[] { r[0], r[1] }); }
+            foreach (var run in merged)
+            {
+                int len = run[1] - run[0];
+                int n = Math.Max(1, (int)Math.Round((len - cardW) / (cardW * 0.98)) + 1);
+                double step = n > 1 ? (len - cardW) / (n - 1) : 0;
+                for (int i = 0; i < n; i++) { var c = Card((int)(run[0] + i * step), ya, yb, cardW); if (c != null) list.Add(c); }
+            }
+            return list;
+        }
+
+        static PortauCard Card(int left, int ya, int yb, double cardW)
+        {
+            int probe = left + (int)(cardW * 0.12), top = -1;
+            for (int y = ya; y < yb; y++) if (White(probe, y) && White(probe, y + 2) && White(probe, y + 4)) { top = y; break; }
+            if (top < 0) return null;
+            int gap = 0, bottom = top;
+            for (int y = top; y < yb; y++) { if (White(probe, y) || White(probe + 3, y) || White(probe - 3, y)) { bottom = y; gap = 0; } else if (++gap > cardW * 0.08) break; }
+            int ch = bottom - top;
+            if (ch < cardW * 0.6) return null;
+            var card = new PortauCard { X = left, Y = top, W = (int)cardW, H = ch };
+            // A number card: its big number in the middle.
+            var box = new Rectangle(left, top, (int)cardW, ch);
+            int bd = 999; string bl = null;
+            foreach (var k in Blobs(box, (int)(ch * 0.16), (int)(ch * 0.5), 0.45))
+            {
+                if (k.Kind == 3) continue;
+                double kx = (k.X0 + k.X1) / 2.0 - left, ky = (k.Y0 + k.Y1) / 2.0 - top;
+                if (kx < cardW * 0.2 || kx > cardW * 0.8 || ky < ch * 0.15 || ky > ch * 0.75) continue;
+                for (int t = 0; t < numBits.Count; t++) { int dd = Dist(numBits[t], k.Bits); if (dd < bd) { bd = dd; bl = numLabels[t]; } }
+            }
+            if (bl != null && bd <= 48) { card.Rank = bl == "0" ? "10" : bl; card.Distance = bd; return card; }
+            // A picture card: the letter in its top-left corner (J, Q, K); a Joker's corner has no colour, only its
+            // grey JOKER. The Jack's art is mostly yellow, which settles a blurred letter.
+            Blob letter = null;
+            foreach (var k in Blobs(new Rectangle(left, top, (int)(cardW * 0.36), (int)(ch * 0.42)), (int)(ch * 0.035), (int)(ch * 0.2), 0.3))
+                if (k.Kind != 3 && (letter == null || k.Y0 < letter.Y0)) letter = k;
+            int yellow = 0, dark = 0, samples = 0;
+            for (int y = top + ch / 5; y < top + ch * 4 / 5; y += 2) for (int x = left + (int)(cardW * 0.2); x < left + (int)(cardW * 0.8); x += 2)
+            {
+                if (x < 0 || y < 0 || x >= W || y >= H) continue;
+                samples++;
+                if (Gold(x, y)) yellow++; else if (Ink(x, y) == 3) dark++;
+            }
+            double yf = samples > 0 ? (double)yellow / samples : 0, df = samples > 0 ? (double)dark / samples : 0;
+            if (letter == null) { card.Rank = df >= 0.008 ? "JK" : "?"; return card; }
+            int fd = 999; string fl = "?";
+            for (int t = 0; t < faceBits.Count; t++) { int dd = Dist(faceBits[t], letter.Bits); if (dd < fd) { fd = dd; fl = faceLabels[t]; } }
+            card.Rank = fd <= 60 ? fl : "?"; card.Distance = fd;
+            if (yf >= 0.025 && card.Rank != "K") card.Rank = "J";
+            return card;
+        }
+
+        // Ink shapes on card face in an area: joined pixels of one ink, kept when card face rings them (so the table
+        // and the slots' art are left out), each as 16x16 bits scaled by its larger side.
+        static List<Blob> Blobs(Rectangle area, int minH, int maxH, double ringWhite)
+        {
+            area.Intersect(new Rectangle(0, 0, W, H));
+            var list = new List<Blob>();
+            int aw = area.Width, ah = area.Height;
+            if (aw <= 0 || ah <= 0) return list;
+            var white = new bool[aw * ah]; var kind = new byte[aw * ah];
+            for (int y = 0; y < ah; y++) for (int x = 0; x < aw; x++) { white[y * aw + x] = White(area.X + x, area.Y + y); kind[y * aw + x] = (byte)Ink(area.X + x, area.Y + y); }
+            int reach = Math.Max(4, maxH / 2);
+            var onCard = new bool[aw * ah];
+            var leftOk = new bool[aw];
+            for (int y = 0; y < ah; y++)
+            {
+                int last = -100000;
+                for (int x = 0; x < aw; x++) { if (white[y * aw + x]) last = x; leftOk[x] = x - last <= reach; }
+                last = 100000;
+                for (int x = aw - 1; x >= 0; x--) { if (white[y * aw + x]) last = x; onCard[y * aw + x] = leftOk[x] && last - x <= reach; }
+            }
+            var seen = new bool[aw * ah];
+            var stack = new Stack<int>(); var pixels = new List<int>();
+            for (int p = 0; p < aw * ah; p++)
+            {
+                if (seen[p] || kind[p] == 0 || !onCard[p]) continue;
+                int k = kind[p];
+                pixels.Clear(); stack.Push(p); seen[p] = true;
+                int x0 = int.MaxValue, y0 = int.MaxValue, x1 = -1, y1 = -1;
+                while (stack.Count > 0)
+                {
+                    int q = stack.Pop(); pixels.Add(q);
+                    int qx = q % aw, qy = q / aw;
+                    if (qx < x0) x0 = qx; if (qx > x1) x1 = qx; if (qy < y0) y0 = qy; if (qy > y1) y1 = qy;
+                    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = qx + dx, ny = qy + dy;
+                        if (nx < 0 || ny < 0 || nx >= aw || ny >= ah) continue;
+                        int nn = ny * aw + nx;
+                        if (seen[nn] || kind[nn] != k || !onCard[nn]) continue;
+                        seen[nn] = true; stack.Push(nn);
+                    }
+                }
+                int bh = y1 - y0 + 1, bw = x1 - x0 + 1;
+                if (bh < minH || bh > maxH || bw > maxH * 2 || pixels.Count < 6) continue;
+                int m = Math.Max(2, bh / 4), ring = 0, rw = 0;
+                for (int yy = y0 - m; yy <= y1 + m; yy++) for (int xx = x0 - m; xx <= x1 + m; xx++)
+                {
+                    if (yy >= y0 - 1 && yy <= y1 + 1 && xx >= x0 - 1 && xx <= x1 + 1) continue;
+                    if (xx < 0 || yy < 0 || xx >= aw || yy >= ah) continue;
+                    if (((yy - y0) + (xx - x0)) % 2 != 0) continue;
+                    ring++; if (white[yy * aw + xx]) rw++;
+                }
+                if (ring == 0 || rw < ring * ringWhite) continue;
+                int side = Math.Max(bw, bh);
+                var bits = new char[256]; for (int i = 0; i < 256; i++) bits[i] = '0';
+                double ox = (side - bw) / 2.0, oy = (side - bh) / 2.0;
+                foreach (int q in pixels)
+                {
+                    int bx = (int)((q % aw - x0 + ox) * 16.0 / side), by = (int)((q / aw - y0 + oy) * 16.0 / side);
+                    if (bx > 15) bx = 15; if (by > 15) by = 15;
+                    bits[by * 16 + bx] = '1';
+                }
+                list.Add(new Blob { X0 = x0 + area.X, Y0 = y0 + area.Y, X1 = x1 + area.X, Y1 = y1 + area.Y, N = pixels.Count, Kind = k, Bits = new string(bits) });
+            }
+            return list;
+        }
+    }
 }

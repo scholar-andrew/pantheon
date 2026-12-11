@@ -1,0 +1,226 @@
+// Pantheon engine: advice for Portau, the card game in the Fornax casino. Given the board, both hands (they are face
+// up), and whose turn it is, it says which cards to trade first and which card to put where, and why.
+//
+// The rules, as seen in play: 13 slots A, 2..10, J, Q, K, one card already on the board at the start. A card goes on
+// its own empty slot; a Joker on any empty slot, and a real card on its slot takes a Joker there back into its hand
+// (scoring nothing). A placed card scores by the nearest filled slots (a Joker counts) on each side: one side only 2,
+// both sides with unequal gaps 4, equal gaps (a midpoint) 7. Before placing, any card may be traded for a new one at
+// -1 each, except a card drawn earlier in the same turn. The game ends when all 13 slots are filled.
+//
+// The advice: trade the dead cards (their slot holds a real card) while a draw is worth more than the point it costs;
+// then the play that wins most over the next few turns against the other side's known hand (a short look-ahead), with
+// what it opens: a midpoint the other side holds the card or a Joker for is a 7 handed over. Pure functions; the helper
+// (Pantheon.Live.psm1) feeds it what it reads off the screen and shows the lines over the game.
+'use strict';
+
+(function (global) {
+  const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+  const JOKER = 'JK';
+  const NAMES = { A: 'A', J: 'J', Q: 'Q', K: 'K', JK: 'Joker' };
+  const JOKER_WORTH = 2.5;   // a Joker in hand: any open midpoint later
+  const DEPTH = 4, FADE = 0.85;
+
+  function name(card) { return NAMES[card] || card; }
+  function slotOf(card) { return RANKS.indexOf(card); }
+  function filled(board, i) { return board[i] === 'card' || board[i] === 'joker'; }
+  function full(board) { for (let i = 0; i < 13; i++) if (!filled(board, i)) return false; return true; }
+
+  // The nearest filled slots either side of slot, -1 when none.
+  function neighbours(board, slot) {
+    let l = -1, r = -1;
+    for (let i = slot - 1; i >= 0; i--) if (filled(board, i)) { l = i; break; }
+    for (let i = slot + 1; i < 13; i++) if (filled(board, i)) { r = i; break; }
+    return { l, r };
+  }
+
+  // What a card on this empty slot scores: 2, 4 or 7 (0 on an empty board, which the game never has).
+  function points(board, slot) {
+    if (filled(board, slot)) return null;
+    const { l, r } = neighbours(board, slot);
+    if (l < 0 && r < 0) return 0;
+    if (l < 0 || r < 0) return 2;
+    return slot - l === r - slot ? 7 : 4;
+  }
+
+  // The plays a hand has: { card, slot, points, capture }.
+  function plays(board, hand) {
+    const out = [], seen = {};
+    for (const card of hand) {
+      if (seen[card]) continue;
+      seen[card] = true;
+      if (card === JOKER) {
+        for (let s = 0; s < 13; s++) if (!filled(board, s)) out.push({ card, slot: s, points: points(board, s), capture: false });
+      } else {
+        const s = slotOf(card);
+        if (s < 0) continue;
+        if (board[s] === 'joker') out.push({ card, slot: s, points: 0, capture: true });
+        else if (!filled(board, s)) out.push({ card, slot: s, points: points(board, s), capture: false });
+      }
+    }
+    return out;
+  }
+
+  function apply(board, hand, play) {
+    const b = board.slice(), h = hand.slice();
+    b[play.slot] = play.card === JOKER ? 'joker' : 'card';
+    h.splice(h.indexOf(play.card), 1);
+    if (play.capture) h.push(JOKER);
+    return { board: b, hand: h };
+  }
+
+  function jokers(hand) { let n = 0; for (const c of hand) if (c === JOKER) n++; return n; }
+
+  // Points to me minus points to them over the next plies, both sides playing their best from known hands (the cards
+  // each draws are unknown and left out). A side with no play passes.
+  function search(board, mine, theirs, depth, myTurn) {
+    if (depth === 0 || full(board)) return JOKER_WORTH * (jokers(mine) - jokers(theirs));
+    const hand = myTurn ? mine : theirs, list = plays(board, hand);
+    if (!list.length) return FADE * search(board, mine, theirs, depth - 1, !myTurn);
+    let best = myTurn ? -Infinity : Infinity;
+    for (const p of list) {
+      const next = apply(board, hand, p);
+      const rest = myTurn ? search(next.board, next.hand, theirs, depth - 1, false) : search(next.board, mine, next.hand, depth - 1, true);
+      const v = (myTurn ? p.points : -p.points) + FADE * rest;
+      if (myTurn ? v > best : v < best) best = v;
+    }
+    return best;
+  }
+
+  // How many of each card are still unseen (4 of each rank, 4 Jokers, less the board and both hands).
+  function unseen(board, mine, theirs) {
+    const left = {};
+    for (const r of RANKS) left[r] = 4;
+    left[JOKER] = 4;
+    for (let i = 0; i < 13; i++) { if (board[i] === 'card') left[RANKS[i]]--; else if (board[i] === 'joker') left[JOKER]--; }
+    for (const c of mine.concat(theirs)) if (left[c] !== undefined) left[c]--;
+    let total = 0;
+    for (const k in left) { if (left[k] < 0) left[k] = 0; total += left[k]; }
+    return { left, total };
+  }
+
+  // What a new card is worth on this board, on average: each unseen card's best score now.
+  function drawWorth(board, mine, theirs) {
+    const { left, total } = unseen(board, mine, theirs);
+    if (!total) return 0;
+    let best = 0;
+    for (let s = 0; s < 13; s++) { const p = points(board, s); if (p !== null && p > best) best = p; }
+    let sum = 0;
+    for (const r of RANKS) {
+      const s = slotOf(r);
+      if (board[s] === 'joker') sum += left[r] * JOKER_WORTH;
+      else if (!filled(board, s)) sum += left[r] * points(board, s);
+    }
+    sum += left[JOKER] * best;
+    return sum / total;
+  }
+
+  function why(board, slot) {
+    const { l, r } = neighbours(board, slot);
+    if (l < 0 || r < 0) return slot === 0 || slot === 12 ? 'an end slot' : 'one side only';
+    if (slot - l === r - slot) return 'midway between ' + RANKS[l] + ' and ' + RANKS[r];
+    return 'between ' + RANKS[l] + ' and ' + RANKS[r];
+  }
+
+  // Midpoints (7s) that a play opens: empty slots worth 7 after it that were not before.
+  function opens(board, play) {
+    const after = play.card === JOKER ? 'joker' : 'card';
+    const b = board.slice();
+    b[play.slot] = after;
+    const out = [];
+    for (let s = 0; s < 13; s++) if (!filled(b, s) && points(b, s) === 7 && points(board, s) !== 7) out.push(s);
+    return out;
+  }
+
+  function canFill(hand, slot, board) {
+    if (hand.indexOf(JOKER) >= 0 && !filled(board, slot)) return true;
+    return hand.indexOf(RANKS[slot]) >= 0 && (!filled(board, slot) || board[slot] === 'joker');
+  }
+
+  function count(hand, card) { let n = 0; for (const c of hand) if (c === card) n++; return n; }
+
+  // The advice for one moment of a game. state: { board: 13 x null|'card'|'joker', mine: [...], theirs: [...],
+  // myTurn, locked: [cards drawn earlier this turn, which cannot be traded] }. Unknown cards ('?') are left out of the
+  // look-ahead and named in a note.
+  function advise(state) {
+    const board = (state.board || []).slice(0, 13);
+    while (board.length < 13) board.push(null);
+    const all = (state.mine || []).slice(), unknown = all.filter((c) => c !== JOKER && slotOf(c) < 0).length;
+    const mine = all.filter((c) => c === JOKER || slotOf(c) >= 0);
+    const theirs = (state.theirs || []).filter((c) => c === JOKER || slotOf(c) >= 0);
+    const locked = (state.locked || []).slice();
+    const out = { trades: [], play: null, warnings: [], notes: [], lines: [] };
+    if (full(board)) { out.lines.push('The board is full: the game is over.'); return out; }
+    if (state.myTurn === false) {
+      const threats = plays(board, theirs).filter((p) => p.points === 7);
+      out.lines.push('The House to play.');
+      if (threats.length) out.lines.push('It can take 7 on ' + threats.map((p) => RANKS[p.slot]).filter((v, i, a) => a.indexOf(v) === i).join(', ') + '.');
+      return out;
+    }
+
+    // The play: best over the look-ahead; a tie goes to the higher score now, then to a real card over a Joker.
+    let best = null;
+    for (const p of plays(board, mine)) {
+      const next = apply(board, mine, p);
+      const v = p.points + FADE * search(next.board, next.hand, theirs, DEPTH - 1, false);
+      const key = v * 1000 + p.points * 10 + (p.card === JOKER ? 0 : 1);
+      if (!best || key > best.key) best = Object.assign({ value: v, key }, p);
+    }
+
+    // Trades: dead cards (their slot holds a real card), and a second copy of the card about to be played, while a
+    // new card is worth more than the point it costs. A card drawn earlier this turn cannot be traded.
+    const worth = drawWorth(best ? apply(board, mine, best).board : board, mine, theirs);
+    const usable = locked.slice();
+    const dead = [];
+    for (const c of mine) {
+      if (c === JOKER) continue;
+      const s = slotOf(c);
+      if (board[s] === 'card') dead.push({ card: c, why: RANKS[s] + ' is filled' });
+    }
+    if (best && best.card !== JOKER && count(mine, best.card) > 1) {
+      for (let i = 1; i < count(mine, best.card); i++) dead.push({ card: best.card, why: 'a second ' + name(best.card) });
+    }
+    for (const d of dead) {
+      const li = usable.indexOf(d.card);
+      if (li >= 0) { usable.splice(li, 1); out.notes.push(name(d.card) + ' was just drawn: it can\'t be traded this turn.'); continue; }
+      if (worth >= 0.75) out.trades.push(d);
+    }
+    if (dead.length && !out.trades.length && worth < 0.75 && !locked.length) out.notes.push('Keep the dead cards: a new card is worth less than the point a trade costs now.');
+
+    if (out.trades.length) out.lines.push('Trade first: ' + out.trades.map((t) => name(t.card) + ' (' + t.why + ')').join(', ') + '.');
+    if (!best) {
+      out.lines.push('No card can be placed: trade all & end turn.');
+      return out;
+    }
+    out.play = { card: best.card, slot: best.slot, points: best.points, capture: best.capture, value: Math.round(best.value * 10) / 10 };
+    let line = (out.trades.length ? 'Then play ' : 'Play ') + name(best.card) + ' on ' + RANKS[best.slot] + ': ';
+    if (best.capture) line += 'takes back the Joker there (0 now, a Joker for later).';
+    else line += '+' + best.points + ' (' + why(board, best.slot) + ').';
+    out.lines.push(line);
+    if (!best.capture) {
+      const opened = opens(board, best);
+      const after = apply(board, mine, best);
+      for (const s of opened) {
+        if (canFill(theirs, s, after.board)) out.warnings.push('It opens ' + RANKS[s] + ' for 7, and The House can fill it.');
+        else if (canFill(after.hand, s, after.board)) out.notes.push('It sets up ' + RANKS[s] + ' for 7 that only you can fill.');
+      }
+      if (best.card === JOKER && theirs.indexOf(RANKS[best.slot]) >= 0) out.warnings.push('The House holds a ' + RANKS[best.slot] + ' and can take this Joker back.');
+    }
+    // A slot only you can fill can wait; a 7 both can fill should go first (the look-ahead already plays it so).
+    const holds = plays(board, mine).filter((p) => p.card !== JOKER && !p.capture && p.slot !== best.slot && !canFill(theirs, p.slot, board));
+    if (holds.length && !out.warnings.length) out.notes.push('Only you can fill ' + holds.map((p) => RANKS[p.slot]).filter((v, i, a) => a.indexOf(v) === i).join(', ') + ': it can wait.');
+    if (unknown) out.notes.push(unknown + ' of your cards could not be read.');
+    for (const w of out.warnings) out.lines.push(w);
+    return out;
+  }
+
+  // The card a log id stands for: 1-52 four suits of A..K, 53-56 Jokers.
+  function cardOfId(id) {
+    const n = Number(id);
+    if (!(n >= 1 && n <= 56)) return null;
+    return n > 52 ? JOKER : RANKS[(n - 1) % 13];
+  }
+
+  const api = { RANKS, JOKER, points, plays, apply, search, unseen, drawWorth, opens, advise, cardOfId, slotOf };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.PantheonPortau = api;
+})(typeof window !== 'undefined' ? window : globalThis);

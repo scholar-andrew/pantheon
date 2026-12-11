@@ -312,6 +312,20 @@ function renderHeimdall() {
   const a = live.activity;
   if (a) parts.push(el('div', { class: 'cards' }, ...heimdallActivityCards(a, now, live)));
   else parts.push(el('p', {}, 'Nothing under way yet in this game session.'));
+  // (s59) Portau: the game at a casino table (from the log) and the advice for the turn (worked out by the helper from
+  // the cards on the screen, and shown over the game too).
+  const pg = live.portau;
+  if (pg) {
+    const ranks = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+    const board = (pg.board || []).map((s, i) => s === 'joker' ? 'Joker' : s ? ranks[i] : '·').join('  ');
+    const named = c => c === 'JK' ? 'Joker' : c;
+    parts.push(el('h2', {}, 'Portau'),
+      el('p', {}, pg.on ? 'You ' + pg.me + ', The House ' + pg.them + ' · ' + (pg.myTurn ? 'your turn' : 'The House\'s turn')
+        : 'Last game: ' + (pg.outcome || 'over') + ' ' + pg.me + '-' + pg.them + (pg.endedAt ? ' at ' + heimdallClock(pg.endedAt) : '')),
+      el('p', { class: 'dim' }, 'Board: ' + board),
+      (pg.mine || []).length ? el('p', { class: 'dim' }, 'Your hand: ' + pg.mine.map(named).join(', ') + ' · The House: ' + (pg.theirs || []).map(named).join(', ')) : null,
+      pg.on && (pg.advice || []).length ? el('ul', {}, ...pg.advice.map(l => el('li', {}, l))) : null);
+  }
   // (s59) Trades with players and purchases from vendors this game session (the log names neither the partner nor,
   // in a shop window, the price: that comes from the shop table, as in the mission records).
   const trades = (live.trades || []).filter(t => t.outcome !== 'open'), buys = (live.purchases || []);

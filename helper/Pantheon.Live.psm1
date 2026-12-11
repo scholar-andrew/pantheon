@@ -16,7 +16,7 @@ $script:LiveChunkBytes = 1048576   # at most 1 MB per look, so a long log read t
 function New-PantheonLiveState {
     param([string]$Path)
     $live = @{
-        path = $Path; offset = [long]0; carry = ''; checkedAt = [long]0; panelLookAt = [long]0; squadLookAt = [long]0; fileLength = [long]0; lastWriteMs = [long]0
+        path = $Path; offset = [long]0; carry = ''; checkedAt = [long]0; panelLookAt = [long]0; squadLookAt = [long]0; portauLookAt = [long]0; fileLength = [long]0; lastWriteMs = [long]0
         logStartMs = [long]0; build = $null; lastLineMs = [long]0
         activity = $null; previous = $null; events = New-Object System.Collections.ArrayList; nextEventId = 1; lastStepKey = $null; lastStepAt = [long]0
         screen = $null; pendingRelics = New-Object System.Collections.ArrayList; self = $null
@@ -24,6 +24,7 @@ function New-PantheonLiveState {
         # (in memory only) and read with the saved sessions' readers after each batch of lines.
         tradeText = New-Object System.Text.StringBuilder; tradeOpen = $false; tradeDirty = $false
         trades = @(); purchases = @()
+        portau = $null   # (s59) the Portau game being played, or the last one
     }
     return $live
 }
@@ -155,6 +156,13 @@ function ConvertTo-PantheonLiveWeaponText {
 $script:LiveRules = @(
     @{ key = 'Current time:'; rx = 'Sys \[Diag\]: Current time: .*\[UTC: (?<utc>[^\]]+)\]'; name = 'start' }
     @{ key = 'Build Label:'; rx = 'Sys \[Diag\]: Build Label: (?<build>\S+)'; name = 'build' }
+    # (s59) Portau, the Fornax casino's card game: 'Message: Out|In: SETTINGS' starts a game ('TauBetting.lua' when a
+    # stake was chosen first), 'TauPoker: your turn is first' when the player starts, 'OPPONENT_CARD_HOVER card: <id>
+    # slot: <1-13>' then 'PLAY_CARD' a placement (Out the player, In the other side), 'EXCHANGE_CARD' a trade. The
+    # result screen (MatchResultTauPoker.swf) ends it. MatchResultTauPoker.lua and NonDiegeticUITauPoker.lua lines
+    # hold the same key and are told apart by the file name.
+    @{ key = 'TauBetting.lua: Message: Out: SETTINGS'; rx = 'Message: Out: SETTINGS'; name = 'portau' }
+    @{ key = 'TauPoker.lua: '; rx = '(?<f>\w*?)TauPoker\.lua: (?<t>.+?)\s*$'; name = 'portau' }
     @{ key = 'Mission name:'; rx = 'ThemedSquadOverlay\.lua: Mission name: (?<name>.+?)\s*$'; name = 'missionName' }
     @{ key = 'SyncAutoPopulatedConsumables'; rx = 'SyncAutoPopulatedConsumables for mission (?<mt>MT_\w+) with location (?<loc>\S+)'; name = 'sync' }
     @{ key = 'CreatePlayerForClient'; rx = 'CreatePlayerForClient\. id=(?<id>\d+), user name=(?<who>.+?)\s*$'; name = 'player' }
@@ -456,6 +464,82 @@ function Get-PantheonLiveHubName {
     return $base
 }
 
+# (s59) Portau. A card's log id: 1-52 four suits of A..K, 53-56 Jokers. Slots 1-13 are A..K.
+$script:PortauRanks = @('A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K')
+
+function ConvertTo-PantheonPortauCard {
+    param($Id)
+    $n = 0; if (-not [int]::TryParse([string]$Id, [ref]$n) -or $n -lt 1 -or $n -gt 56) { return $null }
+    if ($n -gt 52) { return 'JK' }
+    return $script:PortauRanks[($n - 1) % 13]
+}
+
+function Get-PantheonPortauPoints {
+    # What a card on this empty slot scores: the nearest filled slots each side (a Joker counts): one side 2, both 4,
+    # both at equal gaps 7.
+    param([object[]]$Board, [int]$Slot)
+    $l = -1; for ($i = $Slot - 1; $i -ge 0; $i--) { if ($Board[$i]) { $l = $i; break } }
+    $r = -1; for ($i = $Slot + 1; $i -lt 13; $i++) { if ($Board[$i]) { $r = $i; break } }
+    if ($l -lt 0 -and $r -lt 0) { return 0 }
+    if ($l -lt 0 -or $r -lt 0) { return 2 }
+    if (($Slot - $l) -eq ($r - $Slot)) { return 7 }
+    return 4
+}
+
+function Get-PantheonPortauState {
+    # The board ($null, 'card' or 'joker' per slot), both scores and whose turn it is, from the game's placements and
+    # trades. The starting card is not in the log: Start is its slot once the screen has shown it (-1 before).
+    param($Game)
+    $board = New-Object object[] 13
+    if ($Game.start -ge 0) { $board[$Game.start] = 'card' }
+    $score = @{ me = -[int]$Game.trades.me; them = -[int]$Game.trades.them }
+    foreach ($m in $Game.moves) {
+        $pts = $(if ($board[$m.slot] -eq 'joker' -and $m.card -ne 'JK') { 0 } elseif ($board[$m.slot]) { 0 } else { Get-PantheonPortauPoints -Board $board -Slot $m.slot })
+        $m.points = $pts
+        $score[$m.who] += $pts
+        $board[$m.slot] = $(if ($m.card -eq 'JK') { 'joker' } else { 'card' })
+    }
+    $last = $(if ($Game.moves.Count) { $Game.moves[$Game.moves.Count - 1].who } else { $null })
+    $myTurn = $(if ($last) { $last -eq 'them' } else { $Game.first -eq 'me' })
+    return @{ board = $board; me = $score.me; them = $score.them; myTurn = [bool]$myTurn }
+}
+
+function Add-PantheonLivePortauLine {
+    param($Live, [string]$File, [string]$Text, [long]$At)
+    if ($File -eq 'MatchResult') { return }
+    $g = $Live.portau
+    if ($Text -match '^Message: (In|Out): SETTINGS$') {
+        $Live.portau = @{ on = $true; startedAt = $At; endedAt = [long]0; first = $null; start = -1; moves = (New-Object System.Collections.ArrayList)
+            trades = @{ me = 0; them = 0 }; turnTrades = 0; hover = @{ In = $null; Out = $null }; outcome = $null; mine = @(); theirs = @(); seenAt = [long]0; advice = @(); turnHand = $null; lastKey = $null; adviceFor = $null }
+        return
+    }
+    if (-not $g -or -not $g.on) { return }
+    if ($File -eq 'NonDiegeticUI' -and $Text -match 'FORCE_END_GAME') { $g.on = $false; $g.endedAt = $At; $g.outcome = 'left'; return }
+    if ($Text -match 'your turn is first') { if (-not $g.moves.Count) { $g.first = 'me' }; return }
+    $m = [regex]::Match($Text, '^Message: (?<dir>In|Out): (?<what>OPPONENT_CARD_HOVER card: (?<card>\d+) slot: (?<slot>\d+)|PLAY_CARD|EXCHANGE_CARD)')
+    if (-not $m.Success) { return }
+    $dir = $m.Groups['dir'].Value; $who = $(if ($dir -eq 'Out') { 'me' } else { 'them' })
+    if ($m.Groups['card'].Success) { $g.hover[$dir] = @{ card = $m.Groups['card'].Value; slot = [int]$m.Groups['slot'].Value }; return }
+    if ($m.Groups['what'].Value -eq 'EXCHANGE_CARD') { $g.trades[$who]++; if ($who -eq 'me') { $g.turnTrades++ }; return }
+    $h = $g.hover[$dir]
+    if (-not $g.moves.Count -and -not $g.first) { $g.first = $who }
+    $card = $(if ($h) { ConvertTo-PantheonPortauCard $h.card } else { $null })
+    if ($card -and $h.slot -ge 1 -and $h.slot -le 13) { [void]$g.moves.Add(@{ who = $who; card = $card; slot = $h.slot - 1; at = $At; points = 0 }) }
+    $g.hover[$dir] = $null
+    $g.turnTrades = 0
+}
+
+function Close-PantheonLivePortau {
+    param($Live, [long]$At)
+    $g = $Live.portau
+    if (-not $g -or -not $g.on) { return }
+    $g.on = $false; $g.endedAt = $At
+    $s = Get-PantheonPortauState -Game $g
+    $g.outcome = $(if ($s.me -gt $s.them) { 'won' } elseif ($s.me -lt $s.them) { 'lost' } else { 'tie' })
+    $note = $(if ($g.start -lt 0) { ' (from the log; the first card unseen)' } else { '' })
+    Add-PantheonLiveEvent -Live $Live -At $At -Kind 'portau' -Text ("Portau: $($g.outcome) $($s.me)-$($s.them)$note")
+}
+
 function Add-PantheonLiveLines {
     # Feeds whole lines to the live state. Lines are "<seconds> <Category> [<Level>]: <text>".
     param($Live, [string[]]$Lines)
@@ -755,8 +839,10 @@ function Add-PantheonLiveLines {
                     if ($u) { $u.xp += $xp } else { [void]$a.used.Add(@{ slot = $slot; itemId = $id; xp = $xp }) }
                 }
             }
+            'portau' { Add-PantheonLivePortauLine -Live $Live -File $(if ($m.Groups['f'].Success) { $m.Groups['f'].Value } else { '' }) -Text $(if ($m.Groups['t'].Success) { $m.Groups['t'].Value } else { 'Message: Out: SETTINGS' }) -At $at }
             'screen' {
                 $swf = $m.Groups['swf'].Value
+                if ($swf -eq 'MatchResultTauPoker') { Close-PantheonLivePortau -Live $Live -At $at }
                 $Live.screen = @{ name = $swf; at = $at }
                 if ($a) { if ($a.screens.ContainsKey($swf)) { $a.screens[$swf]++ } else { $a.screens[$swf] = 1 } }
                 # (The game builds SurvivalReward and EndOfMatch many times inside a mission, so screens are counted, not put on the timeline.)
@@ -1119,8 +1205,12 @@ function Get-PantheonLiveView {
         # (s59) This game session's trades with players (never their names) and purchases from vendors.
         trades = @($Live.trades | ForEach-Object { [ordered]@{ at = $_.at; doneAt = $_.doneAt; outcome = $_.outcome; gave = @($_.gave); got = @($_.got); platinumGave = $_.platinumGave; platinumGot = $_.platinumGot; creditsGave = $_.creditsGave; creditsGot = $_.creditsGot } })
         purchases = @($Live.purchases | ForEach-Object { [ordered]@{ at = $_.at; item = $_.item; name = $_.name; priceCurrency = $_.priceCurrency; priceAmount = $_.priceAmount; count = $_.count; via = $_.via; outcome = $_.outcome } })
+        # (s59) Portau: the game being played or the last one, with the advice the helper worked out from the screen.
+        portau = $(if ($Live.portau) { $g = $Live.portau; $st = Get-PantheonPortauState -Game $g; [ordered]@{ on = [bool]$g.on; startedAt = $g.startedAt; endedAt = $g.endedAt; outcome = $g.outcome; me = $st.me; them = $st.them; myTurn = $st.myTurn
+            board = @($st.board | ForEach-Object { $_ }); moves = @($g.moves | ForEach-Object { [ordered]@{ who = $_.who; card = $_.card; slot = $_.slot; points = $_.points; at = $_.at } }); tradesMe = $g.trades.me; tradesThem = $g.trades.them
+            mine = @($g.mine); theirs = @($g.theirs); seenAt = $g.seenAt; advice = @($g.advice) } } else { $null })
         events = @($Live.events | Select-Object -Last 60 | ForEach-Object { [ordered]@{ id = $_.id; at = $_.at; kind = $_.kind; text = $_.text; notify = $_.notify } })
     }
 }
 
-Export-ModuleMember -Function New-PantheonLiveState, ConvertTo-PantheonLiveMissionName, ConvertTo-PantheonLiveWeaponText, ConvertTo-PantheonLiveChallengeName, Get-PantheonLiveChallengeTarget, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample
+Export-ModuleMember -Function New-PantheonLiveState, Get-PantheonPortauState, Get-PantheonPortauPoints, ConvertTo-PantheonPortauCard, ConvertTo-PantheonLiveMissionName, ConvertTo-PantheonLiveWeaponText, ConvertTo-PantheonLiveChallengeName, Get-PantheonLiveChallengeTarget, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample

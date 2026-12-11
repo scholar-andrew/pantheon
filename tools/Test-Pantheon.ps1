@@ -2834,6 +2834,46 @@ info={
         (ConvertTo-PantheonLiveMissionName -Name 'SURVIVAL (FORNAX)') -eq 'SURVIVAL (FORNAX)' -and
         (ConvertTo-PantheonLiveMissionName -Name '/Lotus/Language/TauMafiaBounties/Challenge_TauKillWithSlotMachineWeaponChallenge_Name') -eq 'Bounty: Kill With Slot Machine Weapon' -and
         (ConvertTo-PantheonLiveWeaponText -With 'TscVulchieUnclePowerSuit') -eq '' -and (ConvertTo-PantheonLiveWeaponText -With 'EsoptrolystDashTrigger') -eq 'Esoptrolyst Dash Trigger' }
+    # (s59) Portau from the log (made-up game): placements by both sides, trades, a Joker taken back, the end.
+    $pt = New-PantheonLiveState -Path 'none'
+    Add-PantheonLiveLines -Live $pt -Lines @(
+        '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
+        '10.000 Script [Info]: TauBetting.lua: Message: Out: SETTINGS'
+        '10.002 Script [Info]: TauPoker.lua: TauPoker: your turn is first'
+        '14.000 Script [Info]: TauPoker.lua: Message: Out: OPPONENT_MOVE_CARD_FOCUS'
+        '15.000 Script [Info]: TauPoker.lua: Message: Out: OPPONENT_CARD_HOVER card: 18 slot: 5'
+        '15.100 Script [Info]: TauPoker.lua: Message: Out: OPPONENT_CARD_HOVER card: nil slot: nil'
+        '15.200 Script [Info]: TauPoker.lua: Message: Out: OPPONENT_CARD_HOVER card: 5 slot: 5'
+        '15.500 Script [Info]: TauPoker.lua: Message: Out: PLAY_CARD'
+        '16.000 Script [Info]: TauPoker.lua: Message: In: EXCHANGE_CARD'
+        '18.000 Script [Info]: TauPoker.lua: Message: In: OPPONENT_CARD_HOVER card: 6 slot: 6'
+        '18.500 Script [Info]: TauPoker.lua: Message: In: PLAY_CARD'
+        '20.000 Script [Info]: TauPoker.lua: Message: Out: EXCHANGE_CARD')
+    $ptMid = Get-PantheonPortauState -Game $pt.portau
+    $ptLocked = $pt.portau.turnTrades
+    Add-PantheonLiveLines -Live $pt -Lines @(
+        '21.000 Script [Info]: TauPoker.lua: Message: Out: OPPONENT_CARD_HOVER card: 55 slot: 7'
+        '21.500 Script [Info]: TauPoker.lua: Message: Out: PLAY_CARD'
+        '22.000 Script [Info]: TauPoker.lua: Message: In: OPPONENT_CARD_HOVER card: 20 slot: 7'
+        '22.500 Script [Info]: TauPoker.lua: Message: In: PLAY_CARD')
+    $pt.portau.start = 0
+    $ptState = Get-PantheonPortauState -Game $pt.portau
+    $pt.portau.start = -1
+    Add-PantheonLiveLines -Live $pt -Lines @(
+        '23.000 Sys [Info]: Created /Lotus/Interface/MatchResultTauPoker.swf'
+        '23.100 Script [Info]: MatchResultTauPoker.lua: Message: Out: END_GAME')
+    $ptView = (Get-PantheonLiveView -Live $pt -NowMs 1).portau
+    Test-Check 'Portau (s59): placements and trades from the log; a Joker taken back scores 0; turns alternate; the result screen ends the game' {
+        $ptMid.myTurn -and $ptLocked -eq 1 -and $pt.portau.moves.Count -eq 4 -and $pt.portau.moves[0].card -eq '5' -and $pt.portau.moves[0].slot -eq 4 -and
+        $pt.portau.moves[2].card -eq 'JK' -and $pt.portau.moves[3].card -eq '7' -and $ptState.me -eq 3 -and $ptState.them -eq 1 -and $ptState.myTurn -and
+        $ptState.board[6] -eq 'card' -and $ptState.board[0] -eq 'card' -and -not $ptView.on -and $ptView.outcome -eq 'tie' -and
+        @($pt.events | Where-Object { $_.kind -eq 'portau' -and $_.text -like 'Portau: tie 1-1*' }).Count -eq 1 }
+    Test-Check 'Portau (s59): card ids (1-52 four suits of A..K, 53-56 Jokers) and the 2/4/7 scores' {
+        (ConvertTo-PantheonPortauCard 39) -eq 'K' -and (ConvertTo-PantheonPortauCard 24) -eq 'J' -and (ConvertTo-PantheonPortauCard 49) -eq '10' -and
+        (ConvertTo-PantheonPortauCard 54) -eq 'JK' -and $null -eq (ConvertTo-PantheonPortauCard 'nil') -and
+        (Get-PantheonPortauPoints -Board @('card', $null, $null, $null, $null, $null, 'joker', $null, $null, $null, $null, $null, $null) -Slot 3) -eq 7 -and
+        (Get-PantheonPortauPoints -Board @('card', $null, $null, $null, $null, $null, 'joker', $null, $null, $null, $null, $null, $null) -Slot 4) -eq 4 -and
+        (Get-PantheonPortauPoints -Board @('card', $null, $null, $null, $null, $null, 'joker', $null, $null, $null, $null, $null, $null) -Slot 12) -eq 2 }
     # (s59) Challenges as the log tells them (the owner's Fornax missions of 2026-12-11).
     $ch = New-PantheonLiveState -Path 'none'
     Add-PantheonLiveLines -Live $ch -Lines @(
@@ -4462,6 +4502,11 @@ info={
         $msg = ''; try { [void](Invoke-PantheonEngine -AppRoot $appRoot -Files @('kairos') -Globals @{} -Script 'var x = { ...{ a: 1 } };') } catch { $msg = $_.Exception.Message }
         $bad = ''; try { [void](Invoke-PantheonEngine -AppRoot $appRoot -Files @('..\x') -Globals @{} -Script '1') } catch { $bad = $_.Exception.Message }
         $msg -match 'watch step' -and $bad -match 'Not an engine file' -and (Invoke-PantheonEngine -AppRoot $appRoot -Files @() -Globals @{ __a = 'x"y' } -Script '__a + "!"') -eq 'x"y!'
+    }
+    Test-Check 'Portau (s59): the advice engine runs in Windows'' own JavaScript engine, as the helper calls it (made-up table)' {
+        $req = [ordered]@{ board = @($null, $null, 'card', $null, $null, $null, $null, $null, 'card', $null, $null, $null, $null); mine = @('6', '10', 'Q', 'K'); theirs = @('4', '5', 'J', 'A'); myTurn = $true; locked = @() }
+        $a = (Invoke-PantheonEngine -AppRoot $appRoot -Files @('portau') -Globals @{ portauState = ($req | ConvertTo-Json -Compress -Depth 3) } -Script 'JSON.stringify(PantheonPortau.advise(JSON.parse(portauState)))' -MaxMegabytes 64) | ConvertFrom-Json
+        $a.play.card -eq '6' -and $a.play.points -eq 7 -and @($a.trades).Count -eq 0 -and $a.lines[0] -like 'Play 6 on 6: +7*'
     }
     # A made-up game build: a frame that needs 5 of a resource an unfinished invasion in the Kairos world above gives 3 of.
     $watchRaw = Join-Path $scratch 'watch-raw'

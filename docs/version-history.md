@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.44
+- Portau advice: at a Fornax casino table Pantheon reads the board and both hands off the game window, follows each placement and trade in the game's log, and shows the turn's advice over the game and in Heimdall: which dead cards to trade first, which card to put where and what it scores, and any midpoint it would open for The House.
+
 ## 0.1.43
 - Heimdall follows Fornax's own missions. Racket: each district, the chips delivered (per delivery and per district), districts cleared and the extraction. Mayhem: destruction points, each danger level with its hit squad (an alert), squads killed and the extraction. Void Cascade on Fornax is recognised from the start and shows the pillars the Thrax corrupted.
 
