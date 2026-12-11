@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.52
+- Portau: Heimdall reads more cards right (an 8 was often read as a 6, a 4 as a Q).
+
 ## 0.1.51
 - Portau: Heimdall spots a Joker on the board from A to 10 as soon as it lands (a Joker there has picture art), so its advice about taking Jokers back is right.
 
