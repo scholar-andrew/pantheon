@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.39
+- Alerts over the game now show. Since 0.1.36 the helper's first look at the screen stopped with an error (a flag read before it was ever set), so no alert came up over the game, and the boss health bar, the mission panel's numbers and teammates' reactant were never read either. All of these work again. A new check loads the screen reader in a fresh helper, as it starts for real.
+
 ## 0.1.38
 - Heimdall's labels for the Fornax missions: a bounty is named in words ('Bounty: Kill Black Rain Enemies', not the game's language key), the place is the node's name ('Racket (FORNAX)', not 'TauNode120'), Brysko's three exalted slots are labelled Exalted, an item the game data has no name for is written in words ('Brysko Hound Weapon'), and a down names the attacker's weapon in words ('with Soldato Quad Pistols') or, when the game gives only the enemy's body, just the enemy.
 

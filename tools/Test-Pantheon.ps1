@@ -3033,6 +3033,25 @@ info={
     [void](Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $setAuth -Body '{"liveOverlay":"on"}')
     Test-Check 'Overlay setting (s59, C6): liveOverlay is on by default, can be turned off, and takes only on or off' {
         $olSet.Status -eq 200 -and $olBad.Status -eq 400 -and $olRead.settings.liveOverlay -eq 'off' }
+    # (s59) In 0.1.36 to 0.1.38 the screen reader's first load threw under strict mode (a flag read before it was set),
+    # so no alert showed over the game and no boss bar, panel or reactant was read. This process has the reader
+    # loaded already, so the first load is tried in a fresh one, as the helper meets it.
+    $freshScript = Join-Path ([IO.Path]::GetTempPath()) ('pantheon-fresh-' + [guid]::NewGuid().ToString('N') + '.ps1')
+    [IO.File]::WriteAllText($freshScript, @"
+`$m = Import-Module '$(Join-Path $repoRoot 'helper\Pantheon.Helper.psm1')' -Force -PassThru -DisableNameChecking
+& `$m {
+    try {
+        `$v = Import-PantheonLiveVision
+        `$b = New-Object System.Drawing.Bitmap 1920, 1080
+        `$p = Read-PantheonLivePanel -Bitmap `$b; `$q = Read-PantheonLiveSquad -Bitmap `$b; `$b.Dispose()
+        "vision=`$v panel=`$([Pantheon.Vision]::PanelGlyphCount -gt 0) squad=`$([Pantheon.Vision]::SquadGlyphCount -gt 0)"
+    } catch { "threw: `$(`$_.Exception.Message)" }
+}
+"@)
+    $fresh = @(powershell -NoProfile -ExecutionPolicy Bypass -File $freshScript 2>&1 | ForEach-Object { "$_" })
+    Remove-Item -LiteralPath $freshScript -ErrorAction SilentlyContinue
+    Test-Check 'Screen reader (s59): its first load in a fresh helper does not throw under strict mode, and the panel and squad readers load their taught characters' {
+        ($fresh -join ' ') -match 'vision=True panel=True squad=True' -and -not (($fresh -join ' ') -match 'threw|cannot be retrieved') }
     # --- (s59) Trades with players and purchases from vendors, followed live ---
     $tl = New-PantheonLiveState -Path 'none'
     Add-PantheonLiveLines -Live $tl -Lines @(

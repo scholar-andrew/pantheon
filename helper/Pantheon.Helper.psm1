@@ -45,7 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Overlay.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.38'
+$script:PantheonVersion = '0.1.39'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -659,6 +659,10 @@ function Update-PantheonOverlay {
     $State.Overlay.Box.Area = [Pantheon.Vision]::ClientArea($win)
     foreach ($t in $toasts) { [void]$State.Overlay.Box.Queue.Add($t) }
 }
+
+# Set before first use: under strict mode a flag never set cannot be read, and the first look threw (s59: the owner saw
+# no alerts over the game, and no boss bar, panel or reactant was read, in 0.1.36 to 0.1.38).
+$script:LiveVisionFailed = $false; $script:SquadGlyphsFailed = $false; $script:PanelGlyphsFailed = $false
 
 function Read-PantheonLiveSquad {
     # (s59) Each teammate's reactant count in the squad panel (top right), top to bottom, as @{ y; text } (text '' or
