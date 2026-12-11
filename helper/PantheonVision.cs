@@ -1320,10 +1320,35 @@ namespace Pantheon
         public static void SetSquadGlyphs(string[] labels, string[] bits, double[] aspect)
         {
             squadGlyphs.Clear();
-            for (int k = 0; k < labels.Length; k++) squadGlyphs.Add(Tuple.Create(labels[k], PackBits(bits[k]), aspect[k]));
+            squadNear.Clear();
+            for (int k = 0; k < labels.Length; k++) { squadGlyphs.Add(Tuple.Create(labels[k], PackBits(bits[k]), aspect[k])); squadNear.Add(Grow(PackBits(bits[k]))); }
+        }
+        static readonly List<ulong[]> squadNear = new List<ulong[]>();
+
+        // (s59) A shape grown by one cell each way (rows of 16 cells, 4 rows to a word). Two shapes compared through it
+        // differ only where one has a cell with nothing of the other within a cell of it: the same character drawn at
+        // another size, a cell thicker or a cell over, stays close, where counting the cells that differ did not.
+        static ulong[] Grow(ulong[] a)
+        {
+            var on = new bool[256];
+            for (int i = 0; i < 256; i++) on[i] = ((a[i >> 6] >> (i & 63)) & 1UL) != 0;
+            var r = new ulong[4];
+            for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++)
+            {
+                bool hit = false;
+                for (int dy = -1; dy <= 1 && !hit; dy++) for (int dx = -1; dx <= 1 && !hit; dx++)
+                { int yy = y + dy, xx = x + dx; if (yy >= 0 && yy < 16 && xx >= 0 && xx < 16 && on[yy * 16 + xx]) hit = true; }
+                if (hit) { int i = y * 16 + x; r[i >> 6] |= 1UL << (i & 63); }
+            }
+            return r;
+        }
+        static int Apart(ulong[] a, ulong[] aNear, ulong[] b, ulong[] bNear)
+        {
+            int d = 0; for (int w = 0; w < 4; w++) d += PopCount(a[w] & ~bNear[w]) + PopCount(b[w] & ~aNear[w]);
+            return d;
         }
         public static int SquadGlyphCount { get { return squadGlyphs.Count; } }
-        public static double SquadMaxScore = 12;   // a washed-out 8 read as 3 scored 15
+        public static double SquadMaxScore = 10;   // with cells apart (Grow): a 3 scaled up read as 8 scored 11
 
         // (s59) The player's own reactant: the ring around the drop icon on the objective panel fills clockwise from the
         // top, a tenth for each reactant (the "n/10" beside it is too small to read reliably). Centre and radius in
@@ -1356,6 +1381,31 @@ namespace Pantheon
             }
             if (bestIcon < 20) return -1;
             return (int)Math.Round(best / 6.0);
+        }
+
+        // (s59) A character's 16x16 shape, the same at any size: each cell is on when any pixel of the square it covers
+        // is (the square is the character's larger side, centred). Drawing pixels forward into the cells left gaps in a
+        // character under 16 px tall, so the shapes changed with the screen's height.
+        static string CellShape(Func<int, int, bool> on, int x0, int y0, int gw, int gh)
+        {
+            var bits = new char[256];
+            int side = Math.Max(gw, gh), ox = (side - gw) / 2, oy = (side - gh) / 2;
+            for (int cy = 0; cy < 16; cy++)
+            {
+                int sy0 = cy * side / 16, sy1 = Math.Max(sy0, (cy + 1) * side / 16 - 1);
+                for (int cx = 0; cx < 16; cx++)
+                {
+                    int sx0 = cx * side / 16, sx1 = Math.Max(sx0, (cx + 1) * side / 16 - 1);
+                    bool hit = false;
+                    for (int sy = sy0; sy <= sy1 && !hit; sy++)
+                    {
+                        int y = sy - oy; if (y < 0 || y >= gh) continue;
+                        for (int sx = sx0; sx <= sx1 && !hit; sx++) { int x = sx - ox; if (x >= 0 && x < gw && on(x0 + x, y0 + y)) hit = true; }
+                    }
+                    bits[cy * 16 + cx] = hit ? '1' : '0';
+                }
+            }
+            return new string(bits);
         }
 
         public static List<SquadRow> SquadRows(Bitmap src)
@@ -1405,23 +1455,22 @@ namespace Pantheon
                         int gw = gx1 - gx + 1, gh = gy1 - gy0 + 1;
                         if (gh >= Math.Max(4, (int)(6 * s)))
                         {
-                            var bits = new char[256]; for (int k = 0; k < 256; k++) bits[k] = '0';
-                            int side = Math.Max(gw, gh), ox = (side - gw) / 2, oy = (side - gh) / 2;
-                            for (int y = gy0; y <= gy1; y++) for (int xx = gx; xx <= gx1; xx++) if (white(xx, y)) bits[((y - gy0 + oy) * 16 / side) * 16 + (xx - gx + ox) * 16 / side] = '1';
-                            row.Glyphs.Add(new Glyph { X0 = area.X + gx, X1 = area.X + gx1, Y0 = area.Y + gy0, Y1 = area.Y + gy1, Bits = new string(bits) });
+                            int cgx = gx, cgx1 = gx1;
+                            row.Glyphs.Add(new Glyph { X0 = area.X + gx, X1 = area.X + gx1, Y0 = area.Y + gy0, Y1 = area.Y + gy1, Bits = CellShape((px2, py2) => px2 >= cgx && px2 <= cgx1 && white(px2, py2), gx, gy0, gw, gh) });
                         }
                         gx = -1;
                     }
                 }
-                // Read it: the nearest taught digit for each character (cells that differ + 60 x the width/height difference).
+                // Read it: the nearest taught digit for each character (cells apart, see Grow, + 60 x the width/height difference).
                 var sb = new System.Text.StringBuilder(); int worst = 0;
                 foreach (var g in row.Glyphs)
                 {
                     double asp = (g.X1 - g.X0 + 1) / (double)(g.Y1 - g.Y0 + 1), best = double.MaxValue; string lab = "?";
-                    var gw2 = PackBits(g.Bits);
-                    foreach (var t in squadGlyphs)
+                    var gw2 = PackBits(g.Bits); var gn2 = Grow(gw2);
+                    for (int ti = 0; ti < squadGlyphs.Count; ti++)
                     {
-                        double sc = PopCount(gw2[0] ^ t.Item2[0]) + PopCount(gw2[1] ^ t.Item2[1]) + PopCount(gw2[2] ^ t.Item2[2]) + PopCount(gw2[3] ^ t.Item2[3]) + 60 * Math.Abs(asp - t.Item3);
+                        var t = squadGlyphs[ti];
+                        double sc = Apart(gw2, gn2, t.Item2, squadNear[ti]) + 60 * Math.Abs(asp - t.Item3);
                         if (sc < best) { best = sc; lab = t.Item1; }
                     }
                     if (best > SquadMaxScore) lab = "?";
@@ -1578,12 +1627,8 @@ namespace Pantheon
                 for (int y = g.Min(j => pieces[j][1]); y <= g.Max(j => pieces[j][3]); y++) for (int x = x0; x <= x1; x++) if (idsB.Contains(label[y * w + x])) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
                 if (y1 < 0) continue;
                 int gw = x1 - x0 + 1, gh = y1 - y0 + 1;
-                var bits = new char[256]; for (int k = 0; k < 256; k++) bits[k] = '0';
-                int side = Math.Max(gw, gh), ox = (side - gw) / 2, oy = (side - gh) / 2;
                 var ids = new HashSet<int>(g.Select(j => j + 1));
-                for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++)
-                    if (ids.Contains(label[y * w + x])) { int cx = (x - x0 + ox) * 16 / side, cy = (y - y0 + oy) * 16 / side; bits[cy * 16 + cx] = '1'; }
-                glyphs.Add(new Glyph { X0 = x0 + area.X, X1 = x1 + area.X, Y0 = y0 + area.Y, Y1 = y1 + area.Y, Bits = new string(bits) });
+                glyphs.Add(new Glyph { X0 = x0 + area.X, X1 = x1 + area.X, Y0 = y0 + area.Y, Y1 = y1 + area.Y, Bits = CellShape((px2, py2) => ids.Contains(label[py2 * w + px2]), x0, y0, gw, gh) });
             }
             // Lines: a character joins the line whose middle row it covers (the panel is drawn a little tilted, so the
             // line's middle is followed from its last character).

@@ -2940,11 +2940,19 @@ info={
     [Pantheon.Vision]::SetSquadGlyphs([string[]]$slab, [string[]]$sbits, [double[]]$sasp)
     $sqText = @([Pantheon.Vision]::SquadRows($sq) | ForEach-Object { $_.Text }) -join '|'
     $sqRing = [Pantheon.Vision]::ReactantRing($sq, 70.5, 166)
+    # (s59) Other screen heights: the digits taught at 1080 and 1440 (as the shipped ones are taught at several heights)
+    # read the same panel at 1260, a height not taught; the ring is measured in step with the height.
+    $sqAt = { param($h) $b2 = New-Object System.Drawing.Bitmap ([int](1920 * $h / 1080)), $h; $g2 = [System.Drawing.Graphics]::FromImage($b2); $g2.InterpolationMode = 'HighQualityBicubic'; $g2.DrawImage($sq, 0, 0, $b2.Width, $h); $g2.Dispose(); $b2 }
+    $sq1440 = & $sqAt 1440; $sqRows1440 = @([Pantheon.Vision]::SquadRows($sq1440)); $sq1440.Dispose()
+    for ($i = 0; $i -lt [math]::Min(2, $sqRows1440.Count); $i++) { for ($k = 0; $k -lt [math]::Min($sqRows1440[$i].Glyphs.Count, $stexts[$i].Length); $k++) { $gl = $sqRows1440[$i].Glyphs[$k]; $slab += [string]$stexts[$i][$k]; $sbits += $gl.Bits; $sasp += ($gl.X1 - $gl.X0 + 1) / [double]($gl.Y1 - $gl.Y0 + 1) } }
+    [Pantheon.Vision]::SetSquadGlyphs([string[]]$slab, [string[]]$sbits, [double[]]$sasp)
+    $sqBig = & $sqAt 1260
+    $sqBigText = @([Pantheon.Vision]::SquadRows($sqBig) | ForEach-Object { $_.Text }) -join '|'; $sqBigRing = [Pantheon.Vision]::ReactantRing($sqBig, 70.5, 166); $sqBig.Dispose()
     $sq.Dispose()
     $sqj = Get-Content (Join-Path $repoRoot 'helper\squad-glyphs.json') -Raw | ConvertFrom-Json
-    Test-Check 'Reactant on screen (s59): each cyan drop in the squad panel gives a row, its number read from the grey box under it with taught digits; the ring round the panel''s drop icon gives the player''s count (4 tenths lit = 4); the digits ship' {
-        $sqShapes -eq '2,1' -and $sqText -eq '10|4' -and $sqRing -eq 4 -and
-        (@($sqj.glyphs | ForEach-Object { $_.label } | Sort-Object -Unique) -join '') -match '^\?0123457' -and @($sqj.glyphs | Where-Object { $_.bits.Length -ne 256 }).Count -eq 0 }
+    Test-Check 'Reactant on screen (s59): each cyan drop in the squad panel gives a row, its number read from the grey box under it with taught digits; the ring round the panel''s drop icon gives the player''s count (4 tenths lit = 4); the same at a height between the taught ones; the digits ship' {
+        $sqShapes -eq '2,1' -and $sqText -eq '10|4' -and $sqRing -eq 4 -and $sqBigText -eq '10|4' -and $sqBigRing -eq 4 -and
+        (@($sqj.glyphs | ForEach-Object { $_.label } | Sort-Object -Unique) -join '') -eq '?0123456789' -and @($sqj.glyphs | Where-Object { $_.bits.Length -ne 256 }).Count -eq 0 }
     $rl = New-PantheonLiveState -Path 'none'
     Add-PantheonLiveLines -Live $rl -Lines @('0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]', '20.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: TEST', '21.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_TERRITORY with location TestNode')
     $rl.self = 'Me'; $ra = $rl.activity; $ra.state = 'playing'; $ra.fissure = $true; $ra.objective.mode = 'interception'
