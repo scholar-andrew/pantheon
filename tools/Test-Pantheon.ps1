@@ -2918,6 +2918,22 @@ info={
         ($pAlerts -join '|') -eq 'Life support at 70%|Life support at 48%|Life support is under 20%: 18%!|Life support at 70%' -and
         @($plv.events | Where-Object { $_.kind -eq 'alert' -and $_.notify }).Count -eq 4 -and $pView.lifeSupport.value -eq 70 -and
         (Test-PantheonLivePanelWindow -Live $plv) }
+    # --- (s59) Disruption: the conduit's timer, a countdown that agrees with itself when it falls with the clock ---
+    $dlv = New-PantheonLiveState -Path 'none'
+    Add-PantheonLiveLines -Live $dlv -Lines @('0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]', '20.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: TEST')
+    $dlv.activity.state = 'playing'; $dlv.activity.objective.mode = 'disruption'
+    $dt0 = [long]$dlv.activity.startedAt + 60000
+    $dTok = { param($v) @(@{ kind = 'number'; value = 2; x = 116; y = 110; after = $true }, @{ kind = 'timer'; value = $v; x = 325; y = 276; after = $true }, @{ kind = 'timer'; value = 59; x = 325; y = 120; after = $false }) }
+    $dFirst = (ConvertTo-PantheonPanelValues -Mode 'disruption' -Tokens (& $dTok 120))
+    Add-PantheonLivePanelSample -Live $dlv -At $dt0 -Tokens (& $dTok 120)
+    $dOne = $dlv.activity.objective.panel.conduitTime
+    Add-PantheonLivePanelSample -Live $dlv -At ($dt0 + 2000) -Tokens (& $dTok 118)
+    $dTwo = $dlv.activity.objective.panel.conduitTime
+    Add-PantheonLivePanelSample -Live $dlv -At ($dt0 + 4000) -Tokens (& $dTok 80)   # a misread, not a countdown
+    $dMis = $dlv.activity.objective.panel.conduitTime.value
+    Test-Check 'Disruption panel (s59): the conduit''s timer is the one on a line of words under the conduits (not the round, not a timer higher up); taken when a later look has it fallen by the time between them, a misread jump not' {
+        @($dFirst.Keys) -join ',' -eq 'conduitTime' -and $dFirst.conduitTime.value -eq 120 -and -not $dOne -and $dTwo.value -eq 118 -and $dMis -eq 118 -and
+        (Test-PantheonLivePanelWindow -Live $dlv) }
     # --- (s59) Reactant in a fissure: teammates' counts in the squad panel, the player's from the panel's ring ---
     $sq = New-Object System.Drawing.Bitmap 1920, 1080
     $sg = [System.Drawing.Graphics]::FromImage($sq); $sg.Clear([System.Drawing.Color]::FromArgb(25, 28, 32)); $sg.TextRenderingHint = 'AntiAliasGridFit'

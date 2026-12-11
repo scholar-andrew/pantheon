@@ -174,13 +174,16 @@ function heimdallActivityCards(a, now, live) {
     const pn = o.panel || {};
     const pct = (k, label) => pn[k] ? label + ' ' + (pn[k].max ? Math.round(100 * pn[k].value / pn[k].max) + '% (' + Number(pn[k].value).toLocaleString() + ')' : pn[k].value + '%') : null;
     const raw = (k, label) => pn[k] ? label + ' ' + Number(pn[k].value).toLocaleString() + (pn[k].of ? ' / ' + pn[k].of : '') : null;
+    // A conduit's timer, counted on from its last look while it was seen in the last 5 s (it goes when the conduit ends).
+    const conduitLeft = pn.conduitTime && now - pn.conduitTime.at < 5000 ? Math.max(0, Math.round(pn.conduitTime.value - (now - pn.conduitTime.at) / 1000)) : -1;
     const screen = [
       pn.lifeSupport ? 'Life support ' + pn.lifeSupport.value + '%' : null,
       raw('glyphs', 'Glyphs'), pct('target', 'Target health'),
       raw('reactant', 'Reactant'), pn.tenno ? 'Tenno ' + pn.tenno.value + '%' : null, pn.opponent ? 'Opponent ' + pn.opponent.value + '%' : null,
       pct('exodamperA', 'Exodamper A'), pct('exodamperB', 'Exodamper B'),
       pn.conversion ? 'Conversion ' + pn.conversion.value + '%' : null,
-      pn.alert ? 'Netracell alert level ' + pn.alert.value + '%' : null
+      pn.alert ? 'Netracell alert level ' + pn.alert.value + '%' : null,
+      conduitLeft >= 0 ? 'Conduit time left ' + Math.floor(conduitLeft / 60) + ':' + String(conduitLeft % 60).padStart(2, '0') : null
     ].filter(Boolean);
     cards.push(heimdallCard('Objective', value, note, extra,
       screen.length ? 'On screen: ' + screen.join(' · ') : null,

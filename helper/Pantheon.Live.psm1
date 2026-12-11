@@ -665,7 +665,7 @@ function Update-PantheonLiveTrades {
 # shapes taught from the owner's pictures (helper\panel-glyphs.json); here they become each mode's values. A value is
 # taken once two looks in a row agree (a misread character seldom repeats). Health-like values alert at 75, 50 and
 # 25%, and more strongly under 20% (owner, 2026-12-10).
-$script:PanelModes = @('survival', 'mirrordefense', 'interception', 'armageddon', 'alchemy', 'netracell')
+$script:PanelModes = @('survival', 'mirrordefense', 'interception', 'armageddon', 'alchemy', 'netracell', 'disruption')
 $script:PanelAlertSteps = @(75, 50, 25)
 $script:PanelAlertLow = 20
 
@@ -723,6 +723,14 @@ function ConvertTo-PantheonPanelValues {
             $p = @($t | Where-Object { $_.kind -eq 'percent' -and $_.value -le 100 })
             if ($p.Count) { $v.alert = @{ value = $p[0].value } }
         }
+        'disruption' {
+            # DISRUPTION, ROUND: n, the four conduits, and under them a line of words with a timer while a conduit runs
+            # (2:00 down; ELECTRIFIED CONDUITS 01:24 in the owner's run, 2026-12-10). The round and the conduits are in
+            # the log. (Void Flood's panel has RUPTURES CLOSED: n, also in the log, and read less surely on its
+            # bright backgrounds: not read.)
+            $tm = @($t | Where-Object { $_.kind -eq 'timer' -and $_.after -and $_.y -ge 150 -and $_.value -le 600 })
+            if ($tm.Count) { $v.conduitTime = @{ value = $tm[0].value } }
+        }
     }
     return $v
 }
@@ -741,7 +749,8 @@ function Add-PantheonLivePanelSample {
         $acc = $o.panel[$name]
         if ($acc -and $At -gt $acc.since -and [math]::Abs([double]$nv.value - [double]$acc.value) -le [math]::Max(3, 0.03 * [double]$acc.value)) { Test-PantheonLivePanelAlert -Live $Live -A $a -Name $name -Value ([double]$acc.value) -At $At }
         $seen = $o.panelSeen[$name]
-        $agree = $(if ($seen -and $seen.value -eq $nv.value -and ($At - $seen.at) -le 6000) { $seen.agree + 1 } else { 1 })
+        # A countdown (the conduit's timer) agrees when it fell by the time between the looks (2 s either way).
+        $agree = $(if ($seen -and ($At - $seen.at) -le 6000 -and $(if ($name -eq 'conduitTime') { [math]::Abs(($seen.value - $nv.value) - ($At - $seen.at) / 1000.0) -le 2 } else { $seen.value -eq $nv.value })) { $seen.agree + 1 } else { 1 })
         $o.panelSeen[$name] = @{ value = $nv.value; of = $nv.of; at = $At; agree = $agree }
         $old = $o.panel[$name]
         if ($old -and $old.value -eq $nv.value) {
