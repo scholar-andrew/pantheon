@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.48
+- Portau: Heimdall tells the House's red Jacks from Jokers and reads more cards right, and trades a card only when a new one could fill a slot your hand can't.
+
 ## 0.1.47
 - Portau: the card reader is taught from a game against another player, so more cards in your hand are read right (an 8, 10, 6, 4 or 2 was often read as another rank).
 

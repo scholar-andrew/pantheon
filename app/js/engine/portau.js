@@ -132,14 +132,18 @@
   }
 
   // What a new card is worth on this board, on average: each unseen card's best score now.
-  function drawWorth(board, mine, theirs) {
+  // keep: the cards still in hand after this turn's play. A slot one of them already fills adds nothing to a draw
+  // (game 12 of 2026-12-11: with two Qs in hand a drawn Q was counted as worth 7, and a dead J traded for it).
+  function drawWorth(board, mine, theirs, keep) {
     const { left, total } = unseen(board, mine, theirs);
     if (!total) return 0;
+    const covered = (s) => (keep || []).some((c) => c !== JOKER && slotOf(c) === s);
     let best = 0;
-    for (let s = 0; s < 13; s++) { const p = points(board, s); if (p !== null && p > best) best = p; }
+    for (let s = 0; s < 13; s++) { const p = points(board, s); if (p !== null && p > best && !covered(s)) best = p; }
     let sum = 0;
     for (const r of RANKS) {
       const s = slotOf(r);
+      if (covered(s)) continue;
       if (board[s] === 'joker') sum += left[r] * JOKER_WORTH;
       else if (!filled(board, s)) sum += left[r] * points(board, s);
     }
@@ -207,7 +211,8 @@
 
     // Trades: dead cards (their slot holds a real card), and a second copy of the card about to be played, while a
     // new card is worth more than the point it costs. A card drawn earlier this turn cannot be traded.
-    const worth = drawWorth(best ? apply(board, mine, best).board : board, mine, theirs);
+    const after = best ? apply(board, mine, best) : { board, hand: mine };
+    const worth = drawWorth(after.board, mine, theirs, after.hand);
     const usable = locked.slice();
     const dead = [];
     for (const c of mine) {

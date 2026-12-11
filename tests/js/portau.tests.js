@@ -102,4 +102,11 @@
       && P.advise(two).trades.length === 3 && one.trades.length === 1 && /Only 1 trade/.test(one.notes[0]);
   });
 
+  T('portau: a draw counts only slots the hand does not already fill (no trade for a card the hand has)', () => {
+    // 7 and 10 are open; the 7 is played and a 10 stays in hand, so a new card could only be a second 10 or 7.
+    const b = board({ A: 'card', 2: 'card', 3: 'card', 4: 'card', 5: 'card', 6: 'card', 8: 'card', 9: 'card', J: 'card', Q: 'card', K: 'card' });
+    const r = P.advise({ board: b, mine: ['6', '7', '10', '10'], theirs: ['3', '8', 'Q', '4'], myTurn: true, score: 10, theirScore: 10 });
+    return r.play && r.play.card === '7' && !r.trades.some((t) => t.card === '6');
+  });
+
 })(window.PantheonTest);

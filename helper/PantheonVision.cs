@@ -2196,7 +2196,9 @@ namespace Pantheon
                 int rd; string rl = NearestRank(rb, out rd);
                 if (rl != null && rd <= 70)
                 {
-                    if (rl == "J" || rl == "JK") rl = rb[256] - '0' >= jokerRuns ? "JK" : "J";
+                    // (s60) A red J is a Jack whatever runs under it (a Jack's picture counts as letters; the
+                    // House's red Jacks read as Jokers, 2026-12-11): JOKER is printed in navy, never red.
+                    if (rl == "J" || rl == "JK") rl = RedCorner(left, top, (int)cardW, ch) ? "J" : rb[256] - '0' >= jokerRuns ? "JK" : "J";
                     card.Rank = rl; card.Distance = rd; return card;
                 }
             }
@@ -2212,6 +2214,22 @@ namespace Pantheon
             }
             if (bl != null && bd <= 48) { card.Rank = bl == "0" ? "10" : bl; card.Distance = bd; }
             return card;
+        }
+
+        // (s60) Whether the ink in a card's corner (its rank) is red: the mean of its darker pixels has red at least 8
+        // above green. A red Jack's J measured +10 to +80 (the opponent's hand is dimmer), a Joker's navy letters +2
+        // or less, in the games of 2026-12-11.
+        static bool RedCorner(int left, int top, int w, int h)
+        {
+            int x0 = left + (int)(0.04 * w), x1 = left + (int)(0.30 * w), y0 = top + (int)(0.02 * h), y1 = top + (int)(0.20 * h);
+            long n = 0, r = 0, g = 0;
+            for (int y = Math.Max(0, y0); y < Math.Min(H, y1); y++)
+                for (int x = Math.Max(0, x0); x < Math.Min(W, x1); x++)
+                {
+                    int i = y * S + x * 3, bb = px[i], gg = px[i + 1], rr = px[i + 2];
+                    if (rr + gg + bb < 450) { n++; r += rr; g += gg; }
+                }
+            return n > 0 && (r - g) >= 8 * n;
         }
 
         // The taught corner rank nearest these bits (null when none is taught), and how many bits differ.

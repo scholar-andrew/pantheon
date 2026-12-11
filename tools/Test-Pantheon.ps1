@@ -2768,7 +2768,9 @@ info={
         '1012.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_PVP with location FornaxJunkyardHub2')
     [IO.File]::AppendAllText($liveLog, ($liveB -join "`n") + "`n", (New-Object Text.UTF8Encoding($false)))
     [void](Update-PantheonLiveFile -Live $lv)
-    $v2 = Get-PantheonLiveView -Live $lv -NowMs 1797013000000
+    # (s60) Ten minutes after the file's real write time, so it has stopped being written whatever the clock says (a
+    # fixed time failed once the real clock passed it, 2026-12-11).
+    $v2 = Get-PantheonLiveView -Live $lv -NowMs ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 600000)
     $p2 = $v2.previous
     Test-Check 'Live: new lines are read from where it stopped (a half-written line waits); the mission ends at its score, Steel Path from the node, a second rain, the results screen counted' {
         $p2.kind -eq 'mission' -and $p2.state -eq 'ended' -and $p2.outcome -eq 'succeeded' -and $p2.steelPath -and $p2.blackRain.starts -eq 2 -and
