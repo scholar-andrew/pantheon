@@ -116,6 +116,12 @@ while ((Get-NowMs) -lt $endAt -and -not (Test-Path (Join-Path $Out 'stop.txt')))
     $inMission = [bool]($a -and $a.kind -eq 'mission' -and $a.state -eq 'playing')
     foreach ($ln in @(Read-NewLogLines)) {
         if ($ln -notmatch 'Script \[Info\]: ') { continue }
+        # (s59, owner) A Void Flood condition added: always picture it, to match the log's name to the HUD's.
+        if ($ln -match 'Debuff level increased to level (?<lvl>\d+), added debuff (?<id>\S+)') {
+            $cid = ($Matches['id'] -split '/')[-1]
+            Write-Line 'conditions.jsonl' ([ordered]@{ at = $now; level = [int]$Matches['lvl']; id = $cid; mission = $a.name })
+            Start-Burst $now 8 1000 ('condition: ' + $cid)
+        }
         $shape = Get-LineShape $ln
         if (-not $seenShapes.Add($shape) -or -not $inMission) { continue }
         $newShapes++
