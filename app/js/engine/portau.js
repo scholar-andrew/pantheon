@@ -78,7 +78,8 @@
   // draws are unknown and left out; the other side's are weighed (draws: how many unknown cards it holds by then, and
   // whether getting one costs it a trade). A side with no play passes.
   function search(board, mine, theirs, depth, myTurn, draw) {
-    if (depth === 0 || full(board)) return JOKER_WORTH * (jokers(mine) - jokers(theirs));
+    if (full(board)) return 0;   // the game is over: a Joker left in hand is worth nothing
+    if (depth === 0) return JOKER_WORTH * (jokers(mine) - jokers(theirs));
     const hand = myTurn ? mine : theirs, list = plays(board, hand);
     let best = myTurn ? -Infinity : Infinity;
     for (const p of list) {
@@ -92,7 +93,7 @@
     // The other side's draw: for each card it could get, its best play with that card if that beats its known best.
     const { left, total } = unseen(board, mine, theirs);
     if (!total) return best;
-    let sum = 0;
+    const outs = [];
     for (const c in left) {
       if (!left[c]) continue;
       let v = best;
@@ -105,9 +106,20 @@
         const w = draw.cost - p.points + FADE * search(next.board, mine, next.hand.slice(0, 4), depth - 1, true, { cost: 0 });
         if (w < v) v = w;
       }
-      sum += left[c] * v;
+      outs.push({ v, n: left[c] });
     }
-    return sum / total;
+    // With several dead cards to trade it draws until one helps: the best of k draws (without replacement).
+    const k = Math.max(1, Math.min(draw.n || 1, total));
+    outs.sort((a, b) => a.v - b.v);
+    let seen = 0, before = 0, sum = 0;
+    for (const o of outs) {
+      seen += o.n;
+      let miss = 1;
+      for (let j = 0; j < k; j++) miss *= Math.max(0, total - seen - j) / (total - j);
+      sum += o.v * (1 - miss - before);
+      before = 1 - miss;
+    }
+    return sum;
   }
 
   // The empty slots worth most now (a drawn Joker's best places).
@@ -208,7 +220,9 @@
     const theirDead = theirs.some((c) => c !== JOKER && board[slotOf(c)] === 'card');
     const theirUnknown = (state.theirs || []).length > theirs.length;
     const theirBroke = typeof state.theirScore === 'number' && state.theirScore < 1;
-    const theirDraw = theirUnknown ? { cost: 0 } : theirDead && !theirBroke ? { cost: 1 } : null;
+    const deadCount = theirs.filter((c) => c !== JOKER && board[slotOf(c)] === 'card').length;
+    const spend = typeof state.theirScore === 'number' ? Math.floor(state.theirScore) : deadCount;
+    const theirDraw = theirUnknown ? { cost: 0, n: 1 } : theirDead && !theirBroke ? { cost: 1, n: Math.max(1, Math.min(deadCount, spend)) } : null;
     let best = null;
     for (const p of plays(board, mine)) {
       const next = apply(board, mine, p);

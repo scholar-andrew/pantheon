@@ -45,7 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Overlay.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.49'
+$script:PantheonVersion = '0.1.50'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -678,7 +678,7 @@ function Update-PantheonPortauAdvice {
     $key = ($r.Board -join ',') + '|' + ($mine -join ',') + '|' + ($theirs -join ',')
     $steady = $key -eq $g.lastKey
     $g.lastKey = $key
-    if (-not $g.ContainsKey('slots')) { $g.slots = @(0..12 | ForEach-Object { @{ state = ''; joker = 0; real = 0; new = $false } }); $g.placed = 0 }
+    if (-not $g.ContainsKey('slots')) { $g.slots = @(0..12 | ForEach-Object { @{ state = ''; joker = 0; real = 0; new = $false; taken = $false } }); $g.placed = 0 }
     if ($steady) {
         if ($g.start -lt 0) {
             # The first card: the one filled slot no placement in the log accounts for.
@@ -695,7 +695,7 @@ function Update-PantheonPortauAdvice {
             if ($sl.state -eq '' -and $now -ne '') { $sl.state = 'card'; $sl.new = $true }
             if ($sl.state -eq 'card' -and $sl.new -and $sl.joker -ge 3) { $sl.state = 'joker' }
             if ($sl.state -eq 'card' -and $sl.real -ge 3) { $sl.new = $false }
-            if ($sl.state -eq 'joker' -and $sl.real -ge 3) { $sl.state = 'card'; $sl.new = $false; $g.placed++ }
+            if ($sl.state -eq 'joker' -and $sl.real -ge 3) { $sl.state = 'card'; $sl.new = $false; $sl.taken = $true; $g.placed++ }
             if ($sl.state -ne '') { $filled++ }
         }
         $g.screenFilled = $filled
@@ -717,7 +717,10 @@ function Update-PantheonPortauAdvice {
     }
     $board = @(0..12 | ForEach-Object {
         $sl = $g.slots[$_]
-        if ($st.board[$_] -and $sl.state -ne 'card') { $st.board[$_] } elseif ($sl.state) { $sl.state } elseif ($r.Board[$_]) { $r.Board[$_] } else { $null } })
+        # The log's Joker wins unless the screen saw it taken back: a Joker just placed can read as a card while it glows
+        # (game 15 of 2026-12-11: a Joker on 9 shown as a 9, so the advice missed taking it back before the 9 opposite).
+        if ($st.board[$_] -eq 'joker' -and -not $sl.taken) { 'joker' }
+        elseif ($st.board[$_] -and $sl.state -ne 'card') { $st.board[$_] } elseif ($sl.state) { $sl.state } elseif ($r.Board[$_]) { $r.Board[$_] } else { $null } })
     $g.screenBoard = $board; $g.screenTurn = $myTurn
     $req = [ordered]@{ board = $board; mine = @($g.mine); theirs = @($g.theirs); myTurn = $myTurn; locked = $locked }
     # The scores, for the trades (the game refuses one at 0 points): from the log once it has caught up, and 0 for a

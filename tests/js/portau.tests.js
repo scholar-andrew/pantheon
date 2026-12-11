@@ -85,7 +85,15 @@
   T('portau: the note on a slot only you can fill gives the odds that a draw gives the opponent one', () => {
     const a = P.advise({ board: board({ A: 'card', 2: 'card', 3: 'card', 4: 'card', 6: 'joker', 7: 'card', 9: 'card', 10: 'card' }),
       mine: ['K', 'K', 'J', 'Q'], theirs: ['2', 'K', 'K', '10'], myTurn: true });
-    return a.notes.some((n) => /Only you can fill J now \(a \d+% chance each draw gives your opponent one\)/.test(n));
+    return a.notes.some((n) => /Only you can fill (\w+, )*J(, \w+)* now \(a \d+% chance each draw gives your opponent one\)/.test(n));
+  });
+
+  T('portau: at the end a Joker takes the slot anyone can fill, and the card only you hold waits (game 15)', () => {
+    // Open 8 and Q, both midpoints; I hold the Q and a Joker, the other side three dead cards to trade for an 8.
+    // A Joker left in hand when the board fills is worth nothing, and three draws find an 8 more often than one.
+    const a = P.advise({ board: board({ A: 'card', 2: 'card', 3: 'card', 4: 'card', 5: 'card', 6: 'card', 7: 'card', 9: 'card', 10: 'card', J: 'joker', K: 'card' }),
+      mine: ['Q', '4', '4', 'JK'], theirs: ['A', 'A', 'J', '5'], myTurn: true, score: 19, theirScore: 23 });
+    return a.play.card === 'JK' && a.play.slot === 7;
   });
 
   T('portau: on an open board a Joker is kept for a midpoint, not spent for 2', () => {

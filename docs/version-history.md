@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.50
+- Portau: Heimdall counts every card the opponent can trade for in the endgame, no longer values a Joker left in hand once the board is full, and keeps a Joker on the board marked as a Joker.
+
 ## 0.1.49
 - Portau: Heimdall reads more cards right (a 5 was often read as a 3, a K as a J), and counts a Joker in your hand as filling a slot, so it no longer trades cards that couldn't help.
 
