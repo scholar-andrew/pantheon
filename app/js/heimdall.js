@@ -63,12 +63,26 @@ function heimdallCard(title, value, ...notes) {
 
 const HEIMDALL_STATES = { loading: 'Loading in', playing: 'In progress', ended: 'Over' };
 
+// (s59) Where a mission is, in words: the node's name from the game data ("Racket (FORNAX)" for "TauNode120"), and the
+// mission type when the name does not already say it. Without the game data, the type and the node as written.
+function heimdallWhere(a) {
+  let type = a.missionType ? a.missionType.replace(/^MT_/, '').replace(/_/g, ' ').toLowerCase() : '', place = a.node || '';
+  try { if (a.missionType && typeof missionTypeLabel === 'function') type = missionTypeLabel(a.missionType) || type; } catch (e) { /* the game data is not loaded yet */ }
+  try { if (a.node && typeof placeLabel === 'function') place = placeLabel({ node: a.node }) || place; } catch (e) { /* the same */ }
+  return [type && !place.toLowerCase().includes(type.toLowerCase()) ? type : null, place].filter(Boolean).join(' · ');
+}
+// (s59) What an attacker used, as the log names it ("TscSoldatoQuadPistols"), in words ("Soldato Quad Pistols"); its
+// body ("TscEsoptrolystSuitC") is no weapon and gives none. The helper words its event lines the same way.
+function heimdallWeapon(w) {
+  if (!w || /Suit[A-Z]?$/.test(w)) return '';
+  return String(w).replace(/^Tsc(?=[A-Z])/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim();
+}
 function heimdallActivityCards(a, now, live) {
   const cards = [];
   // A closed game's activity ends at the log's last line, not now.
   const until = a.endedAt || (live.writing === false && live.lastLineMs ? live.lastLineMs : now);
   const ran = a.startedAt ? until - a.startedAt : null;
-  const where = a.kind === 'hub' ? 'In a hub' : [a.missionType ? a.missionType.replace(/^MT_/, '').replace(/_/g, ' ').toLowerCase() : null, a.node].filter(Boolean).join(' · ');
+  const where = a.kind === 'hub' ? 'In a hub' : heimdallWhere(a);
   cards.push(heimdallCard(a.kind === 'hub' ? 'Where you are' : 'Mission', a.name, where,
     a.kind === 'mission' ? [HEIMDALL_STATES[a.state] || a.state, a.outcome ? (a.state === 'ended' ? a.outcome : 'so far ' + a.outcome) : null, a.steelPath ? 'Steel Path' : null].filter(Boolean).join(' · ') : null,
     ran != null ? (until !== now ? (a.endedAt ? 'Lasted ' : 'Stayed ') : 'Running for ') + heimdallSpan(ran) : null));
@@ -97,7 +111,7 @@ function heimdallActivityCards(a, now, live) {
   }
   const lastDown = downs.filter(d => d.what === 'player').slice(-1)[0];
   if (lastDown) cards.push(heimdallCard('Last down', who(lastDown.who) + (lastDown.how === 'killed' ? ' (killed)' : ''),
-    [lastDown.level ? 'level ' + lastDown.level : null, lastDown.by || null, lastDown.with ? '(' + lastDown.with + ')' : null].filter(Boolean).join(' ') || null,
+    [lastDown.level ? 'level ' + lastDown.level : null, lastDown.by || null, heimdallWeapon(lastDown.with) ? '(with ' + heimdallWeapon(lastDown.with) + ')' : null].filter(Boolean).join(' ') || null,
     heimdallClock(lastDown.at) + (lastDown.revivedAt ? ' · back up after ' + heimdallSpan(lastDown.revivedAt - lastDown.at) : ''),
     a.secondChances ? 'Second Chance used ' + a.secondChances + (a.secondChances === 1 ? ' time' : ' times') : null));
   if (a.kind === 'mission') {

@@ -2813,9 +2813,27 @@ info={
     $wa = $w.activity; $wd = @($wa.downs); $wt = @($w.events).text
     Test-Check 'Live C2: a teammate down names the attacker and is a notification; the revive after it closes it; your own down is told as yours, with Second Chance' {
         $w.self -eq 'TestTenno' -and $wd.Count -eq 3 -and $wd[0].who -eq 'OtherTenno' -and $wd[0].level -eq 153 -and $wd[0].by -eq 'Kuva Lancer' -and $wd[0].with -eq 'FortressGrnSparkRifle' -and $wd[0].revivedAt -gt 0 -and
-        ($wt -contains 'OtherTenno was downed by level 153 Kuva Lancer (FortressGrnSparkRifle)') -and ($wt -contains 'OtherTenno was revived') -and
-        @($w.events | Where-Object { $_.text -like 'OtherTenno was downed*' -and $_.notify }).Count -eq 1 -and ($wt -contains 'You were downed (MadeUpSuit)') -and
+        ($wt -contains 'OtherTenno was downed by level 153 Kuva Lancer (with Fortress Grn Spark Rifle)') -and ($wt -contains 'OtherTenno was revived') -and
+        @($w.events | Where-Object { $_.text -like 'OtherTenno was downed*' -and $_.notify }).Count -eq 1 -and ($wt -contains 'You were downed') -and
         ($wt -contains 'You came back with Second Chance') -and $wd[1].revivedAt -gt 0 -and $wa.secondChances -eq 1 }
+    # (s59) The owner's Fornax bounty of 2026-12-11 showed the game's internal names on Heimdall.
+    Test-Check 'Live labels (s59): a mission named by a language key is told in words; a weapon''s internal name is told in words and an enemy''s body is left out' {
+        $lb = New-PantheonLiveState -Path 'none'
+        Add-PantheonLiveLines -Live $lb -Lines @(
+            '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
+            '10.000 Sys [Info]: Logged in TestTenno (made-up)'
+            '20.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: /Lotus/Language/TauMafiaBounties/Challenge_TauKillBlackRainEnemiesChallenge_Name'
+            '21.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_RACKET with location TauNode999'
+            '30.000 Game [Info]: TestTenno was downed by 146 / 145 damage using a TscSoldatoQuadPistols'
+            '40.000 Game [Info]: ZanukaPetAvatar12 was downed by 315 / 314 damage from a level 192 Hokra-Skoth using a TscEsoptrolystSuitC'
+        )
+        $lv2 = Get-PantheonLiveView -Live $lb -NowMs 1797013000000; $lt = @($lv2.events).text
+        $lv2.activity.name -eq 'Bounty: Kill Black Rain Enemies' -and ($lt -contains 'Mission chosen: Bounty: Kill Black Rain Enemies') -and ($lt -contains 'Mission started: Bounty: Kill Black Rain Enemies') -and
+        ($lt -contains 'You were downed (with Soldato Quad Pistols)') -and ($lt -contains 'A companion was downed by level 192 Hokra-Skoth') -and
+        @($lv2.activity.downs)[0].with -eq 'TscSoldatoQuadPistols' -and
+        (ConvertTo-PantheonLiveMissionName -Name 'SURVIVAL (FORNAX)') -eq 'SURVIVAL (FORNAX)' -and
+        (ConvertTo-PantheonLiveMissionName -Name '/Lotus/Language/TauMafiaBounties/Challenge_TauKillWithSlotMachineWeaponChallenge_Name') -eq 'Bounty: Kill With Slot Machine Weapon' -and
+        (ConvertTo-PantheonLiveWeaponText -With 'TscVulchieUnclePowerSuit') -eq '' -and (ConvertTo-PantheonLiveWeaponText -With 'EsoptrolystDashTrigger') -eq 'Esoptrolyst Dash Trigger' }
     Test-Check 'Live C2: a companion down and revive are kept; converted enemies and Railjack crew are not; the owner "killed" beside a Sentinel death is the Sentinel' {
         $wd[2].what -eq 'companion' -and $wd[2].revivedAt -gt 0 -and ($wt -contains 'A companion was revived') -and -not ($wt -match 'Drowner|RJCrew|You were killed') -and
         $wa.companionDeaths -eq 1 -and ($wt -contains 'Your companion died') }

@@ -1567,10 +1567,13 @@ function renderNorns() {
 }
 
 // ---------- Lachesis: play analytics over the mission ledger (P1, docs/planning/18-play-analytics.md) ----------
-const SLOT_LABEL = { SUIT_SLOT: 'Warframe', LONG_GUN_SLOT: 'Primary', PISTOL_SLOT: 'Secondary', MELEE_SLOT: 'Melee', HEAVY_GUN_SLOT: 'Arch-gun', SPECIAL_A_SLOT: 'Exalted' };
+// (s59) Brysko writes three exalted slots: A his hound Laika, B the hound's weapon, C Corecracker.
+const SLOT_LABEL = { SUIT_SLOT: 'Warframe', LONG_GUN_SLOT: 'Primary', PISTOL_SLOT: 'Secondary', MELEE_SLOT: 'Melee', HEAVY_GUN_SLOT: 'Arch-gun', SPECIAL_A_SLOT: 'Exalted', SPECIAL_B_SLOT: 'Exalted', SPECIAL_C_SLOT: 'Exalted' };
+// (s59) An item the game data has no name for keeps its type's last part ("BryskoHoundWeapon"): shown in words.
+const spacedName = n => /^[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+$/.test(n || '') ? n.replace(/([a-z0-9])([A-Z])/g, '$1 $2') : n;
 function itemNameById(itemId, slot) {
   const row = account && itemId ? account.arsenal.find(a => a.id === itemId) : null;
-  if (row) return row.customName ? row.customName + ' (' + row.name + ')' : row.name;
+  if (row) return row.customName ? row.customName + ' (' + spacedName(row.name) + ')' : spacedName(row.name);
   return (SLOT_LABEL[slot] || 'Item') + ' ' + String(itemId || '').slice(-6);
 }
 function missionPlace(m) { return placeLabel(m) || missionTypeLabel(m.missionType) || '—'; }

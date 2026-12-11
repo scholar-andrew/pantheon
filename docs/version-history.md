@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.38
+- Heimdall's labels for the Fornax missions: a bounty is named in words ('Bounty: Kill Black Rain Enemies', not the game's language key), the place is the node's name ('Racket (FORNAX)', not 'TauNode120'), Brysko's three exalted slots are labelled Exalted, an item the game data has no name for is written in words ('Brysko Hound Weapon'), and a down names the attacker's weapon in words ('with Soldato Quad Pistols') or, when the game gives only the enemy's body, just the enemy.
+
 ## 0.1.37
 - Bind, Marrow and Rend now follow the Tau update's own notes. Bind (pull within 5 m, 1 m more a stack) and Rend (20% Health orb and 5% Energy orb a stack) are exact, each up to 10 stacks. Marrow takes the notes' 15%, up to 8 stacks and 80% at most across all enemies; how much each stack adds is not in the notes, so it stays marked as an estimate and says so. A weapon with no physical damage of its own (the Haalvu, a Grimoire) now makes no combination, as the notes say. Still estimates, since the notes do not say: whether the Tau damage becomes the new type, which physical mod decides when several are fitted, and what happens to a weapon's own Tau damage.
 

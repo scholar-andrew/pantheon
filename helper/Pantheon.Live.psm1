@@ -85,6 +85,26 @@ function Start-PantheonLiveActivity {
 # A companion's body as the log names it (Brysko's hound is an ability, Railjack crew are not companions).
 $script:LiveCompanionBody = '^(?!Brysko)\w*(Sentinel|Pet|Kubrow|Kavat|Moa|Hound|Predasite|Vulpaphyla)Avatar\d+$'
 
+# (s59) Words for the game's internal names, which have no text in the game data.
+# A mission named by a language key, as the Fornax bounties are ("/Lotus/Language/TauMafiaBounties/
+# Challenge_TauKillBlackRainEnemiesChallenge_Name"): the key's last part, in words ("Bounty: Kill Black Rain Enemies").
+# Any other name is kept as written.
+function ConvertTo-PantheonLiveMissionName {
+    param([string]$Name)
+    if ($Name -notmatch '^/Lotus/Language/') { return $Name }
+    $leaf = ($Name -split '/')[-1] -replace '_Name$', '' -replace '^Challenge_', '' -replace 'Challenge$', '' -replace '^Tau(?=[A-Z])', ''
+    $words = ($leaf -replace '_', ' ' -creplace '([a-z0-9])([A-Z])', '$1 $2').Trim()
+    if (-not $words) { return $Name }
+    return $(if ($Name -match 'Bount') { "Bounty: $words" } else { $words })
+}
+# What an attacker used, as the log names it ("TscSoldatoQuadPistols"): in words ("Soldato Quad Pistols"). Its body
+# ("TscEsoptrolystSuitC", "TscVulchieUnclePowerSuit") is no weapon and says no more than its name: none.
+function ConvertTo-PantheonLiveWeaponText {
+    param([string]$With)
+    if (-not $With -or $With -cmatch 'Suit[A-Z]?$') { return '' }
+    return ($With -creplace '^Tsc(?=[A-Z])', '' -creplace '([a-z0-9])([A-Z])', '$1 $2').Trim()
+}
+
 # The lines the companion reads, tried in order on each line that holds the quick key (a plain substring, cheap).
 $script:LiveRules = @(
     @{ key = 'Current time:'; rx = 'Sys \[Diag\]: Current time: .*\[UTC: (?<utc>[^\]]+)\]'; name = 'start' }
@@ -378,7 +398,7 @@ function Add-PantheonLiveLines {
             }
             'build' { $Live.build = $m.Groups['build'].Value }
             'missionName' {
-                $name = $m.Groups['name'].Value
+                $name = ConvertTo-PantheonLiveMissionName -Name $m.Groups['name'].Value
                 $act = Start-PantheonLiveActivity -Live $Live -Kind 'mission' -Name $name -At $at
                 $act.steelPath = $name -match 'STEEL PATH'
                 $act.fissure = $name -match 'Fissure'
@@ -532,7 +552,8 @@ function Add-PantheonLiveLines {
                     $verb = $(if ($d.how -eq 'killed') { $(if ($what -eq 'player') { $(if ($name -eq 'You') { 'were killed' } else { 'was killed' }) } else { 'died' }) } else { $(if ($name -eq 'You') { 'were downed' } else { 'was downed' }) })
                     $src = New-Object System.Collections.ArrayList   # (a list built step by step: PS 5.1 drops an @() of empty $(if) parts)
                     if ($d.level) { [void]$src.Add("level $($d.level)") }; if ($by) { [void]$src.Add($by) }
-                    $text = "$name $verb" + $(if ($src.Count) { ' by ' + ($src -join ' ') } else { '' }) + $(if ($with) { " ($with)" } else { '' })
+                    $withText = ConvertTo-PantheonLiveWeaponText -With $with
+                    $text = "$name $verb" + $(if ($src.Count) { ' by ' + ($src -join ' ') } else { '' }) + $(if ($withText) { " (with $withText)" } else { '' })
                     $notify = ($what -eq 'player' -and $name -ne 'You')
                     if ($notify) { Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text $text -Notify } else { Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text $text }
                 }
@@ -972,4 +993,4 @@ function Get-PantheonLiveView {
     }
 }
 
-Export-ModuleMember -Function New-PantheonLiveState, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample
+Export-ModuleMember -Function New-PantheonLiveState, ConvertTo-PantheonLiveMissionName, ConvertTo-PantheonLiveWeaponText, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample
