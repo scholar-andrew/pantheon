@@ -45,7 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Overlay.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.59'
+$script:PantheonVersion = '0.1.60'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -675,6 +675,8 @@ function Update-PantheonPortauAdvice {
     $r = Read-PantheonPortau -Bitmap $Bitmap
     if ($null -eq $r) { return }
     $mine = @($r.Mine | ForEach-Object { $_.Rank }); $theirs = @($r.Theirs | ForEach-Object { $_.Rank })
+    # No table for two minutes: the game was left without the log saying so (and no new place loaded to tell it).
+    if ($mine.Count) { $g.tableAt = $NowMs } elseif ($NowMs - [Math]::Max([long]$g.tableAt, [long]$g.startedAt) -gt 120000) { $g.on = $false; $g.endedAt = $NowMs; $g.outcome = 'left'; return }
     $key = ($r.Board -join ',') + '|' + ($mine -join ',') + '|' + ($theirs -join ',')
     $steady = $key -eq $g.lastKey
     $g.lastKey = $key

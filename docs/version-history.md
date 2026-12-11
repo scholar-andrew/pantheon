@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.60
+- Portau: a game left without the log saying so now closes when you choose a mission or load somewhere else, or after two minutes without the table. Heimdall kept looking for the table through a whole mission.
+
 ## 0.1.59
 - Portau: while a card is going down, Heimdall waits for the table instead of showing advice for the turn just played (for a few seconds after each play it advised trading the card just placed).
 

@@ -82,6 +82,9 @@ function Close-PantheonLiveActivity {
 function Start-PantheonLiveActivity {
     param($Live, [string]$Kind, [string]$Name, [long]$At)
     if ($Live.activity) { Close-PantheonLiveActivity -Live $Live -At $At }
+    # A new place loaded: a Portau game still open was left without the log saying so (the owner's game of 2026-12-11,
+    # left at 0-2 before a mission: the table was looked for and the panel shown through the whole mission).
+    if ($Live.portau -and $Live.portau.on -and $At -gt [long]$Live.portau.startedAt) { $Live.portau.on = $false; $Live.portau.endedAt = $At; $Live.portau.outcome = 'left' }
     $Live.activity = New-PantheonLiveActivity -Kind $Kind -Name $Name -At $At
     return $Live.activity
 }
@@ -511,7 +514,7 @@ function Add-PantheonLivePortauLine {
     if ($Text -match '^Message: (In|Out): SETTINGS$') {
         $Live.portau = @{ on = $true; startedAt = $At; endedAt = [long]0; first = $null; start = -1; moves = (New-Object System.Collections.ArrayList)
             trades = @{ me = 0; them = 0 }; turnTrades = 0; passes = 0; hover = @{ In = $null; Out = $null }; outcome = $null; mine = @(); theirs = @(); seenAt = [long]0; advice = @(); turnHand = $null; lastKey = $null; adviceFor = $null
-            placed = 0; screenFilled = 0; wasMyTurn = $false; screenBoard = $null; screenTurn = $null; landingAt = [long]0; panelScore = $null }
+            placed = 0; screenFilled = 0; wasMyTurn = $false; screenBoard = $null; screenTurn = $null; landingAt = [long]0; panelScore = $null; tableAt = [long]0 }
         return
     }
     if (-not $g -or -not $g.on) { return }

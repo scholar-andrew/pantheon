@@ -2870,6 +2870,16 @@ info={
         $pt.portau.moves[2].card -eq 'JK' -and $pt.portau.moves[3].card -eq '7' -and $ptState.me -eq 3 -and $ptState.them -eq 1 -and $ptState.myTurn -and
         $ptState.board[6] -eq 'card' -and $ptState.board[0] -eq 'card' -and -not $ptView.on -and $ptView.outcome -eq 'tie' -and
         @($pt.events | Where-Object { $_.kind -eq 'portau' -and $_.text -like 'Portau: tie 1-1*' }).Count -eq 1 }
+    Test-Check 'Portau: a game left without an end in the log closes when a mission is chosen (the table is no longer looked for)' {
+        $pl = New-PantheonLiveState -Path 'none'
+        Add-PantheonLiveLines -Live $pl -Lines @(
+            '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
+            '10.000 Script [Info]: TauBetting.lua: Message: Out: SETTINGS'
+            '10.002 Script [Info]: TauPoker.lua: TauPoker: your turn is first')
+        $wasOn = $pl.portau.on
+        Add-PantheonLiveLines -Live $pl -Lines @('90.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Hydron (Sedna)')
+        $wasOn -and -not $pl.portau.on -and $pl.portau.outcome -eq 'left' -and $pl.activity.kind -eq 'mission'
+    }
     Test-Check 'Portau (s59): card ids (1-52 four suits of A..K, 53-56 Jokers) and the 2/4/7 scores' {
         (ConvertTo-PantheonPortauCard 39) -eq 'K' -and (ConvertTo-PantheonPortauCard 24) -eq 'J' -and (ConvertTo-PantheonPortauCard 49) -eq '10' -and
         (ConvertTo-PantheonPortauCard 54) -eq 'JK' -and $null -eq (ConvertTo-PantheonPortauCard 'nil') -and
