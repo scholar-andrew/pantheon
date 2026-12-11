@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.46
+- Portau: the card reader is taught from another game, so cards it often misread there in some colours (a 2, 3, 5, 8, A or 10, read as a K, J, 6 or Q) are read right; the advice no longer suggests a trade at 0 points, which the game refuses, and suggests no more trades than your points allow.
+
 ## 0.1.45
 - Portau: the card reader reads every card by the rank in its corner (Jokers too, in both hands and on the board); the table's turn is followed on the screen when the game's log is late; the advice weighs the cards your opponent can draw, so a 7 only you can fill is taken now rather than held.
 

@@ -93,4 +93,13 @@
     return a.play.card !== 'JK';
   });
 
+  T('portau: no trades at 0 points (the game refuses them), and one trade per point', () => {
+    const s = { board: board({ 7: 'card' }), mine: ['4', '7', '2', '3'], theirs: ['JK', 'K', '3', '8'], myTurn: true };
+    const free = P.advise(s), none = P.advise(Object.assign({ score: 0 }, s));
+    const two = { board: board({ A: 'card', 2: 'card', 7: 'card' }), mine: ['A', '2', '7', '5'], theirs: ['K', 'K', 'Q', 'Q'], myTurn: true };
+    const one = P.advise(Object.assign({ score: 1 }, two));
+    return free.trades.length === 1 && !none.trades.length && /No trades at 0 points/.test(none.notes[0])
+      && P.advise(two).trades.length === 3 && one.trades.length === 1 && /Only 1 trade/.test(one.notes[0]);
+  });
+
 })(window.PantheonTest);

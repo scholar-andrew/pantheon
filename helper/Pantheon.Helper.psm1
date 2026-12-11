@@ -45,7 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Overlay.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.45'
+$script:PantheonVersion = '0.1.46'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -720,6 +720,12 @@ function Update-PantheonPortauAdvice {
         if ($st.board[$_] -and $sl.state -ne 'card') { $st.board[$_] } elseif ($sl.state) { $sl.state } elseif ($r.Board[$_]) { $r.Board[$_] } else { $null } })
     $g.screenBoard = $board; $g.screenTurn = $myTurn
     $req = [ordered]@{ board = $board; mine = @($g.mine); theirs = @($g.theirs); myTurn = $myTurn; locked = $locked }
+    # The scores, for the trades (the game refuses one at 0 points): from the log once it has caught up, and 0 for a
+    # side that has not played yet.
+    if (@($g.moves).Count -ge $turns) { $req.score = [int]$st.me; $req.theirScore = [int]$st.them }
+    elseif ($turns -le 1) {
+        if ($g.first -eq 'me') { $req.theirScore = 0; if ($turns -eq 0) { $req.score = 0 } } elseif ($g.first) { $req.score = 0 }
+    }
     $json = $req | ConvertTo-Json -Compress -Depth 3
     if ($json -ne $g.adviceFor) {
         $g.adviceFor = $json

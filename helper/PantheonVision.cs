@@ -2193,9 +2193,8 @@ namespace Pantheon
             var rb = RankBits(left, top, (int)cardW, ch);
             if (rb != null && rankBits.Count > 0)
             {
-                int rd = 999; string rl = null;
-                for (int t = 0; t < rankBits.Count; t++) { int dd = Dist(rankBits[t], rb); if (dd < rd) { rd = dd; rl = rankLabels[t]; } }
-                if (rd <= 70)
+                int rd; string rl = NearestRank(rb, out rd);
+                if (rl != null && rd <= 70)
                 {
                     if (rl == "J" || rl == "JK") rl = rb[256] - '0' >= jokerRuns ? "JK" : "J";
                     card.Rank = rl; card.Distance = rd; return card;
@@ -2213,6 +2212,14 @@ namespace Pantheon
             }
             if (bl != null && bd <= 48) { card.Rank = bl == "0" ? "10" : bl; card.Distance = bd; }
             return card;
+        }
+
+        // The taught corner rank nearest these bits (null when none is taught), and how many bits differ.
+        static string NearestRank(string rb, out int dist)
+        {
+            dist = 999; string label = null;
+            for (int t = 0; t < rankBits.Count; t++) { int dd = Dist(rankBits[t], rb); if (dd < dist) { dist = dd; label = rankLabels[t]; } }
+            return label;
         }
 
         // (s59) The rank in a card's corner ("4", "10", "K", or the J of JOKER): the top ink shapes there, side by side,

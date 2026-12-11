@@ -172,8 +172,9 @@
   function count(hand, card) { let n = 0; for (const c of hand) if (c === card) n++; return n; }
 
   // The advice for one moment of a game. state: { board: 13 x null|'card'|'joker', mine: [...], theirs: [...],
-  // myTurn, locked: [cards drawn earlier this turn, which cannot be traded] }. Unknown cards ('?') are left out of the
-  // look-ahead and named in a note.
+  // myTurn, locked: [cards drawn earlier this turn, which cannot be traded], score, theirScore: points when known }.
+  // A trade costs a point and the game refuses one at 0 points, so a known score caps the trades. Unknown cards ('?')
+  // are left out of the look-ahead and named in a note.
   function advise(state) {
     const board = (state.board || []).slice(0, 13);
     while (board.length < 13) board.push(null);
@@ -194,7 +195,8 @@
     // other side can trade a dead card for a draw on its next turn (at a point), or holds an unread card.
     const theirDead = theirs.some((c) => c !== JOKER && board[slotOf(c)] === 'card');
     const theirUnknown = (state.theirs || []).length > theirs.length;
-    const theirDraw = theirUnknown ? { cost: 0 } : theirDead ? { cost: 1 } : null;
+    const theirBroke = typeof state.theirScore === 'number' && state.theirScore < 1;
+    const theirDraw = theirUnknown ? { cost: 0 } : theirDead && !theirBroke ? { cost: 1 } : null;
     let best = null;
     for (const p of plays(board, mine)) {
       const next = apply(board, mine, p);
@@ -216,11 +218,14 @@
     if (best && best.card !== JOKER && count(mine, best.card) > 1) {
       for (let i = 1; i < count(mine, best.card); i++) dead.push({ card: best.card, why: 'a second ' + name(best.card) });
     }
+    const budget = typeof state.score === 'number' ? Math.max(0, Math.floor(state.score)) : Infinity;
+    let broke = false;
     for (const d of dead) {
       const li = usable.indexOf(d.card);
       if (li >= 0) { usable.splice(li, 1); out.notes.push(name(d.card) + ' was just drawn: it can\'t be traded this turn.'); continue; }
-      if (worth >= 0.75) out.trades.push(d);
+      if (worth >= 0.75) { if (out.trades.length < budget) out.trades.push(d); else broke = true; }
     }
+    if (broke) out.notes.unshift(budget ? 'Only ' + budget + ' trade' + (budget > 1 ? 's' : '') + ': each costs a point.' : 'No trades at 0 points: the game refuses them.');
     if (dead.length && !out.trades.length && worth < 0.75 && !locked.length) out.notes.push('Keep the dead cards: a new card is worth less than the point a trade costs now.');
 
     if (out.trades.length) out.lines.push('Trade first: ' + out.trades.map((t) => name(t.card) + ' (' + t.why + ')').join(', ') + '.');
