@@ -303,6 +303,76 @@ function ConvertFrom-PantheonEeTradeItems {
     return [pscustomobject]@{ items = @($items); platinum = $plat; credits = $credits }
 }
 
+# (s59) Player trades in a stretch of the log (the whole log, or the lines Heimdall keeps while following it): when,
+# the outcome, the items and platinum or credits given and got. Never the partner's name.
+function ConvertFrom-PantheonEeTrades {
+    param([string]$Text, [long]$StartMs)
+    $at = { param([string]$secs) return ($StartMs + [long][Math]::Round([double]::Parse($secs, [Globalization.CultureInfo]::InvariantCulture) * 1000)) }
+    $trades = New-Object System.Collections.ArrayList
+    $tradeRx = '(?ms)^\s*(\d+\.\d+)[^\r\n]*?Dialog::CreateOkCancel\(description=Are you sure you want to accept this trade\?\s*You are offering:?(.*?)and will receive from .*? the following:?(.*?), leftItem='
+    $outRx = [regex]'(?m)^\s*(\d+\.\d+)[^\r\n]*?(The trade was successful|The trade failed|The trade was cancell?ed|accept this trade\?)'
+    foreach ($m in [regex]::Matches($Text, $tradeRx)) {
+        $gave = ConvertFrom-PantheonEeTradeItems -Block $m.Groups[2].Value
+        $got = ConvertFrom-PantheonEeTradeItems -Block $m.Groups[3].Value
+        $outcome = 'open'; $doneAt = $null
+        $next = $outRx.Match($Text, $m.Index + $m.Length)
+        if ($next.Success -and $next.Groups[2].Value -ne 'accept this trade?') {
+            $outcome = $(if ($next.Groups[2].Value -eq 'The trade was successful') { 'done' } elseif ($next.Groups[2].Value -match 'cancel') { 'cancelled' } else { 'failed' })
+            $doneAt = & $at $next.Groups[1].Value
+        }
+        [void]$trades.Add([ordered]@{ at = (& $at $m.Groups[1].Value); doneAt = $doneAt; outcome = $outcome; gave = @($gave.items); got = @($got.items); platinumGave = $gave.platinum; platinumGot = $got.platinum; creditsGave = $gave.credits; creditsGot = $got.credits })
+    }
+    return @($trades)
+}
+
+# (s59) Purchases from vendors in a stretch of the log (see below).
+function ConvertFrom-PantheonEePurchases {
+    param([string]$Text, [long]$StartMs)
+    $at = { param([string]$secs) return ($StartMs + [long][Math]::Round([double]::Parse($secs, [Globalization.CultureInfo]::InvariantCulture) * 1000)) }
+    # (s59) Purchases from vendors. Two purchase windows are seen (2026-12-09):
+    #  - the shop window names the store item ("ThemedDetailedPurchaseDialog.lua: PopulateInfo-><store item>"); the
+    #    count and the price are not in the log (the price is looked up in the shop table);
+    #  - a plain question names the item, the price and its currency ("Dialog::CreateOkCancel(description=Purchase <item>
+    #    for <currency> x <amount>?", as Eleanor's Coda weapons): kept as name, priceCurrency, priceAmount.
+    # Either is confirmed ("PurchaseInProgress") and followed by the game's purchased screen, or for packs by their card
+    # reveals (DialogWithCards), one screen a pack (checked against the packs bought, 2026-12-09): outcome 'done', and
+    # `count` is the number of card screens (1 otherwise). Confirmed but never followed by it (the next window opened,
+    # or the log ended): 'unconfirmed' (a failed purchase is not seen in the log yet [?]). A window closed without
+    # confirming is no purchase. The vendor (`via`) is whichever came last before it: a conversation option (a game
+    # path, as /Lotus/Language/CircleOfHell/BrowseCosmetics, or the option's own words, as the Tau vendors write them:
+    # "Trade for Fornax Alliance Portau Cards", parser 15) or a shop's list loading (/Lotus/Syndicates/<X>Manifest).
+    $purchases = New-Object System.Collections.ArrayList
+    $pRx = '(?m)^\s*(\d+\.\d+)[^\r\n]*?(?:Conversation option selected: (?<conv>/Lotus/Language/[A-Za-z0-9_/]+|[A-Za-z][A-Za-z0-9 &,.\-]{0,79}(?=\s*$))|Created /Lotus/Interface/(?<vscreen>[A-Za-z]*Vendor)\.swf|PurchaseDialog\.lua: PopulateInfo->(?<pitem>/Lotus/(?:Types/)?StoreItems/[A-Za-z0-9_/]+)|Dialog::CreateOkCancel\(description=Purchase (?<pask>[^\r\n?]{1,80}?) for (?<pcur>[^\r\n?]{1,40}?) x (?<pamt>[0-9,]{1,9})\?|description=/Lotus/Language/Menu/(?<pprog>PurchaseInProgress)|Created /Lotus/Interface/(?<pdone>PurchaseCelebration|DialogWithCards)\.swf|Resloader 0x[0-9A-Fa-f]+ \((?<vman>/Lotus/(?:Syndicates/[A-Za-z0-9_]+Manifest|Types/Game/VendorManifests/[A-Za-z0-9_/]+))\) starting)'
+    $conv = $null; $screen = $null; $open = $null; $cards = $null
+    $close = { param($o, [string]$How) $o.outcome = $How; [void]$purchases.Add($o) }
+    foreach ($m in [regex]::Matches($Text, $pRx)) {
+        $pt = & $at $m.Groups[1].Value
+        # (s59, parser 15) Another vendor talked to (a conversation option): a purchase window left without confirming was closed without buying (it
+        # must not take the next vendor's confirmation, seen 2026-12-09 at the Tau vendors).
+        if ($m.Groups['conv'].Success) { $conv = [string]$m.Groups['conv'].Value; $cards = $null; if ($open -and -not $open.confirmedAt) { $open = $null }; continue }
+        if ($m.Groups['vman'].Success) { $conv = [string]$m.Groups['vman'].Value; $cards = $null; continue }   # a shop list also loads in the background (Nightwave's RadioLegionVendorScreenLauncher whenever the market opens): it closes no window
+        if ($m.Groups['vscreen'].Success) { $screen = [string]$m.Groups['vscreen'].Value; continue }
+        if ($m.Groups['pitem'].Success -or $m.Groups['pask'].Success) {
+            $cards = $null
+            if ($open -and $open.confirmedAt) { & $close $open 'unconfirmed' }
+            $open = [ordered]@{ at = $pt; item = $null; name = $null; priceCurrency = $null; priceAmount = $null; count = 1; via = $conv; screen = $screen; confirmedAt = $null; outcome = $null }
+            if ($m.Groups['pitem'].Success) { $open.item = [string]$m.Groups['pitem'].Value }
+            else { $open.name = $m.Groups['pask'].Value.Trim(); $open.priceCurrency = $m.Groups['pcur'].Value.Trim(); $open.priceAmount = [long]($m.Groups['pamt'].Value -replace ',', '') }
+            continue
+        }
+        if ($m.Groups['pprog'].Success) { if ($open -and -not $open.confirmedAt) { $open.confirmedAt = $pt }; continue }
+        if ($m.Groups['pdone'].Success) {
+            if ($open -and $open.confirmedAt) {
+                $open.at = $pt; & $close $open 'done'
+                $cards = $(if ($m.Groups['pdone'].Value -eq 'DialogWithCards') { $open } else { $null }); $open = $null
+            }
+            elseif ($cards -and $m.Groups['pdone'].Value -eq 'DialogWithCards') { $cards.count = [int]$cards.count + 1 }
+        }
+    }
+    if ($open -and $open.confirmedAt) { & $close $open 'unconfirmed' }
+    return @($purchases)
+}
+
 function ConvertFrom-PantheonEeLog {
     # Parses a whole EE.log into one session record. Returns $null when the log has no start time yet.
     param([string]$Text)
@@ -733,20 +803,7 @@ function ConvertFrom-PantheonEeLog {
     # Missions: activities away from the orbiter and hubs (star chart, Railjack, open worlds, Duviri, quests).
     $missions = @($activities | Where-Object { $script:EeMissionKinds -contains $_.kind })
 
-    $trades = New-Object System.Collections.ArrayList
-    $tradeRx = '(?ms)^\s*(\d+\.\d+)[^\r\n]*?Dialog::CreateOkCancel\(description=Are you sure you want to accept this trade\?\s*You are offering:?(.*?)and will receive from .*? the following:?(.*?), leftItem='
-    $outRx = [regex]'(?m)^\s*(\d+\.\d+)[^\r\n]*?(The trade was successful|The trade failed|The trade was cancell?ed|accept this trade\?)'
-    foreach ($m in [regex]::Matches($Text, $tradeRx)) {
-        $gave = ConvertFrom-PantheonEeTradeItems -Block $m.Groups[2].Value
-        $got = ConvertFrom-PantheonEeTradeItems -Block $m.Groups[3].Value
-        $outcome = 'open'; $doneAt = $null
-        $next = $outRx.Match($Text, $m.Index + $m.Length)
-        if ($next.Success -and $next.Groups[2].Value -ne 'accept this trade?') {
-            $outcome = $(if ($next.Groups[2].Value -eq 'The trade was successful') { 'done' } elseif ($next.Groups[2].Value -match 'cancel') { 'cancelled' } else { 'failed' })
-            $doneAt = & $at $next.Groups[1].Value
-        }
-        [void]$trades.Add([ordered]@{ at = (& $at $m.Groups[1].Value); doneAt = $doneAt; outcome = $outcome; gave = @($gave.items); got = @($got.items); platinumGave = $gave.platinum; platinumGot = $got.platinum; creditsGave = $gave.credits; creditsGot = $got.credits })
-    }
+    $trades = @(ConvertFrom-PantheonEeTrades -Text $Text -StartMs $startMs)
 
     # (s59, plan 43) The Descendia's checkpoints: when, the floor, and whether the run it belongs to (the last
     # MT_DESCENT mission started before it) was on the Steel Path. The line's other two numbers are kept as written [?].
@@ -878,47 +935,7 @@ function ConvertFrom-PantheonEeLog {
     }
     foreach ($a in $activities) { if ($a.Contains('jobs') -and $a['jobs']) { $a['jobs'] = @($a['jobs']) } }
 
-    # (s59) Purchases from vendors. Two purchase windows are seen (2026-12-09):
-    #  - the shop window names the store item ("ThemedDetailedPurchaseDialog.lua: PopulateInfo-><store item>"); the
-    #    count and the price are not in the log (the price is looked up in the shop table);
-    #  - a plain question names the item, the price and its currency ("Dialog::CreateOkCancel(description=Purchase <item>
-    #    for <currency> x <amount>?", as Eleanor's Coda weapons): kept as name, priceCurrency, priceAmount.
-    # Either is confirmed ("PurchaseInProgress") and followed by the game's purchased screen, or for packs by their card
-    # reveals (DialogWithCards), one screen a pack (checked against the packs bought, 2026-12-09): outcome 'done', and
-    # `count` is the number of card screens (1 otherwise). Confirmed but never followed by it (the next window opened,
-    # or the log ended): 'unconfirmed' (a failed purchase is not seen in the log yet [?]). A window closed without
-    # confirming is no purchase. The vendor (`via`) is whichever came last before it: a conversation option (a game
-    # path, as /Lotus/Language/CircleOfHell/BrowseCosmetics, or the option's own words, as the Tau vendors write them:
-    # "Trade for Fornax Alliance Portau Cards", parser 15) or a shop's list loading (/Lotus/Syndicates/<X>Manifest).
-    $purchases = New-Object System.Collections.ArrayList
-    $pRx = '(?m)^\s*(\d+\.\d+)[^\r\n]*?(?:Conversation option selected: (?<conv>/Lotus/Language/[A-Za-z0-9_/]+|[A-Za-z][A-Za-z0-9 &,.\-]{0,79}(?=\s*$))|Created /Lotus/Interface/(?<vscreen>[A-Za-z]*Vendor)\.swf|PurchaseDialog\.lua: PopulateInfo->(?<pitem>/Lotus/(?:Types/)?StoreItems/[A-Za-z0-9_/]+)|Dialog::CreateOkCancel\(description=Purchase (?<pask>[^\r\n?]{1,80}?) for (?<pcur>[^\r\n?]{1,40}?) x (?<pamt>[0-9,]{1,9})\?|description=/Lotus/Language/Menu/(?<pprog>PurchaseInProgress)|Created /Lotus/Interface/(?<pdone>PurchaseCelebration|DialogWithCards)\.swf|Resloader 0x[0-9A-Fa-f]+ \((?<vman>/Lotus/(?:Syndicates/[A-Za-z0-9_]+Manifest|Types/Game/VendorManifests/[A-Za-z0-9_/]+))\) starting)'
-    $conv = $null; $screen = $null; $open = $null; $cards = $null
-    $close = { param($o, [string]$How) $o.outcome = $How; [void]$purchases.Add($o) }
-    foreach ($m in [regex]::Matches($Text, $pRx)) {
-        $pt = & $at $m.Groups[1].Value
-        # (s59, parser 15) Another vendor talked to (a conversation option): a purchase window left without confirming was closed without buying (it
-        # must not take the next vendor's confirmation, seen 2026-12-09 at the Tau vendors).
-        if ($m.Groups['conv'].Success) { $conv = [string]$m.Groups['conv'].Value; $cards = $null; if ($open -and -not $open.confirmedAt) { $open = $null }; continue }
-        if ($m.Groups['vman'].Success) { $conv = [string]$m.Groups['vman'].Value; $cards = $null; continue }   # a shop list also loads in the background (Nightwave's RadioLegionVendorScreenLauncher whenever the market opens): it closes no window
-        if ($m.Groups['vscreen'].Success) { $screen = [string]$m.Groups['vscreen'].Value; continue }
-        if ($m.Groups['pitem'].Success -or $m.Groups['pask'].Success) {
-            $cards = $null
-            if ($open -and $open.confirmedAt) { & $close $open 'unconfirmed' }
-            $open = [ordered]@{ at = $pt; item = $null; name = $null; priceCurrency = $null; priceAmount = $null; count = 1; via = $conv; screen = $screen; confirmedAt = $null; outcome = $null }
-            if ($m.Groups['pitem'].Success) { $open.item = [string]$m.Groups['pitem'].Value }
-            else { $open.name = $m.Groups['pask'].Value.Trim(); $open.priceCurrency = $m.Groups['pcur'].Value.Trim(); $open.priceAmount = [long]($m.Groups['pamt'].Value -replace ',', '') }
-            continue
-        }
-        if ($m.Groups['pprog'].Success) { if ($open -and -not $open.confirmedAt) { $open.confirmedAt = $pt }; continue }
-        if ($m.Groups['pdone'].Success) {
-            if ($open -and $open.confirmedAt) {
-                $open.at = $pt; & $close $open 'done'
-                $cards = $(if ($m.Groups['pdone'].Value -eq 'DialogWithCards') { $open } else { $null }); $open = $null
-            }
-            elseif ($cards -and $m.Groups['pdone'].Value -eq 'DialogWithCards') { $cards.count = [int]$cards.count + 1 }
-        }
-    }
-    if ($open -and $open.confirmedAt) { & $close $open 'unconfirmed' }
+    $purchases = @(ConvertFrom-PantheonEePurchases -Text $Text -StartMs $startMs)
 
     return [pscustomobject]@{ startedAt = $startMs; endedAt = $lastT; build = $build; displayName = $who; inventoryRefreshes = @($refreshes); activities = @($activities); missions = @($missions); trades = @($trades)
         parserVersion = $script:EeParserVersion; checks = $checkSummary; arbitration = $arbitration
@@ -1723,4 +1740,4 @@ function Update-PantheonMissionLedger {
     return $total
 }
 
-Export-ModuleMember -Function Get-PantheonMissionBoosts, Get-PantheonOtherBoosterSpans, ConvertFrom-PantheonEeLog, Update-PantheonEeLogRead, Get-PantheonEeSessions, Get-PantheonEeSessionsForAccount, Get-PantheonEeLogPath, Get-PantheonAccountDisplayName, Get-PantheonMissionUsage, Get-PantheonMissions, Update-PantheonMissionLedger, Set-PantheonMissionAttribution, Get-PantheonSnapshotTimeline, Get-PantheonEeInvasionRewards, Set-PantheonMissionInvasionReward, Get-PantheonEeEvidence, Update-PantheonEeReread, Repair-PantheonEeActivities, Test-PantheonMissionCredits, Get-PantheonEePlaceFamily, Set-PantheonMissionCheck, Get-PantheonEeField
+Export-ModuleMember -Function ConvertFrom-PantheonEeTrades, ConvertFrom-PantheonEePurchases, Get-PantheonMissionBoosts, Get-PantheonOtherBoosterSpans, ConvertFrom-PantheonEeLog, Update-PantheonEeLogRead, Get-PantheonEeSessions, Get-PantheonEeSessionsForAccount, Get-PantheonEeLogPath, Get-PantheonAccountDisplayName, Get-PantheonMissionUsage, Get-PantheonMissions, Update-PantheonMissionLedger, Set-PantheonMissionAttribution, Get-PantheonSnapshotTimeline, Get-PantheonEeInvasionRewards, Set-PantheonMissionInvasionReward, Get-PantheonEeEvidence, Update-PantheonEeReread, Repair-PantheonEeActivities, Test-PantheonMissionCredits, Get-PantheonEePlaceFamily, Set-PantheonMissionCheck, Get-PantheonEeField

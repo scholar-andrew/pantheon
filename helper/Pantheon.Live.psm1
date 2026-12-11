@@ -7,7 +7,10 @@
 # Never reads the game's memory, never touches the game.
 Set-StrictMode -Off
 
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.EeLog.psm1') -DisableNameChecking   # (s59) the trade and purchase readers, shared with the saved sessions
+
 $script:LiveMaxEvents = 200
+$script:LiveTradeTextMax = 400000   # the trade and shop lines kept for this game session, at most this many characters
 $script:LiveChunkBytes = 1048576   # at most 1 MB per look, so a long log read the first time does not hold the helper up
 
 function New-PantheonLiveState {
@@ -17,6 +20,10 @@ function New-PantheonLiveState {
         logStartMs = [long]0; build = $null; lastLineMs = [long]0
         activity = $null; previous = $null; events = New-Object System.Collections.ArrayList; nextEventId = 1
         screen = $null; pendingRelics = New-Object System.Collections.ArrayList; self = $null
+        # (s59) Trades with players and purchases from vendors this game session: the lines that tell them are kept
+        # (in memory only) and read with the saved sessions' readers after each batch of lines.
+        tradeText = New-Object System.Text.StringBuilder; tradeOpen = $false; tradeDirty = $false
+        trades = @(); purchases = @()
     }
     return $live
 }
@@ -145,6 +152,13 @@ function Add-PantheonLiveLines {
     param($Live, [string[]]$Lines)
     foreach ($line in $Lines) {
         if (-not $line) { continue }
+        # (s59) Trade and shop lines are kept for Update-PantheonLiveTrades. A trade's question runs over several
+        # lines (what is given, then what is got) up to ", leftItem=".
+        if ($Live.tradeOpen -or $line.Contains(' trade') -or $line.Contains('Purchase') -or $line.Contains('Conversation option') -or $line.Contains('Vendor.swf') -or $line.Contains('DialogWithCards') -or $line.Contains('Manifest) starting')) {
+            [void]$Live.tradeText.AppendLine($line); $Live.tradeDirty = $true
+            if ($line.Contains('accept this trade')) { $Live.tradeOpen = -not $line.Contains(', leftItem=') }
+            elseif ($Live.tradeOpen -and $line.Contains(', leftItem=')) { $Live.tradeOpen = $false }
+        }
         try {
         $rule = $null
         foreach ($r in $script:LiveRules) { if ($line.Contains($r.key)) { $rule = $r; break } }
@@ -164,6 +178,7 @@ function Add-PantheonLiveLines {
                     $Live.logStartMs = [long]([DateTimeOffset]::new($dt, [TimeSpan]::Zero).ToUnixTimeMilliseconds() - [math]::Round($sec * 1000))
                 }
                 $Live.activity = $null; $Live.previous = $null; $Live.screen = $null; $Live.pendingRelics.Clear()
+                [void]$Live.tradeText.Clear(); $Live.tradeOpen = $false; $Live.tradeDirty = $false; $Live.trades = @(); $Live.purchases = @()
                 Add-PantheonLiveEvent -Live $Live -At $Live.logStartMs -Kind 'game' -Text 'The game started'
             }
             'build' { $Live.build = $m.Groups['build'].Value }
@@ -404,6 +419,42 @@ function Add-PantheonLiveLines {
         }
         } catch { }   # a line the rules cannot take is skipped; the lines after it are still read
     }
+    if ($Live.tradeDirty) { Update-PantheonLiveTrades -Live $Live }
+}
+
+function Update-PantheonLiveTrades {
+    # (s59, owner: "keep track of trades, both with vendors and players") Reads the kept trade and shop lines again
+    # with the saved sessions' readers; a trade or purchase newly finished goes on the timeline.
+    param($Live)
+    $Live.tradeDirty = $false
+    if ($Live.tradeText.Length -gt $script:LiveTradeTextMax -and -not $Live.tradeOpen) {
+        $keep = $Live.tradeText.ToString(); $cut = $keep.IndexOf("`n", $keep.Length - [int]($script:LiveTradeTextMax / 2))
+        [void]$Live.tradeText.Clear(); [void]$Live.tradeText.Append($keep.Substring($cut + 1))
+    }
+    if (-not $Live.logStartMs) { return }
+    $text = $Live.tradeText.ToString()
+    $key = { param($x) [string]$x.at + '|' + [string]$x.item + [string]$x.name }
+    $before = @{}; foreach ($x in @($Live.trades) + @($Live.purchases)) { if ($x -and $x.outcome -eq 'done') { $before[(& $key $x)] = 1 } }
+    try {
+        $Live.trades = @(ConvertFrom-PantheonEeTrades -Text $text -StartMs $Live.logStartMs)
+        $Live.purchases = @(ConvertFrom-PantheonEePurchases -Text $text -StartMs $Live.logStartMs)
+    } catch { return }
+    $side = {
+        param($items, $plat, $credits)
+        $bits = @(@($items) | Where-Object { $_ } | ForEach-Object { $_.name + $(if ($_.count -gt 1) { ' x' + $_.count } else { '' }) })
+        if ($plat) { $bits += "$plat platinum" }
+        if ($credits) { $bits += ([long]$credits).ToString('N0', [Globalization.CultureInfo]::InvariantCulture) + ' credits' }
+        if ($bits.Count) { $bits -join ', ' } else { 'nothing' }
+    }
+    foreach ($tr in $Live.trades) {
+        if ($tr.outcome -ne 'done' -or $before.ContainsKey((& $key $tr))) { continue }
+        Add-PantheonLiveEvent -Live $Live -At $(if ($tr.doneAt) { $tr.doneAt } else { $tr.at }) -Kind 'trade' -Text ('Trade done: gave ' + (& $side $tr.gave $tr.platinumGave $tr.creditsGave) + '; got ' + (& $side $tr.got $tr.platinumGot $tr.creditsGot))
+    }
+    foreach ($pu in $Live.purchases) {
+        if ($pu.outcome -ne 'done' -or $before.ContainsKey((& $key $pu))) { continue }
+        $what = $(if ($pu.name) { $pu.name } else { (([string]$pu.item -split '/')[-1] -creplace '([a-z])([A-Z])', '$1 $2') })
+        Add-PantheonLiveEvent -Live $Live -At $pu.at -Kind 'purchase' -Text ('Bought ' + $(if ($pu.count -gt 1) { "$($pu.count) x " } else { '' }) + $what + $(if ($pu.priceAmount) { " for $($pu.priceAmount) $($pu.priceCurrency)" } else { '' }))
+    }
 }
 
 # ---------- The boss bar on screen (plan 46, s59) ----------
@@ -425,20 +476,21 @@ function Test-PantheonLiveBossWindow {
 }
 
 function Add-PantheonLiveBarSample {
-    param($Live, [long]$At, [bool]$Seen, [int]$Length = 0)
+    # Fill: the health or armour left (0..1, the green part not counted); Grey: the boss can't be hurt now.
+    param($Live, [long]$At, [bool]$Seen, [double]$Fill = -1, [bool]$Grey = $false, [double]$Shield = -1)
     $a = $Live.activity
     if (-not $a -or $a.kind -ne 'mission') { return }
     $span = $(if ($a.barSpans.Count) { $a.barSpans[$a.barSpans.Count - 1] } else { $null })
     if ($span -and -not $span.goneAt -and ($At - $span.lastSeen) -gt 2000) { $span.goneAt = $span.lastSeen }
     if (-not $Seen) { return }
     if (-not $span -or $span.goneAt) {
-        $span = @{ shownAt = $At; lastSeen = $At; goneAt = [long]0; maxLen = 0; samples = New-Object System.Collections.ArrayList }
+        $span = @{ shownAt = $At; lastSeen = $At; goneAt = [long]0; greyMs = [long]0; lastGrey = $false; samples = New-Object System.Collections.ArrayList }
         [void]$a.barSpans.Add($span)
         while ($a.barSpans.Count -gt 50) { $a.barSpans.RemoveAt(0) }
     }
-    $span.lastSeen = $At
-    if ($Length -gt $span.maxLen) { $span.maxLen = $Length }
-    if ($span.samples.Count -lt 600) { [void]$span.samples.Add(@($At, $Length)) }
+    if ($span.lastGrey -and $Grey) { $span.greyMs += $At - $span.lastSeen }
+    $span.lastSeen = $At; $span.lastGrey = $Grey
+    if ($span.samples.Count -lt 600) { [void]$span.samples.Add(@($At, [math]::Round($Fill, 3), $Grey, [math]::Round($Shield, 3))) }
 }
 
 function Get-PantheonLiveBarFor {
@@ -451,14 +503,17 @@ function Get-PantheonLiveBarFor {
     $hits = @($Activity.barSpans | Where-Object { $_.shownAt -le $to -and $(if ($_.goneAt) { $_.goneAt } else { $_.lastSeen }) -ge $from })
     if (-not $hits.Count) { return $null }
     $first = $hits[0]; $last = $hits[$hits.Count - 1]
-    $on = 0; $max = 0; $looks = 0
-    foreach ($h in $hits) { $on += $(if ($h.goneAt) { $h.goneAt } else { $h.lastSeen }) - $h.shownAt; if ($h.maxLen -gt $max) { $max = $h.maxLen }; $looks += $h.samples.Count }
-    $lastLen = $(if ($last.samples.Count) { $last.samples[$last.samples.Count - 1][1] } else { 0 })
+    $on = 0; $grey = 0; $looks = 0
+    foreach ($h in $hits) { $on += $(if ($h.goneAt) { $h.goneAt } else { $h.lastSeen }) - $h.shownAt; $grey += $h.greyMs; $looks += $h.samples.Count }
+    $lastS = $(if ($last.samples.Count) { $last.samples[$last.samples.Count - 1] } else { $null })
     return [ordered]@{
         shownAt = $first.shownAt; goneAt = $last.goneAt; onScreenMs = $on; spans = $hits.Count
         shownAfterSpawnMs = $first.shownAt - $Boss.spawnedAt
         goneAfterKillMs = $(if ($Boss.killedAt -and $last.goneAt) { $last.goneAt - $Boss.killedAt } else { $null })
-        fill = $(if ($max) { [math]::Round($lastLen / $max, 3) } else { $null })
+        fill = $(if ($lastS -and $lastS[1] -ge 0) { $lastS[1] } else { $null })
+        shield = $(if ($lastS -and $lastS[3] -ge 0) { $lastS[3] } else { $null })
+        greyNow = $(if ($lastS) { [bool]$lastS[2] } else { $false })
+        greyMs = $grey
         looks = $looks
     }
 }
@@ -518,6 +573,9 @@ function Get-PantheonLiveView {
         lastLineMs = $Live.lastLineMs; caughtUp = [bool]($Live.offset -ge $Live.fileLength)
         activity = (& $shape $Live.activity); previous = (& $shape $Live.previous)
         screen = $(if ($Live.screen) { [ordered]@{ name = $Live.screen.name; at = $Live.screen.at } } else { $null })
+        # (s59) This game session's trades with players (never their names) and purchases from vendors.
+        trades = @($Live.trades | ForEach-Object { [ordered]@{ at = $_.at; doneAt = $_.doneAt; outcome = $_.outcome; gave = @($_.gave); got = @($_.got); platinumGave = $_.platinumGave; platinumGot = $_.platinumGot; creditsGave = $_.creditsGave; creditsGot = $_.creditsGot } })
+        purchases = @($Live.purchases | ForEach-Object { [ordered]@{ at = $_.at; item = $_.item; name = $_.name; priceCurrency = $_.priceCurrency; priceAmount = $_.priceAmount; count = $_.count; via = $_.via; outcome = $_.outcome } })
         events = @($Live.events | Select-Object -Last 60 | ForEach-Object { [ordered]@{ id = $_.id; at = $_.at; kind = $_.kind; text = $_.text; notify = $_.notify } })
     }
 }

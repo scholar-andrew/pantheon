@@ -2821,18 +2821,24 @@ info={
         @($wa.used).Count -eq 2 -and @($wa.used)[0].xp -eq 5000 -and @($wa.used)[1].itemId -eq '0123456789abcdef01234568' }
     # --- Plan 46: the boss bar on screen, matched to the log's bosses ---
     if (-not ('Pantheon.Vision' -as [type])) { Add-Type -AssemblyName System.Drawing; Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $repoRoot 'helper\PantheonVision.cs'))) -Language CSharp -ReferencedAssemblies System.Drawing, System.Core }
-    $frame = { param($drawBar, $len, $wall, $redTop)
+    # The box as measured on the owner's gauntlet (s59): centred, 608 px long on a 1080-high frame, health/armour on rows
+    # 87-94, shields on rows 106-114, the empty part a blue-grey track.
+    $frame = { param([string]$kind)
         $b = New-Object System.Drawing.Bitmap 1920, 1080, ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
         $g = [System.Drawing.Graphics]::FromImage($b); $g.Clear([System.Drawing.Color]::FromArgb(40, 44, 52))
-        if ($drawBar) { $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(0, 214, 255))), 760, 80, 100, 6); $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(220, 40, 40))), 860, 80, $len, 6) }
-        if ($wall) { $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(200, 30, 30))), 500, 120, 700, 60) }
-        if ($redTop) { $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(220, 40, 40))), 900, 500, 600, 6) }
+        $br = { param($r, $gg, $bb) New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb($r, $gg, $bb)) }
+        $track = & $br 76 97 98
+        if ($kind -in 'hurt', 'grey') { $g.FillRectangle($track, 656, 87, 608, 8); $g.FillRectangle($track, 656, 106, 608, 9) }
+        if ($kind -eq 'hurt') { $g.FillRectangle((& $br 206 40 40), 656, 87, 365, 8); $g.FillRectangle((& $br 138 233 165), 1021, 87, 40, 8); $g.FillRectangle((& $br 0 214 255), 656, 106, 608, 9) }
+        if ($kind -eq 'grey') { $g.FillRectangle((& $br 90 92 89), 656, 87, 608, 8); $g.FillRectangle((& $br 230 230 230), 945, 84, 30, 14) }
+        if ($kind -eq 'wall') { $g.FillRectangle((& $br 200 30 30), 500, 60, 900, 80) }
+        if ($kind -eq 'low') { $g.FillRectangle((& $br 206 40 40), 656, 500, 608, 8) }
         $g.Dispose(); return $b }
-    $bb = & $frame $true 300 $true $false; $r1 = [Pantheon.Vision]::ReadBossBar($bb); $bb.Dispose()
-    $bb = & $frame $false 0 $true $true; $r2 = [Pantheon.Vision]::ReadBossBar($bb); $bb.Dispose()
-    $bb = & $frame $true 20 $false $false; $r3 = [Pantheon.Vision]::ReadBossBar($bb); $bb.Dispose()
-    Test-Check 'Boss bar: a thin shield-and-health run across the top middle is found with its two colours; a tall red wall and a bar lower on the screen are not; a short bar (under 8% of the width) is not' {
-        $r1.Found -and $r1.Left -eq 760 -and $r1.Right -eq 1159 -and (@($r1.Runs).Colour -join ',') -eq 'shield,health' -and -not $r2.Found -and -not $r3.Found }
+    $rb = @{}; foreach ($k in 'hurt', 'grey', 'wall', 'low') { $bb = & $frame $k; $rb[$k] = [Pantheon.Vision]::ReadBossBar($bb); $bb.Dispose() }
+    Test-Check 'Boss bar: read at its measured place: health left, the green damage still to come, the shield bar, a grey bar (can''t be hurt) across its marker; a red wall and a bar lower down are not it' {
+        $h = $rb['hurt']; $gr = $rb['grey']
+        $h.Found -and $h.Colour -eq 'health' -and [Math]::Abs($h.Fill - 0.6) -lt 0.01 -and [Math]::Abs($h.Damage - 0.066) -lt 0.01 -and $h.Shield -gt 0.99 -and -not $h.Invulnerable -and
+        $gr.Found -and $gr.Invulnerable -and $gr.Fill -gt 0.99 -and $gr.Shield -lt 0 -and -not $rb['wall'].Found -and -not $rb['low'].Found }
     $bl = New-PantheonLiveState -Path 'none'
     Add-PantheonLiveLines -Live $bl -Lines @(
         '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
@@ -2842,15 +2848,40 @@ info={
     $t0 = $bl.logStartMs   # the log's second 0
     $winComing = Test-PantheonLiveBossWindow -Live $bl -NowMs ($t0 + 101000)
     Add-PantheonLiveLines -Live $bl -Lines @('110.000 Script [Info]: LotusGameRules.lua: spawned persistent enemy!')
-    foreach ($s in 0..60) { $at = $t0 + 108000 + $s * 500; Add-PantheonLiveBarSample -Live $bl -At $at -Seen ($s -lt 20 -or $s -gt 24) -Length $(if ($s -lt 20) { 400 } else { 100 }) }
+    foreach ($s in 0..60) { $at = $t0 + 108000 + $s * 500; Add-PantheonLiveBarSample -Live $bl -At $at -Seen ($s -lt 20 -or $s -gt 24) -Fill $(if ($s -lt 20) { 1 } else { 0.25 }) -Grey ($s -ge 30 -and $s -le 35) -Shield 0.5 }
     Add-PantheonLiveLines -Live $bl -Lines @('138.000 Script [Info]: LotusGameRules.lua: persistent enemy was killed!')
     foreach ($s in 0..6) { Add-PantheonLiveBarSample -Live $bl -At ($t0 + 139000 + $s * 500) -Seen $false }
     $winAfter = Test-PantheonLiveBossWindow -Live $bl -NowMs ($t0 + 160000)
     $bv = (Get-PantheonLiveView -Live $bl -NowMs ($t0 + 160000)).activity
     $bar = @($bv.bosses)[0].bar
-    Test-Check 'Boss bar: looked for only while a boss is announced or alive or just killed; a boss gone from the screen for 3 s makes two spans, joined for it: first shown, last gone, time on screen, how full it was last' {
+    Test-Check 'Boss bar: looked for only while a boss is announced or alive or just killed; a boss gone from the screen for 3 s makes two spans, joined for it: first shown, last gone, time on screen, how full it was last, how long it was grey' {
         $winComing -and -not $winAfter -and @($bv.bosses).Count -eq 1 -and $bar -and @($bl.activity.barSpans).Count -eq 2 -and
-        $bar.shownAt -eq ($t0 + 108000) -and $bar.shownAfterSpawnMs -eq -2000 -and $bar.goneAt -eq ($t0 + 138000) -and $bar.goneAfterKillMs -eq 0 -and $bar.onScreenMs -eq 27000 -and $bar.spans -eq 2 -and $bar.fill -eq 0.25 }
+        $bar.shownAt -eq ($t0 + 108000) -and $bar.shownAfterSpawnMs -eq -2000 -and $bar.goneAt -eq ($t0 + 138000) -and $bar.goneAfterKillMs -eq 0 -and $bar.onScreenMs -eq 27000 -and $bar.spans -eq 2 -and $bar.fill -eq 0.25 -and $bar.shield -eq 0.5 -and $bar.greyMs -eq 2500 -and -not $bar.greyNow }
+    # --- (s59) Trades with players and purchases from vendors, followed live ---
+    $tl = New-PantheonLiveState -Path 'none'
+    Add-PantheonLiveLines -Live $tl -Lines @(
+        '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
+        '10.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to accept this trade? You are offering'
+        'Vitus Essence x 2'
+        'and will receive from Trader the following:'
+        'Platinum x 45')
+    $tlOpen = @((Get-PantheonLiveView -Live $tl).trades).Count
+    Add-PantheonLiveLines -Live $tl -Lines @(
+        ', leftItem=/Menu/Confirm_Item_Ok, rightItem=/Menu/Confirm_Item_Cancel)'
+        '15.000 Script [Info]: Dialog.lua: Dialog::CreateOk(description=The trade was successful!, leftItem=/Menu/Confirm_Item_Ok)'
+        '20.000 Script [Info]: Conversation.lua: Conversation option selected: /Lotus/Language/CircleOfHell/BrowseCosmetics'
+        '21.000 Script [Info]: ThemedDetailedPurchaseDialog.lua: PopulateInfo->/Lotus/StoreItems/Types/Items/Test/TestArena'
+        '22.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=/Lotus/Language/Menu/PurchaseInProgress, title= leftItem=nil, rightItem=nil)')
+    $tlMid = Get-PantheonLiveView -Live $tl
+    Add-PantheonLiveLines -Live $tl -Lines @('22.200 Sys [Info]: Created /Lotus/Interface/PurchaseCelebration.swf', '30.000 Sys [Info]: Created /Lotus/Interface/PurchaseCelebration.swf')
+    $tv = Get-PantheonLiveView -Live $tl
+    $tEv = @($tv.events | Where-Object { $_.kind -in 'trade', 'purchase' } | ForEach-Object { $_.text })
+    Test-Check 'Live trades (s59): a trade question over several lines is read once it ends, its outcome from the next line; a vendor purchase once its purchased screen shows; each goes on the timeline once; no partner name' {
+        $tlOpen -eq 0 -and @($tlMid.trades).Count -eq 1 -and @($tlMid.purchases | Where-Object { $_.outcome -eq 'done' }).Count -eq 0 -and
+        $tv.trades[0].outcome -eq 'done' -and $tv.trades[0].platinumGot -eq 45 -and $tv.trades[0].gave[0].count -eq 2 -and
+        @($tv.purchases).Count -eq 1 -and $tv.purchases[0].outcome -eq 'done' -and $tv.purchases[0].via -eq '/Lotus/Language/CircleOfHell/BrowseCosmetics' -and
+        $tEv.Count -eq 2 -and $tEv[0] -eq 'Trade done: gave Vitus Essence x2; got 45 platinum' -and $tEv[1] -eq 'Bought Test Arena' -and
+        -not (($tv | ConvertTo-Json -Depth 8) -match 'Trader') }
     # --- Plan 46 section 8: the objective lines the log already has ---
     $ol = New-PantheonLiveState -Path 'none'
     Add-PantheonLiveLines -Live $ol -Lines @(

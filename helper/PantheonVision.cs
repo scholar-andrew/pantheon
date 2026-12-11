@@ -29,6 +29,9 @@ namespace Pantheon
                                  // are still going to deal (owner, 2026-11-21). Health now = Fill + Damage.
         public int FillEnd;      // first pixel after the coloured part (without the green part)
         public double TrackRough, TrackApart, TrackSat, LevelInk, SideInk; public int LevelStripes, TrackLen;
+        public double Shield = -1;     // boss bar: the shield bar's fill (-1: no shield)
+        public string Colour;          // boss bar: the colour at the bar's left end
+        public bool Invulnerable;      // boss bar: grey (the boss can't be hurt now)
         public double Overguard = -1;  // Eximus: share of the mint overguard stripe still bright (-1: no overguard stripe)  // how smooth the empty part is, and how far it stands apart (for learning)
         public List<BarRun> Runs = new List<BarRun>();
     }
@@ -286,72 +289,101 @@ namespace Pantheon
             return PendingSaves == 0;
         }
 
-        // The boss bar (plan 46, s59): while a boss fights (an Acolyte, a Hokra Brother), a long health bar is drawn
-        // across the top middle of the screen. No recording of one exists yet, so the search is wide on purpose (the
-        // top quarter, the middle 60% of the width) and asks only for a thin, flat run of bar colour (health, shield,
-        // overshield, armour) at least 8% of the frame wide: the longest such run is taken. Calibrate it (place, length,
-        // thickness) from the owner's first frames. Fill is not set here: the bar's empty part is unknown, so the
-        // caller compares the coloured length with the longest seen for the same boss (full when it appears).
+        // The boss bar (plan 46, s59; calibrated on the owner's gauntlet, 2026-12-10): a boss (Acolyte, Hokra
+        // Brother, Void Angel, Doppelganger) gets a fixed box across the top middle: centred, 608 px long on a 1080-high
+        // frame, two bars: health or armour on rows 87-94, shields on rows 106-114 (sizes scale
+        // with the height). The fill runs from the left end: red health, gold armour, cyan shield, purple overshield,
+        // then green for the damage the statuses will still deal; neutral grey while the boss can't be hurt (the Void
+        // Angel between phases). Bosses with phases have a gap in the middle (1272-1288), skipped. The empty part is a
+        // translucent blue-grey that shows the scene through it, so only the coloured fill is read: the bar counts as
+        // there when a fill colour starts at the left end, filling the bar's rows and not the rows just above and below
+        // (a red wall or a red tint over the screen fills those too). Fill: health/armour left (without the green),
+        // Damage: the green part, Shield: the second bar's fill (-1: none), all as shares of the bar's length.
         public static BarReading ReadBossBar(Bitmap bmp)
         {
-            BarReading best = new BarReading();
-            if (bmp == null) return best;
+            BarReading r = new BarReading { Fill = -1 };
+            if (bmp == null) return r;
             int w = bmp.Width, h = bmp.Height;
-            int x0 = w / 5, x1 = w * 4 / 5, y0 = h * 3 / 100, y1 = h / 4;
-            if (y1 - y0 < 20 || x1 - x0 < 50) return best;
-            Rectangle area = new Rectangle(0, y0, w, y1 - y0);
+            double s = h / 1080.0;
+            int half = (int)Math.Round(304 * s), cx = w / 2, left = cx - half, right = cx + half - 1;
+            if (left < 0 || right >= w || h < 300) return r;
+            int top = (int)Math.Round(80 * s), bottom = (int)Math.Round(122 * s);
+            Rectangle area = new Rectangle(0, top, w, bottom - top);
             BitmapData data = bmp.LockBits(area, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
             try
             {
                 int stride = data.Stride, ih = area.Height;
                 byte[] px = new byte[stride * ih];
                 Marshal.Copy(data.Scan0, px, 0, px.Length);
-                Func<int, int, string> colourAt = (x, y) => { if (y < 0 || y >= ih) return null; int i = y * stride + x * 3; return BarColour(px[i + 2], px[i + 1], px[i]); };
-                int minLen = Math.Max(40, w * 8 / 100), gap = Math.Max(4, w / 300), bestLen = 0;
-                int below = Math.Max(14, h * 14 / 1080);   // a bar is thinner than this
-                for (int y = 0; y < ih; y++)
+                Func<int, int, string> at = (x, y) => { int yy = (int)Math.Round(y * s) - top; if (yy < 0 || yy >= ih || x < 0 || x >= w) return null; int i = yy * stride + x * 3; return BossColour(px[i + 2], px[i + 1], px[i]); };
+                double len = right - left + 1;
+                // One bar: its rows (1080-high coordinates), the rows just outside it. Returns the colour at its left end
+                // (null: not there) and fills runs, the coloured end and the green end.
+                Func<int, int, int, int, List<BarRun>, int[], string> read = (y0, y1, above, belowRow, runs, ends) =>
                 {
-                    int x = x0;
-                    while (x < x1)
+                    int probe = left + (int)Math.Round(6 * s);
+                    string c = at(probe, (y0 + y1) / 2);
+                    if (c == null || (c == "grey" && y0 > 100)) return null;   // the shield bar is never grey: grey there is its empty part
+                    int inside = 0, total = 0;
+                    for (int y = y0 + 1; y <= y1 - 1; y++) { total++; if (at(probe, y) == c && at(probe + (int)Math.Round(10 * s), y) == c) inside++; }
+                    if (inside < total - 1) return null;
+                    if (at(probe, above) == c || at(probe, belowRow) == c || at(probe + (int)Math.Round(10 * s), above) == c) return null;
+                    int mid = (y0 + y1) / 2, gapMax = (int)Math.Round(40 * s), x = left, colEnd = left, greenEnd = left;
+                    while (x <= right)
                     {
-                        if (colourAt(x, y) == null) { x++; continue; }
-                        int start = x, last = x;
-                        var runs = new List<BarRun>();
-                        while (x < x1)
+                        string k = at(x, mid);
+                        if (k == null)
                         {
-                            string c = colourAt(x, y);
-                            if (c == null)
-                            {
-                                int ahead = 1;
-                                while (ahead <= gap && x + ahead < x1 && colourAt(x + ahead, y) == null) ahead++;
-                                if (ahead > gap || x + ahead >= x1) break;
-                                x += ahead; continue;
-                            }
-                            if (runs.Count == 0 || runs[runs.Count - 1].Colour != c) runs.Add(new BarRun { Colour = c, X0 = x, X1 = x });
-                            runs[runs.Count - 1].X1 = x; last = x; x++;
+                            int ahead = 1;
+                            while (ahead <= gapMax && x + ahead <= right && at(x + ahead, mid) == null) ahead++;
+                            if (ahead > gapMax || x + ahead > right) break;
+                            x += ahead; continue;
                         }
-                        int len = last - start + 1;
-                        if (len < minLen || len <= bestLen) continue;
-                        // Thin, and its top edge: bar colour two rows down at most of five points along it, none `below` rows down,
-                        // and none three rows up (the lower edge of a tall red wall is not taken for a bar).
-                        int thin = 0, tall = 0;
-                        for (int q = 1; q <= 5; q++)
-                        {
-                            int pxx = start + len * q / 6;
-                            if (colourAt(pxx, y + 2) != null) thin++;
-                            if (colourAt(pxx, y + below) != null) tall++;
-                            if (colourAt(pxx, y - 3) != null) tall++;
-                        }
-                        if (thin < 3 || tall > 2) continue;
-                        bestLen = len;
-                        best = new BarReading { Found = true, Y = y0 + y + 2, Left = start, Right = last, FillEnd = last + 1, Fill = -1, Runs = runs };
+                        // A grey bar is grey only (its markers are skipped as gaps); a coloured one stops at grey (the empty
+                        // part over a neutral scene).
+                        if ((k == "grey") != (c == "grey")) break;
+                        if (runs.Count == 0 || runs[runs.Count - 1].Colour != k) runs.Add(new BarRun { Colour = k, X0 = x, X1 = x });
+                        runs[runs.Count - 1].X1 = x;
+                        if (k == "damage") greenEnd = x + 1; else if (greenEnd == left) colEnd = x + 1; else break;
+                        x++;
                     }
+                    ends[0] = colEnd; ends[1] = Math.Max(greenEnd, colEnd);
+                    // Long enough to be the bar: a few pixels of colour (a boss nearly dead), a grey bar most of its length.
+                    if (ends[1] - left < (c == "grey" ? len * 0.3 : 8 * s)) return null;
+                    return c;
+                };
+                var runs1 = new List<BarRun>(); int[] e1 = new int[2];
+                var runs2 = new List<BarRun>(); int[] e2 = new int[2];
+                string c1 = read(87, 94, 83, 99, runs1, e1);
+                string c2 = read(106, 114, 102, 119, runs2, e2);
+                if (c1 == null && c2 == null) return r;
+                r.Found = true; r.CapsSeen = true; r.Left = left; r.Right = right; r.Y = (int)Math.Round(90 * s);
+                r.Runs = runs1;
+                if (c1 != null)
+                {
+                    r.Fill = (e1[0] - left) / len; r.Damage = (e1[1] - e1[0]) / len; r.FillEnd = e1[0];
+                    r.Colour = c1; r.Invulnerable = c1 == "grey";
                 }
+                else { r.Fill = 0; r.Colour = c2; }
+                if (c2 != null) { r.Shield = (e2[1] - left) / len; foreach (var q in runs2) r.Runs.Add(q); }
             }
             finally { bmp.UnlockBits(data); }
-            return best;
+            return r;
         }
 
+        // The boss bar's colours (owner's gauntlet frames): red CE2828, gold D9A336, cyan 00D6FF, green (status
+        // damage), purple overshield, and the neutral grey of a boss that can't be hurt (5A5C59; the empty part is
+        // blue-grey, e.g. 4C6162, and shows the scene).
+        static string BossColour(byte r, byte g, byte b)
+        {
+            string c = BarColour(r, g, b);
+            if (c != null) return c;
+            if (r > 150 && g < 80 && b < 80) return "health";
+            if (r > 180 && g > 130 && g < 205 && b < 135 && r > g + 18 && r > b + 70) return "armour";   // gold over a light scene, e.g. D4B16D
+            int mn = Math.Min(r, Math.Min(g, b)), mx = Math.Max(r, Math.Max(g, b));
+            if (mx - mn <= 12 && mx >= 80 && mx <= 150) return "grey";
+            return null;
+        }
         static string BarColour(byte r, byte g, byte b)
         {
             if (r > 180 && g > 120 && g < 200 && b < 100 && r > g + 25) return "armour";     // gold, e.g. D9A336

@@ -181,7 +181,7 @@ while ((Get-NowMs) -lt $endAt -and -not (Test-Path (Join-Path $Out 'stop.txt')))
             activity = $(if ($a) { [ordered]@{ kind = $a.kind; name = $a.name; missionType = $a.missionType; state = $a.state; steelPath = $a.steelPath } } else { $null })
             objective = $o; screen = $live.screen
             bossAlive = [bool]($a -and @($a.bosses | Where-Object { -not $_.killedAt }).Count)
-            bossBar = $(if ($bar.Found) { [ordered]@{ left = $bar.Left; right = $bar.Right; y = $bar.Y; colours = (@($bar.Runs).Colour -join ',') } } else { $null })
+            bossBar = $(if ($bar.Found) { [ordered]@{ fill = [math]::Round($bar.Fill, 3); damage = [math]::Round($bar.Damage, 3); shield = [math]::Round($bar.Shield, 3); grey = [bool]$bar.Invulnerable; colours = (@($bar.Runs).Colour -join ',') } } else { $null })
         })
     } catch { Write-Line 'errors.jsonl' @{ at = $now; error = "$_" } }
     finally { if ($bmp) { $bmp.Dispose() } }

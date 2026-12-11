@@ -30,9 +30,10 @@ function heimdallBarLine(b, r) {
   const rel = (verb, ms, what) => ms == null ? null : verb + (Math.abs(ms) < 1000 ? ' with ' : ' ' + heimdallSpan(Math.abs(ms)) + (ms < 0 ? ' before ' : ' after ')) + 'the log\'s ' + what;
   const parts = [rel('showed', bar.shownAfterSpawnMs, 'spawn'), bar.goneAt ? rel('went', bar.goneAfterKillMs, 'kill') : null].filter(Boolean);
   const on = bar.onScreenMs > 0 ? 'on screen ' + heimdallSpan(bar.onScreenMs) + (bar.goneAt ? '' : ' so far') + (b.killedAt ? ' of ' + heimdallSpan(b.killedAt - b.spawnedAt) : '') + (bar.spans > 1 ? ' (' + bar.spans + ' times)' : '') : null;
-  const fill = !b.killedAt && bar.fill != null ? Math.round(bar.fill * 100) + '% left' : null;
+  const fill = !b.killedAt && bar.fill != null ? (bar.greyNow ? 'can\'t be hurt now, ' : '') + Math.round(bar.fill * 100) + '% left' + (bar.shield > 0 ? ', shield ' + Math.round(bar.shield * 100) + '%' : '') : null;
+  const grey = bar.greyMs >= 1000 ? 'could not be hurt for ' + heimdallSpan(bar.greyMs) : null;
   const rate = r && bar.onScreenMs > 1000 && b.killedAt ? heimdallBig(r.pool / (bar.onScreenMs / 1000)) + ' a second while on screen' : null;
-  return ' · bar ' + [parts.join(', '), on, fill, rate].filter(Boolean).join('; ');
+  return ' · bar ' + [parts.join(', '), on, fill, grey, rate].filter(Boolean).join('; ');
 }
 // 1,234,567 as 1.23M; 45,600 as 45.6k.
 function heimdallBig(n) {
@@ -172,6 +173,22 @@ function renderHeimdall() {
   const a = live.activity;
   if (a) parts.push(el('div', { class: 'cards' }, ...heimdallActivityCards(a, now, live)));
   else parts.push(el('p', {}, 'Nothing under way yet in this game session.'));
+  // (s59) Trades with players and purchases from vendors this game session (the log names neither the partner nor,
+  // in a shop window, the price: that comes from the shop table, as in the mission records).
+  const trades = (live.trades || []).filter(t => t.outcome !== 'open'), buys = (live.purchases || []);
+  if (trades.length || buys.length) {
+    const side = (arr, plat, credits) => [(arr || []).map(i => i.name + (i.rank != null ? ' (rank ' + i.rank + ')' : '') + (i.count > 1 ? ' ×' + i.count : '')).join(', '), plat ? plat + ' platinum' : '', credits ? Number(credits).toLocaleString() + ' credits' : ''].filter(Boolean).join(', ') || 'nothing';
+    const done = trades.filter(t => t.outcome === 'done');
+    const platIn = done.reduce((n, t) => n + (Number(t.platinumGot) || 0), 0), platOut = done.reduce((n, t) => n + (Number(t.platinumGave) || 0), 0);
+    const rows = [];
+    for (const t of trades) rows.push({ at: t.doneAt || t.at, text: 'Trade' + (t.outcome === 'done' ? '' : ' (' + t.outcome + ')') + ': gave ' + side(t.gave, t.platinumGave, t.creditsGave) + '; got ' + side(t.got, t.platinumGot, t.creditsGot) });
+    const priced = typeof pricedPurchases === 'function' ? pricedPurchases(buys).rows : [];
+    for (const r of priced) rows.push({ at: r.at, text: 'Bought ' + (typeof purchaseText === 'function' ? purchaseText(r) : r.name) });
+    rows.sort((x, y) => y.at - x.at);
+    parts.push(el('h2', {}, 'Trades and purchases'),
+      el('p', { class: 'dim' }, done.length + (done.length === 1 ? ' trade' : ' trades') + ' with players this game session' + (platIn || platOut ? ': ' + platIn + ' platinum in, ' + platOut + ' out' : '') + '; ' + priced.length + (priced.length === 1 ? ' purchase' : ' purchases') + ' from vendors.'),
+      el('table', { class: 'data' }, ...rows.slice(0, 30).map(r => el('tr', {}, el('td', { class: 'dim' }, heimdallClock(r.at)), el('td', {}, r.text)))));
+  }
   const events = (live.events || []).slice().reverse();
   if (events.length) {
     const rows = events.slice(0, 40).map(e => el('tr', { class: e.notify ? 'live-notify' : '' },

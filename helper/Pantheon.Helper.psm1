@@ -615,7 +615,7 @@ function Update-PantheonLiveWatch {
     $bmp = [Pantheon.Vision]::CaptureWindow($win)
     if (-not $bmp) { return }
     try { $bar = [Pantheon.Vision]::ReadBossBar($bmp) } finally { $bmp.Dispose() }
-    Add-PantheonLiveBarSample -Live $State.Live -At $nowMs -Seen ([bool]$bar.Found) -Length $(if ($bar.Found) { $bar.Right - $bar.Left + 1 } else { 0 })
+    Add-PantheonLiveBarSample -Live $State.Live -At $nowMs -Seen ([bool]$bar.Found) -Fill $bar.Fill -Grey ([bool]$bar.Invulnerable) -Shield $bar.Shield
 }
 
 function Import-PantheonLiveVision {
