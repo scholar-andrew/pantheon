@@ -2117,6 +2117,10 @@ namespace Pantheon
                 }
                 rd.Board[i] = n == 0 || (double)w / n < 0.30 ? "" : "card";
                 if (rd.Board[i] == "") continue;
+                // A Joker on A..10: only a Joker there has picture art, so its face is about half white against three quarters
+                // and more for a number card (recorded games 11, 13 and 16: 0.40-0.60 against 0.70-0.90). The corner letters
+                // missed a Joker just placed (game 15 of 2026-12-11). J, Q and K are picture cards too, so they keep them.
+                if (i <= 9) { rd.Board[i] = (double)w / n < 0.64 ? "joker" : "card"; continue; }
                 // (s59) A Joker: JOKER spelled down its corner, as in the hands (its colour was no guide: a Joker's art
                 // has blue in it, and a real card's ink can look grey). Found from the card's top-left corner.
                 int ctop = -1, cleft = -1;

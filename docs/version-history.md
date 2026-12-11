@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.51
+- Portau: Heimdall spots a Joker on the board from A to 10 as soon as it lands (a Joker there has picture art), so its advice about taking Jokers back is right.
+
 ## 0.1.50
 - Portau: Heimdall counts every card the opponent can trade for in the endgame, no longer values a Joker left in hand once the board is full, and keeps a Joker on the board marked as a Joker.
 
