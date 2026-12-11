@@ -9,7 +9,10 @@
 //
 // The advice: trade the dead cards (their slot holds a real card) while a draw is worth more than the point it costs;
 // then the play that wins most over the next few turns against the other side's known hand (a short look-ahead), with
-// what it opens: a midpoint the other side holds the card or a Joker for is a 7 handed over. Pure functions; the helper
+// what it opens: a midpoint the other side holds the card or a Joker for is a 7 handed over. (s59) The other side also
+// draws: a card after each play, and one for each dead card it trades. The look-ahead weighs what those draws could
+// give it, so a 7 only you can fill now is not held back for later when a draw could take it first (the owner's game
+// of 2026-12-11: holding the J for later while the other side drew towards it). Pure functions; the helper
 // (Pantheon.Live.psm1) feeds it what it reads off the screen and shows the lines over the game.
 'use strict';
 
@@ -17,8 +20,9 @@
   const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
   const JOKER = 'JK';
   const NAMES = { A: 'A', J: 'J', Q: 'Q', K: 'K', JK: 'Joker' };
-  const JOKER_WORTH = 2.5;   // a Joker in hand: any open midpoint later
+  const JOKER_WORTH = 4.5;   // a Joker in hand: any open midpoint later (s59: 2.5 spent Jokers on +2 in the opening)
   const DEPTH = 4, FADE = 0.85;
+  const OPPONENT = 'Your opponent', THEM = 'your opponent';
 
   function name(card) { return NAMES[card] || card; }
   function slotOf(card) { return RANKS.indexOf(card); }
@@ -70,20 +74,49 @@
 
   function jokers(hand) { let n = 0; for (const c of hand) if (c === JOKER) n++; return n; }
 
-  // Points to me minus points to them over the next plies, both sides playing their best from known hands (the cards
-  // each draws are unknown and left out). A side with no play passes.
-  function search(board, mine, theirs, depth, myTurn) {
+  // Points to me minus points to them over the next plies, both sides playing their best from known hands. My own
+  // draws are unknown and left out; the other side's are weighed (draws: how many unknown cards it holds by then, and
+  // whether getting one costs it a trade). A side with no play passes.
+  function search(board, mine, theirs, depth, myTurn, draw) {
     if (depth === 0 || full(board)) return JOKER_WORTH * (jokers(mine) - jokers(theirs));
     const hand = myTurn ? mine : theirs, list = plays(board, hand);
-    if (!list.length) return FADE * search(board, mine, theirs, depth - 1, !myTurn);
     let best = myTurn ? -Infinity : Infinity;
     for (const p of list) {
       const next = apply(board, hand, p);
-      const rest = myTurn ? search(next.board, next.hand, theirs, depth - 1, false) : search(next.board, mine, next.hand, depth - 1, true);
+      const rest = myTurn ? search(next.board, next.hand, theirs, depth - 1, false, draw) : search(next.board, mine, next.hand, depth - 1, true, { cost: 0 });
       const v = (myTurn ? p.points : -p.points) + FADE * rest;
       if (myTurn ? v > best : v < best) best = v;
     }
-    return best;
+    if (!list.length) best = FADE * search(board, mine, theirs, depth - 1, !myTurn, myTurn ? draw : { cost: 0 });
+    if (myTurn || !draw) return best;
+    // The other side's draw: for each card it could get, its best play with that card if that beats its known best.
+    const { left, total } = unseen(board, mine, theirs);
+    if (!total) return best;
+    let sum = 0;
+    for (const c in left) {
+      if (!left[c]) continue;
+      let v = best;
+      const slots = c === JOKER ? openSevens(board) : [slotOf(c)];
+      for (const s of slots) {
+        if (board[s] === 'card' || (filled(board, s) && c === JOKER)) continue;
+        const p = board[s] === 'joker' ? { card: c, slot: s, points: 0, capture: true } : { card: c, slot: s, points: points(board, s), capture: false };
+        if (p.points === null) continue;
+        const next = apply(board, theirs.concat([c]), p);
+        const w = draw.cost - p.points + FADE * search(next.board, mine, next.hand.slice(0, 4), depth - 1, true, { cost: 0 });
+        if (w < v) v = w;
+      }
+      sum += left[c] * v;
+    }
+    return sum / total;
+  }
+
+  // The empty slots worth most now (a drawn Joker's best places).
+  function openSevens(board) {
+    let top = 0;
+    for (let s = 0; s < 13; s++) { const p = points(board, s); if (p !== null && p > top) top = p; }
+    const out = [];
+    for (let s = 0; s < 13; s++) if (points(board, s) === top) out.push(s);
+    return out.slice(0, 3);
   }
 
   // How many of each card are still unseen (4 of each rank, 4 Jokers, less the board and both hands).
@@ -152,16 +185,20 @@
     if (full(board)) { out.lines.push('The board is full: the game is over.'); return out; }
     if (state.myTurn === false) {
       const threats = plays(board, theirs).filter((p) => p.points === 7);
-      out.lines.push('The House to play.');
+      out.lines.push(OPPONENT + ' to play.');
       if (threats.length) out.lines.push('It can take 7 on ' + threats.map((p) => RANKS[p.slot]).filter((v, i, a) => a.indexOf(v) === i).join(', ') + '.');
       return out;
     }
 
-    // The play: best over the look-ahead; a tie goes to the higher score now, then to a real card over a Joker.
+    // The play: best over the look-ahead; a tie goes to the higher score now, then to a real card over a Joker. The
+    // other side can trade a dead card for a draw on its next turn (at a point), or holds an unread card.
+    const theirDead = theirs.some((c) => c !== JOKER && board[slotOf(c)] === 'card');
+    const theirUnknown = (state.theirs || []).length > theirs.length;
+    const theirDraw = theirUnknown ? { cost: 0 } : theirDead ? { cost: 1 } : null;
     let best = null;
     for (const p of plays(board, mine)) {
       const next = apply(board, mine, p);
-      const v = p.points + FADE * search(next.board, next.hand, theirs, DEPTH - 1, false);
+      const v = p.points + FADE * search(next.board, next.hand, theirs, DEPTH - 1, false, theirDraw);
       const key = v * 1000 + p.points * 10 + (p.card === JOKER ? 0 : 1);
       if (!best || key > best.key) best = Object.assign({ value: v, key }, p);
     }
@@ -200,14 +237,19 @@
       const opened = opens(board, best);
       const after = apply(board, mine, best);
       for (const s of opened) {
-        if (canFill(theirs, s, after.board)) out.warnings.push('It opens ' + RANKS[s] + ' for 7, and The House can fill it.');
+        if (canFill(theirs, s, after.board)) out.warnings.push('It opens ' + RANKS[s] + ' for 7, and ' + THEM + ' can fill it.');
         else if (canFill(after.hand, s, after.board)) out.notes.push('It sets up ' + RANKS[s] + ' for 7 that only you can fill.');
       }
-      if (best.card === JOKER && theirs.indexOf(RANKS[best.slot]) >= 0) out.warnings.push('The House holds a ' + RANKS[best.slot] + ' and can take this Joker back.');
+      if (best.card === JOKER && theirs.indexOf(RANKS[best.slot]) >= 0) out.warnings.push(OPPONENT + ' holds a ' + RANKS[best.slot] + ' and can take this Joker back.');
     }
     // A slot only you can fill can wait; a 7 both can fill should go first (the look-ahead already plays it so).
     const holds = plays(board, mine).filter((p) => p.card !== JOKER && !p.capture && p.slot !== best.slot && !canFill(theirs, p.slot, board));
-    if (holds.length && !out.warnings.length) out.notes.push('Only you can fill ' + holds.map((p) => RANKS[p.slot]).filter((v, i, a) => a.indexOf(v) === i).join(', ') + ': it can wait.');
+    if (holds.length && !out.warnings.length) {
+      const { left, total } = unseen(board, mine, theirs);
+      const odds = holds.map((p) => total ? (left[RANKS[p.slot]] + left[JOKER]) / total : 0);
+      const risk = Math.round(100 * Math.max.apply(null, odds));
+      out.notes.push('Only you can fill ' + holds.map((p) => RANKS[p.slot]).filter((v, i, a) => a.indexOf(v) === i).join(', ') + ' now' + (risk ? ' (a ' + risk + '% chance each draw gives your opponent one).' : '.'));
+    }
     if (unknown) out.notes.push(unknown + ' of your cards could not be read.');
     for (const w of out.warnings) out.lines.push(w);
     return out;

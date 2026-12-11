@@ -2053,20 +2053,22 @@ namespace Pantheon
 
         static readonly List<string> numLabels = new List<string>(), numBits = new List<string>();
         static readonly List<string> faceLabels = new List<string>(), faceBits = new List<string>();
+        static readonly List<string> rankLabels = new List<string>(), rankBits = new List<string>();
 
         // The taught shapes (helper\portau-glyphs.json): the big number in a card's middle (A..9, 10, and its 0) and
         // the letter in a picture card's corner (J, Q, K), each 16x16 bits.
         public static void SetGlyphs(string[] labels, string[] bits, string[] kinds)
         {
-            numLabels.Clear(); numBits.Clear(); faceLabels.Clear(); faceBits.Clear();
+            numLabels.Clear(); numBits.Clear(); faceLabels.Clear(); faceBits.Clear(); rankLabels.Clear(); rankBits.Clear();
             for (int i = 0; i < labels.Length && i < bits.Length && i < kinds.Length; i++)
             {
                 if (bits[i] == null || bits[i].Length != 256) continue;
                 if (kinds[i] == "face") { faceLabels.Add(labels[i]); faceBits.Add(bits[i]); }
+                else if (kinds[i] == "rank") { rankLabels.Add(labels[i]); rankBits.Add(bits[i]); }
                 else { numLabels.Add(labels[i]); numBits.Add(bits[i]); }
             }
         }
-        public static int GlyphCount { get { return numBits.Count + faceBits.Count; } }
+        public static int GlyphCount { get { return numBits.Count + faceBits.Count + rankBits.Count; } }
 
         static byte[] px; static int W, H, S;
 
@@ -2113,53 +2115,93 @@ namespace Pantheon
                     int k = Ink(x, y);
                     if ((k == 1 || k == 2) && White(x - 6, y) && White(x + 6, y)) colour++;
                 }
-                rd.Board[i] = n == 0 || (double)w / n < 0.30 ? "" : (colour < 6 ? "joker" : "card");
+                rd.Board[i] = n == 0 || (double)w / n < 0.30 ? "" : "card";
+                if (rd.Board[i] == "") continue;
+                // (s59) A Joker: JOKER spelled down its corner, as in the hands (its colour was no guide: a Joker's art
+                // has blue in it, and a real card's ink can look grey). Found from the card's top-left corner.
+                int ctop = -1, cleft = -1;
+                for (int y = sy - (int)(0.09 * h); y < sy && ctop < 0; y++)
+                {
+                    int nn = 0, ww = 0;
+                    for (int x = sx - (int)(0.03 * h); x < sx + (int)(0.03 * h); x += 2) { nn++; if (White(x, y)) ww++; }
+                    if (nn > 0 && ww >= nn * 0.6) ctop = y;
+                }
+                for (int x = sx - (int)(0.07 * h); x < sx && ctop >= 0 && cleft < 0; x++)
+                {
+                    int nn = 0, ww = 0;
+                    for (int y = ctop + 4; y < ctop + (int)(0.1 * h); y += 2) { nn++; if (White(x, y)) ww++; }
+                    if (nn > 0 && ww >= nn * 0.6) cleft = x;
+                }
+                if (cleft < 0) continue;
+                var rb = RankBits(cleft, ctop, (int)(0.1 * h), (int)(0.14 * h));
+                if (rb != null && rb[256] - '0' >= 2) rd.Board[i] = "joker";
             }
-            rd.Theirs = Hand(0.17 * h, 0.37 * h, 0.098 * h);
-            rd.Mine = Hand(0.63 * h, 0.97 * h, 0.155 * h);
+            rd.Theirs = Hand(0.17 * h, 0.37 * h, 0.098 * h, 0.97, 2);
+            rd.Mine = Hand(0.63 * h, 0.97 * h, 0.155 * h, 1.27, 3);
             px = null;
             return rd;
         }
 
         // A hand: runs of card face along the band, cut into cards of the known width (the player's own overlap).
-        static List<PortauCard> Hand(double y0, double y1, double cardW)
+        // (s59) Short runs are joined before any is dropped: a Joker's or a picture card's art breaks its face into
+        // short runs, and dropping those first lost the card (the owner's game of 2026-12-11: The House's Jokers).
+        static List<PortauCard> Hand(double y0, double y1, double cardW, double shape, int jokerRuns)
         {
             var list = new List<PortauCard>();
             int ya = (int)y0, yb = Math.Min(H - 1, (int)y1), xa = Math.Max(0, (int)(W / 2 - 0.55 * H)), xb = Math.Min(W, (int)(W / 2 + 0.55 * H));
             var cov = new int[W];
             for (int x = xa; x < xb; x++) { int c = 0; for (int y = ya; y < yb; y += 3) if (White(x, y)) c++; cov[x] = c; }
-            int need = Math.Max(3, (yb - ya) / 3 / 5);
+            int need = Math.Max(2, (yb - ya) / 3 / 8);
             var runs = new List<int[]>();
             int s = -1;
             for (int x = xa; x <= xb; x++)
             {
                 bool on = x < xb && cov[x] >= need;
                 if (on && s < 0) s = x;
-                if (!on && s >= 0) { if (x - s > cardW * 0.45) runs.Add(new[] { s, x }); s = -1; }
+                if (!on && s >= 0) { runs.Add(new[] { s, x }); s = -1; }
             }
             var merged = new List<int[]>();
-            foreach (var r in runs) { if (merged.Count > 0 && r[0] - merged[merged.Count - 1][1] < cardW * 0.12) merged[merged.Count - 1][1] = r[1]; else merged.Add(new[] { r[0], r[1] }); }
+            foreach (var r in runs) { if (merged.Count > 0 && r[0] - merged[merged.Count - 1][1] < cardW * 0.35) merged[merged.Count - 1][1] = r[1]; else merged.Add(new[] { r[0], r[1] }); }
+            merged.RemoveAll(r => r[1] - r[0] < cardW * 0.45);
             foreach (var run in merged)
             {
                 int len = run[1] - run[0];
                 int n = Math.Max(1, (int)Math.Round((len - cardW) / (cardW * 0.98)) + 1);
                 double step = n > 1 ? (len - cardW) / (n - 1) : 0;
-                for (int i = 0; i < n; i++) { var c = Card((int)(run[0] + i * step), ya, yb, cardW); if (c != null) list.Add(c); }
+                for (int i = 0; i < n; i++) { var c = Card((int)(run[0] + i * step), ya, yb, cardW, shape, jokerRuns); if (c != null) list.Add(c); }
             }
             return list;
         }
 
-        static PortauCard Card(int left, int ya, int yb, double cardW)
+        static PortauCard Card(int left, int ya, int yb, double cardW, double shape, int jokerRuns)
         {
-            int probe = left + (int)(cardW * 0.12), top = -1;
-            for (int y = ya; y < yb; y++) if (White(probe, y) && White(probe, y + 2) && White(probe, y + 4)) { top = y; break; }
+            // (s59) Its top: the first rows mostly card face across its width (its white border and corner); its height
+            // from its width, the cards' shape. One column's first ink cut The House's cards to half their height.
+            int xs = left + (int)(cardW * 0.08), xe = left + (int)(cardW * 0.92), top = -1, run = 0;
+            for (int y = ya; y < yb && top < 0; y++)
+            {
+                int n = 0, w = 0;
+                for (int x = xs; x < xe; x += 3) { n++; if (White(x, y)) w++; }
+                if (n > 0 && w >= n * 0.4) { if (++run >= cardW * 0.08) top = y - run + 1; } else run = 0;
+            }
             if (top < 0) return null;
-            int gap = 0, bottom = top;
-            for (int y = top; y < yb; y++) { if (White(probe, y) || White(probe + 3, y) || White(probe - 3, y)) { bottom = y; gap = 0; } else if (++gap > cardW * 0.08) break; }
-            int ch = bottom - top;
-            if (ch < cardW * 0.6) return null;
+            int ch = Math.Min(H - 1, top + (int)(cardW * shape)) - top;
+            if (ch < cardW * 0.5) return null;
             var card = new PortauCard { X = left, Y = top, W = (int)cardW, H = ch };
-            // A number card: its big number in the middle.
+            // (s59) The rank in its corner, matched with the taught ones (any card, either hand); a J-shaped rank is a
+            // Joker when JOKER's other letters run down under it.
+            var rb = RankBits(left, top, (int)cardW, ch);
+            if (rb != null && rankBits.Count > 0)
+            {
+                int rd = 999; string rl = null;
+                for (int t = 0; t < rankBits.Count; t++) { int dd = Dist(rankBits[t], rb); if (dd < rd) { rd = dd; rl = rankLabels[t]; } }
+                if (rd <= 70)
+                {
+                    if (rl == "J" || rl == "JK") rl = rb[256] - '0' >= jokerRuns ? "JK" : "J";
+                    card.Rank = rl; card.Distance = rd; return card;
+                }
+            }
+            // Otherwise the big number in its middle.
             var box = new Rectangle(left, top, (int)cardW, ch);
             int bd = 999; string bl = null;
             foreach (var k in Blobs(box, (int)(ch * 0.16), (int)(ch * 0.5), 0.45))
@@ -2169,28 +2211,84 @@ namespace Pantheon
                 if (kx < cardW * 0.2 || kx > cardW * 0.8 || ky < ch * 0.15 || ky > ch * 0.75) continue;
                 for (int t = 0; t < numBits.Count; t++) { int dd = Dist(numBits[t], k.Bits); if (dd < bd) { bd = dd; bl = numLabels[t]; } }
             }
-            if (bl != null && bd <= 48) { card.Rank = bl == "0" ? "10" : bl; card.Distance = bd; return card; }
-            // A picture card: the letter in its top-left corner (J, Q, K); a Joker's corner has no colour, only its
-            // grey JOKER. The Jack's art is mostly yellow, which settles a blurred letter.
-            Blob letter = null;
-            foreach (var k in Blobs(new Rectangle(left, top, (int)(cardW * 0.36), (int)(ch * 0.42)), (int)(ch * 0.035), (int)(ch * 0.2), 0.3))
-                if (k.Kind != 3 && (letter == null || k.Y0 < letter.Y0)) letter = k;
-            int yellow = 0, dark = 0, samples = 0;
-            for (int y = top + ch / 5; y < top + ch * 4 / 5; y += 2) for (int x = left + (int)(cardW * 0.2); x < left + (int)(cardW * 0.8); x += 2)
-            {
-                if (x < 0 || y < 0 || x >= W || y >= H) continue;
-                samples++;
-                if (Gold(x, y)) yellow++; else if (Ink(x, y) == 3) dark++;
-            }
-            double yf = samples > 0 ? (double)yellow / samples : 0, df = samples > 0 ? (double)dark / samples : 0;
-            if (letter == null) { card.Rank = df >= 0.008 ? "JK" : "?"; return card; }
-            int fd = 999; string fl = "?";
-            for (int t = 0; t < faceBits.Count; t++) { int dd = Dist(faceBits[t], letter.Bits); if (dd < fd) { fd = dd; fl = faceLabels[t]; } }
-            card.Rank = fd <= 60 ? fl : "?"; card.Distance = fd;
-            if (yf >= 0.025 && card.Rank != "K") card.Rank = "J";
+            if (bl != null && bd <= 48) { card.Rank = bl == "0" ? "10" : bl; card.Distance = bd; }
             return card;
         }
 
+        // (s59) The rank in a card's corner ("4", "10", "K", or the J of JOKER): the top ink shapes there, side by side,
+        // scaled by their larger side into 16x16 bits, so a small card's rank looks like a big card's; then, as a 257th
+        // character, how many letter-sized runs of ink lie under it, down to half the card (JOKER's O, K, E, R; any
+        // other card has one suit mark there, then white or art).
+        static string RankBits(int left, int top, int w, int ch)
+        {
+            int ax = left + (int)(w * 0.03), ay = top + (int)(ch * 0.01), aw = (int)(w * 0.32), ah = (int)(ch * 0.30);
+            if (ax < 0 || ay < 0 || ax + aw > W || ay + ah > H || aw < 4 || ah < 4) return null;
+            var ink = new bool[aw * ah];
+            for (int y = 0; y < ah; y++) for (int x = 0; x < aw; x++) ink[y * aw + x] = Inky(ax + x, ay + y);
+            var lab = new int[aw * ah]; var boxes = new List<int[]>(); var st = new Stack<int>();
+            for (int p = 0; p < aw * ah; p++)
+            {
+                if (!ink[p] || lab[p] != 0) continue;
+                int id = boxes.Count + 1, x0 = aw, y0 = ah, x1 = -1, y1 = -1, n = 0; lab[p] = id; st.Push(p);
+                while (st.Count > 0)
+                {
+                    int q = st.Pop(), qx = q % aw, qy = q / aw; n++;
+                    if (qx < x0) x0 = qx; if (qx > x1) x1 = qx; if (qy < y0) y0 = qy; if (qy > y1) y1 = qy;
+                    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = qx + dx, ny = qy + dy; if (nx < 0 || ny < 0 || nx >= aw || ny >= ah) continue;
+                        int nn = ny * aw + nx; if (!ink[nn] || lab[nn] != 0) continue; lab[nn] = id; st.Push(nn);
+                    }
+                }
+                boxes.Add(new[] { x0, y0, x1, y1, n, id });
+            }
+            int minH = Math.Max(3, (int)(ch * 0.045));
+            int[] first = null;
+            foreach (var bx in boxes)
+            {
+                int bh = bx[3] - bx[1] + 1, bw = bx[2] - bx[0] + 1;
+                if (bh < minH || bh > ah * 0.8 || bw > aw * 0.8 || bx[4] < 6) continue;   // too small, or the card's edge
+                if (bx[0] == 0 && bh > ah * 0.5) continue;
+                if (first == null || bx[1] < first[1]) first = bx;
+            }
+            if (first == null) return null;
+            int ux0 = first[0], uy0 = first[1], ux1 = first[2], uy1 = first[3]; var ids = new List<int> { first[5] };
+            int mid = (first[1] + first[3]) / 2;
+            foreach (var bx in boxes)
+            {
+                if (bx == first || bx[4] < 6) continue;
+                int bh = bx[3] - bx[1] + 1;
+                if (bh < minH || bh > ah * 0.8) continue;
+                if (bx[1] <= mid && bx[3] >= mid && bx[0] - ux1 < (uy1 - uy0)) { ids.Add(bx[5]); ux0 = Math.Min(ux0, bx[0]); uy0 = Math.Min(uy0, bx[1]); ux1 = Math.Max(ux1, bx[2]); uy1 = Math.Max(uy1, bx[3]); }
+            }
+            int sw = ux1 - ux0 + 1, sh = uy1 - uy0 + 1, side = Math.Max(sw, sh);
+            double ox = (side - sw) / 2.0, oy = (side - sh) / 2.0;
+            var bits = new char[257]; for (int i = 0; i < 256; i++) bits[i] = '0';
+            for (int y = uy0; y <= uy1; y++) for (int x = ux0; x <= ux1; x++)
+            {
+                int l = lab[y * aw + x]; if (l == 0 || !ids.Contains(l)) continue;
+                int bx2 = (int)((x - ux0 + ox) * 16.0 / side), by2 = (int)((y - uy0 + oy) * 16.0 / side);
+                bits[Math.Min(15, by2) * 16 + Math.Min(15, bx2)] = '1';
+            }
+            int sx0 = ax + ux0, sx1 = ax + ux1, sy0 = ay + uy1 + 2, sy1 = Math.Min(H, top + ch / 2), segs = 0, segLen = 0, rh = uy1 - uy0 + 1;
+            for (int y = sy0; y < sy1; y++)
+            {
+                bool any = false;
+                for (int x = Math.Max(0, sx0); x <= sx1 && x < W && !any; x++) any = Inky(x, y);
+                if (any) segLen++;
+                if ((!any || y + 1 >= sy1) && segLen > 0) { if (segLen >= rh * 0.3 && segLen <= rh * 1.6) segs++; segLen = 0; }
+            }
+            bits[256] = (char)('0' + Math.Min(9, segs));
+            return new string(bits);
+        }
+
+        // Ink on a card's face for the corner: darker or more coloured than the face, but not the black table.
+        static bool Inky(int x, int y)
+        {
+            int i = y * S + x * 3, b = px[i], g = px[i + 1], r = px[i + 2];
+            int mn = Math.Min(r, Math.Min(g, b)), mx = Math.Max(r, Math.Max(g, b));
+            return (mn < 150 || mx - mn > 70) && mx >= 70;
+        }
         // Ink shapes on card face in an area: joined pixels of one ink, kept when card face rings them (so the table
         // and the slots' art are left out), each as 16x16 bits scaled by its larger side.
         static List<Blob> Blobs(Rectangle area, int minH, int maxH, double ringWhite)

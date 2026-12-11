@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.45
+- Portau: the card reader reads every card by the rank in its corner (Jokers too, in both hands and on the board); the table's turn is followed on the screen when the game's log is late; the advice weighs the cards your opponent can draw, so a 7 only you can fill is taken now rather than held.
+
 ## 0.1.44
 - Portau advice: at a Fornax casino table Pantheon reads the board and both hands off the game window, follows each placement and trade in the game's log, and shows the turn's advice over the game and in Heimdall: which dead cards to trade first, which card to put where and what it scores, and any midpoint it would open for The House.
 

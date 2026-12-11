@@ -31,13 +31,13 @@
   });
 
   T('portau: no play that opens a midpoint the other side holds the card for', () => {
-    // 5 beside 3 opens 4 (1-1); The House holds a 4. 8 scores the same 2 and opens nothing.
+    // 5 beside 3 opens 4 (1-1); the opponent holds a 4. 8 scores the same 2 and opens nothing.
     const a = P.advise({ board: board({ 3: 'card' }), mine: ['5', '8', 'K', 'A'], theirs: ['4', 'Q', 'Q', '2'], myTurn: true });
     return a.play.card !== '5';
   });
 
   T('portau: a warning when the chosen play still hands over a 7', () => {
-    // Only the 5 can be placed, and it opens 4 for The House.
+    // Only the 5 can be placed, and it opens 4 for the opponent.
     const a = P.advise({ board: board({ 3: 'card', 8: 'card', 9: 'card', 10: 'card', J: 'card', Q: 'card', K: 'card', A: 'card', 2: 'card' }), mine: ['5', 'Q', 'K', '9'], theirs: ['4', 'Q', '9', '10'], myTurn: true });
     return a.play.card === '5' && a.warnings.some((w) => /opens 4 for 7/.test(w));
   });
@@ -55,15 +55,15 @@
     return a.play.card === '6' && a.trades.some((t) => t.card === '6' && /second 6/.test(t.why));
   });
 
-  T('portau: a Joker where The House holds that card is flagged; a Joker counts as a 7 anywhere a midpoint is open', () => {
+  T('portau: a Joker where the opponent holds that card is flagged; a Joker counts as a 7 anywhere a midpoint is open', () => {
     const a = P.advise({ board: board({ 2: 'card', 6: 'card', 7: 'card', 8: 'card', 9: 'card', 10: 'card', J: 'card', Q: 'card', K: 'card', A: 'card' }), mine: ['JK', 'Q', 'Q', 'K'], theirs: ['4', '5', '5', '9'], myTurn: true });
     // 3, 4, 5 open: 4 is midway between 2 and 6.
     return a.play.card === 'JK' && a.play.slot === 3 && a.play.points === 7 && a.warnings.some((w) => /holds a 4/.test(w));
   });
 
-  T('portau: on The House\'s turn, the 7s it can take', () => {
+  T('portau: on the opponent\'s turn, the 7s it can take', () => {
     const a = P.advise({ board: board({ 3: 'card', 9: 'card' }), mine: ['2'], theirs: ['6', 'K'], myTurn: false });
-    return a.play === null && a.lines[0] === 'The House to play.' && /7 on 6/.test(a.lines[1]);
+    return a.play === null && a.lines[0] === 'Your opponent to play.' && /7 on 6/.test(a.lines[1]);
   });
 
   T('portau: log card ids: 1-52 are four suits of A..K, 53-56 Jokers', () => {
@@ -75,4 +75,22 @@
     const u = P.unseen(board({ 5: 'card', 6: 'joker' }), ['5', 'JK'], ['5', 'K']);
     return u.left['5'] === 1 && u.left.JK === 2 && u.left.K === 3 && u.total === 56 - 6;
   });
+  T('portau: a 7 only you can fill now is taken, not held, when the opponent can trade a dead card to draw for it', () => {
+    // J is midway between 10 and Q; the opponent's second K is dead, so it can trade it for a draw (a J or a Joker).
+    const a = P.advise({ board: board({ A: 'card', 2: 'card', 3: 'card', 4: 'card', 6: 'joker', 7: 'card', 8: 'card', 9: 'card', 10: 'card', Q: 'card' }),
+      mine: ['K', 'K', 'J', 'J'], theirs: ['K', 'K', 'Q', '5'], myTurn: true });
+    return a.play.card === 'J' && a.play.points === 7;
+  });
+
+  T('portau: the note on a slot only you can fill gives the odds that a draw gives the opponent one', () => {
+    const a = P.advise({ board: board({ A: 'card', 2: 'card', 3: 'card', 4: 'card', 6: 'joker', 7: 'card', 9: 'card', 10: 'card' }),
+      mine: ['K', 'K', 'J', 'Q'], theirs: ['2', 'K', 'K', '10'], myTurn: true });
+    return a.notes.some((n) => /Only you can fill J now \(a \d+% chance each draw gives your opponent one\)/.test(n));
+  });
+
+  T('portau: on an open board a Joker is kept for a midpoint, not spent for 2', () => {
+    const a = P.advise({ board: board({ A: 'card' }), mine: ['JK', 'JK', '5', '7'], theirs: ['JK', '9', 'A', '2'], myTurn: true });
+    return a.play.card !== 'JK';
+  });
+
 })(window.PantheonTest);

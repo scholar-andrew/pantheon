@@ -510,7 +510,8 @@ function Add-PantheonLivePortauLine {
     $g = $Live.portau
     if ($Text -match '^Message: (In|Out): SETTINGS$') {
         $Live.portau = @{ on = $true; startedAt = $At; endedAt = [long]0; first = $null; start = -1; moves = (New-Object System.Collections.ArrayList)
-            trades = @{ me = 0; them = 0 }; turnTrades = 0; hover = @{ In = $null; Out = $null }; outcome = $null; mine = @(); theirs = @(); seenAt = [long]0; advice = @(); turnHand = $null; lastKey = $null; adviceFor = $null }
+            trades = @{ me = 0; them = 0 }; turnTrades = 0; hover = @{ In = $null; Out = $null }; outcome = $null; mine = @(); theirs = @(); seenAt = [long]0; advice = @(); turnHand = $null; lastKey = $null; adviceFor = $null
+            placed = 0; screenFilled = 0; wasMyTurn = $false; screenBoard = $null; screenTurn = $null }
         return
     }
     if (-not $g -or -not $g.on) { return }
@@ -1206,8 +1207,8 @@ function Get-PantheonLiveView {
         trades = @($Live.trades | ForEach-Object { [ordered]@{ at = $_.at; doneAt = $_.doneAt; outcome = $_.outcome; gave = @($_.gave); got = @($_.got); platinumGave = $_.platinumGave; platinumGot = $_.platinumGot; creditsGave = $_.creditsGave; creditsGot = $_.creditsGot } })
         purchases = @($Live.purchases | ForEach-Object { [ordered]@{ at = $_.at; item = $_.item; name = $_.name; priceCurrency = $_.priceCurrency; priceAmount = $_.priceAmount; count = $_.count; via = $_.via; outcome = $_.outcome } })
         # (s59) Portau: the game being played or the last one, with the advice the helper worked out from the screen.
-        portau = $(if ($Live.portau) { $g = $Live.portau; $st = Get-PantheonPortauState -Game $g; [ordered]@{ on = [bool]$g.on; startedAt = $g.startedAt; endedAt = $g.endedAt; outcome = $g.outcome; me = $st.me; them = $st.them; myTurn = $st.myTurn
-            board = @($st.board | ForEach-Object { $_ }); moves = @($g.moves | ForEach-Object { [ordered]@{ who = $_.who; card = $_.card; slot = $_.slot; points = $_.points; at = $_.at } }); tradesMe = $g.trades.me; tradesThem = $g.trades.them
+        portau = $(if ($Live.portau) { $g = $Live.portau; $st = Get-PantheonPortauState -Game $g; [ordered]@{ on = [bool]$g.on; startedAt = $g.startedAt; endedAt = $g.endedAt; outcome = $g.outcome; me = $st.me; them = $st.them; myTurn = $(if ($null -ne $g.screenTurn) { [bool]$g.screenTurn } else { $st.myTurn })
+            board = @($(if ($g.screenBoard) { $g.screenBoard } else { $st.board }) | ForEach-Object { $_ }); moves = @($g.moves | ForEach-Object { [ordered]@{ who = $_.who; card = $_.card; slot = $_.slot; points = $_.points; at = $_.at } }); tradesMe = $g.trades.me; tradesThem = $g.trades.them
             mine = @($g.mine); theirs = @($g.theirs); seenAt = $g.seenAt; advice = @($g.advice) } } else { $null })
         events = @($Live.events | Select-Object -Last 60 | ForEach-Object { [ordered]@{ id = $_.id; at = $_.at; kind = $_.kind; text = $_.text; notify = $_.notify } })
     }

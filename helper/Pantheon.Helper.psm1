@@ -45,7 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Overlay.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.44'
+$script:PantheonVersion = '0.1.45'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -664,9 +664,12 @@ function Read-PantheonPortau {
 
 function Update-PantheonPortauAdvice {
     # (s59) Reads the Portau table, and when the same reading comes twice in a row (a card in motion reads wrong), works
-    # out the advice for the turn (app/js/engine/portau.js) and shows it over the game. The log gives the placements
-    # and whose turn it is; the screen gives the hands and the first card (which the log does not name). The cards
-    # drawn this turn by trades cannot be traded again this turn: they are the hand's new cards since the turn began.
+    # out the advice for the turn (app/js/engine/portau.js) and shows it over the game. The screen gives the board, the
+    # hands, the first card (which the log does not name) and whose turn it is; the log gives who started and which
+    # card went where. The game writes its log in bursts, up to a turn or two behind the table (the owner's game of
+    # 2026-12-11), so the turn is counted from the screen: one card placed on the board, or one Joker there taken
+    # back, ends a turn. A card in the hand that was not there when the player's turn began was drawn this turn by a
+    # trade, and cannot be traded again this turn.
     param($State, [System.Drawing.Bitmap]$Bitmap, [long]$NowMs, [IntPtr]$Window)
     $g = $State.Live.portau
     $r = Read-PantheonPortau -Bitmap $Bitmap
@@ -675,6 +678,7 @@ function Update-PantheonPortauAdvice {
     $key = ($r.Board -join ',') + '|' + ($mine -join ',') + '|' + ($theirs -join ',')
     $steady = $key -eq $g.lastKey
     $g.lastKey = $key
+    if (-not $g.ContainsKey('slots')) { $g.slots = @(0..12 | ForEach-Object { @{ state = ''; joker = 0; real = 0; new = $false } }); $g.placed = 0 }
     if ($steady) {
         if ($g.start -lt 0) {
             # The first card: the one filled slot no placement in the log accounts for.
@@ -682,17 +686,40 @@ function Update-PantheonPortauAdvice {
             $extra = @(0..12 | Where-Object { $r.Board[$_] -ne '' -and $placed -notcontains $_ })
             if ($extra.Count -eq 1) { $g.start = $extra[0] }
         }
+        # Placements seen on the board. A slot only moves on: empty, then a card or a Joker; a Joker, then a card (taken
+        # back). A Joker or a take-back counts once it has been read three times running.
+        $filled = 0
+        for ($i = 0; $i -lt 13; $i++) {
+            $sl = $g.slots[$i]; $now = $r.Board[$i]
+            if ($now -eq 'joker') { $sl.joker++; $sl.real = 0 } elseif ($now -eq 'card') { $sl.real++; $sl.joker = 0 } else { $sl.joker = 0; $sl.real = 0 }
+            if ($sl.state -eq '' -and $now -ne '') { $sl.state = 'card'; $sl.new = $true }
+            if ($sl.state -eq 'card' -and $sl.new -and $sl.joker -ge 3) { $sl.state = 'joker' }
+            if ($sl.state -eq 'card' -and $sl.real -ge 3) { $sl.new = $false }
+            if ($sl.state -eq 'joker' -and $sl.real -ge 3) { $sl.state = 'card'; $sl.new = $false; $g.placed++ }
+            if ($sl.state -ne '') { $filled++ }
+        }
+        $g.screenFilled = $filled
         $g.mine = $mine; $g.theirs = $theirs; $g.seenAt = $NowMs
     }
     $st = Get-PantheonPortauState -Game $g
-    if ($steady -and $st.myTurn -and [int]$g.turnTrades -eq 0) { $g.turnHand = $mine }
-    $locked = @()
-    if ($st.myTurn -and [int]$g.turnTrades -gt 0 -and $g.turnHand) {
-        $was = [System.Collections.ArrayList]@($g.turnHand)
-        foreach ($c in $g.mine) { $i = $was.IndexOf($c); if ($i -ge 0) { $was.RemoveAt($i) } else { $locked += $c } }
+    # Whose turn: who started (the log names it at once, with the game's settings), then one turn per placement seen.
+    $turns = [Math]::Max(0, [int]$g.screenFilled - 1) + [int]$g.placed
+    $turns = [Math]::Max($turns, @($g.moves).Count)
+    $myTurn = $(if ($g.first -eq 'me') { $turns % 2 -eq 0 } else { $turns % 2 -eq 1 })
+    if ($steady) {
+        if ($myTurn -and -not $g.wasMyTurn) { $g.turnHand = $mine }
+        $g.wasMyTurn = $myTurn
     }
-    $board = @(0..12 | ForEach-Object { if ($st.board[$_]) { $st.board[$_] } elseif ($r.Board[$_] -eq 'joker') { 'joker' } elseif ($r.Board[$_] -eq 'card') { 'card' } else { $null } })
-    $req = [ordered]@{ board = $board; mine = @($g.mine); theirs = @($g.theirs); myTurn = $st.myTurn; locked = $locked }
+    $locked = @()
+    if ($myTurn -and $g.turnHand) {
+        $was = [System.Collections.ArrayList]@($g.turnHand)
+        foreach ($c in $g.mine) { $i = $was.IndexOf($c); if ($i -ge 0) { $was.RemoveAt($i) } elseif ($c -ne '?') { $locked += $c } }
+    }
+    $board = @(0..12 | ForEach-Object {
+        $sl = $g.slots[$_]
+        if ($st.board[$_] -and $sl.state -ne 'card') { $st.board[$_] } elseif ($sl.state) { $sl.state } elseif ($r.Board[$_]) { $r.Board[$_] } else { $null } })
+    $g.screenBoard = $board; $g.screenTurn = $myTurn
+    $req = [ordered]@{ board = $board; mine = @($g.mine); theirs = @($g.theirs); myTurn = $myTurn; locked = $locked }
     $json = $req | ConvertTo-Json -Compress -Depth 3
     if ($json -ne $g.adviceFor) {
         $g.adviceFor = $json
@@ -702,11 +729,12 @@ function Update-PantheonPortauAdvice {
             $g.advice = @($a.lines) + @($a.notes | Select-Object -First 1)
         } catch { $g.advice = @(); Write-Host "Portau advice: $($_.Exception.Message)" }
     }
-    $lines = @("Portau  $($st.me) - $($st.them)") + @($g.advice)
-    if (-not @($g.mine).Count) { $lines = @("Portau  $($st.me) - $($st.them)", 'Reading the table...') }
+    # The score from the log, once the log has caught up with the table.
+    $score = $(if (@($g.moves).Count -ge $turns) { "$($st.me) - $($st.them)" } else { '(score catching up)' })
+    $lines = @("Portau  $score") + @($g.advice)
+    if (-not @($g.mine).Count) { $lines = @("Portau  $score", 'Reading the table...') }
     Show-PantheonPortauPanel -State $State -Lines $lines -Window $Window
 }
-
 function Show-PantheonPortauPanel {
     # (s59) The advice box over the game (Pantheon.Overlay.psm1), with the same switch as the toasts (liveOverlay).
     param($State, [string[]]$Lines, [IntPtr]$Window)

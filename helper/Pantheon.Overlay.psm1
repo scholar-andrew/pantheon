@@ -82,7 +82,7 @@ namespace Pantheon {
             $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 214, 170, 72))), 0, 4, 4, $h - 8)
             $y = 8
             for ($i = 0; $i -lt $panelBox.lines.Count; $i++) {
-                $c = $(if ($panelBox.lines[$i] -match '^(It opens|The House holds)') { [System.Drawing.Color]::FromArgb(255, 240, 140, 110) } elseif ($i -eq 0) { [System.Drawing.Color]::FromArgb(255, 236, 236, 240) } else { [System.Drawing.Color]::FromArgb(255, 200, 200, 208) })
+                $c = $(if ($panelBox.lines[$i] -match '^(It opens|Your opponent holds)') { [System.Drawing.Color]::FromArgb(255, 240, 140, 110) } elseif ($i -eq 0) { [System.Drawing.Color]::FromArgb(255, 236, 236, 240) } else { [System.Drawing.Color]::FromArgb(255, 200, 200, 208) })
                 $g.DrawString([string]$panelBox.lines[$i], $fontBox.font, (New-Object System.Drawing.SolidBrush $c), (New-Object System.Drawing.RectangleF 14, $y, ($w - 24), $panelBox.h[$i]))
                 $y += $panelBox.h[$i]
             }
