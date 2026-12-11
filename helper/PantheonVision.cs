@@ -1302,6 +1302,128 @@ namespace Pantheon
         // red health numbers). A pixel is text when its brightest channel stands above the area's background (Otsu's
         // threshold on the brightest channel, so white, grey, red, blue and gold text all count). Pieces that share
         // columns are one character (the dots of % and :). Characters are grouped into lines by height, left to right.
+        // (s59) The squad panel (top right): each teammate's reactant count is a white number in a grey box under a cyan
+        // drop, in a column about 240 px (at 1080 high) from the right edge. Shown even at 0, up to 10. Each drop found
+        // gives one row; its number's characters as 16x16 shapes, read with the taught squad digits.
+        public class SquadRow { public int Y; public List<Glyph> Glyphs = new List<Glyph>(); public string Text; public int Distance; }
+        static readonly List<Tuple<string, ulong[], double>> squadGlyphs = new List<Tuple<string, ulong[], double>>();
+        public static void SetSquadGlyphs(string[] labels, string[] bits, double[] aspect)
+        {
+            squadGlyphs.Clear();
+            for (int k = 0; k < labels.Length; k++) squadGlyphs.Add(Tuple.Create(labels[k], PackBits(bits[k]), aspect[k]));
+        }
+        public static int SquadGlyphCount { get { return squadGlyphs.Count; } }
+        public static double SquadMaxScore = 12;   // a washed-out 8 read as 3 scored 15
+
+        // (s59) The player's own reactant: the ring around the drop icon on the objective panel fills clockwise from the
+        // top, a tenth for each reactant (the "n/10" beside it is too small to read reliably). Centre and radius in
+        // 1080-high pixels (Interception's panel: 70, 166, radius 26-32); the panel sways a little, so the centre is
+        // looked for within 6 px. -1 when the white drop icon is not in the middle.
+        public static int ReactantRing(Bitmap src, double cx, double cy)
+        {
+            double s = src.Height / 1080.0;
+            Func<int, int, bool> white = (x, y) =>
+            {
+                if (x < 0 || y < 0 || x >= src.Width || y >= src.Height) return false;
+                var c = src.GetPixel(x, y); int lo = Math.Min(c.R, Math.Min(c.G, c.B)), hi = Math.Max(c.R, Math.Max(c.G, c.B));
+                return lo >= 170 && hi - lo <= 40;
+            };
+            int best = -1, bestIcon = 0;
+            for (int dy = -6; dy <= 6; dy += 3) for (int dx = -6; dx <= 6; dx += 3)
+            {
+                double x0 = (cx + dx) * s, y0 = (cy + dy) * s;
+                int icon = 0;
+                for (int y = (int)(y0 - 12 * s); y <= (int)(y0 + 12 * s); y += Math.Max(1, (int)s)) for (int x = (int)(x0 - 8 * s); x <= (int)(x0 + 8 * s); x += Math.Max(1, (int)s)) if (white(x, y)) icon++;
+                // Lit steps from the top, clockwise, until two unlit in a row.
+                int lit = 0, miss = 0;
+                for (int a = 0; a < 360; a += 6)
+                {
+                    bool hit = false;
+                    for (int r = 26; r <= 32 && !hit; r++) hit = white((int)(x0 + r * s * Math.Sin(a * Math.PI / 180)), (int)(y0 - r * s * Math.Cos(a * Math.PI / 180)));
+                    if (hit) { lit += 1 + miss; miss = 0; } else if (++miss >= 2) break;
+                }
+                if (icon > bestIcon || (icon == bestIcon && lit > best)) { bestIcon = icon; best = lit; }
+            }
+            if (bestIcon < 20) return -1;
+            return (int)Math.Round(best / 6.0);
+        }
+
+        public static List<SquadRow> SquadRows(Bitmap src)
+        {
+            var rows = new List<SquadRow>();
+            double s = src.Height / 1080.0;
+            var area = new Rectangle((int)(src.Width - 268 * s), (int)(175 * s), (int)(56 * s), (int)(280 * s));   // below the buff icons' row
+            area.Intersect(new Rectangle(0, 0, src.Width, src.Height));
+            if (area.Width < 8 || area.Height < 8) return rows;
+            int w = area.Width, h = area.Height;
+            byte[] px; int stride;
+            BitmapData d = src.LockBits(area, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try { stride = d.Stride; px = new byte[stride * h]; Marshal.Copy(d.Scan0, px, 0, px.Length); }
+            finally { src.UnlockBits(d); }
+            Func<int, int, bool> cyan = (x, y) => { int i = y * stride + x * 3; int b = px[i], g = px[i + 1], r = px[i + 2]; return b > 140 && g > 100 && r < 120 && b - r > 70; };
+            Func<int, int, bool> white = (x, y) => { int i = y * stride + x * 3; int b = px[i], g = px[i + 1], r = px[i + 2]; int lo = Math.Min(r, Math.Min(g, b)), hi = Math.Max(r, Math.Max(g, b)); return lo >= 150 && hi - lo <= 50; };
+            // Drops: runs of rows with cyan in them, at least 12 rows (scaled) long.
+            int minRun = Math.Max(6, (int)(12 * s)), join = Math.Max(2, (int)(6 * s)), y0 = -1, last = -10;   // the drop has holes: rows 6 apart are one drop
+            var drops = new List<int[]>();
+            for (int y = 0; y <= h; y++)
+            {
+                int n = 0, sx = 0;
+                if (y < h) for (int x = 0; x < w; x++) if (cyan(x, y)) { n++; sx += x; }
+                if (n >= 2) { if (y0 < 0 || y - last > join) { if (y0 >= 0 && last - y0 + 1 >= minRun) drops.Add(new[] { y0, last }); y0 = y; } last = y; }
+            }
+            if (y0 >= 0 && last - y0 + 1 >= minRun) drops.Add(new[] { y0, last });
+            foreach (var dr in drops)
+            {
+                // The drop's middle column, then its number's box right under it.
+                long sx = 0, cnt = 0;
+                for (int y = dr[0]; y <= dr[1]; y++) for (int x = 0; x < w; x++) if (cyan(x, y)) { sx += x; cnt++; }
+                int cx = cnt > 0 ? (int)(sx / cnt) : w / 2;
+                int bx0 = Math.Max(0, cx - (int)(18 * s)), bx1 = Math.Min(w - 1, cx + (int)(18 * s));
+                int by0 = Math.Max(0, dr[1] - (int)(2 * s)), by1 = Math.Min(h - 1, dr[1] + (int)(18 * s));
+                var colInk = new int[bx1 - bx0 + 1];
+                for (int x = bx0; x <= bx1; x++) for (int y = by0; y <= by1; y++) if (white(x, y)) colInk[x - bx0]++;
+                var row = new SquadRow { Y = (int)((area.Y + dr[0]) / s) };
+                int gx = -1;
+                for (int x = bx0; x <= bx1 + 1; x++)
+                {
+                    bool ink = x <= bx1 && colInk[x - bx0] > 0;
+                    if (ink && gx < 0) gx = x;
+                    if (!ink && gx >= 0)
+                    {
+                        int gx1 = x - 1, gy0 = int.MaxValue, gy1 = -1;
+                        for (int y = by0; y <= by1; y++) for (int xx = gx; xx <= gx1; xx++) if (white(xx, y)) { if (y < gy0) gy0 = y; if (y > gy1) gy1 = y; }
+                        int gw = gx1 - gx + 1, gh = gy1 - gy0 + 1;
+                        if (gh >= Math.Max(4, (int)(6 * s)))
+                        {
+                            var bits = new char[256]; for (int k = 0; k < 256; k++) bits[k] = '0';
+                            int side = Math.Max(gw, gh), ox = (side - gw) / 2, oy = (side - gh) / 2;
+                            for (int y = gy0; y <= gy1; y++) for (int xx = gx; xx <= gx1; xx++) if (white(xx, y)) bits[((y - gy0 + oy) * 16 / side) * 16 + (xx - gx + ox) * 16 / side] = '1';
+                            row.Glyphs.Add(new Glyph { X0 = area.X + gx, X1 = area.X + gx1, Y0 = area.Y + gy0, Y1 = area.Y + gy1, Bits = new string(bits) });
+                        }
+                        gx = -1;
+                    }
+                }
+                // Read it: the nearest taught digit for each character (cells that differ + 60 x the width/height difference).
+                var sb = new System.Text.StringBuilder(); int worst = 0;
+                foreach (var g in row.Glyphs)
+                {
+                    double asp = (g.X1 - g.X0 + 1) / (double)(g.Y1 - g.Y0 + 1), best = double.MaxValue; string lab = "?";
+                    var gw2 = PackBits(g.Bits);
+                    foreach (var t in squadGlyphs)
+                    {
+                        double sc = PopCount(gw2[0] ^ t.Item2[0]) + PopCount(gw2[1] ^ t.Item2[1]) + PopCount(gw2[2] ^ t.Item2[2]) + PopCount(gw2[3] ^ t.Item2[3]) + 60 * Math.Abs(asp - t.Item3);
+                        if (sc < best) { best = sc; lab = t.Item1; }
+                    }
+                    if (best > SquadMaxScore) lab = "?";
+                    g.Label = lab; g.Distance = (int)Math.Round(best); worst = Math.Max(worst, g.Distance);
+                    sb.Append(lab);
+                }
+                row.Text = sb.ToString(); row.Distance = worst;
+                rows.Add(row);
+            }
+            return rows;
+        }
+
         public static List<PanelLine> PanelShapes(Bitmap src, Rectangle area)
         {
             var lines = new List<PanelLine>();

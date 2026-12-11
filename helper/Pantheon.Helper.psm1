@@ -611,7 +611,9 @@ function Update-PantheonLiveWatch {
     $boss = Test-PantheonLiveBossWindow -Live $State.Live -NowMs $nowMs
     # (s59) The objective panel: every 2 seconds in a mode whose panel numbers are read.
     $panel = (Test-PantheonLivePanelWindow -Live $State.Live) -and (($nowMs - [long]$State.Live.panelLookAt) -ge 2000)
-    if (-not $boss -and -not $panel) { return }
+    # (s59) The squad panel's reactant counts: every 2 seconds in a fissure with others.
+    $squad = (Test-PantheonLiveSquadWindow -Live $State.Live) -and (($nowMs - [long]$State.Live.squadLookAt) -ge 2000)
+    if (-not $boss -and -not $panel -and -not $squad) { return }
     if (-not (Import-PantheonLiveVision)) { return }
     $win = [Pantheon.Vision]::WarframeInFront()
     if ($win -eq [IntPtr]::Zero) { return }   # not in front: no look, and not counted as "no bar"
@@ -627,7 +629,28 @@ function Update-PantheonLiveWatch {
             $tokens = Read-PantheonLivePanel -Bitmap $bmp
             if ($null -ne $tokens) { Add-PantheonLivePanelSample -Live $State.Live -At $nowMs -Tokens $tokens }
         }
+        if ($squad) {
+            $State.Live.squadLookAt = $nowMs
+            $rows = Read-PantheonLiveSquad -Bitmap $bmp
+            # Own reactant from the ring around the panel's drop icon, where its place is known (Interception).
+            $ring = $(if ($State.Live.activity.objective.mode -eq 'interception') { [Pantheon.Vision]::ReactantRing($bmp, 70.5, 166) } else { -1 })
+            if ($null -ne $rows) { Add-PantheonLiveSquadSample -Live $State.Live -At $nowMs -Rows $rows -Own $ring }
+        }
     } finally { $bmp.Dispose() }
+}
+
+function Read-PantheonLiveSquad {
+    # (s59) Each teammate's reactant count in the squad panel (top right), top to bottom, as @{ y; text } (text '' or
+    # with ? when not read). $null when the taught digits cannot be loaded.
+    param([System.Drawing.Bitmap]$Bitmap)
+    if ([Pantheon.Vision]::SquadGlyphCount -eq 0) {
+        if ($script:SquadGlyphsFailed) { return $null }
+        try {
+            $j = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'squad-glyphs.json') -Raw | ConvertFrom-Json
+            [Pantheon.Vision]::SetSquadGlyphs([string[]]@($j.glyphs.label), [string[]]@($j.glyphs.bits), [double[]]@($j.glyphs.aspect))
+        } catch { $script:SquadGlyphsFailed = $true; return $null }
+    }
+    return @([Pantheon.Vision]::SquadRows($Bitmap) | ForEach-Object { @{ y = $_.Y; text = $_.Text } })
 }
 
 function Read-PantheonLivePanel {

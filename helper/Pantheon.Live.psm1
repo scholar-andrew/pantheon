@@ -16,7 +16,7 @@ $script:LiveChunkBytes = 1048576   # at most 1 MB per look, so a long log read t
 function New-PantheonLiveState {
     param([string]$Path)
     $live = @{
-        path = $Path; offset = [long]0; carry = ''; checkedAt = [long]0; panelLookAt = [long]0; fileLength = [long]0; lastWriteMs = [long]0
+        path = $Path; offset = [long]0; carry = ''; checkedAt = [long]0; panelLookAt = [long]0; squadLookAt = [long]0; fileLength = [long]0; lastWriteMs = [long]0
         logStartMs = [long]0; build = $null; lastLineMs = [long]0
         activity = $null; previous = $null; events = New-Object System.Collections.ArrayList; nextEventId = 1
         screen = $null; pendingRelics = New-Object System.Collections.ArrayList; self = $null
@@ -790,6 +790,59 @@ function Test-PantheonLivePanelAlert {
     }
 }
 
+function Test-PantheonLiveSquadWindow {
+    # (s59) Whether the squad panel's reactant counts are worth a look: a fissure mission being played, with others.
+    param($Live)
+    $a = $Live.activity
+    return [bool]($a -and $a.kind -eq 'mission' -and $a.state -eq 'playing' -and $a.fissure -and $a.squad -gt 1)
+}
+
+function Add-PantheonLiveSquadSample {
+    # (s59, owner: "keep track of void trace count for player, and in squads for the whole team. If a teammate's
+    # void traces are going up, and the player hasn't collected as much in a similar time, tell player that xx other
+    # player is where the traces are.") The count the game shows in a mission is the reactant (the drops a fissure's
+    # corrupted enemies leave, up to 10 each, turned into Void Traces at the end): the player's from the objective
+    # panel, each teammate's from the squad panel's rows (Rows: top to bottom, each @{ y; text }). A row's count is
+    # taken at two agreeing looks; it only climbs in a mission, so a lower one needs three. Rows are the teammates in
+    # the order they joined.
+    # Own: the ring around the panel's drop icon (Interception; -1 when not read), else the panel's 'n/10'.
+    param($Live, [long]$At, $Rows, [int]$Own = -1)
+    $a = $Live.activity
+    if (-not $a -or $a.kind -ne 'mission') { return }
+    if (-not $a.reactant) { $a.reactant = @{ rows = @{}; own = New-Object System.Collections.ArrayList; hinted = @{}; ring = @{ value = $null; seenValue = $null; seenAt = 0; agree = 0 } } }
+    $st = $a.reactant
+    if ($Own -ge 0 -and $Own -le 10) {
+        $rg = $st.ring
+        $rg.agree = $(if ($rg.seenValue -eq $Own -and ($At - $rg.seenAt) -le 6000) { $rg.agree + 1 } else { 1 })
+        $rg.seenValue = $Own; $rg.seenAt = $At
+        if ($rg.value -ne $Own -and $rg.agree -ge $(if ($null -ne $rg.value -and $Own -lt $rg.value) { 3 } else { 2 })) { $rg.value = $Own }
+    }
+    $ownNow = $(if ($null -ne $st.ring.value) { [int]$st.ring.value } elseif ($a.objective.panel.reactant) { [int]$a.objective.panel.reactant.value } else { $null })
+    if ($null -ne $ownNow) { $oh = $st.own; if ($oh.Count -eq 0 -or $oh[$oh.Count - 1].value -ne $ownNow) { [void]$oh.Add(@{ at = $At; value = $ownNow }) } }
+    $mates = @($a.players | Where-Object { $_ -ne $Live.self -and -not ($a.left -contains $_) })
+    $k = -1
+    foreach ($r in @($Rows)) {
+        $k++
+        if ("$($r.text)" -notmatch '^\d{1,2}$' -or [int]$r.text -gt 10) { continue }
+        $v = [int]$r.text
+        $row = $st.rows["$k"]
+        if (-not $row) { $row = @{ value = $null; seenValue = $null; seenAt = 0; agree = 0; hist = New-Object System.Collections.ArrayList }; $st.rows["$k"] = $row }
+        $row.agree = $(if ($row.seenValue -eq $v -and ($At - $row.seenAt) -le 6000) { $row.agree + 1 } else { 1 })
+        $row.seenValue = $v; $row.seenAt = $At
+        if ($row.value -eq $v) { continue }
+        if ($row.agree -lt $(if ($null -ne $row.value -and $v -lt $row.value) { 3 } else { 2 })) { continue }
+        $row.value = $v; [void]$row.hist.Add(@{ at = $At; value = $v })
+        # The hint: this teammate gained 3 or more in the last minute and the player at least 3 fewer.
+        $name = $(if ($k -lt $mates.Count) { $mates[$k] } else { 'A teammate' })
+        $gain = { param($h) $now = $(if ($h.Count) { $h[$h.Count - 1].value } else { 0 }); $then = 0; foreach ($e in $h) { if ($e.at -le $At - 60000) { $then = $e.value } }; $now - $then }
+        $mg = & $gain $row.hist; $og = & $gain $st.own
+        if ($mg -ge 3 -and $og -le $mg - 3 -and [int]$ownNow -lt 10 -and ($At - [long]$st.hinted[$name]) -ge 120000) {
+            $st.hinted[$name] = $At
+            Add-PantheonLiveEvent -Live $Live -At $At -Kind 'hint' -Text "$name is where the reactant is: +$mg in the last minute, you +$og" -Notify
+        }
+    }
+}
+
 function Test-PantheonLiveBossWindow {
     # Whether the screen is worth a look: a mission, and a boss announced, alive, killed in the last 15 s, or a bar
     # span still open.
@@ -893,6 +946,8 @@ function Get-PantheonLiveView {
             left = @($a.left); migrations = $a.migrations; jesters = $a.jesters; bypassKeys = $a.bypassKeys; bypassUsed = $a.bypassUsed
             secondChances = $a.secondChances; companionDeaths = $a.companionDeaths; gruzzlings = $a.gruzzlings; focus = $a.focus; mechReadyAt = $a.mechReadyAt
             used = @($a.used | ForEach-Object { [ordered]@{ slot = $_.slot; itemId = $_.itemId; xp = $_.xp } })
+            # (s59) Reactant in a fissure: the player's (objective panel) and each teammate's (squad panel), in join order.
+            reactant = $(if ($a.reactant) { $mates = @($a.players | Where-Object { $_ -ne $Live.self -and -not ($a.left -contains $_) }); [ordered]@{ own = $(if ($null -ne $a.reactant.ring.value) { [int]$a.reactant.ring.value } elseif ($a.objective.panel.reactant) { [int]$a.objective.panel.reactant.value } else { $null }); mates = @($a.reactant.rows.Keys | Sort-Object { [int]$_ } | ForEach-Object { $r = $a.reactant.rows[$_]; if ($null -ne $r.value) { [ordered]@{ name = $(if ([int]$_ -lt $mates.Count) { $mates[[int]$_] } else { 'Teammate ' + ([int]$_ + 1) }); value = $r.value; at = $r.hist[$r.hist.Count - 1].at } } }) } } else { $null })
         }
     }
     $writing = ($Live.lastWriteMs -gt 0) -and (($NowMs - $Live.lastWriteMs) -lt 120000)
@@ -908,4 +963,4 @@ function Get-PantheonLiveView {
     }
 }
 
-Export-ModuleMember -Function New-PantheonLiveState, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues
+Export-ModuleMember -Function New-PantheonLiveState, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample

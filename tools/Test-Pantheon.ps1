@@ -2918,6 +2918,51 @@ info={
         ($pAlerts -join '|') -eq 'Life support at 70%|Life support at 48%|Life support is under 20%: 18%!|Life support at 70%' -and
         @($plv.events | Where-Object { $_.kind -eq 'alert' -and $_.notify }).Count -eq 4 -and $pView.lifeSupport.value -eq 70 -and
         (Test-PantheonLivePanelWindow -Live $plv) }
+    # --- (s59) Reactant in a fissure: teammates' counts in the squad panel, the player's from the panel's ring ---
+    $sq = New-Object System.Drawing.Bitmap 1920, 1080
+    $sg = [System.Drawing.Graphics]::FromImage($sq); $sg.Clear([System.Drawing.Color]::FromArgb(25, 28, 32)); $sg.TextRenderingHint = 'AntiAliasGridFit'
+    $sqFont = New-Object System.Drawing.Font 'Arial', 12, ([System.Drawing.FontStyle]::Regular), ([System.Drawing.GraphicsUnit]::Pixel)
+    $cyanB = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(40, 190, 230)); $boxB = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(70, 70, 72))
+    $sqCx = 1920 - 242
+    foreach ($row in @(@(192, '10'), @(247, '4'))) {
+        $sg.FillEllipse($cyanB, $sqCx - 7, $row[0], 14, 24)
+        $sg.FillRectangle($boxB, $sqCx - 17, $row[0] + 25, 34, 14)
+        $sg.DrawString($row[1], $sqFont, [System.Drawing.Brushes]::White, $sqCx - 8, $row[0] + 25)
+    }
+    # The ring: a white arc of 4 tenths from the top, clockwise, round a white drop icon.
+    $sg.DrawArc((New-Object System.Drawing.Pen ([System.Drawing.Color]::White), 4), 41, 137, 59, 58, -90, 144)
+    $sg.FillEllipse([System.Drawing.Brushes]::White, 65, 156, 11, 19)
+    $sg.Dispose()
+    $sqRows = @([Pantheon.Vision]::SquadRows($sq))
+    $sqShapes = @($sqRows | ForEach-Object { @($_.Glyphs).Count }) -join ','
+    $slab = @(); $sbits = @(); $sasp = @()
+    $stexts = @('10', '4'); for ($i = 0; $i -lt [math]::Min(2, $sqRows.Count); $i++) { for ($k = 0; $k -lt $sqRows[$i].Glyphs.Count; $k++) { $gl = $sqRows[$i].Glyphs[$k]; $slab += [string]$stexts[$i][$k]; $sbits += $gl.Bits; $sasp += ($gl.X1 - $gl.X0 + 1) / [double]($gl.Y1 - $gl.Y0 + 1) } }
+    [Pantheon.Vision]::SetSquadGlyphs([string[]]$slab, [string[]]$sbits, [double[]]$sasp)
+    $sqText = @([Pantheon.Vision]::SquadRows($sq) | ForEach-Object { $_.Text }) -join '|'
+    $sqRing = [Pantheon.Vision]::ReactantRing($sq, 70.5, 166)
+    $sq.Dispose()
+    $sqj = Get-Content (Join-Path $repoRoot 'helper\squad-glyphs.json') -Raw | ConvertFrom-Json
+    Test-Check 'Reactant on screen (s59): each cyan drop in the squad panel gives a row, its number read from the grey box under it with taught digits; the ring round the panel''s drop icon gives the player''s count (4 tenths lit = 4); the digits ship' {
+        $sqShapes -eq '2,1' -and $sqText -eq '10|4' -and $sqRing -eq 4 -and
+        (@($sqj.glyphs | ForEach-Object { $_.label } | Sort-Object -Unique) -join '') -match '^\?0123457' -and @($sqj.glyphs | Where-Object { $_.bits.Length -ne 256 }).Count -eq 0 }
+    $rl = New-PantheonLiveState -Path 'none'
+    Add-PantheonLiveLines -Live $rl -Lines @('0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]', '20.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: TEST', '21.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_TERRITORY with location TestNode')
+    $rl.self = 'Me'; $ra = $rl.activity; $ra.state = 'playing'; $ra.fissure = $true; $ra.objective.mode = 'interception'
+    [void]$ra.players.Clear(); foreach ($p in 'Me', 'Ann', 'Bo') { [void]$ra.players.Add($p) }; $ra.squad = 3
+    $rt0 = [long]$ra.startedAt + 5000
+    $rlook = { param([long]$at, [string]$ann, [string]$bo, [int]$own) Add-PantheonLiveSquadSample -Live $rl -At $at -Rows @(@{ y = 192; text = $ann }, @{ y = 247; text = $bo }) -Own $own }
+    & $rlook $rt0 '0' '0' 0; & $rlook ($rt0 + 2000) '0' '0' 0
+    & $rlook ($rt0 + 20000) '2' '?' 1; & $rlook ($rt0 + 22000) '2' '1' 1; & $rlook ($rt0 + 24000) '0' '1' 1   # a misread 0 once
+    $rMid = (Get-PantheonLiveView -Live $rl).activity.reactant
+    & $rlook ($rt0 + 40000) '6' '1' 1; & $rlook ($rt0 + 42000) '6' '1' 1
+    & $rlook ($rt0 + 50000) '7' '1' 1; & $rlook ($rt0 + 52000) '7' '1' 1
+    $rv = (Get-PantheonLiveView -Live $rl).activity.reactant
+    $rHints = @($rl.events | Where-Object { $_.kind -eq 'hint' } | ForEach-Object { $_.text })
+    Test-Check 'Reactant live (s59): a count is taken at two agreeing looks and never drops on one misread; rows are the teammates in the order they joined; "Ann is where the reactant is" once when she gains 3 or more in a minute and the player 3 fewer; only in a fissure with others' {
+        $rMid.own -eq 1 -and ($rMid.mates | ForEach-Object { "$($_.name)=$($_.value)" }) -join ',' -eq 'Ann=2,Bo=1' -and
+        ($rv.mates | ForEach-Object { "$($_.name)=$($_.value)" }) -join ',' -eq 'Ann=7,Bo=1' -and
+        $rHints.Count -eq 1 -and $rHints[0] -eq 'Ann is where the reactant is: +6 in the last minute, you +1' -and
+        (Test-PantheonLiveSquadWindow -Live $rl) -and -not $(try { $ra.fissure = $false; Test-PantheonLiveSquadWindow -Live $rl } finally { $ra.fissure = $true }) }
     # --- (s59) Trades with players and purchases from vendors, followed live ---
     $tl = New-PantheonLiveState -Path 'none'
     Add-PantheonLiveLines -Live $tl -Lines @(
