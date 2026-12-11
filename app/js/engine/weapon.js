@@ -707,12 +707,13 @@
     // Vulpaphyla's claws in the game, 2026-11-30: Toxin 2,167.2 = 5.6 x 387, Radiation 232.2, Slash 193.5.
     if ((build.mods || []).some(s => s && s.mod && (s.mod.levelStats || []).some(l => (l.stats || []).some(t => /Converts all elemental damage from these claws to Toxin/i.test(String(t).replace(/<[^>]+>/g, '')))))) for (const e of elementOrder) if (PRIMARY.includes(e.type)) e.type = 'Toxin';
     const elements = combineElements(elementOrder);
-    // (s54) Tau from a mod with a physical mod on the same weapon: Bind, Marrow or Rend. An estimate until the Tau
-    // update's own notes are read (PantheonDamage.TAU_RULE): the Tau damage the mods add is counted as the new type,
-    // the weapon's own Tau stays Tau, and with several physical mods the one in the earliest slot decides.
+    // (s54) Tau from a mod with a physical mod on the same weapon: Bind, Marrow or Rend (PantheonDamage.TAU_RULE). From
+    // Update 45's notes: it needs both mods, and a weapon with no physical damage of its own (the Haalvu, a Grimoire)
+    // makes none. Still assumed (the notes are silent): the Tau damage the mods add is counted as the new type, the
+    // weapon's own Tau stays Tau, and with several physical mods the one in the earliest slot decides.
     let tauCombo = null;
     if (tauFromMods > 0 && elements.Tau > 0) {
-      const made = D.tauCombination(Object.keys(physicalSlot).sort((a, b) => physicalSlot[a] - physicalSlot[b]));
+      const made = D.tauCombination(Object.keys(physicalSlot).sort((a, b) => physicalSlot[a] - physicalSlot[b]), PHYSICAL.some((t, i) => (base[i] || 0) > 0));
       if (made && D.TAU_RULE.merge) {
         const moved = Math.min(elements.Tau, tauFromMods);
         elements[made.type] = (elements[made.type] || 0) + moved;
@@ -939,7 +940,7 @@
         .concat(melee ? ['stance combo damage on normal attacks', 'forced procs of heavy attacks and slams', 'slam damage types (Impact / Blast base), weaknesses and armour for slams'] : [])
         .concat(unknown.length ? ['mod lines Pantheon cannot read yet (listed)'] : [])
         .concat(unknownTypes.length ? ['a damage type the game added after this version of Pantheon (counted in the hit, with no weakness or status effect)'] : [])
-        .concat(tauCombo ? [tauCombo.type + ' (Tau with ' + tauCombo.from + '): how it combines is an estimate until the update\'s notes are read'] : [])
+        .concat(tauCombo ? [tauCombo.type + ' (Tau with ' + tauCombo.from + '): how much of the damage becomes ' + tauCombo.type + ' is an estimate (the Tau update\'s notes do not say)'] : [])
     };
   }
 

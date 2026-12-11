@@ -293,7 +293,7 @@ function damageTypeWords(type) {
   if (!DT) return '';
   if (DT.isUnknown(type)) return 'The game added this damage type after this version of Pantheon. It is counted in the hit. Its name, weaknesses and status effect are not known here yet.';
   const w = DT.STATUS_WORDS[type];
-  return w ? w.text + (w.estimate ? ' (As announced for the Tau update; not checked in the game.)' : '') : '';
+  return w ? w.text + (w.estimate ? ' (Estimate. ' + (w.missing || 'Not in the Tau update\'s notes.') + ')' : '') : '';
 }
 
 // A damage type's card: who it is strong and weak against and what its status effect does; then how it combines.
@@ -307,8 +307,8 @@ function damageTypeInfo(type, o) {
   // (s54) Tau's combinations: made by a Tau mod with a physical mod, as announced for the Tau update.
   const DT = typeof PantheonDamage !== 'undefined' ? PantheonDamage : null;
   const tauFrom = DT ? Object.keys(DT.TAU_COMBINE).find(p => DT.TAU_COMBINE[p] === type) : null;
-  if (tauFrom) first.push(infoHead('How it is made'), infoP('A Tau mod and ' + (tauFrom === 'Impact' ? 'an' : 'a') + ' ' + tauFrom + ' mod on the same weapon. The weapon\'s own ' + tauFrom + ' damage does not count.'),
-    el('div', { class: 'info-line dim' }, 'Estimate: written from the announcement of the Tau update, not checked in the game.'));
+  if (tauFrom) first.push(infoHead('How it is made'), infoP('A Tau mod and ' + (tauFrom === 'Impact' ? 'an' : 'a') + ' ' + tauFrom + ' mod on the same weapon. The weapon\'s own ' + tauFrom + ' damage does not count, and a weapon with no physical damage of its own (the Haalvu, a Grimoire) makes none.'),
+    el('div', { class: 'info-line dim' }, 'From the Tau update\'s notes.'));
   const made = !I.PRIMARY.includes(type) && combos.length;
   const second = combos.length ? [infoP(made ? 'Made by fitting both of these elements; the two mods that sit closest to the first slot combine first.' : 'Two different primary elements on a weapon combine into a new damage type, in slot order.'),
     infoHead('Combinations'), ...combos.map(c => el('div', { class: 'info-line' }, infoType(c[0]), ' + ', infoType(c[1]), ' = ', infoType(c[2])))] : null;

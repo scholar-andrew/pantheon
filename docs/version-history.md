@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.37
+- Bind, Marrow and Rend now follow the Tau update's own notes. Bind (pull within 5 m, 1 m more a stack) and Rend (20% Health orb and 5% Energy orb a stack) are exact, each up to 10 stacks. Marrow takes the notes' 15%, up to 8 stacks and 80% at most across all enemies; how much each stack adds is not in the notes, so it stays marked as an estimate and says so. A weapon with no physical damage of its own (the Haalvu, a Grimoire) now makes no combination, as the notes say. Still estimates, since the notes do not say: whether the Tau damage becomes the new type, which physical mod decides when several are fitted, and what happens to a weapon's own Tau damage.
+
 ## 0.1.36
 - Alerts over the game: when a teammate goes down, a boss or Black Rain comes, something you defend gets low, or a
   teammate is finding reactant faster, a short note shows near the top of the game for a few seconds. Clicks go

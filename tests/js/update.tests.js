@@ -2,7 +2,7 @@
 // damage type Pantheon has no name for, Tau mods, a new kind of weapon and of mod, a new place, faction and mission
 // type, reworded abilities) run through the engine, to see that nothing breaks, nothing is dropped without a word,
 // and that app/js/engine/update.js and app/js/engine/damage.js say what is new. Every item here is made up; the Tau
-// numbers follow what was announced for the update of 2026-12-09 and are estimates (PantheonDamage.TAU_RULE).
+// numbers follow Update 45's notes, and what the notes leave out stays an estimate (PantheonDamage.TAU_RULE).
 'use strict';
 
 (function (T) {
@@ -29,8 +29,23 @@
     const u = D.unknownSlots(pad([1, 2, 3], 20).concat([0, 7, 0]));
     return u.length === 1 && u[0].index === 21 && u[0].type === 'Unknown damage 22' && u[0].value === 7 && D.unknownSlots([1, 2, 3]).length === 0 && D.unknownSlots(null).length === 0;
   });
-  T('damage: Tau\'s combinations are in the named types, and each has plain words marked as an estimate', () =>
-    ['Bind', 'Marrow', 'Rend'].every(t => D.NAMED.includes(t) && D.isKnown(t) && D.STATUS_WORDS[t].estimate === true && D.STATUS_WORDS[t].text.length > 20) && D.TAU_RULE.estimate === true);
+  T('damage: Tau\'s combinations are in the named types, each with plain words', () =>
+    ['Bind', 'Marrow', 'Rend'].every(t => D.NAMED.includes(t) && D.isKnown(t) && D.STATUS_WORDS[t].text.length > 20));
+  // (s59) Update 45's notes (warframe.com/en/patch-notes/pc/45-0-0, read 2026-12-11): Bind 5 m +1 m a stack, 10 stacks;
+  // Marrow 15%, 8 stacks, 80% at most across all enemies; Rend 20% Health and 5% Energy orb a stack, 10 stacks.
+  T('damage (Tau notes): Bind and Rend are exact as the notes give them, with their stack limits', () =>
+    D.STATUS_WORDS.Bind.estimate === false && /5 m/.test(D.STATUS_WORDS.Bind.text) && /1 m more for each stack/.test(D.STATUS_WORDS.Bind.text) && /up to 10 stacks/.test(D.STATUS_WORDS.Bind.text) &&
+    D.STATUS_WORDS.Rend.estimate === false && /20%/.test(D.STATUS_WORDS.Rend.text) && /5%/.test(D.STATUS_WORDS.Rend.text) && /up to 10 stacks/.test(D.STATUS_WORDS.Rend.text) &&
+    !D.STATUS_WORDS.Bind.missing && !D.STATUS_WORDS.Rend.missing && D.STATUS_WORDS.Tau.estimate === false);
+  T('damage (Tau notes): Marrow takes the notes\' 15%, 8 stacks and 80% cap, and stays an estimate that says what is missing (each stack\'s growth)', () => {
+    const m = D.STATUS_WORDS.Marrow;
+    return m.estimate === true && /15%/.test(m.text) && /up to 8 stacks/.test(m.text) && /80% at most across all enemies/.test(m.text) && /each stack after the first/.test(m.missing);
+  });
+  T('damage (Tau notes): the combination rules from the notes and the ones still assumed are told apart', () =>
+    D.TAU_RULE.needsMods === true && D.TAU_RULE.needsBasePhysical === true && D.TAU_RULE.estimate === true &&
+    D.TAU_RULE.assumed.join() === 'merge,pick,innateTau' && /45-0-0/.test(D.TAU_RULE.source) && D.TAU_RULE.missing.length > 40);
+  T('damage (Tau notes): no combination on a weapon with no physical damage of its own', () =>
+    D.tauCombination(['Impact'], false) === null && D.tauCombination(['Impact'], true).type === 'Bind' && D.tauCombination(['Impact']).type === 'Bind');
   T('damage: the Tau combination follows the earliest physical mod', () => {
     const a = D.tauCombination(['Puncture', 'Slash']), b = D.tauCombination([]);
     return a.type === 'Marrow' && a.from === 'Puncture' && a.others.join() === 'Rend' && b === null;
@@ -102,6 +117,11 @@
     const r = W.computeWeapon(fit(own, [sensate, rupture]));
     return near(r.perType.Tau, 32) && near(r.perType.Bind, W.quantize(64 * 0.9, 64)) && r.tauCombo.type === 'Bind';
   });
+  T('Tau (notes): a weapon with no physical damage of its own (like the Haalvu or a Grimoire) makes no combination; its Tau stays Tau', () => {
+    const noPhys = gun({ damagePerShot: pad([0, 0, 0, 32], 20), totalDamage: 32 });
+    const r = W.computeWeapon(fit(noPhys, [sensate, rupture]));
+    return r.tauCombo === null && !r.perType.Bind && near(r.perType.Tau, W.quantize(32 * 0.9, 32)) && !r.notModelled.some(x => /Bind/.test(x));
+  });
   T('Tau: the elements still combine as before beside it (Heat + Cold = Blast)', () => {
     const r = W.computeWeapon(fit(gun(), [hellfire, sensate, cryo]));
     return near(r.perType.Blast, W.quantize(32 * 1.8, 32)) && near(r.perType.Tau, W.quantize(32 * 0.9, 32)) && !r.perType.Heat && !r.perType.Cold;
@@ -113,8 +133,9 @@
     const a = N.needsOf(it('On Bind Status Effect:\r\n+50% Damage for 9s')), b = N.needsOf(it('On Melee Tau Status:\r\n+50% Damage for 9s')), c = N.review(it('On Rend Status Effect:\r\n+50% Damage for 9s'));
     return a.length === 1 && a[0].element === 'Bind' && a[0].own === false && b[0].element === 'Tau' && b[0].own === true && c.understood === true && N.ELEMENTS.includes('Marrow') && N.ELEMENTS.includes('Heat');
   });
-  T('Tau card: the hover text has words for Tau\'s combinations and for an unnamed type', () =>
-    typeof damageTypeWords !== 'function' || (/pulled/.test(damageTypeWords('Bind')) && /not checked in the game/.test(damageTypeWords('Rend')) && /newer|added this damage type/.test(damageTypeWords('Unknown damage 21')) && damageTypeWords('Heat') === ''));
+  T('Tau card: the hover text has words for Tau\'s combinations (an estimate only where the Tau notes leave something out, saying what) and for an unnamed type', () =>
+    typeof damageTypeWords !== 'function' || (/pulled/.test(damageTypeWords('Bind')) && !/Estimate/.test(damageTypeWords('Bind')) && !/Estimate/.test(damageTypeWords('Rend')) &&
+      /Estimate\. .*each stack after the first/.test(damageTypeWords('Marrow')) && /newer|added this damage type/.test(damageTypeWords('Unknown damage 21')) && damageTypeWords('Heat') === ''));
 
   // ---------- The made-up update: two versions of the game files ----------
   const frame = (id, name, passive, abilities) => ({ uniqueName: id, name, productCategory: 'Suits', passiveDescription: passive, abilities: abilities.map(a => ({ abilityUniqueName: a[0], abilityName: a[1], description: a[2] })) });

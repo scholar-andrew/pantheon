@@ -4,10 +4,9 @@
 // What it refuses: to drop damage it has no name for. A slot of DE's damagePerShot list past the ones named here is
 // kept under the name "Unknown damage N" (slotType), counted in the total and shown as not understood yet.
 //
-// The Tau combinations (Bind, Marrow, Rend) are written from what was announced for the Tau update of 2026-12-09
-// (Devstream 199 and the Dev Workshop "Tau Damage Expansion", read second-hand from the WARFRAME Wiki's "Warframe: Tau"
-// page and two recaps on 2026-11-28; the Workshop itself could not be read). They are estimates until the update's
-// own notes are read: TAU_RULE says which parts are assumed.
+// The Tau combinations (Bind, Marrow, Rend) follow DE's notes for Update 45: Tau (warframe.com/en/patch-notes/pc/45-0-0,
+// "Tau Damage Expansion", read 2026-12-11). What the notes give is exact here; what they leave out is kept as an
+// estimate and says what is missing (TAU_RULE.assumed, STATUS_WORDS[...].missing).
 'use strict';
 
 (function (global) {
@@ -21,24 +20,32 @@
   const COMBINE = { 'Cold+Heat': 'Blast', 'Electricity+Heat': 'Radiation', 'Heat+Toxin': 'Gas', 'Cold+Electricity': 'Magnetic', 'Cold+Toxin': 'Viral', 'Electricity+Toxin': 'Corrosive' };
   const COMBINED_FROM = { Blast: ['Cold', 'Heat'], Radiation: ['Electricity', 'Heat'], Gas: ['Heat', 'Toxin'], Magnetic: ['Cold', 'Electricity'], Viral: ['Cold', 'Toxin'], Corrosive: ['Electricity', 'Toxin'] };
 
-  // A Tau mod with a physical mod on the same weapon (announced; see the note at the top).
+  // A Tau mod with a physical (IPS) mod on the same weapon (Update 45's notes: Bind = Tau + Impact, Marrow = Tau +
+  // Puncture, Rend = Tau + Slash).
   const TAU_COMBINE = { Impact: 'Bind', Puncture: 'Marrow', Slash: 'Rend' };
   const TAU_COMBINED = ['Bind', 'Marrow', 'Rend'];
-  // What is assumed about the combination, in one place, so the update's notes can correct it with one edit:
-  //   needsMods   both sides must be mods (announced: the weapon's own physical damage does not set it off)
-  //   merge       the Tau damage the mods add is counted as the new type (assumed, as two elements become one)
-  //   pick        with several physical mods fitted, the one in the earliest slot decides (assumed)
-  //   innateTau   a weapon's own Tau damage stays Tau (assumed)
-  const TAU_RULE = { needsMods: true, merge: true, pick: 'first slot', innateTau: 'stays Tau', estimate: true,
-    source: 'WARFRAME Wiki, "Warframe: Tau", read 2026-11-28 (the Dev Workshop itself was not read)' };
+  // The rules of the combination, in one place:
+  //   needsMods          from the notes: "You will need to equip both an IPS Mod and a Tau Damage Mod together"; a
+  //                      weapon's own physical damage does not set it off
+  //   needsBasePhysical  from the notes: "a weapon must have base physical damage to create the new damage types"
+  //                      (the Haalvu and the Grimoire have none)
+  //   merge              assumed: the Tau damage the mods add is counted as the new type, as two elements become one
+  //   pick               assumed: with several physical mods fitted, the one in the earliest slot decides
+  //   innateTau          assumed: a weapon's own Tau damage stays Tau
+  // The notes say nothing of the last three, so the damage a combination deals stays an estimate (estimate: true).
+  const TAU_RULE = { needsMods: true, needsBasePhysical: true, merge: true, pick: 'first slot', innateTau: 'stays Tau', estimate: true,
+    assumed: ['merge', 'pick', 'innateTau'],
+    missing: 'The Tau update\'s notes do not say whether the Tau damage becomes the new type, which physical mod decides when several are fitted, or what happens to a weapon\'s own Tau damage.',
+    source: 'Update 45: Tau notes (warframe.com/en/patch-notes/pc/45-0-0), read 2026-12-11' };
 
-  // What each status does, in plain words, for the types that deal no damage of their own. `estimate`: announced, not
-  // read from the game or from the update's notes.
+  // What each status does, in plain words, for the types that deal no damage of their own, as Update 45's notes give it.
+  // `estimate`: a part is not in the notes; `missing` says which.
   const STATUS_WORDS = {
     Tau: { text: 'Each stack makes other status effects 10% more likely on this enemy, up to 10 stacks.', estimate: false },
-    Bind: { text: 'When this enemy dies, enemies within 5 m are pulled to it (1 m more for each stack).', estimate: true },
-    Marrow: { text: '15% of the damage you take goes to this enemy instead (5% more for each stack, 80% at most).', estimate: true },
-    Rend: { text: 'This enemy has a 20% chance for each stack to drop a Health Orb and 5% to drop an Energy Orb, up to 10 stacks.', estimate: true }
+    Bind: { text: 'When this enemy dies, enemies within 5 m are pulled to it (1 m more for each stack, up to 10 stacks).', estimate: false },
+    Marrow: { text: '15% of the damage you take goes to this enemy instead, up to 8 stacks and 80% at most across all enemies. Each stack after the first adds 5% (the wiki\'s figure).', estimate: true,
+      missing: 'The Tau update\'s notes give 15%, 8 stacks and the 80% cap, but not how much each stack after the first adds.' },
+    Rend: { text: 'This enemy has a 20% chance for each stack to drop a Health Orb and 5% to drop an Energy Orb, up to 10 stacks.', estimate: false }
   };
 
   // Every type with a name a player sees, in the order lists show them.
@@ -57,9 +64,11 @@
     (damagePerShot || []).forEach((v, i) => { if (i >= SLOTS.length && Number(v)) out.push({ index: i, type: slotType(i), value: Number(v) }); });
     return out;
   }
-  // Tau with physical mods: fitted = the physical types the build's mods raise, earliest slot first.
+  // Tau with physical mods: fitted = the physical types the build's mods raise, earliest slot first; basePhysical =
+  // whether the weapon has physical damage of its own (false: none forms, by the notes; left out: not checked here).
   // Returns { type, from, others } or null when no combination forms.
-  function tauCombination(fitted) {
+  function tauCombination(fitted, basePhysical) {
+    if (basePhysical === false && TAU_RULE.needsBasePhysical) return null;
     const list = (fitted || []).filter(t => TAU_COMBINE[t]);
     if (!list.length) return null;
     return { type: TAU_COMBINE[list[0]], from: list[0], others: list.slice(1).map(t => TAU_COMBINE[t]) };
