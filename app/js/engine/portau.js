@@ -137,7 +137,15 @@
   function drawWorth(board, mine, theirs, keep) {
     const { left, total } = unseen(board, mine, theirs);
     if (!total) return 0;
-    const covered = (s) => (keep || []).some((c) => c !== JOKER && slotOf(c) === s);
+    // A Joker kept covers the best open slot the real cards don't (game 13: holding A and a Joker with A and 10
+    // open, two dead cards were to be traded for draws that could add nothing).
+    const cover = new Set((keep || []).filter((c) => c !== JOKER).map(slotOf));
+    for (let j = jokers(keep || []); j > 0; j--) {
+      let top = -1, tp = -1;
+      for (let s = 0; s < 13; s++) { const p = points(board, s); if (p !== null && !filled(board, s) && !cover.has(s) && p > tp) { tp = p; top = s; } }
+      if (top >= 0) cover.add(top);
+    }
+    const covered = (s) => cover.has(s);
     let best = 0;
     for (let s = 0; s < 13; s++) { const p = points(board, s); if (p !== null && p > best && !covered(s)) best = p; }
     let sum = 0;

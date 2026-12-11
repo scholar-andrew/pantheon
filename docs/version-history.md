@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.49
+- Portau: Heimdall reads more cards right (a 5 was often read as a 3, a K as a J), and counts a Joker in your hand as filling a slot, so it no longer trades cards that couldn't help.
+
 ## 0.1.48
 - Portau: Heimdall tells the House's red Jacks from Jokers and reads more cards right, and trades a card only when a new one could fill a slot your hand can't.
 

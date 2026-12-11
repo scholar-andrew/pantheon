@@ -109,4 +109,11 @@
     return r.play && r.play.card === '7' && !r.trades.some((t) => t.card === '6');
   });
 
+  T('portau: a Joker kept (here one taken back) covers an open slot too, so dead cards are kept', () => {
+    // A and 10 are open; the 8 takes back the Joker on 8, and the A and that Joker cover both slots.
+    const b = board({ 2: 'card', 3: 'card', 4: 'card', 5: 'card', 6: 'card', 7: 'card', 8: 'joker', 9: 'card', J: 'card', Q: 'card', K: 'card' });
+    const r = P.advise({ board: b, mine: ['A', '5', '3', '8'], theirs: ['5', '9', 'K', 'K'], myTurn: true, locked: ['8'], score: 22, theirScore: 20 });
+    return r.play && r.play.card === '8' && r.play.capture && r.trades.length === 0;
+  });
+
 })(window.PantheonTest);
