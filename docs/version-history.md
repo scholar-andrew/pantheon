@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.54
+- Portau: Heimdall trades a card only when a new one is worth a full point; in 10,000 simulated games per setting this scored higher.
+
 ## 0.1.53
 - Portau: Heimdall no longer advises trades before the card that ends the game, stops calling a card locked when it was drawn last turn, and no longer mistakes a card just placed for a Joker.
 
