@@ -2,7 +2,7 @@
 # Follows EE.log (read-only) with the live module and keeps pictures of the Warframe window, only while it is the
 # window in front (as the trainer does; nothing is clicked, typed, hooked or read from the game):
 #   - every EverySeconds during a mission (the HUD's objective panel);
-#   - a burst at 1 a second when a mission starts, and every 2 seconds for a minute when it ends (the results screens);
+#   - a burst at 1 a second when a mission starts, and every second for 3 minutes when it ends (the results screens, while the owner hovers them);
 #   - a burst at each event the log flags (boss, Black Rain, a down, a migration) and at each new screen;
 #   - once a second while a boss is coming or alive (to calibrate the boss bar);
 #   - a short burst at each objective log line of a shape not seen before (the modes the parser cannot read yet),
@@ -109,7 +109,7 @@ while ((Get-NowMs) -lt $endAt -and -not (Test-Path (Join-Path $Out 'stop.txt')))
         $lastEventId = $e.id
         Write-Line 'events.jsonl' $e
         if ($e.text -like 'Mission started*') { Start-Burst $now 20 1000 $e.text }
-        elseif ($e.text -eq 'Mission over' -or $e.kind -eq 'result') { Start-Burst $now 60 2000 $e.text; $lastCopy = 0 }
+        elseif ($e.text -eq 'Mission over' -or $e.kind -eq 'result') { Start-Burst $now 180 1000 $e.text; $lastCopy = 0 }   # (s59) 3 minutes at 1 a second: the owner hovers the results screen's loadout and kills
         elseif ($e.notify) { Start-Burst $now 12 1000 $e.text }
         elseif ($e.kind -eq 'objective') { Start-Burst $now 4 1000 $e.text }
     }
