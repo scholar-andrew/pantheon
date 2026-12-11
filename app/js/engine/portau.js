@@ -234,7 +234,9 @@
     // Trades: dead cards (their slot holds a real card), and a second copy of the card about to be played, while a
     // new card is worth more than the point it costs. A card drawn earlier this turn cannot be traded.
     const after = best ? apply(board, mine, best) : { board, hand: mine };
-    const worth = drawWorth(after.board, mine, theirs, after.hand);
+    // A play that fills the board ends the game: a new card is worth nothing then (a Tenno game of 2026-12-11: three
+    // dead cards traded before the last card went down).
+    const worth = full(after.board) ? 0 : drawWorth(after.board, mine, theirs, after.hand);
     const usable = locked.slice();
     const dead = [];
     for (const c of mine) {

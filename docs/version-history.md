@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.53
+- Portau: Heimdall no longer advises trades before the card that ends the game, stops calling a card locked when it was drawn last turn, and no longer mistakes a card just placed for a Joker.
+
 ## 0.1.52
 - Portau: Heimdall reads more cards right (an 8 was often read as a 6, a 4 as a Q).
 

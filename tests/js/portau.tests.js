@@ -96,6 +96,11 @@
     return a.play.card === 'JK' && a.play.slot === 7;
   });
 
+  T('portau: no trades before the card that fills the board (the game ends with it)', () => {
+    const a = P.advise({ board: board({ A: 'card', 2: 'card', 3: 'card', 4: 'card', 5: 'card', 6: 'joker', 7: 'card', 8: 'card', 9: 'card', 10: 'joker', J: 'card', Q: 'card' }),
+      mine: ['A', 'JK', '9', '7'], theirs: ['2', '3', 'Q', 'K'], myTurn: true, score: 30, theirScore: 19 });
+    return a.play.slot === 12 && a.trades.length === 0;
+  });
   T('portau: on an open board a Joker is kept for a midpoint, not spent for 2', () => {
     const a = P.advise({ board: board({ A: 'card' }), mine: ['JK', 'JK', '5', '7'], theirs: ['JK', '9', 'A', '2'], myTurn: true });
     return a.play.card !== 'JK';

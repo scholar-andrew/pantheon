@@ -45,7 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Overlay.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.52'
+$script:PantheonVersion = '0.1.53'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -678,7 +678,7 @@ function Update-PantheonPortauAdvice {
     $key = ($r.Board -join ',') + '|' + ($mine -join ',') + '|' + ($theirs -join ',')
     $steady = $key -eq $g.lastKey
     $g.lastKey = $key
-    if (-not $g.ContainsKey('slots')) { $g.slots = @(0..12 | ForEach-Object { @{ state = ''; joker = 0; real = 0; new = $false; taken = $false } }); $g.placed = 0 }
+    if (-not $g.ContainsKey('slots')) { $g.slots = @(0..12 | ForEach-Object { @{ state = ''; joker = 0; real = 0; new = $false; taken = $false; jokerAt = [long]0 } }); $g.placed = 0 }
     if ($steady) {
         if ($g.start -lt 0) {
             # The first card: the one filled slot no placement in the log accounts for.
@@ -691,9 +691,10 @@ function Update-PantheonPortauAdvice {
         $filled = 0
         for ($i = 0; $i -lt 13; $i++) {
             $sl = $g.slots[$i]; $now = $r.Board[$i]
-            if ($now -eq 'joker') { $sl.joker++; $sl.real = 0 } elseif ($now -eq 'card') { $sl.real++; $sl.joker = 0 } else { $sl.joker = 0; $sl.real = 0 }
+            if ($now -eq 'joker') { if (-not $sl.joker) { $sl.jokerAt = $NowMs }; $sl.joker++; $sl.real = 0 } elseif ($now -eq 'card') { $sl.real++; $sl.joker = 0 } else { $sl.joker = 0; $sl.real = 0 }
             if ($sl.state -eq '' -and $now -ne '') { $sl.state = 'card'; $sl.new = $true }
-            if ($sl.state -eq 'card' -and $sl.new -and $sl.joker -ge 3) { $sl.state = 'joker' }
+            # A card just placed glows, and for a moment its face reads as a Joker's: the reads must span two seconds.
+            if ($sl.state -eq 'card' -and $sl.new -and $sl.joker -ge 3 -and $NowMs - [long]$sl.jokerAt -ge 2000) { $sl.state = 'joker' }
             if ($sl.state -eq 'card' -and $sl.real -ge 3) { $sl.new = $false }
             if ($sl.state -eq 'joker' -and $sl.real -ge 3) { $sl.state = 'card'; $sl.new = $false; $sl.taken = $true; $g.placed++ }
             if ($sl.state -ne '') { $filled++ }
@@ -711,7 +712,9 @@ function Update-PantheonPortauAdvice {
         $g.wasMyTurn = $myTurn
     }
     $locked = @()
-    if ($myTurn -and $g.turnHand) {
+    # Only after a trade this turn (the log counts them): a card misread when the turn began looked new later and was
+    # called locked (a Tenno game of 2026-12-11: the J drawn after the last play, which the game then let be traded).
+    if ($myTurn -and $g.turnHand -and [int]$g.turnTrades -gt 0) {
         $was = [System.Collections.ArrayList]@($g.turnHand)
         foreach ($c in $g.mine) { $i = $was.IndexOf($c); if ($i -ge 0) { $was.RemoveAt($i) } elseif ($c -ne '?') { $locked += $c } }
     }
