@@ -164,7 +164,9 @@
     for (const r of RANKS) {
       const s = slotOf(r);
       if (covered(s)) continue;
-      if (board[s] === 'joker') sum += left[r] * JOKER_WORTH;
+      // A Joker taken back is worth no more than the best open slot it could still go on (a House game of 2026-12-11:
+      // with only K open and a K in hand, a 3 was to be traded for a draw that could take back a Joker with nowhere to go).
+      if (board[s] === 'joker') sum += left[r] * Math.min(JOKER_WORTH, best);
       else if (!filled(board, s)) sum += left[r] * points(board, s);
     }
     sum += left[JOKER] * best;

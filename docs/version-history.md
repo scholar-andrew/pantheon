@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.55
+- Portau: Heimdall no longer trades for a card that would only take back a Joker with nowhere left to go.
+
 ## 0.1.54
 - Portau: Heimdall trades a card only when a new one is worth a full point; in 10,000 simulated games per setting this scored higher.
 
