@@ -511,7 +511,7 @@ function Add-PantheonLivePortauLine {
     if ($Text -match '^Message: (In|Out): SETTINGS$') {
         $Live.portau = @{ on = $true; startedAt = $At; endedAt = [long]0; first = $null; start = -1; moves = (New-Object System.Collections.ArrayList)
             trades = @{ me = 0; them = 0 }; turnTrades = 0; passes = 0; hover = @{ In = $null; Out = $null }; outcome = $null; mine = @(); theirs = @(); seenAt = [long]0; advice = @(); turnHand = $null; lastKey = $null; adviceFor = $null
-            placed = 0; screenFilled = 0; wasMyTurn = $false; screenBoard = $null; screenTurn = $null }
+            placed = 0; screenFilled = 0; wasMyTurn = $false; screenBoard = $null; screenTurn = $null; landingAt = [long]0; panelScore = $null }
         return
     }
     if (-not $g -or -not $g.on) { return }

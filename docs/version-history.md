@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.59
+- Portau: while a card is going down, Heimdall waits for the table instead of showing advice for the turn just played (for a few seconds after each play it advised trading the card just placed).
+
 ## 0.1.58
 - Portau: once your lead is safe (your opponent can't catch up even scoring every open slot at its best), Heimdall advises no more trades, and with no card to place it advises the free 'Trade all & end turn'. In 40,000 simulated games against the House it won 0.7% more often and lost no game it won before.
 

@@ -4520,6 +4520,33 @@ info={
     [System.IO.File]::WriteAllText((Join-Path $watchRaw 'ExportRegions.json'), '{"ExportRegions":[{"uniqueName":"SolNode97","name":"Test Node","systemName":"Earth"}]}', $u8)
     Import-Module (Join-Path $repoRoot 'helper\Pantheon.Helper.psm1') -Force   # this scope's own copy, for the round
     Import-Module (Join-Path $repoRoot 'helper\Pantheon.Watch.psm1')   # the helper's -Force import reloaded it: bring it back into this scope (no -Force)
+    Test-Check 'Portau: while a card is going down (on the screen, not yet steady or in the log) the advice waits, then follows the new turn' {
+        # A made-up table read from made-up frames: the start card 9 (K on K advised), then this side's 6 landing while the hand still shows it.
+        $helperMod = Get-Module Pantheon.Helper
+        & $helperMod {
+            param($AppRoot)
+            $Live = New-PantheonLiveState -Path 'none'
+            Add-PantheonLiveLines -Live $Live -Lines @('10.000 Script [Info]: TauBetting.lua: Message: Out: SETTINGS', '10.002 Script [Info]: TauPoker.lua: TauPoker: your turn is first')
+            $script:ptSaved = @(${function:Read-PantheonPortau}, ${function:Show-PantheonPortauPanel})
+            $script:ptFrame = $null; $script:ptShown = @()
+            ${function:script:Read-PantheonPortau} = { param($Bitmap) $script:ptFrame }
+            ${function:script:Show-PantheonPortauPanel} = { param($State, $Lines, $Window) $script:ptShown += , @($Lines) }
+            $script:ptState = @{ Live = $Live; Settings = @{ AppRoot = $AppRoot } }
+            $script:ptRead = {
+                param([int[]]$Filled, [string[]]$Mine)
+                $script:ptFrame = [pscustomobject]@{ Board = @(0..12 | ForEach-Object { if ($Filled -contains $_) { 'card' } else { '' } })
+                    Mine = @($Mine | ForEach-Object { [pscustomobject]@{ Rank = $_ } }); Theirs = @('4', '5', 'J', 'A' | ForEach-Object { [pscustomobject]@{ Rank = $_ } }) }
+            }
+        } $appRoot
+        $step = { param($ms, [int[]]$filled, [string[]]$mine) & $helperMod { param($ms, $f, $m) & $script:ptRead $f $m; Update-PantheonPortauAdvice -State $script:ptState -Bitmap $null -NowMs $ms -Window ([IntPtr]::Zero); ($script:ptShown[-1] -join ' / ') } $ms $filled $mine }
+        $before = & $step 1000 @(8) @('6', '2', 'Q', 'K'); $before = & $step 1500 @(8) @('6', '2', 'Q', 'K')
+        $landing = & $step 2000 @(5, 8) @('6', '2', 'Q', 'K')
+        $settled = & $step 2500 @(5, 8) @('6', '2', 'Q', 'K')
+        & $helperMod { ${function:script:Read-PantheonPortau} = $script:ptSaved[0]; ${function:script:Show-PantheonPortauPanel} = $script:ptSaved[1] }
+        $ok = $before -match '/ Play K on K' -and $landing -match 'going down' -and $landing -notmatch 'Play|Trade' -and $settled -match 'Your opponent to play'
+        if (-not $ok) { throw "before=$before landing=$landing settled=$settled" }
+        $ok
+    }
     $watchSettings = Get-PantheonSettings
     $watchOut = Get-PantheonWatchPath -Settings $watchSettings
     Test-Check 'R143: the watch list is worked out from the stored files: what the goals need, node names, when and from what' {

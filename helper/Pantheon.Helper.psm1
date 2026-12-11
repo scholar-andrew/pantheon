@@ -45,7 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Overlay.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.58'
+$script:PantheonVersion = '0.1.59'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -703,6 +703,17 @@ function Update-PantheonPortauAdvice {
         $g.mine = $mine; $g.theirs = $theirs; $g.seenAt = $NowMs
     }
     $st = Get-PantheonPortauState -Game $g
+    # A card going down: the frame shows a slot filled that neither a steady reading nor the log knows yet. The turn and
+    # the hands are from steady readings, which wait for the draw that follows to finish, so for a few seconds they are
+    # from before the play: the advice then was for a turn already over ('trade the J' with the J just played, the
+    # owner's game of 2026-12-11). Wait for the table instead, at most 6 seconds (a reading that never steadies).
+    $landing = @(0..12 | Where-Object { $r.Board[$_] -and -not $g.slots[$_].state -and -not $st.board[$_] }).Count -gt 0
+    if ($landing) { if (-not $g.landingAt) { $g.landingAt = $NowMs } } else { $g.landingAt = 0 }
+    if ($landing -and $NowMs - [long]$g.landingAt -lt 6000) {
+        $score = $(if ($g.panelScore) { $g.panelScore } else { '' })
+        Show-PantheonPortauPanel -State $State -Lines @("Portau  $score", 'A card is going down: waiting for the table...') -Window $Window
+        return
+    }
     # Whose turn: who started (the log names it at once, with the game's settings), then one turn per placement seen
     # and one per 'Trade all & end turn' (the log's DISCARD_CARD).
     $turns = [Math]::Max(0, [int]$g.screenFilled - 1) + [int]$g.placed + [int]$g.passes
@@ -744,6 +755,7 @@ function Update-PantheonPortauAdvice {
     }
     # The score from the log, once the log has caught up with the table.
     $score = $(if (@($g.moves).Count + [int]$g.passes -ge $turns) { "$($st.me) - $($st.them)" } else { '(score catching up)' })
+    $g.panelScore = $score
     $lines = @("Portau  $score") + @($g.advice)
     if (-not @($g.mine).Count) { $lines = @("Portau  $score", 'Reading the table...') }
     Show-PantheonPortauPanel -State $State -Lines $lines -Window $Window
