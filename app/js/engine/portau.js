@@ -197,6 +197,37 @@
 
   function count(hand, card) { let n = 0; for (const c of hand) if (c === card) n++; return n; }
 
+  // What kind of play the advice is, from the board (the owner's wish of 2026-12-11: say whether a play is for
+  // points now, to keep the other side's points down, or to set up a bigger play later). { kind, line }, kind one of
+  // 'offensive' (the most points this turn), 'defensive' (fewer points now, but it takes or keeps the other side off
+  // a slot it could score on), 'setup' (fewer points now, for a better play later).
+  function style(board, mine, theirs, play) {
+    const list = plays(board, mine).filter((p) => !p.capture);
+    const top = list.reduce((m, p) => Math.max(m, p.points), 0);
+    const theyCan = (s) => canFill(theirs, s, board) && points(board, s) >= 4;
+    if (play.capture) {
+      // Their card of that rank would take the Joker back first; otherwise the Joker is kept for a bigger play.
+      if (theirs.indexOf(RANKS[play.slot]) >= 0) return { kind: 'defensive', line: 'Defensive: it takes the Joker back before ' + THEM + ' can.' };
+      return { kind: 'setup', line: 'Setup: 0 now, but the Joker can take a bigger slot later.' };
+    }
+    // A Joker on a slot whose card the other side holds does not keep it off: that card takes the Joker back.
+    const blocks = theyCan(play.slot) && !(play.card === JOKER && theirs.indexOf(RANKS[play.slot]) >= 0);
+    if (play.points >= top) {
+      return { kind: 'offensive', line: 'Offensive: the most points this turn' + (blocks ? ', and it keeps ' + THEM + ' off that slot.' : '.') };
+    }
+    if (blocks) return { kind: 'defensive', line: 'Defensive: ' + THEM + ' could score ' + points(board, play.slot) + ' on ' + RANKS[play.slot] + ' next turn; this takes it first.' };
+    // A bigger play now with a real card that would open a 7 the other side can fill. (A bigger Joker play passed up is
+    // the Joker kept, below.)
+    const after = apply(board, mine, play);
+    const risky = list.filter((p) => p.card !== JOKER && p.points > play.points && opens(board, p).some((s) => canFill(theirs, s, apply(board, mine, p).board)));
+    if (risky.length) return { kind: 'defensive', line: 'Defensive: ' + name(risky[0].card) + ' on ' + RANKS[risky[0].slot] + ' scores more but opens a 7 for ' + THEM + '.' };
+    const sets = opens(board, play).filter((s) => !canFill(theirs, s, after.board) && canFill(after.hand, s, after.board));
+    if (sets.length) return { kind: 'setup', line: 'Setup: it opens a 7 on ' + RANKS[sets[0]] + ' that only you can fill.' };
+    if (play.card !== JOKER && jokers(mine)) return { kind: 'setup', line: 'Setup: the Joker is kept for a bigger slot later.' };
+    const kept = list.filter((p) => p.points > play.points && !canFill(theirs, p.slot, board)).map((p) => name(p.card));
+    return { kind: 'setup', line: 'Setup: ' + (kept.length ? kept.filter((v, i, a) => a.indexOf(v) === i).join(', ') + ' can wait (only you can fill ' + (kept.length > 1 ? 'those' : 'it') + '); this is ' : 'this is ') + 'the better play over the next turns.' };
+  }
+
   // The advice for one moment of a game. state: { board: 13 x null|'card'|'joker', mine: [...], theirs: [...],
   // myTurn, locked: [cards drawn earlier this turn, which cannot be traded], score, theirScore: points when known }.
   // A trade costs a point and the game refuses one at 0 points, so a known score caps the trades. Unknown cards ('?')
@@ -270,6 +301,8 @@
     if (best.capture) line += 'takes back the Joker there (0 now, a Joker for later).';
     else line += '+' + best.points + ' (' + why(board, best.slot) + ').';
     out.lines.push(line);
+    out.style = style(board, mine, theirs, best);
+    out.lines.push(out.style.line);
     if (!best.capture) {
       const opened = opens(board, best);
       const after = apply(board, mine, best);

@@ -134,4 +134,24 @@
     return r.play && r.play.card === '8' && r.play.capture && r.trades.length === 0;
   });
 
+  T('portau: the advice says whether a play is offensive, defensive or setup, in a line after the play', () => {
+    // Offensive: the 7 is the most this turn, and the other side's 6 could have taken it.
+    const o = P.advise({ board: board({ 3: 'card', 9: 'card' }), mine: ['6', '2', 'Q', 'K'], theirs: ['6', '5', 'J', 'A'], myTurn: true });
+    // Defensive: 6 on 6 (+4) would open 5 for 7, which the other side's Joker fills; J on J is +2 and opens nothing.
+    const d = P.advise({ board: board({ 3: 'card', 4: 'card', 7: 'card', 10: 'card' }), mine: ['JK', '6', 'JK', 'J'], theirs: ['8', 'A', '3', 'JK'], myTurn: true });
+    // Setup: A on A (+2) opens 2 for 7, and only this hand holds a 2.
+    const s = P.advise({ board: board({ 3: 'card', 7: 'card', 9: 'card' }), mine: ['2', '6', '10', 'A'], theirs: ['7', 'Q', '8', '4'], myTurn: true });
+    const at = (a) => a.lines.indexOf(a.style.line) === a.lines.findIndex((l) => /^(Then p|P)lay /.test(l)) + 1;
+    return o.style.kind === 'offensive' && /keeps your opponent off/.test(o.style.line) && at(o)
+      && d.play.card === 'J' && d.style.kind === 'defensive' && /opens a 7/.test(d.style.line) && at(d)
+      && s.play.card === 'A' && s.style.kind === 'setup' && /7 on 2 that only you/.test(s.style.line) && at(s);
+  });
+
+  T('portau: taking a Joker back is setup, or defensive when the other side holds the card that would take it', () => {
+    const b = board({ A: 'joker', 3: 'card', 5: 'card', 7: 'card', 9: 'card', 10: 'card', K: 'card' });
+    const set = P.advise({ board: b, mine: ['3', 'A', '10', 'A'], theirs: ['8', '6', '5', '9'], myTurn: true });
+    const def = P.advise({ board: b, mine: ['3', 'A', '10', 'A'], theirs: ['8', 'A', '5', '9'], myTurn: true });
+    return set.play.capture && set.style.kind === 'setup' && def.play.capture && def.style.kind === 'defensive';
+  });
+
 })(window.PantheonTest);

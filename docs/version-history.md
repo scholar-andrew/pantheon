@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.57
+- Portau: Heimdall says what kind of play it advises: offensive (the most points this turn), defensive (keeps your opponent off a slot it could score on) or setup (fewer points now for a better play later), and why.
+
 ## 0.1.56
 - Portau: after 'Trade all & end turn', Heimdall keeps counting turns right (it read the next turns and hands wrong).
 
