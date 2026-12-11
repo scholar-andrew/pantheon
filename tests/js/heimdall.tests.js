@@ -24,6 +24,17 @@
       c.lines.join('|') === 'Bounty: Kill Eximus (easy), done|Casino node B: complete (12 steps this mission)|Casino node E: 1 step reached|Junkyard node D: complete' &&
       open.value === 'In progress' && open.lines[0] === 'Bounty: Kill Black Rain Enemies (hard), not done yet';
   });
+  T('Heimdall (s59): each challenge\'s count from the account file, with when it was read; none where the file has none', () => {
+    const at = new Date(2026, 11, 11, 2, 34, 4).getTime();
+    const a = { kind: 'mission', job: { key: 'TauKillEximusEasyChallenge', name: 'Kill Eximus (easy)', doneAt: 5 },
+      challenges: [{ key: 'CasinoNodeBChallenge', name: 'Casino node B', steps: 12, doneAt: 9 }, { key: 'DocksNodeCChallenge', name: 'Docks node C', steps: 2, doneAt: 0 }] };
+    const c = heimdallChallengeLines(a, { counts: { CasinoNodeBChallenge: 1350, DocksNodeCChallenge: 25 }, at });
+    const when = ' at the account read of ' + heimdallClock(at);
+    const plain = heimdallChallengeLines(a, { counts: { DocksNodeCChallenge: 25 }, at: null });
+    return c.lines[0] === 'Bounty: Kill Eximus (easy), done' && c.lines[1] === 'Casino node B: complete (12 steps this mission) · ' + (1350).toLocaleString() + ' in all' + when &&
+      c.lines[2] === 'Docks node C: 2 steps reached · 25 in all' + when && plain.lines[1] === 'Casino node B: complete (12 steps this mission)' &&
+      plain.lines[2] === 'Docks node C: 2 steps reached · 25 in all at the last account read' && heimdallChallengeLines(a).lines[2] === 'Docks node C: 2 steps reached';
+  });
   T('Heimdall (s59): an attacker\'s weapon in words; an enemy\'s body (…Suit, …PowerSuit) is no weapon and gives none', () =>
     heimdallWeapon('TscSoldatoQuadPistols') === 'Soldato Quad Pistols' && heimdallWeapon('EsoptrolystDashTrigger') === 'Esoptrolyst Dash Trigger' &&
     heimdallWeapon('TscEsoptrolystSuitC') === '' && heimdallWeapon('TscVulchieUnclePowerSuit') === '' && heimdallWeapon('') === '' && heimdallWeapon(null) === '');

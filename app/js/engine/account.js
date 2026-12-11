@@ -781,6 +781,7 @@
       vehicles: vehicles(inv),
       parazon: parazon(inv, names),
       nightwave: nightwave(inv),
+      challenges: challengeTotals(inv),
       kairos: kairosFacts(inv),
       boosters: boosters(inv),
       // (s58, plan 39 C and D) the Codex's adversaries, Lugh's progress lines, the beasts' genetics, the Railjack crew,
@@ -917,6 +918,14 @@
     for (const p of (inv && inv.ChallengeProgress) || []) if (p && /^Season/.test(String(p.Name || ''))) progress[p.Name] = Number(p.Progress) || 0;
     const standing = ((inv && inv.Affiliations) || []).filter(a => a && nightwaveSeason(a.Tag)).map(a => ({ tag: a.Tag, season: nightwaveSeason(a.Tag), rank: orNull(a.Title), standing: Number(a.Standing) || 0 }));
     return { history, progress, standing };
+  }
+  // (s59) Each challenge's count so far (ChallengeProgress), by the short name the game's log also uses
+  // ("CasinoNodeBChallenge" for a Fornax node's, "Season..." for Nightwave's): Heimdall shows it beside the steps the
+  // log tells in a mission. The file has no targets.
+  function challengeTotals(inv) {
+    const out = {};
+    for (const p of (inv && inv.ChallengeProgress) || []) if (p && p.Name) out[String(p.Name)] = Number(p.Progress) || 0;
+    return out;
   }
   // What the inventory shows done for the Kairos checklist (plan 21, s39). Field names and shapes were read on the
   // owner's real inventory on 2026-11-25. Only small facts are kept: ids of this week's Sortie and Archon Hunt

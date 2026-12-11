@@ -192,6 +192,12 @@
       A2.actName('SeasonWeeklyPermanentKillEximus16', names) === 'Eximus Eliminator' && A2.actName('SeasonDailyCodexScan', names) === 'Codex Scan' &&
       A2.actName('SeasonWeeklyHardCompleteSortie', null) === 'Complete Sortie' && line.label === 'Nightwave act done: Eximus Eliminator' && line.kind === 'nwact';
   });
+  T('account (s59): every challenge\'s count so far is kept by its short name (Fornax node, Nightwave and other), for Heimdall', () => {
+    const c = window.PantheonAccount.buildAccount({ ChallengeProgress: [{ Name: 'CasinoNodeBChallenge', Progress: 350 }, { Name: 'SeasonWeeklyHardHighGround', Progress: 4 },
+      { Name: 'BladeMastery1', Progress: '5' }, { Progress: 3 }, null] }, []).challenges;
+    return Object.keys(c).length === 3 && c.CasinoNodeBChallenge === 350 && c.SeasonWeeklyHardHighGround === 4 && c.BladeMastery1 === 5 &&
+      Object.keys(window.PantheonAccount.buildAccount({}, []).challenges).length === 0;
+  });
   T('account: a modular weapon goes by its main part (a Kitgun by its chamber, a Zaw by its strike, an Amp by its prism) and lists its parts; other items have none (s48)', () => {
     const A2 = window.PantheonAccount;
     const cat = [['/L/Kit/Barrel/Catch', 'Catchmoon'], ['/L/Kit/Handle/Haymaker', 'Haymaker'], ['/L/Kit/Clip/Splat', 'Splat'], ['/L/Zaw/Tip/TipOne', 'Balla'], ['/L/Zaw/Handle/H1', 'Peye'],

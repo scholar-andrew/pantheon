@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.41
+- Heimdall's Challenges card adds each challenge's count so far from your account file ('Casino node B: complete (12 steps this mission) · 350 in all at the account read of 21:10'), with when the file was read, since the count can be from before the mission. The file has no targets, so none are shown.
+
 ## 0.1.40
 - Heimdall follows your challenges as the game shows them: each step of a Fornax node challenge or a Nightwave challenge as its pop-up comes up ('Casino node B'), each one finished, and a bounty's own challenge ('Kill Eximus (easy)') and when it is done. A Challenges card sums them up for the mission, and the timeline lists each step. The game's log gives no counts or targets, so none are shown. A mission the log names only by its node now shows its place in words.
 

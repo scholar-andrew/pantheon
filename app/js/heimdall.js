@@ -79,12 +79,15 @@ function heimdallWeapon(w) {
 }
 // (s59) The challenges of a mission as the log tells them: each step the game's pop-up showed (Fornax node challenges,
 // Nightwave), each one finished, and a bounty's own challenge. The log gives no counts or targets, so none are shown.
-function heimdallChallengeLines(a) {
-  const list = a.challenges || [], lines = [];
-  if (a.job) lines.push('Bounty: ' + a.job.name + (a.job.doneAt ? ', done' : ', not done yet'));
+// totals (optional): { counts: { CasinoNodeBChallenge: 350, ... }, at: ms } from the account file, whose count is as of
+// its last read (it may be before this mission), told as such.
+function heimdallChallengeLines(a, totals) {
+  const list = a.challenges || [], lines = [], counts = (totals && totals.counts) || {};
+  const total = key => (key && Object.prototype.hasOwnProperty.call(counts, key) ? ' · ' + Number(counts[key]).toLocaleString() + ' in all' + (totals.at ? ' at the account read of ' + heimdallClock(totals.at) : ' at the last account read') : '');
+  if (a.job) lines.push('Bounty: ' + a.job.name + (a.job.doneAt ? ', done' : ', not done yet') + total(a.job.key));
   for (const c of list) {
     const steps = c.steps ? c.steps + (c.steps === 1 ? ' step' : ' steps') : '';
-    lines.push(c.name + ': ' + (c.doneAt ? 'complete' + (steps ? ' (' + steps + ' this mission)' : '') : steps + ' reached'));
+    lines.push(c.name + ': ' + (c.doneAt ? 'complete' + (steps ? ' (' + steps + ' this mission)' : '') : steps + ' reached') + total(c.key));
   }
   const done = list.filter(c => c.doneAt).length + (a.job && a.job.doneAt ? 1 : 0), steps = list.reduce((n, c) => n + (c.steps || 0), 0);
   const value = [done ? done + ' complete' : '', steps ? steps + (steps === 1 ? ' step' : ' steps') + ' reached' : ''].filter(Boolean).join(' · ') || 'In progress';
@@ -92,7 +95,14 @@ function heimdallChallengeLines(a) {
 }
 function heimdallChallengeCard(a) {
   if (a.kind !== 'mission' || (!(a.challenges || []).length && !a.job)) return null;
-  const c = heimdallChallengeLines(a);
+  let totals = null;
+  try {
+    if (typeof account !== 'undefined' && account && account.challenges) {
+      const meta = typeof currentAccountMeta === 'function' ? currentAccountMeta() : null;
+      totals = { counts: account.challenges, at: meta && meta.importedAt ? Number(meta.importedAt) || Date.parse(meta.importedAt) || null : null };
+    }
+  } catch (e) { totals = null; }
+  const c = heimdallChallengeLines(a, totals);
   return heimdallCard('Challenges', c.value, ...c.lines);
 }
 function heimdallActivityCards(a, now, live) {
