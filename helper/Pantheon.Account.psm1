@@ -48,6 +48,7 @@ $script:KeptFields = @(
     'DailyAffiliation', 'DailyAffiliationPvp', 'DailyAffiliationLibrary', 'DailyAffiliationCetus', 'DailyAffiliationQuills',
     'DailyAffiliationSolaris', 'DailyAffiliationVentkids', 'DailyAffiliationVox', 'DailyAffiliationEntrati',
     'DailyAffiliationNecraloid', 'DailyAffiliationZariman', 'DailyAffiliationKahl', 'DailyAffiliationCavia', 'DailyAffiliationHex',
+    'DailyAffiliationTaufornax', 'DailyAffiliationGlaive',   # (s59) Tau's Fornax Alliance and Cleaving Glaive, seen in AlecaFrame's copy 2026-12-10
     'LibraryAvailableDailyTaskInfo', 'EntratiLabConquestUnlocked', 'EchoesHexConquestUnlocked',
     # (s58, plan 39 B) Trades left today (Seshat, Ebisu), the pledged syndicate (Ebisu) and the slot bins: free
     # slots (Slots) and slots bought (Extra) per kind (Muninn; Ganesha warns when a goal needs a slot that is not free).

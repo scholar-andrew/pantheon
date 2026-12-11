@@ -78,7 +78,7 @@ $script:EeLineRx = '(?m)^\s*(\d+\.\d+)\s(?:' +
         # (s58, plan 40) What a mission's objective came to, from the mission scripts (owner's log, 2026-12-07: one
         # Defense, one Disruption, one Spy run, all hosted by him; a squad member's log may not have them [?]).
         '|.*?WaveDefend\.lua: Defense wave: (?<dwave>\d+)' +
-        '|.*?WaveDefend\.lua: Starting wave (?<dsw>\d+), spawning a total of (?<dtotal>\d+) tier-\d+ enemies \(\d+ simultaneous, (?<dex>\d+(?:\.\d+)?)% chance of eximus\)' +
+        '|.*?WaveDefend\.lua: Starting wave (?<dsw>\d+(?:\.\d+)?), spawning a total of (?<dtotal>\d+) tier-\d+ enemies \(\d+ simultaneous, (?<dex>\d+(?:\.\d+)?)% chance of eximus\)' +
         '|.*?Disruption: (?<art>Starting defense|Completed defense|Failed defense|Boss Killed) for artifact (?<artn>\d+)' +
         '|.*?Disruption: State change: (?<artround>ARTIFACT_ROUND_DONE)' +
         '|.*?Disruption: Total score is (?<artscore>\d+)' +
@@ -117,9 +117,9 @@ $script:EeLineRx = '(?m)^\s*(\d+\.\d+)\s(?:' +
         # /Lotus/Language/CircleOfHell/BrowseCosmetics"), the shop screen, the item the purchase window shows
         # ("ThemedDetailedPurchaseDialog.lua: PopulateInfo-><store item>"), the confirmation ("PurchaseInProgress") and
         # the game's purchased screen ("Created /Lotus/Interface/PurchaseCelebration.swf"). Seen 2026-12-09; read after the loop.
-        '|.*?Conversation option selected: (?<conv>/Lotus/Language/[A-Za-z0-9_/]+)' +
+        '|.*?Conversation option selected: (?<conv>/Lotus/Language/[A-Za-z0-9_/]+|[A-Za-z][A-Za-z0-9 &,.\-]{0,79}(?=\s*$))' +
         '|.*?Created /Lotus/Interface/(?<vscreen>[A-Za-z]*Vendor)\.swf' +
-        '|.*?PurchaseDialog\.lua: PopulateInfo->(?<pitem>/Lotus/StoreItems/[A-Za-z0-9_/]+)' +
+        '|.*?PurchaseDialog\.lua: PopulateInfo->(?<pitem>/Lotus/(?:Types/)?StoreItems/[A-Za-z0-9_/]+)' +
         '|.*?Dialog::CreateOkCancel\(description=Purchase (?<pask>[^\r\n?]{1,80}?) for (?<pcur>[^\r\n?]{1,40}?) x (?<pamt>[0-9,]{1,9})\?' +
         '|.*?description=/Lotus/Language/Menu/(?<pprog>PurchaseInProgress)' +
         '|.*?Created /Lotus/Interface/(?<pdone>PurchaseCelebration|DialogWithCards)\.swf' +
@@ -328,6 +328,13 @@ function ConvertFrom-PantheonEeLog {
     $squadNow = 1
     $lastBoost = $null; $arbitration = $null   # (s58, plan 40 phase 4) the Arbitration's bonus gear, the latest written
     $awaiting = $null; $awaitingUntil = [long]0   # the mission whose end-of-mission results may still come
+    # (s59) Each hub's name and planet as the game names them anywhere in this log ("Cached mission name=Elder
+    # Rustgarden (FORNAX) (FornaxJunkyardHub2)"), for a hub reached by a Ringway ride, which names nothing.
+    $placeNames = @{}
+    foreach ($pm in [regex]::Matches($Text, 'Cached mission name=(.+?) \(([^)\r\n]+)\) \(([A-Za-z][A-Za-z0-9_]*)\)\r?$', 'Multiline')) {
+        if (-not $placeNames.ContainsKey($pm.Groups[3].Value)) { $placeNames[$pm.Groups[3].Value] = @($pm.Groups[1].Value.Trim(), $pm.Groups[2].Value.Trim()) }
+    }
+    foreach ($k in $script:EeHubNames.Keys) { if (-not $placeNames.ContainsKey($k)) { $placeNames[$k] = $script:EeHubNames[$k] } }   # the log's own name first
     $rx = $script:EeLineRx
     $close = {
         param($a, [long]$t)
@@ -441,14 +448,38 @@ function ConvertFrom-PantheonEeLog {
             if ($cur -and $cur.ended -and @('mission', 'openworld', 'drydock') -contains $cur.family) {
                 & $close $cur $t
                 if ($awaiting -and [object]::ReferenceEquals($cur, $awaiting)) { $awaitingUntil = $t + $script:EeResultsGraceMs }
+                $back = $placeNames[($m.Groups['town'].Value -replace '_HUB$', '')]   # (s59) the hub's name: this log's, or the Tau table's
                 $cur = [ordered]@{ kind = $null; family = 'hub'; ended = $false; resultLines = 0; startedAt = $t; endedAt = $null; durationMs = $null; level = ''; levels = @()
-                    node = $m.Groups['town'].Value; name = $null; planet = $null; missionType = $null; hub = $null
+                    node = $m.Groups['town'].Value; name = $(if ($back) { $back[0] } else { $null }); planet = $(if ($back) { $back[1] } else { $null }); missionType = $null; hub = $null
                     faction = $null; gameRules = $null; rewardDeck = $null; tier = $null; minEnemyLevel = $null; maxEnemyLevel = $null
                     steelPath = $null; steelPathEvidence = @(); info = $null
                     alert = $null; fixedReward = $null; maxWaves = $null; mode = $null; invasion = $null; quest = $null
                     outcome = $null; outcomeAt = $null; creditsReward = $null; standingXp = $null; used = @(); squadMax = $squadNow
                     inMissionMs = [long]0; missionStartedAt = $null; screens = @{}; objective = $null; rewardsGiven = $null; extractAt = $null; endless = $null; fissure = $null }
                 [void]$activities.Add($cur)
+            }
+            # (s59) A Ringway ride between Tau's Fornax hubs (Manifold 90-BF, Elder Rustgarden, Lastbloom Lounge) loads
+            # the ride ("/Lotus/Levels/Proc/TauFornax/DocksToJunkyardRingway/...") and the next hub with no
+            # destination written, then sets the hub up: "Init town game rules - hub level name: FornaxJunkyardHub2_HUB".
+            # A town line naming another hub than the stay's, after a Ringway level, is the arrival there: the stay
+            # ends and the new hub's starts, with the hub's level (loaded just before) moved to it.
+            elseif ($cur -and $cur.family -eq 'hub' -and $cur.node) {
+                $town = $m.Groups['town'].Value -replace '_HUB$', ''
+                $rode = @($cur.levels | Where-Object { $_ -match '/[A-Za-z]+To[A-Za-z]+Ringway/' })
+                if ($rode.Count -and ($town -ne ($cur.node -replace '_HUB$', ''))) {
+                    $hubLevel = $null
+                    if (@($cur.levels).Count -gt 1 -and $cur.levels[-1] -notmatch 'Ringway') { $hubLevel = $cur.levels[-1]; $cur.levels = @($cur.levels | Select-Object -First (@($cur.levels).Count - 1)) }
+                    & $close $cur $t
+                    $known = $placeNames[$town]
+                    $cur = [ordered]@{ kind = $null; family = 'hub'; ended = $false; resultLines = 0; startedAt = $t; endedAt = $null; durationMs = $null; level = $(if ($hubLevel) { $hubLevel } else { '' }); levels = @($(if ($hubLevel) { $hubLevel }))
+                        node = $town; name = $(if ($known) { $known[0] } else { $null }); planet = $(if ($known) { $known[1] } else { $null }); missionType = $null; hub = $null
+                        faction = $null; gameRules = $null; rewardDeck = $null; tier = $null; minEnemyLevel = $null; maxEnemyLevel = $null
+                        steelPath = $null; steelPathEvidence = @(); info = $null; viaRingway = $true
+                        alert = $null; fixedReward = $null; maxWaves = $null; mode = $null; invasion = $null; quest = $null
+                        outcome = $null; outcomeAt = $null; creditsReward = $null; standingXp = $null; used = @(); squadMax = $squadNow
+                        inMissionMs = [long]0; missionStartedAt = $null; screens = @{}; objective = $null; rewardsGiven = $null; extractAt = $null; endless = $null; fissure = $null }
+                    [void]$activities.Add($cur)
+                }
             }
             continue
         }
@@ -609,8 +640,8 @@ function ConvertFrom-PantheonEeLog {
             $o = $cur.objective
             if ($m.Groups['dwave'].Success) { $wv = [int]$m.Groups['dwave'].Value; if ($wv -gt $o.waves) { $o.waves = $wv } }
             else {
-                $wv = [int]$m.Groups['dsw'].Value; if ($wv -gt $o.waves) { $o.waves = $wv }
-                $o.waveTotals[[string]$wv] = [int]$m.Groups['dtotal'].Value   # a wave written twice counts once
+                $wk = $m.Groups['dsw'].Value; $wv = [int][math]::Floor([double]::Parse($wk, [Globalization.CultureInfo]::InvariantCulture)); if ($wv -gt $o.waves) { $o.waves = $wv }   # Perita writes half waves ("wave 2.5"), each its own spawn batch
+                $o.waveTotals[$wk] = [int]$m.Groups['dtotal'].Value   # a wave written twice counts once
                 $o.eximusPct = [double]::Parse($m.Groups['dex'].Value, [Globalization.CultureInfo]::InvariantCulture)
             }
             continue
@@ -695,7 +726,10 @@ function ConvertFrom-PantheonEeLog {
     # Layer 2: the checks every read runs over its own result, correcting what the evidence settles and
     # flagging what it does not (each activity's `checks`).
     $checkSummary = Repair-PantheonEeActivities -Activities $activities -LogEndedAt $lastT
-    foreach ($a in $activities) { $a.Remove('ended'); $a.Remove('resultLines') }
+    # (s59) Every hub writes "for mission MT_PVP" when the game sets it up: that is not the stay's mission type.
+    foreach ($a in $activities) { $a.Remove('ended'); $a.Remove('resultLines'); if ($a.kind -eq 'hub' -and $a.missionType -eq 'MT_PVP') { $a.missionType = $null }
+        # (s59) A hub stay the game did not name (after a mission, a Ringway ride, a return from the star chart): this log's name, or the Tau table's.
+        if ($a.kind -eq 'hub' -and -not $a.name -and $a.node) { $nm = $placeNames[([string]$a.node -replace '_HUB$', '')]; if ($nm) { $a.name = $nm[0]; $a.planet = $nm[1] } } }
     # Missions: activities away from the orbiter and hubs (star chart, Railjack, open worlds, Duviri, quests).
     $missions = @($activities | Where-Object { $script:EeMissionKinds -contains $_.kind })
 
@@ -790,8 +824,10 @@ function ConvertFrom-PantheonEeLog {
     # after it) }], standing (the last) }. Each is laid on the mission it was played in (`jobs` on the activity: an
     # open-world visit can hold more than one bounty).
     $bounties = New-Object System.Collections.ArrayList
-    $job = $null; $stage = $null; $chosen = $null
-    $jobRx = '(?m)^\s*(\d+\.\d+)[^\r\n]*?(?:Active jobId set to (?<jobid>/Lotus/Types/Gameplay/[A-Za-z0-9_/]+)|EidolonMissions\.lua - Starting job (?<jobname>[^\r\n]+?)\s*$|EidolonMissions\.lua -- (?<jobstage>/Lotus/Types/Gameplay/[A-Za-z0-9_/]+) Job primed|ENCMGR: Encounter (?<jobenc>/Lotus/Types/Gameplay/[A-Za-z0-9_/]*Dynamic[A-Za-z0-9_]*) started at [^\r\n]*parent hint|ENCMGR: PrimedMission status change on hint \S+ to status (?<jobst>ES_[A-Z_]+)|QualifiedForBountyBonus = (?<jobbonus>true|false)|SyndicateXP base for mission: (?<synd>\d+))'
+    # The bounty's total is the standing line after its mission's end (or its last stage's): a later mission's own
+    # standing lines must not change it (0.1.34 let an Archon Hunt played after a bounty overwrite its total).
+    $job = $null; $stage = $null; $chosen = $null; $ending = $false; $ended = $false
+    $jobRx = '(?m)^\s*(\d+\.\d+)[^\r\n]*?(?:Active jobId set to (?<jobid>/Lotus/Types/Gameplay/[A-Za-z0-9_/]+)|EidolonMissions\.lua - Starting job (?<jobname>[^\r\n]+?)\s*$|EidolonMissions\.lua -- (?<jobstage>/Lotus/Types/Gameplay/[A-Za-z0-9_/]+) Job primed|ENCMGR: Encounter (?<jobenc>/Lotus/Types/Gameplay/[A-Za-z0-9_/]*Dynamic[A-Za-z0-9_]*) started at [^\r\n]*parent hint|ENCMGR: PrimedMission status change on hint \S+ to status (?<jobst>ES_[A-Z_]+)|QualifiedForBountyBonus = (?<jobbonus>true|false)|SyndicateXP base for mission: (?<synd>\d+)|EndOfMatch\.lua: Mission (?<outcome>Succeeded|Failed|Aborted))'
     foreach ($m in [regex]::Matches($Text, $jobRx)) {
         $jt = & $at $m.Groups[1].Value
         if ($m.Groups['jobid'].Success) {
@@ -805,9 +841,10 @@ function ConvertFrom-PantheonEeLog {
             if ($chosen -and $chosen.job -match '/Jobs/([A-Za-z0-9_]+)/') { $syn = $matches[1] }
             $job = [ordered]@{ at = $jt; name = ([string]$m.Groups['jobname'].Value).Trim(); job = $(if ($chosen) { $chosen.job } else { $null }); syndicate = $syn
                 tier = $(if ($chosen) { $chosen.tier } else { $null }); hub = $(if ($chosen) { $chosen.hub } else { $null }); stages = (New-Object System.Collections.ArrayList); standing = $null }
-            [void]$bounties.Add($job); $stage = $null; continue
+            [void]$bounties.Add($job); $stage = $null; $ending = $false; $ended = $false; continue
         }
         if (-not $job) { continue }
+        if ($m.Groups['outcome'].Success) { if (-not $ended) { $ending = $true }; continue }
         if ($m.Groups['jobstage'].Success) {
             $path = [string]$m.Groups['jobstage'].Value; $leaf = ($path -split '/')[-1]
             $kind = $(if ($leaf -match 'Dynamic([A-Za-z0-9_]+)$') { $matches[1] } else { $leaf })
@@ -825,8 +862,9 @@ function ConvertFrom-PantheonEeLog {
         }
         if ($m.Groups['jobbonus'].Success) { if ($stage.status -and $null -eq $stage.bonus) { $stage.bonus = ($m.Groups['jobbonus'].Value -eq 'true') }; continue }
         if ($m.Groups['synd'].Success) {
-            if ($stage.doneAt -and $null -eq $stage.standing) { $stage.standing = [int]$m.Groups['synd'].Value }
-            $job.standing = [int]$m.Groups['synd'].Value
+            if ($ended) { continue }
+            if ($stage.doneAt -and $null -eq $stage.standing) { $stage.standing = [int]$m.Groups['synd'].Value; $job.standing = $stage.standing }
+            if ($ending) { $job.standing = [int]$m.Groups['synd'].Value; $ending = $false; $ended = $true }
         }
     }
     foreach ($b in $bounties) {
@@ -850,15 +888,18 @@ function ConvertFrom-PantheonEeLog {
     # `count` is the number of card screens (1 otherwise). Confirmed but never followed by it (the next window opened,
     # or the log ended): 'unconfirmed' (a failed purchase is not seen in the log yet [?]). A window closed without
     # confirming is no purchase. The vendor (`via`) is whichever came last before it: a conversation option (a game
-    # path, as /Lotus/Language/CircleOfHell/BrowseCosmetics) or a shop's list loading (/Lotus/Syndicates/<X>Manifest).
+    # path, as /Lotus/Language/CircleOfHell/BrowseCosmetics, or the option's own words, as the Tau vendors write them:
+    # "Trade for Fornax Alliance Portau Cards", parser 15) or a shop's list loading (/Lotus/Syndicates/<X>Manifest).
     $purchases = New-Object System.Collections.ArrayList
-    $pRx = '(?m)^\s*(\d+\.\d+)[^\r\n]*?(?:Conversation option selected: (?<conv>/Lotus/Language/[A-Za-z0-9_/]+)|Created /Lotus/Interface/(?<vscreen>[A-Za-z]*Vendor)\.swf|PurchaseDialog\.lua: PopulateInfo->(?<pitem>/Lotus/StoreItems/[A-Za-z0-9_/]+)|Dialog::CreateOkCancel\(description=Purchase (?<pask>[^\r\n?]{1,80}?) for (?<pcur>[^\r\n?]{1,40}?) x (?<pamt>[0-9,]{1,9})\?|description=/Lotus/Language/Menu/(?<pprog>PurchaseInProgress)|Created /Lotus/Interface/(?<pdone>PurchaseCelebration|DialogWithCards)\.swf|Resloader 0x[0-9A-Fa-f]+ \((?<vman>/Lotus/(?:Syndicates/[A-Za-z0-9_]+Manifest|Types/Game/VendorManifests/[A-Za-z0-9_/]+))\) starting)'
+    $pRx = '(?m)^\s*(\d+\.\d+)[^\r\n]*?(?:Conversation option selected: (?<conv>/Lotus/Language/[A-Za-z0-9_/]+|[A-Za-z][A-Za-z0-9 &,.\-]{0,79}(?=\s*$))|Created /Lotus/Interface/(?<vscreen>[A-Za-z]*Vendor)\.swf|PurchaseDialog\.lua: PopulateInfo->(?<pitem>/Lotus/(?:Types/)?StoreItems/[A-Za-z0-9_/]+)|Dialog::CreateOkCancel\(description=Purchase (?<pask>[^\r\n?]{1,80}?) for (?<pcur>[^\r\n?]{1,40}?) x (?<pamt>[0-9,]{1,9})\?|description=/Lotus/Language/Menu/(?<pprog>PurchaseInProgress)|Created /Lotus/Interface/(?<pdone>PurchaseCelebration|DialogWithCards)\.swf|Resloader 0x[0-9A-Fa-f]+ \((?<vman>/Lotus/(?:Syndicates/[A-Za-z0-9_]+Manifest|Types/Game/VendorManifests/[A-Za-z0-9_/]+))\) starting)'
     $conv = $null; $screen = $null; $open = $null; $cards = $null
     $close = { param($o, [string]$How) $o.outcome = $How; [void]$purchases.Add($o) }
     foreach ($m in [regex]::Matches($Text, $pRx)) {
         $pt = & $at $m.Groups[1].Value
-        if ($m.Groups['conv'].Success) { $conv = [string]$m.Groups['conv'].Value; $cards = $null; continue }
-        if ($m.Groups['vman'].Success) { $conv = [string]$m.Groups['vman'].Value; $cards = $null; continue }
+        # (s59, parser 15) Another vendor talked to (a conversation option): a purchase window left without confirming was closed without buying (it
+        # must not take the next vendor's confirmation, seen 2026-12-09 at the Tau vendors).
+        if ($m.Groups['conv'].Success) { $conv = [string]$m.Groups['conv'].Value; $cards = $null; if ($open -and -not $open.confirmedAt) { $open = $null }; continue }
+        if ($m.Groups['vman'].Success) { $conv = [string]$m.Groups['vman'].Value; $cards = $null; continue }   # a shop list also loads in the background (Nightwave's RadioLegionVendorScreenLauncher whenever the market opens): it closes no window
         if ($m.Groups['vscreen'].Success) { $screen = [string]$m.Groups['vscreen'].Value; continue }
         if ($m.Groups['pitem'].Success -or $m.Groups['pask'].Success) {
             $cards = $null
@@ -885,7 +926,12 @@ function ConvertFrom-PantheonEeLog {
         checkpoints = @($checkpoints); purchases = @($purchases); recalls = @($recallRuns); bounties = @($bounties) }
 }
 
-$script:EeParserVersion = 13         # 13 (s59): the bounties, stage by stage; 12 (s59): the player's name no longer overwritten by a Recall's Primes (0.1.32 saved such sessions under a Prime's name, so they matched no account); 11 (s59): the Recalls' objectives, Primes and finale; 10 (s59): pack counts and the priced purchase question; 9 (s59): purchases from vendors; 8 (s59, plan 43): the Descendia's checkpoints; 7 (s58): the Archimedea setup (conquests); 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
+# (s59) The Tau hubs' names and planets as the game writes them in "Cached mission name=Elder Rustgarden (FORNAX)
+# (FornaxJunkyardHub2)" (the owner's logs, 2026-12-08/09). A hub is named so only when it is picked on the star chart,
+# and DE's ExportRegions has no Tau hubs, so a stay reached after a mission or a Ringway ride is named from here when
+# the log itself does not name it.
+$script:EeHubNames = @{ FornaxDocksHub1 = @('Manifold 90-BF', 'FORNAX'); FornaxJunkyardHub2 = @('Elder Rustgarden', 'FORNAX'); FornaxCasinoHub = @('Lastbloom Lounge', 'FORNAX'); PeritaHub = @('World-Seeder Oasis', 'Perita') }
+$script:EeParserVersion = 17         # 17 (s59): a Defense half wave ("Starting wave 2.5", Perita) counts its enemies; a Tau hub is named when the log does not name it ($script:EeHubNames), and a hub stay keeps no MT_PVP; 16 (s59): a Ringway ride between Fornax hubs ends the stay, and each hub gets its own; 15 (s59): store items under /Lotus/Types/StoreItems/ seen, and a purchase window closed without buying no longer takes the next vendor's purchase; 14 (s59): a bounty's total standing no longer taken from a later mission; 13 (s59): the bounties, stage by stage; 12 (s59): the player's name no longer overwritten by a Recall's Primes (0.1.32 saved such sessions under a Prime's name, so they matched no account); 11 (s59): the Recalls' objectives, Primes and finale; 10 (s59): pack counts and the priced purchase question; 9 (s59): purchases from vendors; 8 (s59, plan 43): the Descendia's checkpoints; 7 (s58): the Archimedea setup (conquests); 1: before the five layers (2026-11-24); 3: a hub reached without a level load; 4 (s58): objectives, rewards committed, extraction; 5 (s58): endless rewards and rotations, Void Cascade, fissures, lost conduits, the Arbitration bonus; 6 (s58): Disruption conduits held per round; a saved session older than this is read again
 $script:EeResultsGraceMs = 180000   # results written up to 3 minutes after leaving a mission still belong to it
 $script:EeMissionKinds = @('mission', 'open world', 'railjack', 'duviri', 'quest')
 $script:EeHubLevelRx = '/Hub/|HUB|Hub\.level|LabHub|(?i)/[A-Za-z]*Hub/'

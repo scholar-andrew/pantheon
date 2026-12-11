@@ -31,6 +31,7 @@ async function cephalonShops() {
   cephalonChat.shopsAsked = true;
   try {
     const doc = await (await fetch('/data/wiki/shops.json')).json(), rows = [];
+    try { const s = await fetch('/data/shops-seen.json'); if (s.ok && typeof PantheonShops !== 'undefined') PantheonShops.addSeen(doc, await s.json()); } catch (e) { /* without the Tau vendors */ }
     for (const shop of Object.values(doc.shops || {})) for (const w of shop.wares || []) if (w && w.name) rows.push({ shop: shop.name, ware: w.name, cost: w.cost == null ? null : w.cost, currency: w.currency || '', rank: w.rank == null ? null : w.rank });
     cephalonChat.shops = rows;
   } catch (e) { cephalonChat.shops = []; }

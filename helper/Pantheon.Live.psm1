@@ -1,0 +1,525 @@
+# Pantheon live companion, phase C1 (plan 46, s59; Windows PowerShell 5.1).
+# Follows EE.log while the game writes it: every half second the new bytes since the last look are read (the game
+# holds the file open; it is opened read-only with ReadWrite sharing, as everywhere in Pantheon) and each new line
+# updates a live state: the activity (mission or hub), squad size, the objective's progress, the fissure, the
+# persistent enemies (Acolytes, the Hokra Brothers), Black Rain, the screens the game opens, and a timeline of
+# events. Nothing is written to disk here: the 30-second full read (Pantheon.EeLog.psm1) stays the record keeper.
+# Never reads the game's memory, never touches the game.
+Set-StrictMode -Off
+
+$script:LiveMaxEvents = 200
+$script:LiveChunkBytes = 1048576   # at most 1 MB per look, so a long log read the first time does not hold the helper up
+
+function New-PantheonLiveState {
+    param([string]$Path)
+    $live = @{
+        path = $Path; offset = [long]0; carry = ''; checkedAt = [long]0; fileLength = [long]0; lastWriteMs = [long]0
+        logStartMs = [long]0; build = $null; lastLineMs = [long]0
+        activity = $null; previous = $null; events = New-Object System.Collections.ArrayList; nextEventId = 1
+        screen = $null; pendingRelics = New-Object System.Collections.ArrayList; self = $null
+    }
+    return $live
+}
+
+function Get-PantheonLiveNowMs { return [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+
+function ConvertTo-PantheonLiveMs {
+    # A log line's seconds since the game started, as unix milliseconds (0 when the log's start is not known yet).
+    param($Live, [double]$Seconds)
+    if (-not $Live.logStartMs) { return [long]0 }
+    return [long]($Live.logStartMs + [math]::Round($Seconds * 1000))
+}
+
+function Add-PantheonLiveEvent {
+    param($Live, [long]$At, [string]$Kind, [string]$Text, [switch]$Notify)
+    $e = [ordered]@{ id = $Live.nextEventId; at = $At; kind = $Kind; text = $Text; notify = [bool]$Notify }
+    $Live.nextEventId++
+    [void]$Live.events.Add($e)
+    while ($Live.events.Count -gt $script:LiveMaxEvents) { $Live.events.RemoveAt(0) }
+    if ($Live.activity) { $Live.activity.eventCount++ }
+}
+
+function New-PantheonLiveActivity {
+    param([string]$Kind, [string]$Name, [long]$At)
+    return @{
+        kind = $Kind; name = $Name; node = $null; missionType = $null; steelPath = $false; fissure = $false
+        startedAt = $At; endedAt = [long]0; state = 'loading'; outcome = $null; squad = 0; players = New-Object System.Collections.ArrayList
+        objective = @{ mode = $null; wave = $null; waveTotal = $null; tier = $null; tierAt = $null; clockAt = [long]0; capsules = 0; capsuleAt = $null; stage = 0; stages = 0; stageSeconds = 0; stageAt = [long]0; stageDone = 0; targetHealth = $null; targetHealthFirst = $null; pillars = 0 }
+        relics = New-Object System.Collections.ArrayList; relicRounds = 0
+        bosses = New-Object System.Collections.ArrayList; pendingBossLevel = $null; lastBark = $null
+        blackRain = @{ possible = $false; starts = 0; lastStart = [long]0 }
+        screens = @{}; eventCount = 0
+        # C2 (s59): downs and deaths (players and companions), revives, players who left, host migrations, Jesters,
+        # Bypass keys, and the gear that gained XP (the player's own, at the mission's end).
+        downs = New-Object System.Collections.ArrayList; left = New-Object System.Collections.ArrayList
+        migrations = 0; jesters = 0; bypassKeys = 0; bypassUsed = 0; secondChances = 0; companionDeaths = 0
+        used = New-Object System.Collections.ArrayList
+        barSpans = New-Object System.Collections.ArrayList   # (s59) the boss bar seen on screen: when it showed and went
+    }
+}
+
+function Close-PantheonLiveActivity {
+    param($Live, [long]$At)
+    if (-not $Live.activity) { return }
+    if (-not $Live.activity.endedAt) { $Live.activity.endedAt = $At }
+    if ($Live.activity.state -ne 'ended') { $Live.activity.state = 'ended' }
+    $Live.previous = $Live.activity
+    $Live.activity = $null
+}
+
+function Start-PantheonLiveActivity {
+    param($Live, [string]$Kind, [string]$Name, [long]$At)
+    if ($Live.activity) { Close-PantheonLiveActivity -Live $Live -At $At }
+    $Live.activity = New-PantheonLiveActivity -Kind $Kind -Name $Name -At $At
+    return $Live.activity
+}
+
+# A companion's body as the log names it (Brysko's hound is an ability, Railjack crew are not companions).
+$script:LiveCompanionBody = '^(?!Brysko)\w*(Sentinel|Pet|Kubrow|Kavat|Moa|Hound|Predasite|Vulpaphyla)Avatar\d+$'
+
+# The lines the companion reads, tried in order on each line that holds the quick key (a plain substring, cheap).
+$script:LiveRules = @(
+    @{ key = 'Current time:'; rx = 'Sys \[Diag\]: Current time: .*\[UTC: (?<utc>[^\]]+)\]'; name = 'start' }
+    @{ key = 'Build Label:'; rx = 'Sys \[Diag\]: Build Label: (?<build>\S+)'; name = 'build' }
+    @{ key = 'Mission name:'; rx = 'ThemedSquadOverlay\.lua: Mission name: (?<name>.+?)\s*$'; name = 'missionName' }
+    @{ key = 'SyncAutoPopulatedConsumables'; rx = 'SyncAutoPopulatedConsumables for mission (?<mt>MT_\w+) with location (?<loc>\S+)'; name = 'sync' }
+    @{ key = 'CreatePlayerForClient'; rx = 'CreatePlayerForClient\. id=(?<id>\d+), user name=(?<who>.+?)\s*$'; name = 'player' }
+    @{ key = 'EndOfMatch.lua: Mission '; rx = 'EndOfMatch\.lua: Mission (?<res>Succeeded|Failed)'; name = 'result' }
+    @{ key = 'MISSION_SCORE'; rx = 'Sys \[Info\]: MISSION_SCORE (?<node>\S+)'; name = 'score' }
+    @{ key = 'Gave reward tier'; rx = 'SurvivalMission\.lua: Survival: Gave reward tier (?<tier>\d+) at (?<el>[\d.]+)'; name = 'survivalTier' }
+    # (s59) Survival's clock starts at ENDLESS; a capsule used is written with the clock's second. Mobile Defense
+    # writes each terminal's stage with its length and the target's health then. Void Cascade counts pillars.
+    @{ key = 'State Change: ENDLESS'; rx = 'SurvivalMission\.lua: Survival: State Change: ENDLESS'; name = 'survivalClock' }
+    @{ key = 'Capsule activated at'; rx = 'SurvivalMission\.lua: Survival: Capsule activated at (?<s>\d+) seconds'; name = 'capsule' }
+    @{ key = 'Defense stage'; rx = 'MobileDefense\.lua: Mobile Defense: Defense stage (?<n>\d+) of (?<of>\d+) (?<what>started|done)(?:\. Time: (?<t>\d+) Health: (?<hp>[\d.]+))?'; name = 'mdStage' }
+    @{ key = 'Pillars used increased'; rx = 'Void Cascade\): Pillars used increased to: (?<n>\d+)'; name = 'pillars' }
+    @{ key = 'Starting wave'; rx = 'WaveDefend\.lua: Starting wave (?<wave>\d+(?:\.\d+)?), spawning a total of (?<total>\d+)'; name = 'wave' }
+    @{ key = 'Spawning Stalker'; rx = 'LotusGameRules\.lua: Spawning Stalker, Max Enemy Level: (?<lvl>\d+)'; name = 'bossComing' }
+    @{ key = 'spawned persistent enemy'; rx = 'LotusGameRules\.lua: spawned persistent enemy'; name = 'bossSpawned' }
+    @{ key = 'persistent enemy was killed'; rx = 'LotusGameRules\.lua: persistent enemy was killed'; name = 'bossKilled' }
+    @{ key = 'BbSpawnHokra'; rx = 'Received Transmission: \S*BbSpawnHokra(?<who>[A-Z][a-z]+)'; name = 'hokraName' }
+    @{ key = 'TauBlackRainWeather'; rx = 'SpawnWeatherEffect: \S*TauBlackRainWeather'; name = 'rainPossible' }
+    @{ key = '_RainCheck'; rx = '_RainCheck'; name = 'rainSign' }
+    @{ key = 'TscVulchieAgent'; rx = 'OnAgentCreated /Npc/TscVulchieAgent'; name = 'rainSign' }
+    @{ key = 'Relic for this mission'; rx = 'want to equip (?<relic>.+? Relic) for this mission'; name = 'relic' }
+    @{ key = 'ProjectionRewardChoice.lua: Got rewards'; rx = 'ProjectionRewardChoice\.lua: Got rewards'; name = 'relicRound' }
+    @{ key = 'Revive completed on '; rx = 'Revive completed on (?<avatar>\w+?)\d*$'; name = 'revive' }
+    @{ key = 'Logged in '; rx = 'Sys \[Info\]: Logged in (?<who>\S+)'; name = 'self' }
+    # "<who> was downed by 315 / 314 damage from a level 155 Entropic using a DarkKuvaEximusGuidedProj" (the "from"
+    # and "level" parts are not always there); "was killed by" is the same shape.
+    @{ key = ' damage'; rx = 'Game \[Info\]: (?<who>.+?) was (?<how>downed|killed) by [\d,]+ / [\d,]+ damage(?: from a (?:level (?<lvl>\d+) )?(?<src>.+?))?(?: using a (?<with>\S+))?\s*$'; name = 'down' }
+    @{ key = 'using Second Chance'; rx = 'Player revived using Second Chance'; name = 'secondChance' }
+    @{ key = 'NotifyDied'; rx = 'Sentinel with ID \d+ owned by (?<who>[^/]+)/'; name = 'companionDied' }
+    @{ key = 'change=UNREGISTERED'; rx = 'PlayersChanged\. Player=(?<who>[^,]+), change=UNREGISTERED'; name = 'playerLeft' }
+    @{ key = 'FinalizeHostMigration - complete'; rx = 'FinalizeHostMigration - complete'; name = 'migration' }
+    @{ key = 'RngSentSlotMachine instances'; rx = 'Spawned (?<n>\d+) RngSentSlotMachine instances'; name = 'jesters' }
+    @{ key = 'Spawned SecurityCredentialsPickup'; rx = 'Spawned SecurityCredentialsPickup'; name = 'bypassKey' }
+    @{ key = 'TauSurvivalSecurityCredentialsAction'; rx = 'TauSurvivalSecurityCredentialsAction'; name = 'bypassUsed' }
+    @{ key = 'has gained'; rx = 'Weapon in slot (?<slot>\w+) with ID (?<id>[0-9a-fA-F]{24}) has gained (?<xp>\d+) XP'; name = 'xp' }
+    @{ key = 'Created /Lotus/Interface/'; rx = 'Created /Lotus/Interface/(?<swf>\w+)\.swf'; name = 'screen' }
+)
+
+
+function Get-PantheonLiveObjectiveMode {
+    # The objective's kind from the log's mission type (MT_MOBILE_DEFENSE before MT_DEFENSE).
+    param([string]$MissionType)
+    if (-not $MissionType) { return $null }
+    if ($MissionType -match 'MOBILE_DEFENSE') { return 'mobiledefense' }
+    if ($MissionType -match 'SURVIVAL') { return 'survival' }
+    if ($MissionType -match 'DEFENSE') { return 'defense' }
+    if ($MissionType -match 'EXCAVAT') { return 'excavation' }
+    return ($MissionType -replace '^MT_', '').ToLower()
+}
+
+function Get-PantheonLiveHubName {
+    param([string]$Location)
+    $base = $Location -replace '_HUB$', ''
+    $names = @{ FornaxDocksHub1 = 'Manifold 90-BF'; FornaxJunkyardHub2 = 'Elder Rustgarden'; FornaxCasinoHub = 'Lastbloom Lounge'; PeritaHub = 'World-Seeder Oasis'
+        ZarimanHub = 'Chrysalith'; EntratiLabHub = 'Sanctum Anatomica'; HexHub = 'Hollvania Central Mall' }
+    if ($names.ContainsKey($base)) { return $names[$base] }
+    return $base
+}
+
+function Add-PantheonLiveLines {
+    # Feeds whole lines to the live state. Lines are "<seconds> <Category> [<Level>]: <text>".
+    param($Live, [string[]]$Lines)
+    foreach ($line in $Lines) {
+        if (-not $line) { continue }
+        try {
+        $rule = $null
+        foreach ($r in $script:LiveRules) { if ($line.Contains($r.key)) { $rule = $r; break } }
+        if (-not $rule) { continue }
+        $m = [regex]::Match($line, $rule.rx)
+        if (-not $m.Success) { continue }
+        $sec = 0.0; $sm = [regex]::Match($line, '^\s*(\d+\.\d+)\s'); if ($sm.Success) { $sec = [double]::Parse($sm.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) }
+        $at = ConvertTo-PantheonLiveMs -Live $Live -Seconds $sec
+        if ($at) { $Live.lastLineMs = $at }
+        $a = $Live.activity
+        switch ($rule.name) {
+            'start' {
+                # A new game session: the log starts again.
+                $utc = $m.Groups['utc'].Value -replace '\s+', ' '
+                $dt = [DateTime]::MinValue
+                if ([DateTime]::TryParseExact($utc, 'ddd MMM d HH:mm:ss yyyy', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$dt)) {
+                    $Live.logStartMs = [long]([DateTimeOffset]::new($dt, [TimeSpan]::Zero).ToUnixTimeMilliseconds() - [math]::Round($sec * 1000))
+                }
+                $Live.activity = $null; $Live.previous = $null; $Live.screen = $null; $Live.pendingRelics.Clear()
+                Add-PantheonLiveEvent -Live $Live -At $Live.logStartMs -Kind 'game' -Text 'The game started'
+            }
+            'build' { $Live.build = $m.Groups['build'].Value }
+            'missionName' {
+                $name = $m.Groups['name'].Value
+                $act = Start-PantheonLiveActivity -Live $Live -Kind 'mission' -Name $name -At $at
+                $act.steelPath = $name -match 'STEEL PATH'
+                $act.fissure = $name -match 'Fissure'
+                foreach ($r in $Live.pendingRelics) { [void]$act.relics.Add($r); $act.fissure = $true }
+                $Live.pendingRelics.Clear()
+                Add-PantheonLiveEvent -Live $Live -At $at -Kind 'mission' -Text "Mission chosen: $name"
+            }
+            'sync' {
+                $mt = $m.Groups['mt'].Value; $loc = $m.Groups['loc'].Value
+                if ($mt -eq 'MT_PVP') {
+                    # Every hub writes "for mission MT_PVP" when the game sets it up (parser 17): a hub stay.
+                    $hub = Get-PantheonLiveHubName -Location $loc
+                    $act = Start-PantheonLiveActivity -Live $Live -Kind 'hub' -Name $hub -At $at
+                    $act.node = $loc; $act.state = 'playing'
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'hub' -Text "In $hub"
+                } else {
+                    if (-not $a -or $a.kind -ne 'mission' -or $a.state -ne 'loading') { $a = Start-PantheonLiveActivity -Live $Live -Kind 'mission' -Name $loc -At $at }
+                    $a.missionType = $mt; $a.node = $loc; $a.state = 'playing'; $a.startedAt = $at
+                    $a.objective.mode = Get-PantheonLiveObjectiveMode -MissionType $mt
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'mission' -Text "Mission started: $($a.name)"
+                }
+            }
+            'player' {
+                # One line per player the mission (or hub) makes a body for; the squad is how many names were seen.
+                if ($a) {
+                    $who = ($m.Groups['who'].Value -replace ('[' + [char]0xE000 + '-' + [char]0xF8FF + ']'), '').Trim()   # the game adds a platform symbol (a private-use character) after the name
+                    if ($who -and -not ($a.players -contains $who)) {
+                        [void]$a.players.Add($who); $a.squad = $a.players.Count
+                        if ($a.kind -eq 'mission' -and $a.players.Count -gt 1) { Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text "$who joined" }
+                    }
+                }
+            }
+            'result' {
+                if ($a -and $a.kind -eq 'mission' -and -not $a.outcome) {
+                    # Endless missions write this at each rotation too: it is the outcome so far; the mission ends at MISSION_SCORE.
+                    $a.outcome = $(if ($m.Groups['res'].Value -eq 'Succeeded') { 'succeeded' } else { 'failed' })
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'result' -Text "Mission $($a.outcome)"
+                }
+            }
+            'score' {
+                if ($a -and $a.kind -eq 'mission') {
+                    if ($m.Groups['node'].Value -match '_HM$') { $a.steelPath = $true }
+                    $a.state = 'ended'; $a.endedAt = $at
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'result' -Text 'Mission over'
+                }
+            }
+            'survivalTier' {
+                if ($a) {
+                    $a.objective.mode = 'survival'; $a.objective.tier = [int]$m.Groups['tier'].Value
+                    $a.objective.tierAt = [double]::Parse($m.Groups['el'].Value, [Globalization.CultureInfo]::InvariantCulture)
+                    $mins = [math]::Round($a.objective.tierAt / 60)
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "Survival reward $($a.objective.tier) ($mins min)"
+                }
+            }
+            'survivalClock' { if ($a) { $a.objective.mode = 'survival'; if (-not $a.objective.clockAt) { $a.objective.clockAt = $at } } }
+            'capsule' {
+                if ($a) {
+                    $o = $a.objective; $o.capsules++; $o.capsuleAt = [int]$m.Groups['s'].Value
+                    $clock = '{0}:{1:00}' -f [math]::Floor($o.capsuleAt / 60), ($o.capsuleAt % 60)
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "Life support capsule used ($($o.capsules), at $clock)"
+                }
+            }
+            'mdStage' {
+                if ($a) {
+                    $o = $a.objective; $o.mode = 'mobiledefense'; $o.stage = [int]$m.Groups['n'].Value; $o.stages = [int]$m.Groups['of'].Value
+                    if ($m.Groups['what'].Value -eq 'started') {
+                        $o.stageAt = $at; $o.stageSeconds = $(if ($m.Groups['t'].Success) { [int]$m.Groups['t'].Value } else { 0 })
+                        if ($m.Groups['hp'].Success) {
+                            $o.targetHealth = [math]::Round([double]::Parse($m.Groups['hp'].Value, [Globalization.CultureInfo]::InvariantCulture))
+                            if ($null -eq $o.targetHealthFirst) { $o.targetHealthFirst = $o.targetHealth }
+                        }
+                        Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "Terminal $($o.stage) of $($o.stages) started ($($o.stageSeconds) s, target health $($o.targetHealth))"
+                    } else {
+                        $o.stageDone = $o.stage; $o.stageAt = [long]0
+                        Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "Terminal $($o.stage) of $($o.stages) done"
+                    }
+                }
+            }
+            'pillars' {
+                if ($a) { $a.objective.mode = 'voidcascade'; $a.objective.pillars = [int]$m.Groups['n'].Value; Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "Pillars used: $($a.objective.pillars)" }
+            }
+            'wave' {
+                if ($a) {
+                    $a.objective.mode = 'defense'; $a.objective.wave = $m.Groups['wave'].Value; $a.objective.waveTotal = [int]$m.Groups['total'].Value
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "Wave $($a.objective.wave): $($a.objective.waveTotal) enemies"
+                }
+            }
+            'bossComing' { if ($a) { $a.pendingBossLevel = [int]$m.Groups['lvl'].Value } }
+            'bossSpawned' {
+                if ($a) {
+                    $who = $(if ($a.node -match '^Tau' -or $a.name -match 'FORNAX|PERITA') { 'Hokra Brother' } else { 'Acolyte' })
+                    if ($a.lastBark -and $at -and ($at - $a.lastBark.at) -lt 20000) { $who = $a.lastBark.name }   # announced just before the spawn
+                    $b = @{ name = $who; level = $a.pendingBossLevel; spawnedAt = $at; killedAt = [long]0 }
+                    [void]$a.bosses.Add($b); $a.pendingBossLevel = $null
+                    $lvl = $(if ($b.level) { " (level $($b.level))" } else { '' })
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'boss' -Text "$who spawned$lvl" -Notify
+                }
+            }
+            'hokraName' {
+                # The Esoptrolyst announces which brother is coming, a few seconds either side of the spawn.
+                if ($a) {
+                    $who = 'Hokra ' + $m.Groups['who'].Value
+                    $a.lastBark = @{ name = $who; at = $at }
+                    $b = $null; for ($i = $a.bosses.Count - 1; $i -ge 0; $i--) { if (-not $a.bosses[$i].killedAt) { $b = $a.bosses[$i]; break } }
+                    if ($b -and $b.name -eq 'Hokra Brother') { $b.name = $who; foreach ($e in $Live.events) { if ($e.kind -eq 'boss' -and $e.at -eq $b.spawnedAt -and $e.text -like 'Hokra Brother spawned*') { $e.text = $e.text -replace '^Hokra Brother', $who } } }
+                }
+            }
+            'bossKilled' {
+                if ($a) {
+                    $b = $null; for ($i = $a.bosses.Count - 1; $i -ge 0; $i--) { if (-not $a.bosses[$i].killedAt) { $b = $a.bosses[$i]; break } }
+                    if ($b) {
+                        $b.killedAt = $at
+                        $secs = $(if ($b.spawnedAt -and $at) { [math]::Round(($at - $b.spawnedAt) / 1000) } else { $null })
+                        Add-PantheonLiveEvent -Live $Live -At $at -Kind 'boss' -Text ("$($b.name) killed" + $(if ($null -ne $secs) { " after $secs s" } else { '' }))
+                    }
+                }
+            }
+            'rainPossible' { if ($a) { $a.blackRain.possible = $true } }
+            'rainSign' {
+                # Enemies turning hive-drowned and Vulchies arriving come only with the rain; a sign more than two
+                # minutes after the last start is a new rain (s59: starts were 6 to 7.5 minutes apart).
+                if ($a -and $a.kind -eq 'mission' -and $at -and ($at - $a.blackRain.lastStart) -gt 120000) {
+                    $a.blackRain.starts++; $a.blackRain.lastStart = $at; $a.blackRain.possible = $true
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'rain' -Text 'Black Rain is falling' -Notify
+                }
+            }
+            'relic' {
+                # The first relic is picked on the star chart, before the mission is named: it waits for the mission.
+                $relic = $m.Groups['relic'].Value
+                if ($a -and $a.kind -eq 'mission') { $a.fissure = $true; [void]$a.relics.Add($relic) } else { [void]$Live.pendingRelics.Add($relic) }
+                Add-PantheonLiveEvent -Live $Live -At $at -Kind 'fissure' -Text "Relic chosen: $relic"
+            }
+            'relicRound' {
+                if ($a) { $a.fissure = $true; $a.relicRounds++; Add-PantheonLiveEvent -Live $Live -At $at -Kind 'fissure' -Text "Relic round $($a.relicRounds): rewards shown" }
+            }
+            'self' { $Live.self = $m.Groups['who'].Value }
+            'down' {
+                if ($a -and $a.kind -eq 'mission') {
+                    $who = ($m.Groups['who'].Value -replace ('[' + [char]0xE000 + '-' + [char]0xF8FF + ']'), '').Trim()
+                    $isPlayer = ($a.players -contains $who) -or ($Live.self -and $who -eq $Live.self)
+                    # Enemies turned to the player's side (a Drowner Soldato, Railjack crew) are written the same way: only
+                    # players and companions are kept. A companion is any other name: an "...Avatar12" or its given name.
+                    if (-not $isPlayer -and ($who -match ' ' -or ($who -match 'Avatar\d+$' -and $who -notmatch $script:LiveCompanionBody))) { break }
+                    $what = $(if ($isPlayer) { 'player' } else { 'companion' })
+                    $by = $m.Groups['src'].Value -replace '\|ENEMY\|', '' -replace '\s+', ' '
+                    $by = $by.Trim(); $with = $m.Groups['with'].Value
+                    $d = @{ who = $who; what = $what; how = $m.Groups['how'].Value; at = $at; by = $by; level = $(if ($m.Groups['lvl'].Success) { [int]$m.Groups['lvl'].Value } else { $null }); with = $with; revivedAt = [long]0 }
+                    [void]$a.downs.Add($d)
+                    $name = $(if ($what -eq 'player') { $(if ($Live.self -and $who -eq $Live.self) { 'You' } else { $who }) } elseif ($who -match 'Avatar\d+$') { 'A companion' } else { $who })
+                    $verb = $(if ($d.how -eq 'killed') { $(if ($what -eq 'player') { $(if ($name -eq 'You') { 'were killed' } else { 'was killed' }) } else { 'died' }) } else { $(if ($name -eq 'You') { 'were downed' } else { 'was downed' }) })
+                    $src = New-Object System.Collections.ArrayList   # (a list built step by step: PS 5.1 drops an @() of empty $(if) parts)
+                    if ($d.level) { [void]$src.Add("level $($d.level)") }; if ($by) { [void]$src.Add($by) }
+                    $text = "$name $verb" + $(if ($src.Count) { ' by ' + ($src -join ' ') } else { '' }) + $(if ($with) { " ($with)" } else { '' })
+                    $notify = ($what -eq 'player' -and $name -ne 'You')
+                    if ($notify) { Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text $text -Notify } else { Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text $text }
+                }
+            }
+            'revive' {
+                # Only a revive that ends a down is told: the game also writes one when a body is set up again.
+                if ($a -and $a.kind -eq 'mission') {
+                    $tenno = $m.Groups['avatar'].Value -eq 'TennoAvatar'
+                    $d = $null
+                    for ($i = $a.downs.Count - 1; $i -ge 0; $i--) {
+                        $x = $a.downs[$i]
+                        if ($x.how -eq 'downed' -and -not $x.revivedAt -and (($x.what -eq 'player') -eq $tenno)) { $d = $x; break }
+                    }
+                    if ($d) {
+                        $d.revivedAt = $at
+                        $name = $(if ($d.what -eq 'player') { $(if ($Live.self -and $d.who -eq $Live.self) { 'You' } else { $d.who }) } elseif ($d.who -match 'Avatar\d+$') { 'A companion' } else { $d.who })
+                        Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text ("$name " + $(if ($name -eq 'You') { 'were' } else { 'was' }) + ' revived')
+                    }
+                }
+            }
+            'secondChance' {
+                if ($a) {
+                    $a.secondChances++
+                    for ($i = $a.downs.Count - 1; $i -ge 0; $i--) { $x = $a.downs[$i]; if ($x.what -eq 'player' -and $Live.self -and $x.who -eq $Live.self -and -not $x.revivedAt) { $x.revivedAt = $at; break } }
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text 'You came back with Second Chance'
+                }
+            }
+            'companionDied' {
+                if ($a -and $a.kind -eq 'mission') {
+                    $a.companionDeaths++
+                    $owner = ($m.Groups['who'].Value -replace ('[' + [char]0xE000 + '-' + [char]0xF8FF + ']'), '').Trim()
+                    # The game also writes the owner as "killed" at the same moment, with no attacker: that was the companion.
+                    for ($i = $a.downs.Count - 1; $i -ge 0; $i--) {
+                        $x = $a.downs[$i]
+                        if ($x.who -eq $owner -and $x.how -eq 'killed' -and -not $x.by -and -not $x.with -and [math]::Abs($at - $x.at) -le 1000) {
+                            $a.downs.RemoveAt($i)
+                            for ($j = $Live.events.Count - 1; $j -ge 0; $j--) { if ($Live.events[$j].at -eq $x.at -and $Live.events[$j].kind -eq 'squad') { $Live.events.RemoveAt($j); break } }
+                            break
+                        }
+                    }
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text $(if ($Live.self -and $owner -eq $Live.self) { 'Your companion died' } else { "$owner's companion died" })
+                }
+            }
+            'playerLeft' {
+                $who = ($m.Groups['who'].Value -replace ('[' + [char]0xE000 + '-' + [char]0xF8FF + ']'), '').Trim()
+                # The game unregisters the player's own body at every load: only another player leaving a mission is told.
+                if ($a -and $a.kind -eq 'mission' -and $a.state -eq 'playing' -and $who -and $who -ne $Live.self -and ($a.players -contains $who) -and -not ($a.left -contains $who)) {
+                    [void]$a.left.Add($who)
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text "$who left the squad" -Notify
+                }
+            }
+            'migration' {
+                # The game writes this a few seconds after every level load too: only one well into a mission counts.
+                if ($a -and $a.kind -eq 'mission' -and $a.state -eq 'playing' -and $at -and $a.startedAt -and ($at - $a.startedAt) -gt 30000) { $a.migrations++; Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text 'Host migration' -Notify }
+            }
+            'jesters' {
+                if ($a) { $a.jesters = [int]$m.Groups['n'].Value; Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "$($a.jesters) Jesters in this mission" }
+            }
+            'bypassKey' {
+                if ($a) { $a.bypassKeys++; Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "Bypass key dropped ($($a.bypassKeys))" }
+            }
+            'bypassUsed' {
+                # One use writes the line once or twice within seconds.
+                if ($a -and (-not $a.bypassLastAt -or ($at - $a.bypassLastAt) -gt 30000)) { $a.bypassUsed++; Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text 'Bypass used' }
+                if ($a) { $a.bypassLastAt = $at }
+            }
+            'xp' {
+                if ($a -and $a.kind -eq 'mission') {
+                    $id = $m.Groups['id'].Value.ToLowerInvariant(); $slot = $m.Groups['slot'].Value; $xp = [int]$m.Groups['xp'].Value
+                    $u = $null; foreach ($x in $a.used) { if ($x.itemId -eq $id) { $u = $x } }
+                    if ($u) { $u.xp += $xp } else { [void]$a.used.Add(@{ slot = $slot; itemId = $id; xp = $xp }) }
+                }
+            }
+            'screen' {
+                $swf = $m.Groups['swf'].Value
+                $Live.screen = @{ name = $swf; at = $at }
+                if ($a) { if ($a.screens.ContainsKey($swf)) { $a.screens[$swf]++ } else { $a.screens[$swf] = 1 } }
+                # (The game builds SurvivalReward and EndOfMatch many times inside a mission, so screens are counted, not put on the timeline.)
+            }
+        }
+        } catch { }   # a line the rules cannot take is skipped; the lines after it are still read
+    }
+}
+
+# ---------- The boss bar on screen (plan 46, s59) ----------
+# The helper looks at the game window about twice a second while a boss is coming, alive or just killed (from the
+# log), and gives each look here: seen or not, and the bar's coloured length in pixels. A run of looks with the bar
+# is a span: it opens at the first look that sees it and closes when it has not been seen for 2 seconds (the close
+# time is the last look that saw it). Spans are matched to the log's bosses in Get-PantheonLiveView.
+
+function Test-PantheonLiveBossWindow {
+    # Whether the screen is worth a look: a mission, and a boss announced, alive, killed in the last 15 s, or a bar
+    # span still open.
+    param($Live, [long]$NowMs)
+    $a = $Live.activity
+    if (-not $a -or $a.kind -ne 'mission' -or $a.state -ne 'playing') { return $false }
+    if ($a.pendingBossLevel) { return $true }
+    foreach ($b in $a.bosses) { if (-not $b.killedAt -or ($NowMs - $b.killedAt) -lt 15000) { return $true } }
+    $last = $(if ($a.barSpans.Count) { $a.barSpans[$a.barSpans.Count - 1] } else { $null })
+    return [bool]($last -and -not $last.goneAt)
+}
+
+function Add-PantheonLiveBarSample {
+    param($Live, [long]$At, [bool]$Seen, [int]$Length = 0)
+    $a = $Live.activity
+    if (-not $a -or $a.kind -ne 'mission') { return }
+    $span = $(if ($a.barSpans.Count) { $a.barSpans[$a.barSpans.Count - 1] } else { $null })
+    if ($span -and -not $span.goneAt -and ($At - $span.lastSeen) -gt 2000) { $span.goneAt = $span.lastSeen }
+    if (-not $Seen) { return }
+    if (-not $span -or $span.goneAt) {
+        $span = @{ shownAt = $At; lastSeen = $At; goneAt = [long]0; maxLen = 0; samples = New-Object System.Collections.ArrayList }
+        [void]$a.barSpans.Add($span)
+        while ($a.barSpans.Count -gt 50) { $a.barSpans.RemoveAt(0) }
+    }
+    $span.lastSeen = $At
+    if ($Length -gt $span.maxLen) { $span.maxLen = $Length }
+    if ($span.samples.Count -lt 600) { [void]$span.samples.Add(@($At, $Length)) }
+}
+
+function Get-PantheonLiveBarFor {
+    # The bar on screen for a boss: every span overlapping its life (20 s of slack either side, for the bar showing
+    # before the log's "spawned" line and lingering after "killed"), joined: a boss that leaves the screen and comes
+    # back has several. $null when none.
+    param($Activity, $Boss)
+    $from = $Boss.spawnedAt - 20000
+    $to = $(if ($Boss.killedAt) { $Boss.killedAt + 20000 } else { [long]::MaxValue })
+    $hits = @($Activity.barSpans | Where-Object { $_.shownAt -le $to -and $(if ($_.goneAt) { $_.goneAt } else { $_.lastSeen }) -ge $from })
+    if (-not $hits.Count) { return $null }
+    $first = $hits[0]; $last = $hits[$hits.Count - 1]
+    $on = 0; $max = 0; $looks = 0
+    foreach ($h in $hits) { $on += $(if ($h.goneAt) { $h.goneAt } else { $h.lastSeen }) - $h.shownAt; if ($h.maxLen -gt $max) { $max = $h.maxLen }; $looks += $h.samples.Count }
+    $lastLen = $(if ($last.samples.Count) { $last.samples[$last.samples.Count - 1][1] } else { 0 })
+    return [ordered]@{
+        shownAt = $first.shownAt; goneAt = $last.goneAt; onScreenMs = $on; spans = $hits.Count
+        shownAfterSpawnMs = $first.shownAt - $Boss.spawnedAt
+        goneAfterKillMs = $(if ($Boss.killedAt -and $last.goneAt) { $last.goneAt - $Boss.killedAt } else { $null })
+        fill = $(if ($max) { [math]::Round($lastLen / $max, 3) } else { $null })
+        looks = $looks
+    }
+}
+function Update-PantheonLiveFile {
+    # Reads what the game added to EE.log since the last look. A shorter file than before is a new game session.
+    param($Live)
+    $path = $Live.path
+    if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+    $info = Get-Item -LiteralPath $path
+    $Live.lastWriteMs = [long]([DateTimeOffset]::new($info.LastWriteTimeUtc).ToUnixTimeMilliseconds())
+    if ($info.Length -lt $Live.offset) { $Live.offset = 0; $Live.carry = '' }
+    $Live.fileLength = $info.Length
+    if ($info.Length -eq $Live.offset) { return $false }
+    $fs = $null
+    try {
+        $fs = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+        [void]$fs.Seek($Live.offset, [IO.SeekOrigin]::Begin)
+        $want = [int][math]::Min($script:LiveChunkBytes, $info.Length - $Live.offset)
+        $buf = New-Object byte[] $want
+        $got = 0
+        while ($got -lt $want) { $n = $fs.Read($buf, $got, $want - $got); if ($n -le 0) { break }; $got += $n }
+    } catch { return $false } finally { if ($fs) { $fs.Dispose() } }
+    if ($got -le 0) { return $false }
+    $Live.offset += $got
+    $text = $Live.carry + [Text.Encoding]::UTF8.GetString($buf, 0, $got)
+    $cut = $text.LastIndexOf("`n")
+    if ($cut -lt 0) { $Live.carry = $text; return $true }
+    $Live.carry = $text.Substring($cut + 1)
+    Add-PantheonLiveLines -Live $Live -Lines ($text.Substring(0, $cut) -split "`r?`n")
+    return $true
+}
+
+function Get-PantheonLiveView {
+    # What the companion page is sent: plain values only.
+    param($Live, [long]$NowMs = 0)
+    if (-not $NowMs) { $NowMs = Get-PantheonLiveNowMs }
+    $shape = {
+        param($a)
+        if (-not $a) { return $null }
+        [ordered]@{
+            kind = $a.kind; name = $a.name; node = $a.node; missionType = $a.missionType; steelPath = [bool]$a.steelPath; fissure = [bool]$a.fissure
+            state = $a.state; outcome = $a.outcome; startedAt = $a.startedAt; endedAt = $a.endedAt; squad = $a.squad; players = @($a.players)
+            objective = [ordered]@{ mode = $a.objective.mode; wave = $a.objective.wave; waveTotal = $a.objective.waveTotal; tier = $a.objective.tier; tierAt = $a.objective.tierAt; clockAt = $a.objective.clockAt; capsules = $a.objective.capsules; capsuleAt = $a.objective.capsuleAt; stage = $a.objective.stage; stages = $a.objective.stages; stageSeconds = $a.objective.stageSeconds; stageAt = $a.objective.stageAt; stageDone = $a.objective.stageDone; targetHealth = $a.objective.targetHealth; targetHealthFirst = $a.objective.targetHealthFirst; pillars = $a.objective.pillars }
+            relics = @($a.relics); relicRounds = $a.relicRounds
+            bosses = @($a.bosses | ForEach-Object { [ordered]@{ name = $_.name; level = $_.level; spawnedAt = $_.spawnedAt; killedAt = $_.killedAt; bar = (Get-PantheonLiveBarFor -Activity $a -Boss $_) } })
+            blackRain = [ordered]@{ possible = [bool]$a.blackRain.possible; starts = $a.blackRain.starts; lastStart = $a.blackRain.lastStart }
+            screens = @($a.screens.Keys | Sort-Object | ForEach-Object { [ordered]@{ name = $_; count = $a.screens[$_] } })
+            downs = @($a.downs | ForEach-Object { [ordered]@{ who = $_.who; what = $_.what; how = $_.how; at = $_.at; by = $_.by; level = $_.level; with = $_.with; revivedAt = $_.revivedAt } })
+            left = @($a.left); migrations = $a.migrations; jesters = $a.jesters; bypassKeys = $a.bypassKeys; bypassUsed = $a.bypassUsed
+            secondChances = $a.secondChances; companionDeaths = $a.companionDeaths
+            used = @($a.used | ForEach-Object { [ordered]@{ slot = $_.slot; itemId = $_.itemId; xp = $_.xp } })
+        }
+    }
+    $writing = ($Live.lastWriteMs -gt 0) -and (($NowMs - $Live.lastWriteMs) -lt 120000)
+    return [ordered]@{
+        found = [bool]($Live.fileLength -gt 0); self = $Live.self; writing = [bool]$writing; build = $Live.build; logStartMs = $Live.logStartMs
+        lastLineMs = $Live.lastLineMs; caughtUp = [bool]($Live.offset -ge $Live.fileLength)
+        activity = (& $shape $Live.activity); previous = (& $shape $Live.previous)
+        screen = $(if ($Live.screen) { [ordered]@{ name = $Live.screen.name; at = $Live.screen.at } } else { $null })
+        events = @($Live.events | Select-Object -Last 60 | ForEach-Object { [ordered]@{ id = $_.id; at = $_.at; kind = $_.kind; text = $_.text; notify = $_.notify } })
+    }
+}
+
+Export-ModuleMember -Function New-PantheonLiveState, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample

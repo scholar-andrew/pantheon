@@ -286,6 +286,72 @@ namespace Pantheon
             return PendingSaves == 0;
         }
 
+        // The boss bar (plan 46, s59): while a boss fights (an Acolyte, a Hokra Brother), a long health bar is drawn
+        // across the top middle of the screen. No recording of one exists yet, so the search is wide on purpose (the
+        // top quarter, the middle 60% of the width) and asks only for a thin, flat run of bar colour (health, shield,
+        // overshield, armour) at least 8% of the frame wide: the longest such run is taken. Calibrate it (place, length,
+        // thickness) from the owner's first frames. Fill is not set here: the bar's empty part is unknown, so the
+        // caller compares the coloured length with the longest seen for the same boss (full when it appears).
+        public static BarReading ReadBossBar(Bitmap bmp)
+        {
+            BarReading best = new BarReading();
+            if (bmp == null) return best;
+            int w = bmp.Width, h = bmp.Height;
+            int x0 = w / 5, x1 = w * 4 / 5, y0 = h * 3 / 100, y1 = h / 4;
+            if (y1 - y0 < 20 || x1 - x0 < 50) return best;
+            Rectangle area = new Rectangle(0, y0, w, y1 - y0);
+            BitmapData data = bmp.LockBits(area, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                int stride = data.Stride, ih = area.Height;
+                byte[] px = new byte[stride * ih];
+                Marshal.Copy(data.Scan0, px, 0, px.Length);
+                Func<int, int, string> colourAt = (x, y) => { if (y < 0 || y >= ih) return null; int i = y * stride + x * 3; return BarColour(px[i + 2], px[i + 1], px[i]); };
+                int minLen = Math.Max(40, w * 8 / 100), gap = Math.Max(4, w / 300), bestLen = 0;
+                int below = Math.Max(14, h * 14 / 1080);   // a bar is thinner than this
+                for (int y = 0; y < ih; y++)
+                {
+                    int x = x0;
+                    while (x < x1)
+                    {
+                        if (colourAt(x, y) == null) { x++; continue; }
+                        int start = x, last = x;
+                        var runs = new List<BarRun>();
+                        while (x < x1)
+                        {
+                            string c = colourAt(x, y);
+                            if (c == null)
+                            {
+                                int ahead = 1;
+                                while (ahead <= gap && x + ahead < x1 && colourAt(x + ahead, y) == null) ahead++;
+                                if (ahead > gap || x + ahead >= x1) break;
+                                x += ahead; continue;
+                            }
+                            if (runs.Count == 0 || runs[runs.Count - 1].Colour != c) runs.Add(new BarRun { Colour = c, X0 = x, X1 = x });
+                            runs[runs.Count - 1].X1 = x; last = x; x++;
+                        }
+                        int len = last - start + 1;
+                        if (len < minLen || len <= bestLen) continue;
+                        // Thin, and its top edge: bar colour two rows down at most of five points along it, none `below` rows down,
+                        // and none three rows up (the lower edge of a tall red wall is not taken for a bar).
+                        int thin = 0, tall = 0;
+                        for (int q = 1; q <= 5; q++)
+                        {
+                            int pxx = start + len * q / 6;
+                            if (colourAt(pxx, y + 2) != null) thin++;
+                            if (colourAt(pxx, y + below) != null) tall++;
+                            if (colourAt(pxx, y - 3) != null) tall++;
+                        }
+                        if (thin < 3 || tall > 2) continue;
+                        bestLen = len;
+                        best = new BarReading { Found = true, Y = y0 + y + 2, Left = start, Right = last, FillEnd = last + 1, Fill = -1, Runs = runs };
+                    }
+                }
+            }
+            finally { bmp.UnlockBits(data); }
+            return best;
+        }
+
         static string BarColour(byte r, byte g, byte b)
         {
             if (r > 180 && g > 120 && g < 200 && b < 100 && r > g + 25) return "armour";     // gold, e.g. D9A336

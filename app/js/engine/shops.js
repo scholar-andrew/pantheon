@@ -38,6 +38,23 @@
     }
     return t;
   }
+  // (s59) Shops read from the game's own screens before the wiki had them (app/data/shops-seen.json, the Tau
+  // vendors). Each is added to the table only when the table has no shop with its tag, name or wiki title, so a
+  // table built from the wiki once it lists them takes over by itself. Their limits come along; returns the table.
+  function addSeen(table, seen) {
+    const t = table || {}, add = (seen && seen.shops) || {};
+    t.shops = t.shops || {};
+    const key = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const have = new Set();
+    for (const tag of Object.keys(t.shops)) { const s = t.shops[tag] || {}; have.add(key(tag)); if (s.name) have.add(key(s.name)); if (s.wikiTitle) have.add(key(s.wikiTitle)); }
+    for (const tag of Object.keys(add)) {
+      const s = add[tag];
+      if (!s || have.has(key(tag)) || (s.name && have.has(key(s.name))) || (s.wikiTitle && have.has(key(s.wikiTitle)))) continue;
+      t.shops[tag] = Object.assign({}, s, { seen: true, seenAt: seen.readAt || null });
+      if (seen.limits && seen.limits[tag]) { t.limits = t.limits || {}; t.limits[tag] = seen.limits[tag]; }
+    }
+    return t;
+  }
   // Whose turn it is on a loop: { index, next (unix ms when it changes) }.
   function loopTurn(anchor, days, count, now) {
     const a = Date.parse(String(anchor) + 'T00:00:00Z'), n = Math.floor((now - a) / (days * DAY));
@@ -147,6 +164,7 @@
       const n = Number(x.limit) || 1, now = ctx.now;
       if (x.per === 'day') return { per: 'day', n, short: n + '/day', text: 'Limited: ' + n + ' a day. Resets every day at 00:00 UTC.', next: rotationNext('day', now) };
       if (x.per === '8h') return { per: '8h', n, short: n + '/8h', text: 'Limited: ' + n + ' every 8 hours (probably at 00:00, 08:00 and 16:00 UTC; the wiki does not say which hours).', next: rotationNext('8h', now) };
+      if (x.per === 'restock') return { per: 'restock', n, short: n + '/restock', text: 'Limited: ' + n + ' until the vendor restocks' + (x.every ? ' (' + x.every + ')' : '') + '.', next: null };
       if (x.per === 'visit') return { per: 'visit', n, short: n + '/visit', text: 'Limited: ' + n + ' each time Baro visits.', next: null };
       if (x.per === 'once') return { per: 'once', n, short: n === 1 ? 'once' : n + ' max', next: null,
         text: x.scope === 'operation' ? 'Limited: ' + n + ' in total for the whole operation.' : n === 1 ? 'Limited: can be bought only once, ever.' : 'Limited: ' + n + ' in total, ever.' };
@@ -555,7 +573,7 @@
     return out;
   }
 
-  const api = { prepare, loopTurn, steelIndex, rotationNext, wareIds, prices, randomPrice, currencyId, heldCurrency, canAfford, limit, state, tile, tiles, totals, currencies, sections, priceText,
+  const api = { prepare, addSeen, loopTurn, steelIndex, rotationNext, wareIds, prices, randomPrice, currencyId, heldCurrency, canAfford, limit, state, tile, tiles, totals, currencies, sections, priceText,
     wareKey, listEntry, shoppingList, canBuyNow, waresFor, wikiName, wikiUrl, editDistance, fuzzyWords, searchIndex, findWares, categoryWares, findShops, hiddenKey, rotationAlerts, valence };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.PantheonShops = api;

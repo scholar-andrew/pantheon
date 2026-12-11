@@ -21,6 +21,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.Profile.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Merge.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Connect.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.EeLog.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Live.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Builds.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Arsenal.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Views.psm1') -Force
@@ -436,6 +437,7 @@ function Get-PantheonUserSettings {
         boosters = @()
         invigorationLookup = 'off'; invigorationName = ''   # s47: asking browse.wf for the next invigorations is opt-in
         liveExtras = 'off'   # s48: invasion mission types and bounties from browse.wf's live service are opt-in
+        liveScreen = 'on'   # s59, plan 46: while a boss fights, the game window is looked at for its health bar (plan 15 Q2: screen reading on by default; frames are never kept)
         # Plan 25: Pantheon in its own window (the browser where that cannot be had); closing the window quits
         # Pantheon unless keepRunning is on (the owner's rule: off by default); the window's text size in percent.
         ownWindow = 'on'; keepRunning = 'off'; textSize = 100
@@ -479,6 +481,7 @@ function Get-PantheonUserSettings {
             if ($saved.PSObject.Properties.Name -contains 'shortcutsAt' -and [string]$saved.shortcutsAt -match '^\d{1,15}$') { $result.shortcutsAt = [long]$saved.shortcutsAt }
             if ($saved.PSObject.Properties.Name -contains 'invigorationLookup' -and @('on', 'off') -contains $saved.invigorationLookup) { $result.invigorationLookup = [string]$saved.invigorationLookup }
             if ($saved.PSObject.Properties.Name -contains 'liveExtras' -and @('on', 'off') -contains $saved.liveExtras) { $result.liveExtras = [string]$saved.liveExtras }
+    if ($saved.PSObject.Properties.Name -contains 'liveScreen' -and @('on', 'off') -contains $saved.liveScreen) { $result.liveScreen = [string]$saved.liveScreen }
             if ($saved.PSObject.Properties.Name -contains 'keep') { $result.keep = @(@($saved.keep) | Where-Object { $_ -is [string] -and $_.Length -ge 1 -and $_.Length -le 80 -and $_ -notmatch '[<>]' } | Select-Object -First 300) }
             foreach ($k in @('ownWindow', 'keepRunning', 'wikiData', 'cephalon', 'marketPrices', 'gameUpdater', 'gameUpdaterWake', 'appUpdateCheck', 'appAutoUpdate')) { if ($saved.PSObject.Properties.Name -contains $k -and @('on', 'off') -contains $saved.$k) { $result[$k] = [string]$saved.$k } }
             if ($saved.PSObject.Properties.Name -contains 'gameUpdaterWakeAt' -and [string]$saved.gameUpdaterWakeAt -match '^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2})?$') { $result.gameUpdaterWakeAt = [string]$saved.gameUpdaterWakeAt }
@@ -589,6 +592,42 @@ function Start-PantheonEeJob {
     [void]$shell.AddScript($job.ToString()).AddArgument((Join-Path $PSScriptRoot 'Pantheon.EeLog.psm1')).AddArgument($State.Settings).AddArgument($box)
     $State.EeJob = [pscustomobject]@{ Shell = $shell; Handle = $shell.BeginInvoke(); Box = $box }
     return $true
+}
+
+function Update-PantheonLiveWatch {
+    # Plan 46 C1: follows EE.log every half second while EE.log reading is on (Pantheon.Live.psm1).
+    param($State)
+    if ((Get-PantheonUserSettings -Settings $State.Settings).eelog -ne 'on') { $State.Live = $null; return }
+    $now = [Environment]::TickCount
+    if ($State.Live -and [math]::Abs($now - $State.Live.checkedAt) -lt 450) { return }
+    if (-not $State.Live) { $State.Live = New-PantheonLiveState -Path (Get-PantheonEeLogPath) }
+    $State.Live.checkedAt = $now
+    [void](Update-PantheonLiveFile -Live $State.Live)
+    # (s59) The boss bar: only while the log says a boss is coming, alive or just killed, only with Warframe in
+    # front, never with screen reading off. The frame is read in memory and thrown away at once.
+    $user = Get-PantheonUserSettings -Settings $State.Settings
+    if ($user.liveScreen -eq 'off' -or $env:PANTHEON_NO_SCREEN) { return }
+    $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    if (-not (Test-PantheonLiveBossWindow -Live $State.Live -NowMs $nowMs)) { return }
+    if (-not (Import-PantheonLiveVision)) { return }
+    $win = [Pantheon.Vision]::WarframeInFront()
+    if ($win -eq [IntPtr]::Zero) { return }   # not in front: no look, and not counted as "no bar"
+    $bmp = [Pantheon.Vision]::CaptureWindow($win)
+    if (-not $bmp) { return }
+    try { $bar = [Pantheon.Vision]::ReadBossBar($bmp) } finally { $bmp.Dispose() }
+    Add-PantheonLiveBarSample -Live $State.Live -At $nowMs -Seen ([bool]$bar.Found) -Length $(if ($bar.Found) { $bar.Right - $bar.Left + 1 } else { 0 })
+}
+
+function Import-PantheonLiveVision {
+    # The screen reader (PantheonVision.cs), compiled the first time a boss fight needs it. False when it cannot be.
+    if ('Pantheon.Vision' -as [type]) { return $true }
+    if ($script:LiveVisionFailed) { return $false }
+    try {
+        Add-Type -AssemblyName System.Drawing
+        $source = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'PantheonVision.cs'))
+        Add-Type -TypeDefinition $source -Language CSharp -ReferencedAssemblies System.Drawing, System.Core
+        return $true
+    } catch { $script:LiveVisionFailed = $true; Write-Host "Live companion: the screen reader did not load: $($_.Exception.Message)"; return $false }
 }
 
 function Update-PantheonEeLogWatch {
@@ -1166,6 +1205,7 @@ function Invoke-PantheonApi {
                     }
                     'invigorationLookup' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.invigorationLookup = [string]$p.Value }
                     'liveExtras' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.liveExtras = [string]$p.Value }
+                    'liveScreen' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.liveScreen = [string]$p.Value }
                     'cephalonModel' {
                         if ($p.Value -isnot [string] -or ($p.Value -ne '' -and -not (Test-PantheonCephalonModelName $p.Value))) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Not a model name' }; return }
                         $changes.cephalonModel = [string]$p.Value
@@ -1303,6 +1343,12 @@ function Invoke-PantheonApi {
                 conquests  = @($conquests)
                 purchases  = @($purchases)
             })
+        }
+        '/api/live' {
+            # Plan 46 C1: the live companion's state (what the game is doing now, from EE.log as it is written).
+            $on = (Get-PantheonUserSettings -Settings $State.Settings).eelog -eq 'on'
+            $view = $(if ($on -and $State.Live) { Get-PantheonLiveView -Live $State.Live } else { $null })
+            Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{ setting = $(if ($on) { 'on' } else { 'off' }); live = $view })
         }
         '/api/missions' {
             # P1: the account's mission ledger (kept forever), newest first. ?limit= caps it (0 = all).
@@ -2017,6 +2063,7 @@ function Start-PantheonHelper {
         AccountJob = $null
         Connect    = $null
         EeJob      = $null
+        Live       = $null
         EeWatch    = [pscustomobject]@{ checkedAt = 0; readStamp = $null; readAt = 0; handled = $true; found = $false; lastResult = $null }
         AlecaWatch = [pscustomobject]@{ checkedAt = 0; stamp = $null; changedAt = 0; importedStamp = $null; handled = $true; found = $false; lastResult = $null }
         NewsJob    = $null
@@ -2109,6 +2156,7 @@ function Start-PantheonHelper {
                 if (-not $state.Running) { break }
                 try { Update-PantheonAlecaWatch -State $state } catch { Write-Host "AlecaFrame watch: $($_.Exception.Message)" }
                 try { Update-PantheonEeLogWatch -State $state } catch { Write-Host "EE.log watch: $($_.Exception.Message)" }
+                try { Update-PantheonLiveWatch -State $state } catch { Write-Host "Live companion: $($_.Exception.Message)" }
                 try { Update-PantheonNewsWatch -State $state } catch { Write-Host "News watch: $($_.Exception.Message)" }
                 try { Update-PantheonDeDropsWatch -State $state } catch { Write-Host "Drop tables watch: $($_.Exception.Message)" }
                 try { Update-PantheonBackgroundWatch -State $state } catch { Write-Host "Background watch: $($_.Exception.Message)" }

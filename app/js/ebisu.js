@@ -376,6 +376,8 @@ async function ebisuLoadShops() {
       if (!a.ok) throw new Error('HTTP ' + a.status);
       table = await a.json();
     } else table.own = true;
+    // (s59) Shops read from the game's screens that the wiki does not list yet (the Tau vendors).
+    try { const s = await fetch('/data/shops-seen.json'); if (s.ok) PantheonShops.addSeen(table, await s.json()); } catch (e) { /* the table stands without them */ }
     ebisuShops = PantheonShops.prepare(table);
   } catch (e) { ebisuShops = false; ebisuProblem = 'The shop table could not be read (' + ((e && e.message) || e) + ').'; }
   ebisuRedraw();
@@ -781,7 +783,7 @@ function ebisuSectionNote(sec, base, ctx) {
     for (const t of sec.tiles) if (t.limit && !seen.has(t.limit.per)) seen.set(t.limit.per, t.limit);
     const parts = [];
     for (const [per, lim] of seen) {
-      const words = per === 'week' ? 'weekly limits reset Monday 00:00 UTC' : per === 'day' ? 'daily limits reset at 00:00 UTC' : per === '8h' ? 'limits every 8 hours reset (probably 00, 08 and 16 UTC)' : per === 'visit' ? 'limits reset on Baro\'s next visit' : '';
+      const words = per === 'week' ? 'weekly limits reset Monday 00:00 UTC' : per === 'day' ? 'daily limits reset at 00:00 UTC' : per === '8h' ? 'limits every 8 hours reset (probably 00, 08 and 16 UTC)' : per === 'visit' ? 'limits reset on Baro\'s next visit' : per === 'restock' ? lim.text.replace(/^Limited: \d+ until the/, 'limits reset when the').replace(/\.$/, '') : '';
       if (!words) continue;
       if (parts.length) parts.push(' · ');
       parts.push(words);
@@ -824,6 +826,7 @@ function ebisuShopScreen(rep, ctx, tag) {
   if (tag === 'Acrithis') facts.push([ctx.rot && ctx.rot.acrithis ? 'Her picks of the week are as players reported them on the wiki on ' + new Date(ctx.rot.acrithis.observedAt).toLocaleDateString() + '.'
     : ctx.rot && ctx.rot.acrithisStale ? 'Nobody has reported her picks of this week on the wiki yet (the last report is from ' + new Date(ctx.rot.acrithisStale).toLocaleDateString() + '), so they show a question mark.'
     : 'Her picks of the week come from a report on the wiki, which Pantheon could not read; they show a question mark.']);
+  if (shop.seen) facts.push([(shop.note ? shop.note + ' ' : '') + 'The wiki does not list this shop yet, so it comes from the game\'s own screens' + (shop.seenAt ? ' as they were on ' + new Date(shop.seenAt).toLocaleDateString() : '') + '; a shop table built from the wiki that lists it takes its place.']);
   const cfgRow = (ebisuConfig.factions || []).find(f => f.tag === tag);
   if (cfgRow && cfgRow.eventMatch && ctx.rot && ctx.rot.operation) {
     const op = ctx.rot.operation(cfgRow.eventMatch);

@@ -67,14 +67,30 @@ function ConvertTo-PantheonBuildStamp {
     return ''
 }
 
+function Read-PantheonLogHead {
+    # (s59) The first lines of a log another program may be writing (its first $MaxBytes), or an empty list. Never throws.
+    param([string]$Path, [int]$MaxBytes = 65536)
+    try {
+        if (-not (Test-Path -LiteralPath $Path)) { return @() }
+        $fs = [System.IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite')
+        try {
+            $buf = New-Object byte[] ([int][math]::Min([long]$MaxBytes, $fs.Length))
+            $n = $fs.Read($buf, 0, $buf.Length)
+            return @([System.Text.Encoding]::UTF8.GetString($buf, 0, $n) -split "`r?`n")
+        } finally { $fs.Dispose() }
+    } catch { return @() }
+}
+
 function Get-PantheonInstalledBuild {
     # The build of the game installed here: the newest "Build Label" among the first lines of EE.log (written when
     # the game runs) and Preprocess.log (written when the launcher updates). '' when neither says.
     param([string]$LogDir = (Get-PantheonWarframeLogDir))
+    # (s59) The file's own first lines: the label is written at the start. Reading the last 1 MB, as before, found
+    # nothing once a log passed 1 MB (Preprocess.log after the Tau update, 2026-12-09: 8.8 MB, so the build installed
+    # read as unknown right after the update was seen through; EE.log passes it in most play sessions).
     $best = ''
     foreach ($name in 'EE.log', 'Preprocess.log') {
-        $lines = @(Read-PantheonLogLines -Path (Join-Path $LogDir $name) -MaxBytes 1048576)
-        if ($lines.Count -gt 40 -and $name -eq 'Preprocess.log') { $lines = $lines[0..39] }
+        $lines = @(Read-PantheonLogHead -Path (Join-Path $LogDir $name))
         foreach ($line in ($lines | Select-Object -First 40)) {
             $m = [regex]::Match([string]$line, 'Build Label:\s*(\d{4}\.\d{2}\.\d{2}\.\d{2}\.\d{2})')
             if ($m.Success) { if ([string]::CompareOrdinal($m.Groups[1].Value, $best) -gt 0) { $best = $m.Groups[1].Value }; break }
@@ -89,22 +105,42 @@ function Get-PantheonLauncherProgress {
     #   tool returned something other than 0), finished (Total time is written: everything is done) }.
     param([string]$LogDir = (Get-PantheonWarframeLogDir))
     $path = Join-Path $LogDir 'Launcher.log'
-    $out = [ordered]@{ exists = $false; writtenAt = 0L; steps = @(); updateDone = $false; updateFailed = $false; finished = $false }
+    # (s59) Only the launcher's latest try counts. When DE's content servers cannot send every file (the Tau update,
+    # 2026-12-09: thousands of "Fetch of ... failed!" lines, then "Process returned 0", "Finished Preprocess" and
+    # "Total time" all the same), the launcher shows "Update failed!", waits ("Finished RetryPrompt") and starts its
+    # whole run again from ClientIP in the same log. Such a try is not done: fetchFailed counts its failed files and
+    # retrying says the launcher is going round again by itself, so it must be left open.
+    $out = [ordered]@{ exists = $false; writtenAt = 0L; steps = @(); updateDone = $false; updateFailed = $false; finished = $false; fetchFailed = 0; retrying = $false; tries = 0 }
     if (-not (Test-Path -LiteralPath $path)) { return [pscustomobject]$out }
     $out.exists = $true
     try { $out.writtenAt = [long]([System.IO.File]::GetLastWriteTimeUtc($path) - [datetime]'1970-01-01').TotalMilliseconds } catch { }
     $steps = New-Object System.Collections.ArrayList
+    $failedBefore = 0
     foreach ($line in (Read-PantheonLogLines -Path $path)) {
         $s = [string]$line
+        if ($s.Contains('Fetch of ') -and $s.EndsWith('failed!')) { $out.fetchFailed++; continue }
         if ($s.Length -gt 80) { continue }   # a step line is short; nothing else is looked at
         $m = [regex]::Match($s, '^Finished ([A-Za-z0-9_]{1,40}) \(')
-        if ($m.Success) { [void]$steps.Add($m.Groups[1].Value); continue }
+        if ($m.Success) {
+            $name = $m.Groups[1].Value
+            if ($name -eq 'RetryPrompt') { $out.retrying = $true }
+            if ($name -eq 'ClientIP') {
+                # A new try: what the one before said no longer counts.
+                if ($steps.Count) { $out.tries++ }
+                $failedBefore = $out.fetchFailed
+                $steps.Clear(); $out.updateFailed = $false; $out.finished = $false; $out.fetchFailed = 0; $out.retrying = $false
+            }
+            [void]$steps.Add($name); continue
+        }
         $r = [regex]::Match($s, '^Process returned (-?\d+)\s*$')
         if ($r.Success -and $r.Groups[1].Value -ne '0') { $out.updateFailed = $true; continue }
         if ($s -match '^Total time: ') { $out.finished = $true }
     }
     $out.steps = $steps.ToArray()
-    $out.updateDone = ($out.steps -contains 'Preprocess')
+    # A try that lost files is not done; the launcher says "Update failed!" and starts again by itself.
+    if ($out.fetchFailed -gt 0 -and ($out.steps -contains 'Preprocess')) { $out.retrying = $true }
+    $out.updateDone = (($out.steps -contains 'Preprocess') -and $out.fetchFailed -eq 0 -and -not $out.retrying)
+    $out.tries++
     return [pscustomobject]$out
 }
 
@@ -222,6 +258,9 @@ function Get-PantheonUpdaterStep {
         'updating' {
             if ($Facts.gameRunning) { $step.phase = 'idle'; $step.why = 'Warframe was started: the update is left to the launcher'; break }
             if ($logFresh -and $Facts.log.updateFailed) { $step.phase = 'closing'; $step.action = 'close'; $step.notice = 'The Warframe update did not finish: the launcher reported a fault. Closing it; Pantheon will try again later.'; break }
+            # (s59) DE's servers did not send every file: the launcher tries again by itself. Left open; the 30-minute
+            # stall check and the six-hour limit still apply.
+            if ($logFresh -and $Facts.log.retrying) { $step.why = "DE's servers did not send every file ($($Facts.log.fetchFailed) failed, try $($Facts.log.tries)): the launcher tries again by itself"; break }
             if ($logFresh -and $Facts.log.updateDone) { $step.phase = 'updated'; $step.notice = $(if ($step.build -eq 'blind') { 'The launcher has finished its check for an update.' } else { 'The Warframe update is done.' }); break }
             if (-not $Facts.launcherRunning -and ($Now - $since) -gt $script:UpdStartGraceMs) { $step.phase = 'idle'; $step.notice = 'The Warframe launcher closed before the update was done.'; break }
             # (s58) Stuck: no new line in the launcher's or the update's log and no disk or network work by the
@@ -233,6 +272,8 @@ function Get-PantheonUpdaterStep {
         }
         'updated' {
             if ($Facts.prompt) { $step.phase = 'optimizing'; $step.action = 'press'; $step.notice = 'The launcher asked to optimize the game files. Optimizing now; this can take a long while.'; break }
+            # (s59) The launcher went round again (its try lost files, or it started a new one): back to waiting on it.
+            if ($logFresh -and ($Facts.log.retrying -or (($Facts.log.steps -contains 'ClientIP') -and -not ($Facts.log.steps -contains 'Preprocess')))) { $step.phase = 'updating'; $step.notice = "The launcher could not fetch every file from DE's servers and is trying again."; break }
             # The launcher has written its last line: a little longer is waited, in case it asks only then.
             if ($logFresh -and $Facts.log.finished -and ($Now - $since) -gt 20000) { $step.phase = 'closing'; $step.action = 'close'; break }
             if (-not $Facts.launcherRunning) { $step.phase = 'idle'; $step.why = 'The launcher was closed'; break }
@@ -743,9 +784,11 @@ function Set-PantheonWakeTask {
         $have = Get-ScheduledTask -TaskName $script:WakeTaskName -ErrorAction SilentlyContinue
         if ($WakeAt -le 0) { if ($have) { Unregister-ScheduledTask -TaskName $script:WakeTaskName -Confirm:$false }; return '' }
         $when = ([datetime]'1970-01-01').AddMilliseconds($WakeAt).ToLocalTime()
-        $script = Join-Path $PSScriptRoot 'Wake-Pantheon.ps1'
-        $arg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -DataRoot "{1}"' -f $script, $DataRoot
-        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
+        # (s59) Through Windows Script Host, which runs Wake-Pantheon.ps1 with no window: a task that starts
+        # powershell.exe itself flashes its console window every run, -WindowStyle Hidden or not.
+        $script = Join-Path $PSScriptRoot 'Wake-Pantheon-Hidden.js'
+        $arg = '//B //Nologo //E:JScript "{0}" "{1}"' -f $script, $DataRoot
+        $action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\wscript.exe') -Argument $arg
         $repeat = Get-PantheonWakeRepeat -WakeAt $WakeAt -Until $Until
         if ($repeat -gt 0) {
             $trigger = New-ScheduledTaskTrigger -Once -At $when -RepetitionInterval ([TimeSpan]::FromMilliseconds($script:WakeRepeatMs)) -RepetitionDuration ([TimeSpan]::FromMilliseconds($repeat))
@@ -848,7 +891,7 @@ function Update-PantheonUpdateWake {
     $stale = $false
     if (-not $script:WakeTaskPathChecked -and $wantAt -gt 0 -and $wantAt -eq [long]$rec.wakeTaskAt -and [math]::Abs($wantAt - $now) -gt 120000) {
         $script:WakeTaskPathChecked = $true
-        $stale = Test-PantheonWakeTaskStale -Arguments (Get-PantheonWakeTaskArguments) -ScriptPath (Join-Path $PSScriptRoot 'Wake-Pantheon.ps1')
+        $stale = Test-PantheonWakeTaskStale -Arguments (Get-PantheonWakeTaskArguments) -ScriptPath (Join-Path $PSScriptRoot 'Wake-Pantheon-Hidden.js')
         if (-not $stale -and $wantAt -gt $now -and (Get-PantheonWakeRepeat -WakeAt $wantAt -Until ([long]$plan.to)) -gt 0) { $stale = -not (Test-PantheonWakeTaskRepeats) }
     }
     if ($wantAt -ne [long]$rec.wakeTaskAt -or $stale) {

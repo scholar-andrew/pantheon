@@ -28,8 +28,17 @@ $script:NewsFeeds = @(
     [pscustomobject]@{ key = 'workshop'; name = 'Developer Workshops'; kind = 'workshop'
         url = 'https://forums.warframe.com/forum/123-developer-workshop-update-notes.xml/'; board = 'https://forums.warframe.com/forum/123-developer-workshop-update-notes/' },
     [pscustomobject]@{ key = 'announcements'; name = 'Announcements'; kind = 'announcement'
-        url = 'https://forums.warframe.com/forum/170-announcements-events.xml/'; board = 'https://forums.warframe.com/forum/170-announcements-events/' }
+        url = 'https://forums.warframe.com/forum/170-announcements-events.xml/'; board = 'https://forums.warframe.com/forum/170-announcements-events/' },
+    # (s59) DE's own copy of the PC update notes and hotfixes on warframe.com, the same text as the forum posts
+    # (each page links its forum topic, so a page is kept under that topic's id). The forum's feeds have answered
+    # with a bot check since 2026-12-02; this site does not, and its robots.txt allows these pages.
+    [pscustomobject]@{ key = 'site-notes'; name = 'Patch Notes (warframe.com)'; kind = 'notes'; type = 'site'
+        url = 'https://www.warframe.com/en/patch-notes'; board = 'https://www.warframe.com/en/patch-notes' }
 )
+$script:SitePageBase = 'https://www.warframe.com/en/patch-notes/pc/'
+$script:SiteNewPerRun = 6       # pages not kept yet, read per run (newest first)
+$script:SiteRecheck = 2         # the newest pages, read again each run: DE adds later hotfixes to the same page
+$script:SiteGapMs = 1500        # between two page requests
 $script:WaybackCdx = 'https://web.archive.org/cdx/search/cdx'
 $script:WaybackAvailable = 'https://archive.org/wayback/available'
 $script:WaybackWeb = 'https://web.archive.org/web/'
@@ -325,6 +334,8 @@ function Save-PantheonNewsPost {
     if ($old) {
         if ($old.textHash -eq $Post.textHash) { return 'same' }
         if ($Post.via -eq 'wayback' -and $old.via -ne 'wayback') { return 'kept' }
+        # (s59) The feed's copy and DE's site copy of a note differ in markup; the site's full page is kept.
+        if ($Post.via -eq 'feed' -and $old.via -eq 'site') { return 'kept' }
         $Post['firstSeenAt'] = $old.firstSeenAt
         $Post['editedAt'] = $NowMs
         $status = 'edited'
@@ -471,6 +482,199 @@ function ConvertFrom-PantheonWorldNews {
     return , @($out)
 }
 
+function Get-PantheonSiteNoteSlugs {
+    # The PC note pages the Patch Notes page lists ("45-0-0", "44-1-4"), in the order listed (newest first).
+    param([string]$Html)
+    $out = New-Object System.Collections.ArrayList
+    foreach ($m in [regex]::Matches([string]$Html, 'patch-notes/pc/(\d{1,3}-\d{1,3}-\d{1,3}(?:-\d{1,3})?)\b')) {
+        if (-not $out.Contains($m.Groups[1].Value)) { [void]$out.Add($m.Groups[1].Value) }
+        if ($out.Count -ge 60) { break }
+    }
+    return @($out)
+}
+
+function ConvertFrom-PantheonSiteNote {
+    # One note page of warframe.com: { title (the note's own name), publishedAt (its date, 00:00 UTC; 0 when the page has none), html (the
+    # note's text, up to the page's navigation buttons), topic (the forum topic id it links, or $null), topicUrl }.
+    # $null when the page is a bot check or holds no note.
+    param([string]$Html)
+    if (-not $Html -or (Test-PantheonNewsBotPage -Text $Html)) { return $null }
+    $name = [regex]::Match($Html, '(?is)<div class="update-name">(.*?)</div>')
+    if (-not $name.Success) { $name = [regex]::Match($Html, '(?is)<h2 class="title">(.*?)</h2>') }
+    if (-not $name.Success) { return $null }
+    $title = ([regex]::Replace([System.Net.WebUtility]::HtmlDecode(([regex]::Replace($name.Groups[1].Value, '<[^>]+>', ' '))), '\s+', ' ')).Trim()
+    $at = 0L
+    $date = [regex]::Match($Html, '(?is)<date class="date">\s*([A-Za-z]{3,9}\.? \d{1,2}, \d{4})\s*</date>')
+    if ($date.Success) {
+        foreach ($fmt in 'MMM d, yyyy', 'MMMM d, yyyy') {
+            $d = [datetime]::MinValue
+            if ([datetime]::TryParseExact($date.Groups[1].Value.Replace('.', ''), $fmt, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$d)) { $at = ([DateTimeOffset]$d).ToUnixTimeMilliseconds(); break }
+        }
+    }
+    $start = $Html.IndexOf('<div class="content">')
+    if ($start -lt 0) { return $null }   # some hotfix pages carry no date: publishedAt 0, the caller places it
+    $end = $Html.IndexOf('detail-navigation', $start)
+    if ($end -lt 0) { $end = $Html.IndexOf('<footer', $start) }
+    if ($end -lt 0) { $end = $Html.Length }
+    $body = $Html.Substring($start, $end - $start)
+    $end2 = $body.LastIndexOf('<div')
+    if ($end2 -gt 0 -and $Html.IndexOf('detail-navigation', $start) -gt 0) { $body = $body.Substring(0, $end2) }
+    if ($body.Length -lt 50) { return $null }
+    $topicUrl = ''
+    $nav = $(if ($end -lt $Html.Length) { $Html.Substring($end, [Math]::Min(2000, $Html.Length - $end)) } else { '' })
+    $t = [regex]::Match($nav, 'href="(https://forums\.warframe\.com/topic/\d{1,10}-[^"]*)"')
+    if ($t.Success) { $topicUrl = $t.Groups[1].Value }
+    return [pscustomobject]@{ title = $title; publishedAt = $at; html = $body; topic = (Get-PantheonNewsTopicId -Url $topicUrl); topicUrl = $topicUrl }
+}
+
+function Update-PantheonSiteNotes {
+    # (s59) Reads warframe.com's Patch Notes list, then each PC note page not kept yet (newest first, a few per run)
+    # and the newest pages again (later hotfixes are added to the same page). A page is kept under its forum topic's
+    # id when it links one (the same post the forum feed gave), keeping the forum's exact posting time when that copy
+    # is already kept. Returns @{ key; status; new; edited; problem }, like a feed.
+    param($Settings, $State, $Feed, [long]$NowMs)
+    $f = $State.feeds[$Feed.key]
+    if (-not ($f.PSObject.Properties.Name -contains 'pages')) { $f | Add-Member -NotePropertyName pages -NotePropertyValue ([pscustomobject]@{}) }
+    $answer = Invoke-PantheonNewsGet -Settings $Settings -Url $Feed.url
+    $f.checkedAt = $NowMs
+    $f.status = $answer.status
+    $result = [ordered]@{ key = $Feed.key; status = $answer.status; new = 0; edited = 0; problem = '' }
+    $slugs = @()
+    $bad = ''
+    if ($answer.status -ne 200) { $bad = $(if ($answer.problem) { $answer.problem } else { 'HTTP ' + $answer.status }) }
+    elseif (Test-PantheonNewsBotPage -Text $answer.text) { $bad = 'warframe.com answered with a bot check' }
+    else {
+        $slugs = @(Get-PantheonSiteNoteSlugs -Html $answer.text)
+        if (-not $slugs.Count) { $bad = 'The Patch Notes page listed no notes' }
+    }
+    if ($bad) {
+        $f.failures = [int]$f.failures + 1
+        $f.backoffUntil = $NowMs + $(if ($f.failures -le 1) { 3600000 } else { 6 * 3600000 })
+        $f.problem = $bad; $result.problem = $bad
+        return $result
+    }
+    $want = New-Object System.Collections.ArrayList
+    foreach ($s in ($slugs | Select-Object -First $script:SiteRecheck)) { [void]$want.Add($s) }
+    $newOnes = 0
+    foreach ($s in $slugs) {
+        if ($newOnes -ge $script:SiteNewPerRun) { break }
+        if ((@($f.pages.PSObject.Properties | ForEach-Object { $_.Name }) -contains $s) -or $want.Contains($s)) { continue }
+        [void]$want.Add($s); $newOnes++
+    }
+    # Read oldest first (by the list's order), so an undated hotfix page finds the older note beside it already kept.
+    $want = @($want | Sort-Object -Property @{ Expression = { [array]::IndexOf($slugs, $_) }; Descending = $true })
+    $root = Get-PantheonNewsRoot -Settings $Settings
+    $first = $true
+    $pageProblems = 0
+    foreach ($s in $want) {
+        if (-not $first -and -not $env:PANTHEON_NEWS_SOURCE) { Start-Sleep -Milliseconds $script:SiteGapMs }
+        $first = $false
+        $url = $script:SitePageBase + $s
+        $page = Invoke-PantheonNewsGet -Settings $Settings -Url $url
+        $note = $(if ($page.status -eq 200) { ConvertFrom-PantheonSiteNote -Html $page.text } else { $null })
+        if (-not $note) { $pageProblems++; continue }
+        $id = $(if ($note.topic) { 'forum-' + $note.topic } else { 'site-' + ($s -replace '-', 'x') })
+        $published = [long]$note.publishedAt
+        $old = Read-PantheonNewsJson -Path (Join-Path $root ('posts\' + $id + '.head.json'))
+        # The forum's copy knows the hour; the site only the day (and some hotfix pages not even that).
+        if ($old -and [long]$old.publishedAt -gt 0 -and ($published -le 0 -or [Math]::Abs([long]$old.publishedAt - $published) -le 2 * 86400000)) { $published = [long]$old.publishedAt }
+        if ($published -le 0) {
+            # No date anywhere: a minute after the next older note kept, so the order stays right.
+            $family = ($s -split '-')[0..1] -join '-'   # the same update (44-1-x): DE lists some older hotfixes out of order
+            $older = @($slugs | Select-Object -Skip ([array]::IndexOf($slugs, $s) + 1) | Where-Object { $_.StartsWith($family + '-') })
+            foreach ($o in $older) {
+                if ((@($f.pages.PSObject.Properties | ForEach-Object { $_.Name }) -contains $o) -and ($f.pages.$o.PSObject.Properties.Name -contains 'publishedAt') -and [long]$f.pages.$o.publishedAt -gt 0) { $published = [long]$f.pages.$o.publishedAt + 60000; break }
+            }
+        }
+        if ($published -le 0) {
+            # Else a minute before the next newer note kept.
+            $newer = @($slugs | Select-Object -First ([array]::IndexOf($slugs, $s)) | Where-Object { $_.StartsWith((($s -split '-')[0..1] -join '-') + '-') })
+            [array]::Reverse($newer)
+            foreach ($o in $newer) {
+                if ((@($f.pages.PSObject.Properties | ForEach-Object { $_.Name }) -contains $o) -and ($f.pages.$o.PSObject.Properties.Name -contains 'publishedAt') -and [long]$f.pages.$o.publishedAt -gt 0) { $published = [long]$f.pages.$o.publishedAt - 60000; break }
+            }
+        }
+        if ($published -le 0) { $pageProblems++; continue }
+        $link = $(if ($note.topicUrl) { $note.topicUrl } else { $url })
+        $post = New-PantheonNewsPost -Id $id -Source $Feed.key -SourceName $Feed.name -FeedKind $Feed.kind -Title $note.title -Link $link `
+            -PublishedAt $published -Blocks (ConvertFrom-PantheonNewsHtml -Html $note.html) -Via 'site' -NowMs $NowMs -Extra ([ordered]@{ siteUrl = $url })
+        $saved = Save-PantheonNewsPost -Settings $Settings -Post $post -NowMs $NowMs
+        switch ($saved) { 'new' { $result['new'] = $result['new'] + 1 } 'edited' { $result['edited'] = $result['edited'] + 1 } }
+        if ($saved -ne 'refused') {
+            $entry = [pscustomobject]@{ id = $id; at = $NowMs; hash = $post.textHash; publishedAt = $published }
+            if ((@($f.pages.PSObject.Properties | ForEach-Object { $_.Name }) -contains $s)) { $f.pages.$s = $entry } else { $f.pages | Add-Member -NotePropertyName $s -NotePropertyValue $entry }
+        }
+    }
+    $f.failures = 0; $f.backoffUntil = 0; $f.okAt = $NowMs
+    $f.problem = $(if ($pageProblems) { "$pageProblems note page(s) could not be read" } else { '' })
+    $result.problem = $f.problem
+    $f.posts = @($f.pages.PSObject.Properties).Count
+    return $result
+}
+
+function Import-PantheonNewsInbox {
+    # (s59) Forum pages the player saved from their own browser into <data>\news\inbox: the forum shows a bot check
+    # to programs (since 2026-12-02), not to a person, so the player opens a Developer Workshop (or any forum post),
+    # saves it ("Webpage, HTML only", or a board's .xml feed) and Pantheon keeps it like a feed's post. Pantheon
+    # never gets past the check itself. A topic page keeps the first post only; a saved feed keeps every post in it.
+    # The board is read from the page (its title or links); a page of no known board is kept as an announcement.
+    # A file read is deleted (it holds the player's own forum header; only the post's cleaned text is kept); one
+    # that is not a forum post moves to inbox\not-read. Returns @{ read; new; edited; notRead; files }.
+    param($Settings, [long]$NowMs)
+    $root = Get-PantheonNewsRoot -Settings $Settings
+    $inbox = Join-Path $root 'inbox'
+    if (-not (Test-Path -LiteralPath $inbox)) { New-Item -ItemType Directory -Path $inbox -Force | Out-Null }
+    $result = [ordered]@{ read = 0; new = 0; edited = 0; notRead = 0; files = @() }
+    $files = @(Get-ChildItem -LiteralPath $inbox -File | Where-Object { $_.Extension -match '^\.(html?|xml|rss)$' } | Select-Object -First 50)
+    foreach ($file in $files) {
+        $posts = @()
+        $text = ''
+        try { if ($file.Length -le $script:MaxAnswerBytes) { $text = [IO.File]::ReadAllText($file.FullName, $script:NewsUtf8) } } catch { $text = '' }
+        $feed = $null
+        foreach ($fd in $script:NewsFeeds) {
+            if ($fd.board -notmatch 'forums\.warframe\.com/forum/(\d+)-') { continue }
+            $num = $Matches[1]
+            if ($text -match ('forums\.warframe\.com/forum/' + $num + '-') -or $text -match ('(?i)<title>[^<]*-\s*' + [regex]::Escape($fd.name) + '[^<]*</title>')) { $feed = $fd; break }
+        }
+        if (-not $feed -and $text -match '(?i)<title>[^<]*Developer Workshop') { $feed = $script:NewsFeeds | Where-Object { $_.key -eq 'workshop' } | Select-Object -First 1 }
+        if (-not $feed) { $feed = $script:NewsFeeds | Where-Object { $_.key -eq 'announcements' } | Select-Object -First 1 }
+        if ($text -match '^\s*(<\?xml[^>]*>\s*)?<rss\b') {
+            $posts = @(ConvertFrom-PantheonNewsFeed -Xml $text -Feed $feed -NowMs $NowMs)
+        } elseif ($text) {
+            $topic = ConvertFrom-PantheonForumTopic -Html $text
+            $url = ''
+            foreach ($rx in '<link rel="canonical" href="(https://forums\.warframe\.com/topic/\d{1,10}-[^"]*)"', 'property="og:url" content="(https://forums\.warframe\.com/topic/\d{1,10}-[^"]*)"', 'saved from url=\(\d+\)(https://forums\.warframe\.com/topic/\d{1,10}-\S*?)\s*-->') {
+                $m = [regex]::Match($text, $rx)
+                if ($m.Success) { $url = ($m.Groups[1].Value -replace '[?#].*$', ''); break }
+            }
+            $id = Get-PantheonNewsTopicId -Url $url
+            if ($topic -and $id) {
+                $posts = @(New-PantheonNewsPost -Id ('forum-' + $id) -Source $feed.key -SourceName $feed.name -FeedKind $feed.kind -Title $topic.title -Link $url `
+                    -PublishedAt $topic.publishedAt -Blocks (ConvertFrom-PantheonNewsHtml -Html $topic.html) -Via 'saved' -NowMs $NowMs)
+            }
+        }
+        $posts = @($posts | Where-Object { $null -ne $_ })
+        if (-not $posts.Count) {
+            $bad = Join-Path $inbox 'not-read'
+            if (-not (Test-Path -LiteralPath $bad)) { New-Item -ItemType Directory -Path $bad -Force | Out-Null }
+            try { Move-Item -LiteralPath $file.FullName -Destination (Join-Path $bad $file.Name) -Force } catch { }
+            $result.notRead++
+            $result.files += [ordered]@{ name = $file.Name; ok = $false; posts = 0 }
+            continue
+        }
+        foreach ($p in $posts) {
+            switch (Save-PantheonNewsPost -Settings $Settings -Post $p -NowMs $NowMs) { 'new' { $result['new'] = $result['new'] + 1 } 'edited' { $result['edited'] = $result['edited'] + 1 } }
+        }
+        $result.read++
+        $result.files += [ordered]@{ name = $file.Name; ok = $true; posts = $posts.Count; board = $feed.name }
+        try { Remove-Item -LiteralPath $file.FullName -Force } catch { }
+        # A browser's "Webpage, Complete" also leaves a folder of the page's pictures and scripts beside it.
+        $side = Join-Path $inbox ($file.BaseName + '_files')
+        if (Test-Path -LiteralPath $side) { try { Remove-Item -LiteralPath $side -Recurse -Force } catch { } }
+    }
+    return $result
+}
+
 function ConvertFrom-PantheonForumTopic {
     # A forum topic page (as the Wayback Machine kept it): the first post's title, time and HTML. $null when the
     # page is a bot check or holds no post text.
@@ -615,6 +819,7 @@ function Get-PantheonNewsDue {
 function Update-PantheonNewsFeed {
     # Reads one feed (conditional GET) and keeps its posts. Returns @{ key; status; new; edited; problem }.
     param($Settings, $State, $Feed, [long]$NowMs)
+    if ($Feed.PSObject.Properties.Name -contains 'type' -and $Feed.type -eq 'site') { return (Update-PantheonSiteNotes -Settings $Settings -State $State -Feed $Feed -NowMs $NowMs) }
     $f = $State.feeds[$Feed.key]
     $answer = Invoke-PantheonNewsGet -Settings $Settings -Url $Feed.url -Etag ([string]$f.etag) -LastModified ([string]$f.lastModified)
     $f.checkedAt = $NowMs
@@ -800,6 +1005,8 @@ function Invoke-PantheonNewsStep {
     $result = [ordered]@{ at = $NowMs; feeds = @(); world = $null; backfill = $null }
     if ($Progress) { $Progress.step = 'In-game news' }
     $result.world = Update-PantheonWorldNews -Settings $Settings -State $state -NowMs $NowMs
+    # (s59) Forum pages the player saved into news\inbox.
+    $result['inbox'] = Import-PantheonNewsInbox -Settings $Settings -NowMs $NowMs
     [void](Update-PantheonNewsIndex -Settings $Settings)
     $windows = @(Get-PantheonNewsWindows -Index @(Get-PantheonNewsIndex -Settings $Settings) -State $state -NowMs $NowMs)
     $due = Get-PantheonNewsDue -State $state -Options $options -Windows $windows -NowMs $NowMs
@@ -849,4 +1056,5 @@ Export-ModuleMember -Function Get-PantheonNewsFixtureName, ConvertFrom-PantheonN
     Get-PantheonNewsRelevance, ConvertFrom-PantheonNewsFeed, ConvertFrom-PantheonWorldNews, ConvertFrom-PantheonForumTopic, Test-PantheonNewsBotPage,
     Save-PantheonNewsPost, Update-PantheonNewsIndex, Get-PantheonNewsIndex, Get-PantheonNewsPost, Get-PantheonNewsPostFile, Set-PantheonNewsRelevance, Get-PantheonNewsState,
     Get-PantheonNewsOptions, Get-PantheonNewsWindows, Get-PantheonNewsDue, Get-PantheonNewsHabit, Update-PantheonNewsFeed, Update-PantheonWorldNews,
-    Invoke-PantheonNewsBackfill, Invoke-PantheonNewsStep, Get-PantheonNewsStatus, New-PantheonNewsPost
+    Invoke-PantheonNewsBackfill, Invoke-PantheonNewsStep, Get-PantheonNewsStatus, New-PantheonNewsPost,
+    Get-PantheonSiteNoteSlugs, ConvertFrom-PantheonSiteNote, Update-PantheonSiteNotes, Import-PantheonNewsInbox

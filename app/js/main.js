@@ -3005,6 +3005,11 @@ function show(id) {
     swapMain(main, id === 'muninn' ? renderMuninn() : id === 'norns' ? renderNorns() : renderLachesis(), id);
     return;
   }
+  if (id === 'heimdall' && typeof renderHeimdall === 'function') {
+    // The live companion (app/js/heimdall.js, plan 46): it asks the helper every second and redraws itself.
+    swapMain(main, renderHeimdall(), id);
+    return;
+  }
   if (id === 'huginn') {
     // DE's news and patch notes (app/js/huginn.js); it redraws itself when its data arrives.
     swapMain(main, renderHuginn(), id);

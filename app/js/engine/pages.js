@@ -20,6 +20,7 @@
     { id: 'now', name: 'Now', pages: [
       { id: 'kairos', menu: 'World', name: 'Kairos', job: 'What is on', does: 'What is on in the game now', row: true, words: 'timing today fissures sortie invasions alerts baro cycles events' },
       { id: 'ebisu', menu: 'Shops', name: 'Ebisu', job: 'Shops, standing', does: 'Shops and standing', row: true, words: 'trade vendor syndicate buy standing trade-in wares' },
+      { id: 'heimdall', menu: 'Live', name: 'Heimdall', job: 'Live mission', does: 'The mission you are playing, live', words: 'live now companion squad objective boss black rain fissure relic second screen watch' },
       { id: 'huginn', menu: 'News', name: 'Huginn', job: 'News', does: 'News and update notes', words: 'news patch notes hotfix update devstream workshop' }
     ] },
     { id: 'account', name: 'Account', pages: [

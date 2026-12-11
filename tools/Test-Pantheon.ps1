@@ -75,6 +75,7 @@ $env:PANTHEON_CONNECT_COOKIES = Join-Path $repoRoot 'tests\fixtures\connect-cook
 $env:PANTHEON_EELOG = Join-Path $repoRoot 'tests\fixtures\eelog\EE.log'   # a made-up game log; never the owner's
 $env:PANTHEON_EELOG_EVERY_MS = '0'
 $env:PANTHEON_WARFRAME_LOGS = Join-Path $scratch 'warframe-logs'   # plan 32: the game updater reads made-up launcher logs here; never the owner's
+$env:PANTHEON_NO_SCREEN = '1'   # plan 46: the live companion never looks at the real screen in a test run
 $env:PANTHEON_UPDATER = 'off'   # plan 32: and it never starts, presses or closes anything in a test run
 $env:PANTHEON_APPUPDATE = 'off'   # s57: Pantheon's own update check never asks GitHub in a test run
 # Huginn reads its feeds and the Wayback Machine from made-up files (never the live sites); runs start only on "Check now".
@@ -217,6 +218,28 @@ try {
     Test-Check 'the page loads the damage types before the weapon engine, and the update check before the page starts' {
         $iDamage = $page.Body.IndexOf('/js/engine/damage.js'); $iWeapon = $page.Body.IndexOf('/js/engine/weapon.js'); $iCheck = $page.Body.IndexOf('/js/update-check.js'); $iMain = $page.Body.IndexOf('/js/main.js')
         $iDamage -gt 0 -and $iDamage -lt $iWeapon -and $iCheck -gt 0 -and $iCheck -lt $iMain -and $page.Body.IndexOf('/js/engine/update.js') -gt 0
+    }
+    # (s59) The Tau vendors read from the game's screens (app\data\shops-seen.json), merged into the shop table by the page.
+    Test-Check 'the shops read from the game are served, and each has ranks, vendors and wares that all name a game id and a price' {
+        $r = Invoke-TestRequest -Path '/data/shops-seen.json'
+        $seen = $r.Body | ConvertFrom-Json
+        $tags = @($seen.shops.PSObject.Properties | ForEach-Object Name)
+        $bad = @(foreach ($p in $seen.shops.PSObject.Properties) { foreach ($w in $p.Value.wares) { if (-not $w.types -or -not $w.types[0].StartsWith('/Lotus/') -or -not ($w.cost -gt 0) -or -not $w.currency -or -not $w.cat) { $w.name } } })
+        $r.Status -eq 200 -and ($tags -join ',') -eq 'TauFornaxSyndicate,HighMoonSyndicate' -and $bad.Count -eq 0 -and
+        @($seen.shops.TauFornaxSyndicate.wares).Count -ge 90 -and @($seen.shops.HighMoonSyndicate.wares).Count -ge 60 -and
+        @($seen.shops.TauFornaxSyndicate.ranks).Count -eq 6 -and $seen.limits.TauFornaxSyndicate[0].per -eq 'restock' -and
+        (Get-Content (Join-Path $repoRoot 'app\js\ebisu.js') -Raw).Contains("PantheonShops.addSeen(table, await s.json())")
+    }
+    # (s59) A faction's daily standing limit is read from the saved inventory, which keeps only the helper's listed
+    # fields: every "daily" in the standing table must be one of them (the Tau pair was missing on 2026-12-10).
+    Test-Check 'every faction''s daily standing field in the standing table is one the helper keeps from the inventory (Tau''s DailyAffiliationTaufornax and DailyAffiliationGlaive included)' {
+        $acct = Get-Module Pantheon.Account; if (-not $acct) { $acct = Import-Module (Join-Path $repoRoot 'helper\Pantheon.Account.psm1') -PassThru -DisableNameChecking }
+        $kept = & $acct { $script:KeptFields }
+        $st = Get-Content (Join-Path $repoRoot 'app\data\wiki\standing.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        $daily = @($st.factions | Where-Object { $_.PSObject.Properties['daily'] -and $_.daily } | ForEach-Object { $_.daily })
+        $missing = @($daily | Where-Object { $kept -notcontains $_ })
+        $tau = @($st.factions | Where-Object { @('TauFornaxSyndicate', 'HighMoonSyndicate') -contains $_.tag } | ForEach-Object { "$($_.tag)=$($_.daily)" }) -join ','
+        $daily.Count -ge 10 -and $missing.Count -eq 0 -and $tau -eq 'TauFornaxSyndicate=DailyAffiliationTaufornax,HighMoonSyndicate=DailyAffiliationGlaive'
     }
     Test-Check 'engine test pages are not served by the helper' { (Invoke-TestRequest -Path '/tests/js/engine-tests.html').Status -eq 404 }
 
@@ -396,6 +419,30 @@ try {
             @($nPost.blocks | Where-Object { $_.t -eq 'img' -and $_.x -eq 'https://content.invalid/made-up/banner.png' }).Count -eq 1 -and $nPostRaw -notmatch 'alert\(' -and $nPostRaw -notmatch '<p>' -and
             @($nIndex | Where-Object { $_.title -eq 'A post with no topic link' }).Count -eq 0
     }
+    Test-Check 'news (s59): DE''s own patch notes on warframe.com are read like a feed: each note page kept under the forum topic it links, with its date (an undated hotfix placed after the note before it), only the note''s text, and the page list read again later' {
+        $byKey = @{}; foreach ($f in $n1.feeds) { $byKey[$f.key] = $f }
+        $u = @($nIndex | Where-Object { $_.id -eq 'forum-2001' })[0]; $h = @($nIndex | Where-Object { $_.id -eq 'forum-2002' })[0]
+        $uPost = Get-PantheonNewsPost -Settings $newsSettings -Id 'forum-2001'
+        $st = Get-PantheonNewsState -Settings $newsSettings
+        $byKey['site-notes'].new -eq 2 -and $byKey['site-notes'].problem -eq '' -and $u.kind -eq 'update' -and $u.via -eq 'site' -and $u.link -eq 'https://forums.warframe.com/topic/2001-update-46-made-up/' -and
+            $u.publishedAt -eq [DateTimeOffset]::Parse('2026-12-20T00:00:00Z').ToUnixTimeMilliseconds() -and $h.kind -eq 'hotfix' -and $h.publishedAt -eq ($u.publishedAt + 60000) -and
+            ((@($uPost.blocks) | ForEach-Object { $_.x }) -join '|') -notmatch 'Discuss|Older note' -and (@($st.feeds['site-notes'].pages.PSObject.Properties) | ForEach-Object { $_.Name }) -contains '46-0-1'
+    }
+    Test-Check 'news (s59): a forum page the player saved into news\inbox is kept on its board (a topic page: the first post; a saved feed: all of it); the file is then deleted; anything else moves to not-read' {
+        $ib = Join-Path $newsSettings.DataRoot 'news\inbox'
+        New-Item -ItemType Directory -Path $ib -Force | Out-Null
+        $page = '<!-- saved from url=(0072)https://forums.warframe.com/topic/3001-dev-workshop-made-up-changes/ -->' +
+            '<html><head><title>Dev Workshop: Made-Up Changes - Developer Workshop &amp; Update Notes - Warframe Forums</title></head><body><a href="https://forums.warframe.com/forum/123-developer-workshop-update-notes/">board</a>' +
+            "<article id='elComment_1'><p><time datetime='2026-12-10T18:00:00Z'>then</time></p><div class='ipsType_normal ipsType_richText'><p><strong>Why:</strong></p><ul><li>A made-up change explained with enough words to count as a post.</li></ul></div></article></body></html>"
+        [IO.File]::WriteAllText((Join-Path $ib 'Dev Workshop.html'), $page)
+        [IO.File]::WriteAllText((Join-Path $ib 'shopping.html'), '<html><body>not a forum post</body></html>')
+        $r = Import-PantheonNewsInbox -Settings $newsSettings -NowMs ($nNow + 1)
+        [void](Update-PantheonNewsIndex -Settings $newsSettings)
+        $w = @(Get-PantheonNewsIndex -Settings $newsSettings | Where-Object { $_.id -eq 'forum-3001' })[0]
+        $r.read -eq 1 -and $r.new -eq 1 -and $r.notRead -eq 1 -and $w.kind -eq 'workshop' -and $w.source -eq 'workshop' -and $w.via -eq 'saved' -and
+            $w.link -eq 'https://forums.warframe.com/topic/3001-dev-workshop-made-up-changes/' -and $w.title -eq 'Dev Workshop: Made-Up Changes' -and
+            -not (Test-Path (Join-Path $ib 'Dev Workshop.html')) -and (Test-Path (Join-Path $ib 'not-read\shopping.html'))
+    }
     Test-Check 'news: an announcement not about the game is left out; the player can let it back in and return to the rule' {
         $before = @($nIndex | Where-Object { $_.id -eq 'forum-1020' })[0]
         $op = @($nIndex | Where-Object { $_.id -eq 'forum-1021' })[0]
@@ -427,8 +474,8 @@ try {
         $at5 = & $win ($nNow + 7 * $nH + 5 * 60000); $at10 = & $win ($nNow + 7 * $nH + 10 * 60000)
         $quick = & $win ($nNow + 7 * $nH + 10 * 60000)
         $fast = Get-PantheonNewsOptions -User @{ newsAnticipationMinutes = 5; newsRegularHours = 0 }
-        $in1h.feeds.Count -eq 0 -and $in1h.nextAt -eq ($nNow + 6 * $nH) -and $in6h.feeds.Count -eq 3 -and $at5.feeds.Count -eq 0 -and $at5.active.Count -eq 1 -and
-            $at10.feeds.Count -eq 3 -and $quick.active[0].reason -eq 'announced' -and $fast.anticipationMinutes -eq 10 -and $fast.regularHours -eq 6
+        $in1h.feeds.Count -eq 0 -and $in1h.nextAt -eq ($nNow + 6 * $nH) -and $in6h.feeds.Count -eq 4 -and $at5.feeds.Count -eq 0 -and $at5.active.Count -eq 1 -and
+            $at10.feeds.Count -eq 4 -and $quick.active[0].reason -eq 'announced' -and $fast.anticipationMinutes -eq 10 -and $fast.regularHours -eq 6
     }
     Test-Check 'news: a window that opens before the next regular check brings that check forward' {
         $state3 = Get-PantheonNewsState -Settings $newsSettings
@@ -501,7 +548,7 @@ try {
         $relBad = Invoke-TestRequest -Path '/api/news/relevance' -Method 'POST' -Headers $auth -Body '{"id":"forum-1020","relevant":"yes"}'
         $relNone = Invoke-TestRequest -Path '/api/news/relevance' -Method 'POST' -Headers $auth -Body '{"id":"forum-9999","relevant":true}'
         $noToken = Invoke-TestRequest -Path '/api/news'
-        $nl0.Status -eq 200 -and @($l0.status.feeds).Count -eq 3 -and $nc.Status -eq 202 -and $nlj.job.state -eq 'done' -and @($nlj.posts).Count -ge 5 -and
+        $nl0.Status -eq 200 -and @($l0.status.feeds).Count -eq 4 -and $nc.Status -eq 202 -and $nlj.job.state -eq 'done' -and @($nlj.posts).Count -ge 5 -and
             $post.Status -eq 200 -and ($post.Body | ConvertFrom-Json).title -eq 'Update 45: Made-Up Update' -and $badId.Status -eq 404 -and $rel.Status -eq 200 -and $relBad.Status -eq 400 -and
             $relNone.Status -eq 404 -and $noToken.Status -eq 401
     }
@@ -1949,6 +1996,80 @@ try {
             $b[1].item -match 'RandomSyndicateProjectionPack$' -and $b[1].outcome -eq 'done' -and $b[1].via -eq '/Lotus/Syndicates/RedVeilManifest' -and
             -not ($b | Where-Object { $_.item -match 'LookedAtMod' }) -and $r[1].via -eq '/Lotus/Syndicates/RedVeilManifest' -and $r[3].outcome -eq 'unconfirmed'
     }
+    # (s59, parser 15) As at the Tau vendors (2026-12-09): an item looked at in one shop and not bought, then two bought
+    # at the next vendor, whose items are under /Lotus/Types/StoreItems/ and whose option is written in words.
+    $tauBuyLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "10.000 Script [Info]: Conversation.lua: Conversation option selected: /Lotus/Language/TauHighMoon/HubVendorDesc`n" +
+        "10.100 Sys [Info]: Created /Lotus/Interface/GenericVendor.swf`n" +
+        "12.000 Script [Info]: ThemedDetailedPurchaseDialog.lua: PopulateInfo->/Lotus/StoreItems/Upgrades/CosmeticEnhancers/Offensive/TestLookedAt`n" +
+        "20.000 Script [Info]: GenericVendor.lua: Queuing new transmission: DOutroNoSale0390Test`n" +
+        "30.000 Script [Info]: Conversation.lua: Conversation option selected: Trade for Test Alliance Cards`n" +
+        "31.000 Script [Info]: ThemedDetailedPurchaseDialog.lua: PopulateInfo->/Lotus/Types/StoreItems/Packages/Tasks/TauFornax/TestTaskA`n" +
+        "32.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=/Lotus/Language/Menu/PurchaseInProgress, title= leftItem=nil, rightItem=nil)`n" +
+        "32.100 Sys [Info]: Created /Lotus/Interface/PurchaseCelebration.swf`n" +
+        "36.000 Script [Info]: ThemedDetailedPurchaseDialog.lua: PopulateInfo->/Lotus/Types/StoreItems/Packages/Tasks/TauFornax/TestTaskB`n" +
+        "37.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=/Lotus/Language/Menu/PurchaseInProgress, title= leftItem=nil, rightItem=nil)`n" +
+        "37.100 Sys [Info]: Created /Lotus/Interface/PurchaseCelebration.swf`n"
+    $tauBuyS = ConvertFrom-PantheonEeLog -Text $tauBuyLog
+    $tauBuyR = ConvertFrom-PantheonEeLog -Text (Get-PantheonEeEvidence -Text $tauBuyLog)
+    Test-Check 'EE.log (s59, parser 15): an item looked at and not bought is no purchase, even when the next vendor''s purchase follows; items under /Lotus/Types/StoreItems/ are seen; an option written in words names the vendor; the extract keeps them' {
+        $b = @($tauBuyS.purchases); $r = @($tauBuyR.purchases)
+        $b.Count -eq 2 -and ($b[0].item -replace '.*/', '') -eq 'TestTaskA' -and ($b[1].item -replace '.*/', '') -eq 'TestTaskB' -and $b[0].outcome -eq 'done' -and $b[1].outcome -eq 'done' -and
+            $b[0].via -eq 'Trade for Test Alliance Cards' -and -not ($b | Where-Object { $_.item -match 'TestLookedAt' }) -and $r.Count -eq 2 -and $r[1].via -eq 'Trade for Test Alliance Cards'
+    }
+    # (s59, parser 16) A Ringway ride between Fornax hubs, as the game writes it: the ride and the next hub load with no
+    # destination, then the hub's town line. Each hub is a stay of its own; the second one's name comes from a later
+    # direct visit; a town line for the same hub (a direct visit) splits nothing.
+    $ringLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "10.000 Script [Info]: ThemedSquadOverlay.lua: Cached mission name=Test Docks (FORNAX) (TestDocksHub1)`n" +
+        "10.100 Script [Info]: ThemedSquadOverlay.lua: Mission name: Test Docks (FORNAX)`n" +
+        "10.200 Sys [Info]: /Lotus/Levels/Proc/TauFornax/DocksHub/APQA.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "13.000 Game [Info]: Init town game rules - hub level name: TestDocksHub1_HUB`n" +
+        "14.000 Sys [Info]: LotusHub HMSG_JOIN: channel=TESTDOCKSHUB1_AS_EN_4, hubIndex=4, localId=256, location=TestDocksHub1`n" +
+        "200.000 Sys [Info]: /Lotus/Levels/Proc/TauFornax/DocksToJunkyardRingway/AN2A.lp(255) finished loading resources, connect mode=0`n" +
+        "270.000 Sys [Info]: /Lotus/Levels/Proc/TauFornax/JunkyardHub/APAA.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "280.000 Game [Info]: Init town game rules - hub level name: TestJunkyardHub2_HUB`n" +
+        "281.000 Sys [Info]: LotusHub HMSG_JOIN: channel=TESTJUNKYARDHUB2_AS_EN_2, hubIndex=2, localId=378, location=TestJunkyardHub2`n" +
+        "400.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeA1.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "500.000 Script [Info]: ThemedSquadOverlay.lua: Cached mission name=Test Junkyard (FORNAX) (TestJunkyardHub2)`n" +
+        "500.100 Script [Info]: ThemedSquadOverlay.lua: Mission name: Test Junkyard (FORNAX)`n" +
+        "500.200 Sys [Info]: /Lotus/Levels/Proc/TauFornax/JunkyardHub/APAA.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "503.000 Game [Info]: Init town game rules - hub level name: TestJunkyardHub2_HUB`n" +
+        "600.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeA1.lp(4294967295) finished loading resources, connect mode=0`n"
+    $ringS = ConvertFrom-PantheonEeLog -Text $ringLog
+    $ringR = ConvertFrom-PantheonEeLog -Text (Get-PantheonEeEvidence -Text $ringLog)
+    Test-Check 'EE.log (s59, parser 16): a Ringway ride between Fornax hubs ends the stay and starts the next hub''s, named from the rest of the log; a direct visit splits nothing; the extract does the same' {
+        $ok = $true
+        foreach ($set in @($ringS, $ringR)) {
+            $h = @($set.activities | Where-Object { $_.family -eq 'hub' })
+            $ok = $ok -and $h.Count -eq 3 -and $h[0].node -eq 'TestDocksHub1' -and $h[0].hub -eq 'TestDocksHub1' -and $h[0].name -eq 'Test Docks' -and
+                $h[1].node -eq 'TestJunkyardHub2' -and $h[1].hub -eq 'TestJunkyardHub2' -and $h[1].name -eq 'Test Junkyard' -and $h[1].planet -eq 'FORNAX' -and $h[1].viaRingway -eq $true -and
+                $h[1].level -match 'JunkyardHub' -and -not (@($h[0].levels) -match 'JunkyardHub/') -and [int]($h[0].durationMs / 1000) -eq 270 -and $h[2].name -eq 'Test Junkyard' -and -not $h[2].viaRingway
+        }
+        $ok
+    }
+    # (s59, parser 17) Back in a Fornax hub after a mission: the log never names the hub (it is named only when picked on
+    # the star chart), so the Tau table names it; the hub's "for mission MT_PVP" is not kept as its mission type.
+    $backLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "10.000 Script [Info]: ThemedSquadOverlay.lua: Cached mission name=Racket (FORNAX) - Easy Come, Easy Go (TauNode121)`n" +
+        "11.000 Sys [Info]: /Lotus/Levels/Proc/TauFornax/MadeUpRacket.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "12.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_RACKET with location TauNode121`n" +
+        "300.000 Script [Info]: EndOfMatch.lua: Mission Succeeded`n" +
+        "300.100 Script [Info]: EndOfMatch.lua: EndOfMatch.lua: GiveMissionRewards. success=true`n" +
+        "301.000 Game [Info]: Init town game rules - hub level name: FornaxCasinoHub_HUB`n" +
+        "302.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_PVP with location FornaxCasinoHub`n" +
+        "400.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeA1.lp(4294967295) finished loading resources, connect mode=0`n"
+    $backS = ConvertFrom-PantheonEeLog -Text $backLog
+    $backR = ConvertFrom-PantheonEeLog -Text (Get-PantheonEeEvidence -Text $backLog)
+    Test-Check 'EE.log (s59, parser 17): a Fornax hub returned to after a mission is named from the Tau hub table and keeps no MT_PVP; the extract does the same' {
+        $ok = $true
+        foreach ($set in @($backS, $backR)) {
+            $h = @($set.activities | Where-Object { $_.kind -eq 'hub' })
+            $ok = $ok -and $h.Count -eq 1 -and $h[0].name -eq 'Lastbloom Lounge' -and $h[0].planet -eq 'FORNAX' -and $null -eq $h[0].missionType -and
+                @($set.missions).Count -eq 1 -and $set.missions[0].missionType -eq 'MT_RACKET'
+        }
+        $ok
+    }
     # (s59) A Recall (MT_TAU_WAR): its objectives in order with their times and the Prime that came in during one, the
     # Focus upgrades, the finale's rounds and their Primes; the extract keeps them without the player's name.
     $tauLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
@@ -2026,11 +2147,13 @@ try {
         "280.000 AI [Info]: ENCMGR: PrimedMission status change on hint /DynamicRandomEncounterHint9 to status ES_FAILED`n" +
         "280.010 Script [Info]: EidolonMissions.lua: QualifiedForBountyBonus = false`n" +
         "300.000 Script [Info]: EndOfMatch.lua: Mission Succeeded`n" +
-        "300.010 Sys [Info]: SyndicateXP base for mission: 170`n"
+        "300.010 Sys [Info]: SyndicateXP base for mission: 170`n" +
+        "300.020 Sys [Info]: SyndicateXP base for mission: 170`n" +
+        "900.000 Sys [Info]: SyndicateXP base for mission: 3600`n"   # a later mission's own standing: not the bounty's
     $jobS = ConvertFrom-PantheonEeLog -Text $jobLog
     $jobEv = Get-PantheonEeEvidence -Text $jobLog
     $jobR = ConvertFrom-PantheonEeLog -Text $jobEv
-    Test-Check 'EE.log (s59): a bounty''s stages with their kind, times, outcome, bonus and standing, laid on its open-world mission; the extract keeps them' {
+    Test-Check 'EE.log (s59): a bounty''s stages with their kind, times, outcome, bonus and standing, laid on its open-world mission, its total not changed by a later mission; the extract keeps them' {
         $ok = $true
         foreach ($x in @($jobS, $jobR)) {
             $b = @($x.bounties)
@@ -2165,6 +2288,7 @@ try {
         "650.000 Script [Info]: WaveDefend.lua: Defense wave: 2`n" +
         "650.000 Script [Info]: WaveDefend.lua: Starting wave 2, spawning a total of 70 tier-0 enemies (30 simultaneous, 2.5% chance of eximus)`n" +
         "651.000 Script [Info]: WaveDefend.lua: Starting wave 2, spawning a total of 70 tier-0 enemies (30 simultaneous, 2.5% chance of eximus)`n" +
+        "670.000 Script [Info]: HMFloraWaveDefend.lua: Starting wave 2.5, spawning a total of 45 tier-0 enemies (40 simultaneous, 2.5% chance of eximus)`n" +
         "690.000 Script [Info]: WaveDefend.lua: Defense wave: 3`n" +
         "690.000 Script [Info]: WaveDefend.lua: Starting wave 3, spawning a total of 80 tier-1 enemies (31 simultaneous, 5% chance of eximus)`n" +
         "700.000 Script [Info]: EndOfMatch.lua: Mission Succeeded`n" +
@@ -2178,17 +2302,17 @@ try {
     $oEv = Get-PantheonEeEvidence -Text $oLog
     $oR = ConvertFrom-PantheonEeLog -Text $oEv
     $oRec = & (Get-Module Pantheon.EeLog) { param($s, $a) ConvertTo-PantheonMissionRecord -Session $s -Activity $a } $oS $oS.missions[0]
-    Test-Check 'EE.log: objectives (Spy vaults, Disruption conduits, Defense waves), rewards committed, extraction, and MissionIntro/OnStateStarted fallbacks; the evidence reads back to the same and holds no player name' {
+    Test-Check 'EE.log: objectives (Spy vaults, Disruption conduits, Defense waves and a half wave), rewards committed, extraction, and MissionIntro/OnStateStarted fallbacks; the evidence reads back to the same and holds no player name' {
         $sp = $oS.missions[0].objective; $dr = $oS.missions[1].objective; $df = $oS.missions[2].objective; $ds = $oS.missions[3]
         @($oS.missions).Count -eq 4 -and
             $sp.kind -eq 'spy' -and $sp.vaults -eq 3 -and $sp.cracked -eq 2 -and $sp.failed -eq 1 -and
             $oS.missions[0].rewardsGiven -eq $true -and $oS.missions[0].extractAt -eq ($oS.startedAt + 300000) -and
             $dr.kind -eq 'disruption' -and $dr.conduitsStarted -eq 3 -and $dr.conduitsHeld -eq 2 -and $dr.demolysts -eq 2 -and $dr.rounds -eq 1 -and (@($dr.heldByRound) -join ',') -eq '2' -and $dr.score -eq 321 -and
             $null -eq $oS.missions[1].rewardsGiven -and
-            $df.kind -eq 'defense' -and $df.waves -eq 3 -and $df.enemies -eq 211 -and $df.eximusPct -eq 5 -and -not $df.Contains('waveTotals') -and
+            $df.kind -eq 'defense' -and $df.waves -eq 3 -and $df.enemies -eq 256 -and $df.eximusPct -eq 5 -and -not $df.Contains('waveTotals') -and
             $ds.name -eq 'Dark Sector Coba' -and $ds.missionType -eq 'MT_SURVIVAL' -and $null -eq $ds.objective -and
             $oRec.objective.cracked -eq 2 -and $oRec.rewardsGiven -eq $true -and $oRec.extractAt -eq $oS.missions[0].extractAt -and
-            $oR.missions[0].objective.failed -eq 1 -and $oR.missions[1].objective.conduitsHeld -eq 2 -and $oR.missions[2].objective.enemies -eq 211 -and
+            $oR.missions[0].objective.failed -eq 1 -and $oR.missions[1].objective.conduitsHeld -eq 2 -and $oR.missions[2].objective.enemies -eq 256 -and
             $oR.missions[0].rewardsGiven -eq $true -and $oR.missions[3].name -eq 'Dark Sector Coba' -and $oR.missions[3].missionType -eq 'MT_SURVIVAL' -and
             $oEv -notmatch 'MadeUpTenno'
     }
@@ -2532,7 +2656,7 @@ info={
         $kinds = { param($s) (@($s.activities) | ForEach-Object { $_.kind }) -join ',' }
         $c = $L.chrysalith2; $mm = @($c.missions)[0]; $hub = $c.activities[2]
         (& $kinds $c) -eq 'orbiter,mission,hub,orbiter' -and @($c.missions).Count -eq 1 -and $mm.missionType -eq 'MT_VOID_CASCADE' -and $mm.creditsReward -eq 10900 -and
-        [int]($mm.inMissionMs / 1000) -eq 371 -and $hub.missionType -eq 'MT_PVP' -and $hub.hub -eq 'ZarimanHub' -and $null -eq $hub.creditsReward -and
+        [int]($mm.inMissionMs / 1000) -eq 371 -and $null -eq $hub.missionType -and $hub.hub -eq 'ZarimanHub' -and $null -eq $hub.creditsReward -and
         (& $kinds (ConvertFrom-PantheonEeLog -Text (Get-PantheonEeEvidence -Text $chrysalith2))) -eq 'orbiter,mission,hub,orbiter' -and
         (& $kinds (ConvertFrom-PantheonEeLog -Text ($chrysalith -replace '(?m)^(392\.000 .*)$', "391.000 Game [Info]: Init town game rules - hub level name: ZarimanHub_HUB`n`$1"))) -eq 'orbiter,mission,hub,orbiter'
     }
@@ -2599,6 +2723,155 @@ info={
     Test-Check 'EE.log: another account (no matching display name) gets no sessions' { @(((Invoke-TestRequest -Path "/api/eelog?key=$key1" -Headers $auth).Body | ConvertFrom-Json).sessions).Count -eq 0 }
     Test-Check 'EE.log routes need the token' { (Invoke-TestRequest -Path '/api/eelog').Status -eq 401 -and (Invoke-TestRequest -Path '/api/eelog/read' -Method 'POST').Status -eq 401 }
 
+    # --- Plan 46 C1: the live companion follows a made-up log as it grows ---
+    $liveRoute = (Invoke-TestRequest -Path '/api/live' -Headers $auth).Body | ConvertFrom-Json
+    Test-Check 'Live: /api/live answers while mission tracking is on and needs the token' { $liveRoute.setting -eq 'on' -and (Invoke-TestRequest -Path '/api/live').Status -eq 401 }
+    Import-Module (Join-Path $repoRoot 'helper\Pantheon.Live.psm1') -Force
+    $liveLog = Join-Path $scratch 'live-EE.log'
+    $liveA = @(
+        '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
+        '0.600 Sys [Diag]: Build Label: 2026.12.09.13.55 / 1 2 3'
+        '10.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_PVP with location FornaxJunkyardHub2'
+        '10.100 Game [Info]: CreatePlayerForClient. id=0, user name=TestTenno'
+        '20.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to equip Lith A1 Relic for this mission? It will be consumed'
+        '25.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: SURVIVAL (FORNAX) - Omnia Fissure'
+        '30.000 Game [Info]: CreatePlayerForClient. id=0, user name=TestTenno'
+        ('30.100 Game [Info]: CreatePlayerForClient. id=1, user name=OtherTenno' + [char]0xE000)   # the game's platform symbol after a name
+        '31.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_SURVIVAL with location TauNode999'
+        '31.500 Sys [Info]: SpawnWeatherEffect: /Lotus/Fx/Levels/Tau/SentientCity/Weather/TauBlackRainWeather'
+        '100.000 Script [Info]: LotusGameRules.lua: Spawning Stalker, Max Enemy Level: 200, ActiveJob: true'
+        '105.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/Barks/Battle/TauCitySentients/TscEsoptrolyst/BbSpawnHokraSten0050'
+        '110.000 Script [Info]: LotusGameRules.lua: spawned persistent enemy!'
+        '140.000 Script [Info]: LotusGameRules.lua: persistent enemy was killed!'
+        '150.000 Script [Info]: TauSentientCityEnemiesUtil.lua: Avatar TscSoldatoAvatar1 was destroyed during it''s enrage animation, exiting _RainCheck early'
+        '151.000 Script [Info]: TauSentientCityEnemiesUtil.lua: Avatar TscSoldatoAvatar2 was destroyed during it''s enrage animation, exiting _RainCheck early'
+        '331.000 Script [Info]: SurvivalMission.lua: Survival: Gave reward tier 1 at 300.0'
+        '340.000 Script [Info]: ProjectionRewardChoice.lua: Got rewards'
+        '345.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to equip Meso B2 Relic for this mission? It will be consumed'
+    )
+    [IO.File]::WriteAllText($liveLog, (($liveA -join "`n") + "`n420.000 Sys [Info]: half a li"), (New-Object Text.UTF8Encoding($false)))
+    $lv = New-PantheonLiveState -Path $liveLog
+    [void](Update-PantheonLiveFile -Live $lv)
+    $v1 = Get-PantheonLiveView -Live $lv -NowMs 1797013000000
+    $a1 = $v1.activity
+    Test-Check 'Live: the mission is followed as it is written (name, node, Steel Path off, squad and names, the relic picked before it, survival reward, fissure round)' {
+        $a1.kind -eq 'mission' -and $a1.node -eq 'TauNode999' -and $a1.missionType -eq 'MT_SURVIVAL' -and $a1.state -eq 'playing' -and -not $a1.steelPath -and $a1.squad -eq 2 -and
+        (@($a1.players) -join ',') -eq 'TestTenno,OtherTenno' -and (@($a1.relics) -join ',') -eq 'Lith A1 Relic,Meso B2 Relic' -and $a1.objective.tier -eq 1 -and $a1.relicRounds -eq 1 -and $v1.previous.kind -eq 'hub' -and $v1.previous.name -eq 'Elder Rustgarden' }
+    Test-Check 'Live: a Hokra Brother is named by the bark before it, with its level and time to kill; Black Rain counts once for a burst of signs and is a notification' {
+        $b = @($a1.bosses); $b.Count -eq 1 -and $b[0].name -eq 'Hokra Sten' -and $b[0].level -eq 200 -and ($b[0].killedAt - $b[0].spawnedAt) -eq 30000 -and $a1.blackRain.starts -eq 1 -and
+        @($v1.events | Where-Object { $_.notify }).Count -eq 2 -and $v1.build -eq '2026.12.09.13.55' -and $a1.startedAt -eq ([DateTimeOffset]::Parse('2026-12-10T18:00:30.500Z').ToUnixTimeMilliseconds()) }
+    $liveB = @('ne finished now', '900.000 Script [Info]: TauSentientCityEnemiesUtil.lua: Avatar TscSoldatoAvatar9 was destroyed during it''s enrage animation, exiting _RainCheck early',
+        '1000.000 Script [Info]: EndOfMatch.lua: Mission Succeeded', '1001.000 Sys [Info]: Created /Lotus/Interface/EndOfMatch.swf', '1010.000 Sys [Info]: MISSION_SCORE TauNode999_HM 1',
+        '1012.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_PVP with location FornaxJunkyardHub2')
+    [IO.File]::AppendAllText($liveLog, ($liveB -join "`n") + "`n", (New-Object Text.UTF8Encoding($false)))
+    [void](Update-PantheonLiveFile -Live $lv)
+    $v2 = Get-PantheonLiveView -Live $lv -NowMs 1797013000000
+    $p2 = $v2.previous
+    Test-Check 'Live: new lines are read from where it stopped (a half-written line waits); the mission ends at its score, Steel Path from the node, a second rain, the results screen counted' {
+        $p2.kind -eq 'mission' -and $p2.state -eq 'ended' -and $p2.outcome -eq 'succeeded' -and $p2.steelPath -and $p2.blackRain.starts -eq 2 -and
+        (@($p2.screens | Where-Object { $_.name -eq 'EndOfMatch' }).count -eq 1) -and $v2.activity.kind -eq 'hub' -and $v2.caughtUp -and -not $v2.writing -and
+        -not (@($v2.events).text -match 'half a li') }
+    [IO.File]::WriteAllText($liveLog, "0.500 Sys [Diag]: Current time: Thu Dec 10 20:00:00 2026 [UTC: Fri Dec 11 03:00:00 2026]`n", (New-Object Text.UTF8Encoding($false)))
+    [void](Update-PantheonLiveFile -Live $lv)
+    $v3 = Get-PantheonLiveView -Live $lv -NowMs 1797013000000
+    Test-Check 'Live: a shorter log is a new game session: read from the start, nothing carried over' { -not $v3.activity -and -not $v3.previous -and $v3.logStartMs -eq ([DateTimeOffset]::Parse('2026-12-11T03:00:00Z').ToUnixTimeMilliseconds() - 500) }
+    # --- Plan 46 C2: downs, revives, companions, leaving, migrations, Jesters, Bypasses, gear XP ---
+    $c2 = New-PantheonLiveState -Path 'none'
+    $g = [char]0xE000
+    Add-PantheonLiveLines -Live $c2 -Lines @(
+        '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
+        '16.000 Sys [Info]: Logged in TestTenno (made-up)'
+        '25.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: SURVIVAL (FORNAX)'
+        '30.000 Game [Info]: CreatePlayerForClient. id=0, user name=TestTenno'
+        ('30.100 Game [Info]: CreatePlayerForClient. id=1, user name=OtherTenno' + $g)
+        '31.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_SURVIVAL with location TauNode999'
+        '33.000 AI [Info]: AIDIR: FinalizeHostMigration - complete'
+        '34.000 Script [Info]: ProceduralLevel.lua: Spawned 3 RngSentSlotMachine instances'
+        '40.000 Script [Info]: SurvivalMission.lua: Survival: Spawned SecurityCredentialsPickup at pos: Vector(1, 2, 3) Created by Capsule ID1'
+        ('50.000 Game [Info]: OtherTenno' + $g + ' was downed by 1,378 / 1,377 damage from a level 153 Kuva Lancer using a FortressGrnSparkRifle')
+        '55.000 Sys [Info]: Revive completed on TennoAvatar12'
+        '60.000 Game [Info]: TestTenno was downed by 586 / 585 damage using a MadeUpSuit'
+        '61.000 Script [Info]: FocusSecondChanceMeter.lua: Player revived using Second Chance!'
+        '70.000 Game [Info]: ZanukaPetAvatar12 was downed by 19 / 18 damage from a level 151 Kuva Trokarian using a MadeUpGun'
+        '72.000 Sys [Info]: Revive completed on ZanukaPetAvatar12'
+        '80.000 Game [Info]: Drowner Soldato was killed by 217 / 315 damage from a level 334 Corrupted |ENEMY| using a MadeUpProjectile'
+        '81.000 Game [Info]: RJCrewAvatar1585 was killed by 3,980 / 3,980 damage'
+        '90.000 Game [Info]: TestTenno was killed by 1,646 / 1,646 damage'
+        '90.007 Sys [Info]: LotusSentinelAvatar::NotifyDied: Notifying GameRules that Sentinel with ID 374 owned by TestTenno/TennoAvatar373 has died'
+        '100.000 Phys [Warning]:     TauSurvivalSecurityCredentialsAction'
+        '103.000 Phys [Warning]:     TauSurvivalSecurityCredentialsAction'
+        '200.000 AI [Info]: AIDIR: FinalizeHostMigration - complete'
+        ('210.000 Game [Info]: ClientImpl::PlayersChanged. Player=OtherTenno' + $g + ', change=UNREGISTERED')
+        '300.000 Sys [Info]: Weapon in slot SUIT_SLOT with ID 0123456789abcdef01234567 has gained 4000 XP'
+        '300.001 Sys [Info]: Weapon in slot LONG_GUN_SLOT with ID 0123456789ABCDEF01234568 has gained 2500 XP'
+        '300.002 Sys [Info]: Weapon in slot SUIT_SLOT with ID 0123456789abcdef01234567 has gained 1000 XP'
+    )
+    $w = Get-PantheonLiveView -Live $c2 -NowMs 1797013000000
+    $wa = $w.activity; $wd = @($wa.downs); $wt = @($w.events).text
+    Test-Check 'Live C2: a teammate down names the attacker and is a notification; the revive after it closes it; your own down is told as yours, with Second Chance' {
+        $w.self -eq 'TestTenno' -and $wd.Count -eq 3 -and $wd[0].who -eq 'OtherTenno' -and $wd[0].level -eq 153 -and $wd[0].by -eq 'Kuva Lancer' -and $wd[0].with -eq 'FortressGrnSparkRifle' -and $wd[0].revivedAt -gt 0 -and
+        ($wt -contains 'OtherTenno was downed by level 153 Kuva Lancer (FortressGrnSparkRifle)') -and ($wt -contains 'OtherTenno was revived') -and
+        @($w.events | Where-Object { $_.text -like 'OtherTenno was downed*' -and $_.notify }).Count -eq 1 -and ($wt -contains 'You were downed (MadeUpSuit)') -and
+        ($wt -contains 'You came back with Second Chance') -and $wd[1].revivedAt -gt 0 -and $wa.secondChances -eq 1 }
+    Test-Check 'Live C2: a companion down and revive are kept; converted enemies and Railjack crew are not; the owner "killed" beside a Sentinel death is the Sentinel' {
+        $wd[2].what -eq 'companion' -and $wd[2].revivedAt -gt 0 -and ($wt -contains 'A companion was revived') -and -not ($wt -match 'Drowner|RJCrew|You were killed') -and
+        $wa.companionDeaths -eq 1 -and ($wt -contains 'Your companion died') }
+    Test-Check 'Live C2: a teammate leaving is told; a "migration" just after loading is not, one later is; 3 Jesters; a Bypass key; two use lines seconds apart are one use; gear XP added by item' {
+        (@($wa.left) -join ',') -eq 'OtherTenno' -and ($wt -contains 'OtherTenno left the squad') -and $wa.migrations -eq 1 -and $wa.jesters -eq 3 -and $wa.bypassKeys -eq 1 -and $wa.bypassUsed -eq 1 -and
+        @($wa.used).Count -eq 2 -and @($wa.used)[0].xp -eq 5000 -and @($wa.used)[1].itemId -eq '0123456789abcdef01234568' }
+    # --- Plan 46: the boss bar on screen, matched to the log's bosses ---
+    if (-not ('Pantheon.Vision' -as [type])) { Add-Type -AssemblyName System.Drawing; Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $repoRoot 'helper\PantheonVision.cs'))) -Language CSharp -ReferencedAssemblies System.Drawing, System.Core }
+    $frame = { param($drawBar, $len, $wall, $redTop)
+        $b = New-Object System.Drawing.Bitmap 1920, 1080, ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $g = [System.Drawing.Graphics]::FromImage($b); $g.Clear([System.Drawing.Color]::FromArgb(40, 44, 52))
+        if ($drawBar) { $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(0, 214, 255))), 760, 80, 100, 6); $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(220, 40, 40))), 860, 80, $len, 6) }
+        if ($wall) { $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(200, 30, 30))), 500, 120, 700, 60) }
+        if ($redTop) { $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(220, 40, 40))), 900, 500, 600, 6) }
+        $g.Dispose(); return $b }
+    $bb = & $frame $true 300 $true $false; $r1 = [Pantheon.Vision]::ReadBossBar($bb); $bb.Dispose()
+    $bb = & $frame $false 0 $true $true; $r2 = [Pantheon.Vision]::ReadBossBar($bb); $bb.Dispose()
+    $bb = & $frame $true 20 $false $false; $r3 = [Pantheon.Vision]::ReadBossBar($bb); $bb.Dispose()
+    Test-Check 'Boss bar: a thin shield-and-health run across the top middle is found with its two colours; a tall red wall and a bar lower on the screen are not; a short bar (under 8% of the width) is not' {
+        $r1.Found -and $r1.Left -eq 760 -and $r1.Right -eq 1159 -and (@($r1.Runs).Colour -join ',') -eq 'shield,health' -and -not $r2.Found -and -not $r3.Found }
+    $bl = New-PantheonLiveState -Path 'none'
+    Add-PantheonLiveLines -Live $bl -Lines @(
+        '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
+        '25.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: SURVIVAL (FORNAX)'
+        '31.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_SURVIVAL with location TauNode999'
+        '100.000 Script [Info]: LotusGameRules.lua: Spawning Stalker, Max Enemy Level: 200, ActiveJob: true')
+    $t0 = $bl.logStartMs   # the log's second 0
+    $winComing = Test-PantheonLiveBossWindow -Live $bl -NowMs ($t0 + 101000)
+    Add-PantheonLiveLines -Live $bl -Lines @('110.000 Script [Info]: LotusGameRules.lua: spawned persistent enemy!')
+    foreach ($s in 0..60) { $at = $t0 + 108000 + $s * 500; Add-PantheonLiveBarSample -Live $bl -At $at -Seen ($s -lt 20 -or $s -gt 24) -Length $(if ($s -lt 20) { 400 } else { 100 }) }
+    Add-PantheonLiveLines -Live $bl -Lines @('138.000 Script [Info]: LotusGameRules.lua: persistent enemy was killed!')
+    foreach ($s in 0..6) { Add-PantheonLiveBarSample -Live $bl -At ($t0 + 139000 + $s * 500) -Seen $false }
+    $winAfter = Test-PantheonLiveBossWindow -Live $bl -NowMs ($t0 + 160000)
+    $bv = (Get-PantheonLiveView -Live $bl -NowMs ($t0 + 160000)).activity
+    $bar = @($bv.bosses)[0].bar
+    Test-Check 'Boss bar: looked for only while a boss is announced or alive or just killed; a boss gone from the screen for 3 s makes two spans, joined for it: first shown, last gone, time on screen, how full it was last' {
+        $winComing -and -not $winAfter -and @($bv.bosses).Count -eq 1 -and $bar -and @($bl.activity.barSpans).Count -eq 2 -and
+        $bar.shownAt -eq ($t0 + 108000) -and $bar.shownAfterSpawnMs -eq -2000 -and $bar.goneAt -eq ($t0 + 138000) -and $bar.goneAfterKillMs -eq 0 -and $bar.onScreenMs -eq 27000 -and $bar.spans -eq 2 -and $bar.fill -eq 0.25 }
+    # --- Plan 46 section 8: the objective lines the log already has ---
+    $ol = New-PantheonLiveState -Path 'none'
+    Add-PantheonLiveLines -Live $ol -Lines @(
+        '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
+        '20.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: TEST (VENUS)'
+        '25.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_MOBILE_DEFENSE with location SolNode999'
+        '443.085 Script [Info]: MobileDefense.lua: Mobile Defense: Defense stage 1 of 3 started. Time: 80 Health: 13264.3369140625'
+        '523.401 Script [Info]: MobileDefense.lua: Mobile Defense: Defense stage 1 of 3 done.'
+        '600.000 Script [Info]: MobileDefense.lua: Mobile Defense: Defense stage 2 of 3 started. Time: 80 Health: 9948.25')
+    $md = (Get-PantheonLiveView -Live $ol).activity.objective
+    Add-PantheonLiveLines -Live $ol -Lines @(
+        '700.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: SURV (VENUS)'
+        '701.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_SURVIVAL with location SolNode998'
+        '748.500 Script [Info]: SurvivalMission.lua: Survival: State Change: ENDLESS'
+        '1188.500 Script [Info]: SurvivalMission.lua: Survival: Capsule activated at 440 seconds.'
+        '1300.000 Script [Info]: ZarimanSurvivalMission.lua: Zariman Survival (Void Cascade): Pillars used increased to: 2')
+    $sv = (Get-PantheonLiveView -Live $ol).activity.objective
+    Test-Check 'Objective lines (plan 46 s8): Mobile Defense terminals with their length and the target health (its first kept); Survival clock from ENDLESS and capsules with their clock time; Void Cascade pillars' {
+        $md.mode -eq 'mobiledefense' -and $md.stage -eq 2 -and $md.stages -eq 3 -and $md.stageDone -eq 1 -and $md.stageSeconds -eq 80 -and $md.targetHealth -eq 9948 -and $md.targetHealthFirst -eq 13264 -and $md.stageAt -gt 0 -and
+        $sv.clockAt -eq ($ol.logStartMs + 748500) -and $sv.capsules -eq 1 -and $sv.capsuleAt -eq 440 -and $sv.pillars -eq 2 -and $sv.mode -eq 'voidcascade' -and
+        (@($ol.events | ForEach-Object text) -contains 'Life support capsule used (1, at 7:20)') }
     # --- Mission ledger + usage (P1) ---
     $mis = ((Invoke-TestRequest -Path "/api/missions?key=$($profBody.key)" -Headers $auth).Body | ConvertFrom-Json).missions
     Test-Check 'Ledger: both missions are kept for the account, newest first, with place, type, Steel Path and squad' { @($mis).Count -eq 2 -and $mis[0].name -eq 'Mantle' -and $mis[0].steelPath -eq $true -and $mis[1].name -eq 'Hydron' -and $mis[1].missionType -eq 'MT_DEFENSE' -and $mis[1].variant -match 'MadeUpGameRules' -and $mis[0].variant -eq 'normal' -and $mis[1].squadMax -eq 2 -and $mis[1].source -eq 'eelog' }
@@ -3988,6 +4261,22 @@ info={
         -not $before.exists -and $mid.exists -and -not $mid.updateDone -and -not $mid.finished -and @($mid.steps).Count -eq 2 -and
             $done.updateDone -and $done.finished -and -not $done.updateFailed -and $done.writtenAt -gt 0 -and (($done | ConvertTo-Json -Depth 4) -notmatch '203\.0|Town') -and $bad.updateFailed -and -not $bad.updateDone
     }
+    Test-Check 'Pantheon updates (s59): a launcher try that lost files is not done (the launcher says "Update failed!" and goes round again by itself); only its latest try counts; the installed build is read from the head of a log of any size' {
+        $lost = @('Finished ClientIP (0.2 seconds)', 'Finished Repair (0.0 seconds)', '10.862 Sys [Error]: Fetch of /Lotus/Levels/Made/Up.level failed!', '10.863 Sys [Error]: Fetch of /Lotus/Interface/MadeUp.swf failed!', 'Process returned 0', 'Finished Preprocess (11.8 seconds)', 'Total time: 60.7 seconds')
+        & $updWrite 'Launcher.log' $lost
+        $failedTry = Get-PantheonLauncherProgress -LogDir $updDir
+        & $updWrite 'Launcher.log' ($lost + @('Finished RetryPrompt (25.0 seconds)', 'Finished ClientIP (0.2 seconds)', 'Finished Repair (0.0 seconds)'))
+        $again = Get-PantheonLauncherProgress -LogDir $updDir
+        & $updWrite 'Launcher.log' ($lost + @('Finished RetryPrompt (25.0 seconds)', 'Finished ClientIP (0.2 seconds)', 'Process returned 0', 'Finished Preprocess (300.0 seconds)', 'Total time: 400.0 seconds'))
+        $good = Get-PantheonLauncherProgress -LogDir $updDir
+        & $updWrite 'Preprocess.log' (@('0.032 Sys [Diag]: Build Label: 2026.12.20.10.00 Retail Windows x64 [Stripped]') + @(1..30000 | ForEach-Object { "$_.000 Sys [Error]: Fetch of /Lotus/Made/Up/Path$_ failed!" }))
+        $big = Get-PantheonInstalledBuild -LogDir $updDir
+        Remove-Item (Join-Path $updDir 'Preprocess.log'), (Join-Path $updDir 'Launcher.log') -ErrorAction SilentlyContinue
+        -not $failedTry.updateDone -and $failedTry.retrying -and $failedTry.fetchFailed -eq 2 -and
+            -not $again.updateDone -and -not $again.retrying -and $again.fetchFailed -eq 0 -and $again.tries -eq 2 -and
+            $good.updateDone -and $good.finished -and -not $good.retrying -and $good.fetchFailed -eq 0 -and
+            $big -eq '2026.12.20.10.00'
+    }
     Test-Check 'Plan 32: the optimize tool''s log gives how far it is and when it has shut down' {
         & $updWrite 'Defrag.log' @('4.389 Sys [Info]: Defragged 1085146/58346097101', '900.1 Sys [Info]: Defragged 29173048550/58346097101')
         $half = Get-PantheonDefragProgress -LogDir $updDir
@@ -4030,6 +4319,10 @@ info={
         $done = Get-PantheonUpdaterStep -Now ($t0 + 600000) -Record $upd -Facts (& $facts @{ launcherRunning = $true; log = (& $log $true $false ($t0 + 590000) $false) })
         $fault = Get-PantheonUpdaterStep -Now ($t0 + 600000) -Record $upd -Facts (& $facts @{ launcherRunning = $true; log = (& $log $false $false ($t0 + 590000) $true) })
         $gone = Get-PantheonUpdaterStep -Now ($t0 + 600000) -Record $upd -Facts (& $facts @{ launcherRunning = $false })
+        # (s59) A try that lost files: kept open while updating, and taken back from 'updated' if the launcher goes round again.
+        $lostLog = [pscustomobject]@{ exists = $true; writtenAt = ($t0 + 590000); steps = @('ClientIP', 'Preprocess'); updateDone = $false; updateFailed = $false; finished = $true; fetchFailed = 50000; retrying = $true; tries = 1 }
+        $lostUpd = Get-PantheonUpdaterStep -Now ($t0 + 600000) -Record $upd -Facts (& $facts @{ launcherRunning = $true; log = $lostLog })
+        $lostAfter = Get-PantheonUpdaterStep -Now ($t0 + 640000) -Record @{ phase = 'updated'; build = '2026.12.09.17.02'; startedAt = $t0; phaseAt = $t0 + 590000 } -Facts (& $facts @{ launcherRunning = $true; log = $lostLog })
         $played = Get-PantheonUpdaterStep -Now ($t0 + 60000) -Record $upd -Facts (& $facts @{ launcherRunning = $true; gameRunning = $true })
         $t1 = $t0 + 600000
         $after = @{ phase = 'updated'; build = '2026.12.09.17.02'; startedAt = $t0; phaseAt = $t1 }
@@ -4046,7 +4339,8 @@ info={
         $off.phase -eq 'idle' -and $off.action -eq '' -and $same.action -eq '' -and $same.why -eq 'Up to date' -and $game.action -eq '' -and $game.why -match 'running' -and $hand.action -eq '' -and $unknown.action -eq '' -and $tried.action -eq '' -and
             $start.phase -eq 'updating' -and $start.action -eq 'start' -and $start.build -eq '2026.12.09.17.02' -and $start.notice -match 'has an update' -and
             $wait.phase -eq 'updating' -and $wait.action -eq '' -and $wait.notice -eq '' -and $stale.phase -eq 'updating' -and
-            $done.phase -eq 'updated' -and $done.notice -eq 'The Warframe update is done.' -and $fault.phase -eq 'closing' -and $fault.action -eq 'close' -and $gone.phase -eq 'idle' -and $gone.notice -match 'closed before' -and $played.phase -eq 'idle' -and $played.action -eq '' -and
+            $done.phase -eq 'updated' -and $done.notice -eq 'The Warframe update is done.' -and $fault.phase -eq 'closing' -and $fault.action -eq 'close' -and $gone.phase -eq 'idle' -and $gone.notice -match 'closed before' -and
+            $lostUpd.phase -eq 'updating' -and $lostUpd.action -eq '' -and $lostUpd.why -match 'tries again by itself' -and $lostAfter.phase -eq 'updating' -and $lostAfter.action -eq '' -and $played.phase -eq 'idle' -and $played.action -eq '' -and
             $asked.phase -eq 'optimizing' -and $asked.action -eq 'press' -and $asked.notice -match 'Optimizing now' -and $soon.phase -eq 'updated' -and $soon.action -eq '' -and $noAsk.phase -eq 'closing' -and $noAsk.action -eq 'close' -and $noAsk.notice -eq '' -and
             $going.phase -eq 'optimizing' -and $going.action -eq '' -and $going.why -eq 'Optimizing: 50%' -and $oldDefrag.phase -eq 'optimizing' -and
             $optDone.phase -eq 'closing' -and $optDone.action -eq 'close' -and $optDone.notice -eq 'Optimizing the Warframe files is done.' -and $still.action -eq 'close' -and $closed.phase -eq 'idle' -and $closed.action -eq ''
@@ -4212,6 +4506,13 @@ info={
             -not (Test-PantheonWakeTaskStale -Arguments (& $argsFor $mine) -ScriptPath $mine) -and
             -not (Test-PantheonWakeTaskStale -Arguments (& $argsFor $mine.ToUpper()) -ScriptPath $mine) -and
             -not (Test-PantheonWakeTaskStale -Arguments '' -ScriptPath $mine)
+    }
+    Test-Check 'Pantheon updates (s59): the wake task starts Windows Script Host, which runs the wake script with no window (powershell.exe started by the task flashed its console)' {
+        $u = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'helper\Pantheon.Updater.psm1'))
+        $j = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'helper\Wake-Pantheon-Hidden.js'))
+        $u -match "System32\\wscript\.exe" -and $u -match "//B //Nologo //E:JScript" -and $u -notmatch "New-ScheduledTaskAction -Execute 'powershell\.exe'" -and
+            $u -match "-ScriptPath \(Join-Path \`$PSScriptRoot 'Wake-Pantheon-Hidden\.js'\)" -and
+            $j -match "\\\\Wake-Pantheon\.ps1" -and $j -match "-DataRoot" -and $j -match "', 0, false\);" -and [regex]::Matches($j, '[^\x00-\x7F]').Count -eq 0
     }
     Test-Check 'Pantheon updates: the wake script starts an installed copy through the install''s own launcher (it follows current.txt)' {
         $w = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'helper\Wake-Pantheon.ps1'))
@@ -4673,7 +4974,7 @@ info={
 } finally {
     if (-not $handle.IsCompleted) { $runner.Stop() }
     $runner.Dispose()
-    foreach ($name in 'PANTHEON_HOME', 'PANTHEON_CONFIG', 'PANTHEON_WORLDSTATE', 'PANTHEON_NTFY', 'PANTHEON_PORT', 'PANTHEON_NO_BROWSER', 'PANTHEON_DRYRUN', 'PANTHEON_NO_AUTODATA', 'PANTHEON_PICTURE_BASE', 'PANTHEON_WIKIICON_BASE', 'PANTHEON_EXPORT_INDEX', 'PANTHEON_EXPORT_BASE', 'PANTHEON_EXPORT_WANT', 'PANTHEON_DROPS_BASE', 'PANTHEON_ALECA_FILE', 'PANTHEON_PROFILE_SOURCE', 'PANTHEON_PROFILE_GAP_MS', 'PANTHEON_CONNECT_COOKIES', 'PANTHEON_EELOG', 'PANTHEON_EELOG_EVERY_MS', 'PANTHEON_WARFRAME_LOGS', 'PANTHEON_UPDATER', 'PANTHEON_APPUPDATE', 'PANTHEON_DE_DROPS', 'PANTHEON_NEWS_SOURCE', 'PANTHEON_NEWS_GAP_MS', 'PANTHEON_NEWS_AUTO', 'PANTHEON_NO_TRAY', 'PANTHEON_WATCH', 'PANTHEON_SHORTCUT_DESKTOP', 'PANTHEON_SHORTCUT_STARTMENU', 'PANTHEON_SHORTCUT_TASKBAR', 'PANTHEON_WIKI') {
+    foreach ($name in 'PANTHEON_HOME', 'PANTHEON_CONFIG', 'PANTHEON_WORLDSTATE', 'PANTHEON_NTFY', 'PANTHEON_PORT', 'PANTHEON_NO_BROWSER', 'PANTHEON_DRYRUN', 'PANTHEON_NO_AUTODATA', 'PANTHEON_PICTURE_BASE', 'PANTHEON_WIKIICON_BASE', 'PANTHEON_EXPORT_INDEX', 'PANTHEON_EXPORT_BASE', 'PANTHEON_EXPORT_WANT', 'PANTHEON_DROPS_BASE', 'PANTHEON_ALECA_FILE', 'PANTHEON_PROFILE_SOURCE', 'PANTHEON_PROFILE_GAP_MS', 'PANTHEON_CONNECT_COOKIES', 'PANTHEON_EELOG', 'PANTHEON_EELOG_EVERY_MS', 'PANTHEON_WARFRAME_LOGS', 'PANTHEON_UPDATER', 'PANTHEON_NO_SCREEN', 'PANTHEON_APPUPDATE', 'PANTHEON_DE_DROPS', 'PANTHEON_NEWS_SOURCE', 'PANTHEON_NEWS_GAP_MS', 'PANTHEON_NEWS_AUTO', 'PANTHEON_NO_TRAY', 'PANTHEON_WATCH', 'PANTHEON_SHORTCUT_DESKTOP', 'PANTHEON_SHORTCUT_STARTMENU', 'PANTHEON_SHORTCUT_TASKBAR', 'PANTHEON_WIKI') {
         Remove-Item -Path ("Env:" + $name) -ErrorAction SilentlyContinue
     }
 }

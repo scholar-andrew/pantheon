@@ -262,4 +262,14 @@
       !m.has('Bad Row') && !m.has('Too Much') && m.has(here) && !m.has(away) && m.get(here).stale === true && m.get(here).reported === 1 &&
       S.valence(null, NOW).size === 0 && on.state === 'now' && on.valence && on.valence.element === m.get(here).element && off.state === 'out' && off.valence === null && tileOf(c, 'CetusTag', 'Ruhang Blueprint').valence === null;
   });
+  T('Shops (s59): shops read from the game\'s screens are added only where the table has none by that tag, name or wiki title; their limits come along, and "until the vendor restocks" reads', () => {
+    const seen = { readAt: 1796774400000, limits: { NewTag: [{ vendor: '^Garvon', match: 'Card$', limit: 1, per: 'restock', every: 'about every 4 hours' }], CetusTag: [{ match: '.', limit: 9, per: 'day' }] },
+      shops: { NewTag: { name: 'New Alliance', wikiTitle: 'New Alliance', wares: [{ name: 'Ace Card', cost: 5000, currency: 'Chips', vendor: 'Garvon' }, { name: 'Brysko Blueprint', cost: 50000, currency: 'standing', rank: 4, vendor: 'Takkatamma' }] },
+        CetusTag: { name: 'Ostrons again', wares: [] }, OtherTag: { name: 'Ostron', wikiTitle: 'Ostron', wares: [{ name: 'Not wanted', cost: 1, currency: 'standing' }] } } };
+    const table = { shops: { CetusTag: { name: 'Ostron', wikiTitle: 'Ostron', wares: [{ name: 'Ruhang Blueprint', cost: 1000, currency: 'standing' }] } }, limits: { CetusTag: [{ match: 'Ruhang', limit: 1, per: 'week' }] } };
+    const t = S.addSeen(table, seen), lim = S.limit('NewTag', t.shops.NewTag.wares[0], { table: t, now: NOW }), none = S.limit('NewTag', t.shops.NewTag.wares[1], { table: t, now: NOW });
+    return t === table && Object.keys(t.shops).join() === 'CetusTag,NewTag' && t.shops.CetusTag.name === 'Ostron' && t.shops.NewTag.seen === true && t.shops.NewTag.seenAt === 1796774400000 &&
+      t.limits.CetusTag[0].per === 'week' && lim && lim.per === 'restock' && lim.short === '1/restock' && lim.next === null && /until the vendor restocks \(about every 4 hours\)\.$/.test(lim.text) && none === null &&
+      S.addSeen({ shops: {} }, null).shops && Object.keys(S.addSeen({}, { shops: { A: { name: 'A' } } }).shops).join() === 'A';
+  });
 })(window.PantheonTest);

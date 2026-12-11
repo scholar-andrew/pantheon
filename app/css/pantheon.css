@@ -2066,3 +2066,6 @@ button.gh-btn:hover { color: #fff; }
   .gm-tabs-box { grid-column: 1 / -1; order: 3; }
   .gm-tools .gsf-sort { justify-self: end; }
 }
+
+/* Heimdall (plan 46): a timeline event the overlay will announce (a boss, Black Rain, a teammate down). */
+.live-notify td { color: var(--accent, inherit); font-weight: 600; }

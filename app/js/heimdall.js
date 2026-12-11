@@ -1,0 +1,185 @@
+// Heimdall: the live companion (plan 46, phase C1, s59). What the game is doing right now, read from EE.log as the
+// game writes it (the helper follows the log every half second: helper/Pantheon.Live.psm1). Meant for a second
+// monitor beside the game: the activity, squad, objective, fissure, bosses, Black Rain and a timeline of events.
+// The page asks the helper once a second while it is open and stops asking when another page is shown.
+'use strict';
+
+let heimdallData = null, heimdallProblem = null, heimdallTimer = null, heimdallSig = '';
+
+function heimdallStart() {
+  if (heimdallTimer) return;
+  // The wiki's enemy table, for the bosses' health (loaded once; main.js keeps it).
+  if (typeof loadWiki === 'function' && (typeof wiki === 'undefined' || !wiki)) loadWiki().then(() => { heimdallSig = ''; }).catch(() => {});
+  const tick = async () => {
+    if (current !== 'heimdall') { clearInterval(heimdallTimer); heimdallTimer = null; return; }
+    try { heimdallData = await api('/api/live'); heimdallProblem = null; }
+    catch (e) { heimdallProblem = 'Pantheon\'s helper did not answer.'; }
+    const sig = JSON.stringify(heimdallData) + '|' + heimdallProblem + '|' + Math.floor(Date.now() / 1000);
+    if (sig !== heimdallSig) { heimdallSig = sig; show('heimdall'); }
+  };
+  heimdallTimer = setInterval(tick, 1000);
+  tick();
+}
+
+// (s59) The boss bar the screen reader saw, against the log's times: when it showed and went, how long it was on
+// screen (a boss out of reach has no bar), and the rate over that time only.
+function heimdallBarLine(b, r) {
+  const bar = b.bar;
+  if (!bar) return '';
+  // "showed 0:02 before the log's spawn", "went with the log's kill" (within a second).
+  const rel = (verb, ms, what) => ms == null ? null : verb + (Math.abs(ms) < 1000 ? ' with ' : ' ' + heimdallSpan(Math.abs(ms)) + (ms < 0 ? ' before ' : ' after ')) + 'the log\'s ' + what;
+  const parts = [rel('showed', bar.shownAfterSpawnMs, 'spawn'), bar.goneAt ? rel('went', bar.goneAfterKillMs, 'kill') : null].filter(Boolean);
+  const on = bar.onScreenMs > 0 ? 'on screen ' + heimdallSpan(bar.onScreenMs) + (bar.goneAt ? '' : ' so far') + (b.killedAt ? ' of ' + heimdallSpan(b.killedAt - b.spawnedAt) : '') + (bar.spans > 1 ? ' (' + bar.spans + ' times)' : '') : null;
+  const fill = !b.killedAt && bar.fill != null ? Math.round(bar.fill * 100) + '% left' : null;
+  const rate = r && bar.onScreenMs > 1000 && b.killedAt ? heimdallBig(r.pool / (bar.onScreenMs / 1000)) + ' a second while on screen' : null;
+  return ' · bar ' + [parts.join(', '), on, fill, rate].filter(Boolean).join('; ');
+}
+// 1,234,567 as 1.23M; 45,600 as 45.6k.
+function heimdallBig(n) {
+  const v = Math.abs(n);
+  if (v >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+  if (v >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+  if (v >= 1e4) return (n / 1e3).toFixed(1) + 'k';
+  return Math.round(n).toLocaleString();
+}
+// What the boss figures mean, and the bosses Pantheon has no numbers for.
+function heimdallBossNote(bosses, steelPath) {
+  if (!bosses.some(b => b.killedAt)) return null;
+  const known = typeof PantheonLiveBosses !== 'undefined' && typeof wiki !== 'undefined' && wiki ? bosses.filter(b => PantheonLiveBosses.bossRate(wiki.enemies, b, steelPath)) : [];
+  if (!known.length) return 'No health figures yet: the wiki has no numbers for ' + [...new Set(bosses.map(b => b.name.startsWith('Hokra') ? 'the Hokra Brothers' : b.name))].join(', ') + '.';
+  return 'A second: the health the whole squad took off it, the time it was out of reach and its armour included, so a floor, not your damage.';
+}
+function heimdallClock(ms) { return ms ? new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''; }
+function heimdallSpan(ms) {
+  if (ms == null || ms < 0) return '';
+  const s = Math.round(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(r).padStart(2, '0');
+}
+function heimdallCard(title, value, ...notes) {
+  return el('div', { class: 'card' }, el('h2', {}, title), el('div', { class: 'value' }, value == null || value === '' ? '—' : value),
+    ...notes.filter(n => n).map(n => el('div', { class: 'note' }, n)));
+}
+
+const HEIMDALL_STATES = { loading: 'Loading in', playing: 'In progress', ended: 'Over' };
+
+function heimdallActivityCards(a, now, live) {
+  const cards = [];
+  // A closed game's activity ends at the log's last line, not now.
+  const until = a.endedAt || (live.writing === false && live.lastLineMs ? live.lastLineMs : now);
+  const ran = a.startedAt ? until - a.startedAt : null;
+  const where = a.kind === 'hub' ? 'In a hub' : [a.missionType ? a.missionType.replace(/^MT_/, '').replace(/_/g, ' ').toLowerCase() : null, a.node].filter(Boolean).join(' · ');
+  cards.push(heimdallCard(a.kind === 'hub' ? 'Where you are' : 'Mission', a.name, where,
+    a.kind === 'mission' ? [HEIMDALL_STATES[a.state] || a.state, a.outcome ? (a.state === 'ended' ? a.outcome : 'so far ' + a.outcome) : null, a.steelPath ? 'Steel Path' : null].filter(Boolean).join(' · ') : null,
+    ran != null ? (until !== now ? (a.endedAt ? 'Lasted ' : 'Stayed ') : 'Running for ') + heimdallSpan(ran) : null));
+  // C2: each player's downs (revived or not) beside their name; who left.
+  const downs = a.downs || [], self = live.self;
+  const who = n => (self && n === self ? 'You' : n);
+  const playerLine = n => {
+    const mine = downs.filter(d => d.what === 'player' && d.who === n);
+    const down = mine.filter(d => d.how === 'downed').length, killed = mine.filter(d => d.how === 'killed').length, now = a.state !== 'ended' && mine.some(d => d.how === 'downed' && !d.revivedAt);
+    const bits = [down ? down + (down === 1 ? ' down' : ' downs') : null, killed ? killed + ' killed' : null, now ? 'DOWN NOW' : null, (a.left || []).includes(n) ? 'left' : null].filter(Boolean);
+    return who(n) + (bits.length ? ' · ' + bits.join(', ') : '');
+  };
+  cards.push(heimdallCard('Squad', a.squad ? String(a.squad) + (a.squad === 1 ? ' player' : ' players') : null, ...(a.players || []).map(playerLine),
+    a.migrations ? a.migrations + (a.migrations === 1 ? ' host migration' : ' host migrations') : null));
+  const pets = downs.filter(d => d.what === 'companion');
+  if (pets.length || a.companionDeaths) {
+    const named = pets.map(d => /Avatar\d+$/.test(d.who) ? 'Companion' : d.who);
+    const names = [...new Set(named)];
+    cards.push(heimdallCard('Companions', names.join(', ') || 'Companion',
+      pets.filter(d => d.how === 'downed').length + ' downs, ' + pets.filter(d => d.revivedAt).length + ' revived',
+      a.companionDeaths ? a.companionDeaths + (a.companionDeaths === 1 ? ' death' : ' deaths') : null,
+      a.state !== 'ended' && pets.some(d => d.how === 'downed' && !d.revivedAt) ? 'Down now' : null));
+  }
+  const lastDown = downs.filter(d => d.what === 'player').slice(-1)[0];
+  if (lastDown) cards.push(heimdallCard('Last down', who(lastDown.who) + (lastDown.how === 'killed' ? ' (killed)' : ''),
+    [lastDown.level ? 'level ' + lastDown.level : null, lastDown.by || null, lastDown.with ? '(' + lastDown.with + ')' : null].filter(Boolean).join(' ') || null,
+    heimdallClock(lastDown.at) + (lastDown.revivedAt ? ' · back up after ' + heimdallSpan(lastDown.revivedAt - lastDown.at) : ''),
+    a.secondChances ? 'Second Chance used ' + a.secondChances + (a.secondChances === 1 ? ' time' : ' times') : null));
+  if (a.kind === 'mission') {
+    const o = a.objective || {};
+    let value = null, note = null;
+    let extra = null;
+    const ended = a.state === 'ended', until = ended && a.endedAt ? a.endedAt : now;
+    if (o.mode === 'survival') {
+      // (s59) The survival clock starts when the game says ENDLESS; a reward comes every 5 minutes of it.
+      const clock = o.clockAt ? until - o.clockAt : 0;
+      value = clock ? heimdallSpan(clock) : o.tier ? 'Reward ' + o.tier : 'Surviving';
+      note = (o.tier ? 'Reward ' + o.tier + (o.tierAt ? ' at ' + heimdallSpan(o.tierAt * 1000) : '') : 'No reward yet')
+        + (clock && !ended ? ', next at ' + heimdallSpan((Math.floor(clock / 300000) + 1) * 300000) : '');
+      extra = o.capsules ? 'Life support capsules used: ' + o.capsules + (o.capsuleAt != null ? ' (last at ' + heimdallSpan(o.capsuleAt * 1000) + ')' : '') : null;
+    }
+    else if (o.mode === 'defense') { value = o.wave ? 'Wave ' + o.wave : 'Defending'; note = o.waveTotal ? o.waveTotal + ' enemies this wave' : null; }
+    else if (o.mode === 'mobiledefense') {
+      // Each terminal is a stage the game writes with its length and the target's health when it began.
+      const running = o.stageAt && !ended ? Math.max(0, o.stageSeconds * 1000 - (now - o.stageAt)) : 0;
+      value = o.stages ? 'Terminal ' + (o.stageAt ? o.stage : o.stageDone) + ' of ' + o.stages + (o.stageAt ? '' : ' done') : 'Mobile Defense';
+      note = running ? heimdallSpan(running) + ' left on this terminal' : o.stageDone && o.stageDone < o.stages && !ended ? 'Find the next terminal' : null;
+      extra = o.targetHealth != null ? 'Target health at the last terminal: ' + Math.round(o.targetHealth).toLocaleString()
+        + (o.targetHealthFirst && o.targetHealthFirst !== o.targetHealth ? ' (' + Math.round(100 * o.targetHealth / o.targetHealthFirst) + '% of the first)' : '') : null;
+    }
+    else if (o.mode === 'voidcascade') { value = o.pillars ? o.pillars + ' pillars used' : 'Void Cascade'; }
+    else if (o.mode) { value = o.mode.charAt(0).toUpperCase() + o.mode.slice(1); note = 'Its progress is not in the game\'s log yet'; }
+    cards.push(heimdallCard('Objective', value, note, extra,
+      a.jesters ? a.jesters + ' Jesters in the mission' : null,
+      a.bypassKeys || a.bypassUsed ? 'Bypass keys dropped: ' + (a.bypassKeys || 0) + ', used: ' + (a.bypassUsed || 0) : null));
+    // The gear that gained XP (written at the mission's end), named from the account when it is loaded.
+    if ((a.used || []).length) {
+      const name = u => (typeof itemNameById === 'function' ? itemNameById(u.itemId, u.slot) : u.itemId);
+      const label = s => (typeof SLOT_LABEL !== 'undefined' && SLOT_LABEL[s]) || s;
+      cards.push(heimdallCard('Your gear', a.used.length + (a.used.length === 1 ? ' item' : ' items') + ' gained XP', ...a.used.map(u => label(u.slot) + ': ' + name(u) + ' (+' + (u.xp || 0).toLocaleString() + ' XP)')));
+    }
+    if (a.fissure || (a.relics || []).length) {
+      const last = (a.relics || []).slice(-1)[0];
+      cards.push(heimdallCard('Void Fissure', last || 'Fissure', a.relicRounds ? a.relicRounds + (a.relicRounds === 1 ? ' relic round' : ' relic rounds') : null,
+        (a.relics || []).length > 1 ? 'Relics used: ' + a.relics.join(', ') : null));
+    }
+    const bosses = a.bosses || [];
+    if (bosses.length) {
+      const alive = bosses.filter(b => !b.killedAt);
+      cards.push(heimdallCard('Bosses', alive.length ? alive.map(b => b.name).join(', ') + ' alive' : bosses.length + ' killed',
+        ...bosses.map(b => {
+          const r = typeof PantheonLiveBosses !== 'undefined' && typeof wiki !== 'undefined' && wiki ? PantheonLiveBosses.bossRate(wiki.enemies, b, a.steelPath) : null;
+          return b.name + (b.level ? ' (level ' + b.level + ')' : '') + ': ' + (b.killedAt ? 'killed in ' + heimdallSpan(b.killedAt - b.spawnedAt) : 'spawned ' + heimdallClock(b.spawnedAt))
+            + (r ? ' · ' + heimdallBig(r.pool) + ' health and shields, ' + heimdallBig(r.perSecond) + ' a second' : '')
+            + heimdallBarLine(b, r);
+        }),
+        heimdallBossNote(bosses, a.steelPath)));
+    }
+    const r = a.blackRain || {};
+    if (r.possible || r.starts) {
+      const since = r.lastStart && a.state !== 'ended' ? now - r.lastStart : null;
+      cards.push(heimdallCard('Black Rain', r.starts ? r.starts + (r.starts === 1 ? ' rain' : ' rains') + (a.state === 'ended' ? '' : ' so far') : 'Can fall here',
+        since != null ? 'Last began ' + heimdallSpan(since) + ' ago' : null, 'Rains have come about every 6 to 7 minutes'));
+    }
+  }
+  if (live.screen) cards.push(heimdallCard('Screen last opened', live.screen.name, heimdallClock(live.screen.at)));
+  return cards;
+}
+
+function renderHeimdall() {
+  heimdallStart();
+  const parts = [el('h1', {}, 'Heimdall'), el('p', { class: 'lead' }, 'What the game is doing now, read from its log as it is written. Put it on a second screen beside the game.')];
+  if (heimdallProblem) parts.push(el('p', { role: 'status' }, heimdallProblem));
+  const d = heimdallData;
+  if (!d) { parts.push(el('p', { role: 'status' }, 'Asking the helper…')); return parts; }
+  if (d.setting !== 'on') { parts.push(el('p', { role: 'status' }, 'Mission tracking is off. Turn it on in Muninn (Account), beside your account, to follow your missions live.')); return parts; }
+  const live = d.live;
+  if (!live || !live.found) { parts.push(el('p', { role: 'status' }, 'The game\'s log was not found yet. Start Warframe and this page fills in.')); return parts; }
+  const now = Date.now();
+  parts.push(el('p', { class: 'dim' }, live.writing ? 'The game is running' + (live.build ? ' (build ' + live.build + ')' : '') + '.' : 'The game is not writing to its log: it is closed, or idle.',
+    live.caughtUp ? '' : ' Still reading the log so far…'));
+  const a = live.activity;
+  if (a) parts.push(el('div', { class: 'cards' }, ...heimdallActivityCards(a, now, live)));
+  else parts.push(el('p', {}, 'Nothing under way yet in this game session.'));
+  const events = (live.events || []).slice().reverse();
+  if (events.length) {
+    const rows = events.slice(0, 40).map(e => el('tr', { class: e.notify ? 'live-notify' : '' },
+      el('td', { class: 'dim' }, heimdallClock(e.at)), el('td', {}, e.text)));
+    parts.push(el('h2', {}, 'What happened'), el('table', { class: 'data' }, ...rows));
+  }
+  if (live.previous && live.previous.kind === 'mission' && (!a || a.kind !== 'mission')) {
+    parts.push(el('h2', {}, 'Last mission'), el('div', { class: 'cards' }, ...heimdallActivityCards(live.previous, now, { self: live.self })));
+  }
+  return parts;
+}
