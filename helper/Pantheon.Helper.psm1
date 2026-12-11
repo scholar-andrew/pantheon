@@ -42,6 +42,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.Shortcuts.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Window.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Updater.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Pantheon.Overlay.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
 $script:PantheonVersion = '0.1.35'
@@ -437,6 +438,7 @@ function Get-PantheonUserSettings {
         boosters = @()
         invigorationLookup = 'off'; invigorationName = ''   # s47: asking browse.wf for the next invigorations is opt-in
         liveExtras = 'off'   # s48: invasion mission types and bounties from browse.wf's live service are opt-in
+        liveOverlay = 'on'   # s59, plan 46 C6 (owner: overlay only for mission notifications): short toasts over the game
         liveScreen = 'on'   # s59, plan 46: while a boss fights, the game window is looked at for its health bar (plan 15 Q2: screen reading on by default; frames are never kept)
         # Plan 25: Pantheon in its own window (the browser where that cannot be had); closing the window quits
         # Pantheon unless keepRunning is on (the owner's rule: off by default); the window's text size in percent.
@@ -482,6 +484,7 @@ function Get-PantheonUserSettings {
             if ($saved.PSObject.Properties.Name -contains 'invigorationLookup' -and @('on', 'off') -contains $saved.invigorationLookup) { $result.invigorationLookup = [string]$saved.invigorationLookup }
             if ($saved.PSObject.Properties.Name -contains 'liveExtras' -and @('on', 'off') -contains $saved.liveExtras) { $result.liveExtras = [string]$saved.liveExtras }
     if ($saved.PSObject.Properties.Name -contains 'liveScreen' -and @('on', 'off') -contains $saved.liveScreen) { $result.liveScreen = [string]$saved.liveScreen }
+    if ($saved.PSObject.Properties.Name -contains 'liveOverlay' -and @('on', 'off') -contains $saved.liveOverlay) { $result.liveOverlay = [string]$saved.liveOverlay }
             if ($saved.PSObject.Properties.Name -contains 'keep') { $result.keep = @(@($saved.keep) | Where-Object { $_ -is [string] -and $_.Length -ge 1 -and $_.Length -le 80 -and $_ -notmatch '[<>]' } | Select-Object -First 300) }
             foreach ($k in @('ownWindow', 'keepRunning', 'wikiData', 'cephalon', 'marketPrices', 'gameUpdater', 'gameUpdaterWake', 'appUpdateCheck', 'appAutoUpdate')) { if ($saved.PSObject.Properties.Name -contains $k -and @('on', 'off') -contains $saved.$k) { $result[$k] = [string]$saved.$k } }
             if ($saved.PSObject.Properties.Name -contains 'gameUpdaterWakeAt' -and [string]$saved.gameUpdaterWakeAt -match '^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2})?$') { $result.gameUpdaterWakeAt = [string]$saved.gameUpdaterWakeAt }
@@ -603,6 +606,7 @@ function Update-PantheonLiveWatch {
     if (-not $State.Live) { $State.Live = New-PantheonLiveState -Path (Get-PantheonEeLogPath) }
     $State.Live.checkedAt = $now
     [void](Update-PantheonLiveFile -Live $State.Live)
+    Update-PantheonOverlay -State $State
     # (s59) The boss bar: only while the log says a boss is coming, alive or just killed, only with Warframe in
     # front, never with screen reading off. The frame is read in memory and thrown away at once.
     $user = Get-PantheonUserSettings -Settings $State.Settings
@@ -637,6 +641,23 @@ function Update-PantheonLiveWatch {
             if ($null -ne $rows) { Add-PantheonLiveSquadSample -Live $State.Live -At $nowMs -Rows $rows -Own $ring }
         }
     } finally { $bmp.Dispose() }
+}
+
+function Update-PantheonOverlay {
+    # (s59, plan 46 C6) The live events marked to notify (downs, bosses, Black Rain, the health and reactant alerts)
+    # as toasts over the game, only while Warframe is in front and the setting liveOverlay is on. The window starts
+    # the first time there is something to show.
+    param($State)
+    $toasts = @(Get-PantheonOverlayToasts -Live $State.Live -Seen $State.OverlaySeen -NowMs ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()))
+    if (-not $toasts.Count) { return }
+    if ((Get-PantheonUserSettings -Settings $State.Settings).liveOverlay -eq 'off' -or $env:PANTHEON_OVERLAY -eq 'off') { return }
+    if (-not (Import-PantheonLiveVision)) { return }
+    $win = [Pantheon.Vision]::WarframeInFront()
+    if ($win -eq [IntPtr]::Zero) { return }
+    if ($State.Overlay -and $State.Overlay.Box.Ended) { if ($State.Overlay.Box.Error) { Write-Host "Overlay stopped: $($State.Overlay.Box.Error)" }; $State.Overlay = $null }
+    if (-not $State.Overlay) { try { $State.Overlay = Start-PantheonOverlay } catch { Write-Host "No overlay: $($_.Exception.Message)"; return } }
+    $State.Overlay.Box.Area = [Pantheon.Vision]::ClientArea($win)
+    foreach ($t in $toasts) { [void]$State.Overlay.Box.Queue.Add($t) }
 }
 
 function Read-PantheonLiveSquad {
@@ -1259,6 +1280,7 @@ function Invoke-PantheonApi {
                     }
                     'invigorationLookup' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.invigorationLookup = [string]$p.Value }
                     'liveExtras' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.liveExtras = [string]$p.Value }
+                    'liveOverlay' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.liveOverlay = [string]$p.Value }
                     'liveScreen' { if (@('on', 'off') -notcontains $p.Value) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Use on or off' }; return }; $changes.liveScreen = [string]$p.Value }
                     'cephalonModel' {
                         if ($p.Value -isnot [string] -or ($p.Value -ne '' -and -not (Test-PantheonCephalonModelName $p.Value))) { Send-PantheonJson -Response $response -Status 400 -Data @{ error = 'Not a model name' }; return }
@@ -2126,6 +2148,7 @@ function Start-PantheonHelper {
         DeDropsCheckedAt = [long](Get-PantheonNowMs)   # first daily check 10 minutes after start (Huginn N-D)
         # R143: the background watch (world state, new game builds, phone alerts) and the tray icon.
         UpdaterClock = [pscustomobject]@{ at = 0L }   # plan 32: when the game updater last took a step
+        Overlay = $null; OverlaySeen = @{ id = $null }   # s59, plan 46 C6: toasts over the game
         UpdaterPanel = $null                           # plan 32: the window on top while an update is seen through
         Watch      = [pscustomobject]@{ checkedAt = 0L; trayAt = 0L; on = $false; worldAt = 0L; dataTriedAt = 0L; lastRound = 0L; lastFound = 0; lastSentAt = 0L; roundListAt = 0L; foundryAt = 0L; jobHandled = $true; failedSignature = ''; problem = '' }
         WatchJob   = $null
@@ -2248,6 +2271,7 @@ function Start-PantheonHelper {
         if ($state.ShowEvent) { try { $state.ShowEvent.Close() } catch { } }
         if ($state.Tray) { try { Stop-PantheonTray -Tray $state.Tray } catch { } }
         if ($state.UpdaterPanel) { try { Stop-PantheonUpdaterPanel -Panel $state.UpdaterPanel } catch { } }
+    if ($state.Overlay) { try { Stop-PantheonOverlay -Overlay $state.Overlay } catch { } }
     }
 }
 

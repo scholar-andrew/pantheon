@@ -2963,6 +2963,31 @@ info={
         ($rv.mates | ForEach-Object { "$($_.name)=$($_.value)" }) -join ',' -eq 'Ann=7,Bo=1' -and
         $rHints.Count -eq 1 -and $rHints[0] -eq 'Ann is where the reactant is: +6 in the last minute, you +1' -and
         (Test-PantheonLiveSquadWindow -Live $rl) -and -not $(try { $ra.fissure = $false; Test-PantheonLiveSquadWindow -Live $rl } finally { $ra.fissure = $true }) }
+    # --- (s59, plan 46 C6) Toasts over the game: only notify events, new since the last look, at most 20 s old ---
+    Import-Module (Join-Path $repoRoot 'helper\Pantheon.Overlay.psm1') -Force
+    $ol = New-PantheonLiveState -Path 'none'
+    $olSeen = @{ id = $null }
+    Add-PantheonLiveLines -Live $ol -Lines @('0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]', '20.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: TEST')
+    $olNow = [long]$ol.activity.startedAt + 60000
+    $olFirst = @(Get-PantheonOverlayToasts -Live $ol -Seen $olSeen -NowMs $olNow)
+    $ol.activity.state = 'playing'; $ol.activity.objective.mode = 'survival'
+    Add-PantheonLivePanelSample -Live $ol -At ($olNow - 30000) -Tokens @(@{ kind = 'percent'; value = 60; x = 114; y = 145 })
+    Add-PantheonLivePanelSample -Live $ol -At ($olNow - 28000) -Tokens @(@{ kind = 'percent'; value = 60; x = 114; y = 145 })
+    Add-PantheonLivePanelSample -Live $ol -At ($olNow - 26000) -Tokens @(@{ kind = 'percent'; value = 60; x = 114; y = 145 })   # 'Life support at 60%', 26 s ago: too old
+    Add-PantheonLivePanelSample -Live $ol -At ($olNow - 6000) -Tokens @(@{ kind = 'percent'; value = 45; x = 114; y = 145 })
+    Add-PantheonLivePanelSample -Live $ol -At ($olNow - 4000) -Tokens @(@{ kind = 'percent'; value = 45; x = 114; y = 145 })
+    Add-PantheonLivePanelSample -Live $ol -At ($olNow - 2000) -Tokens @(@{ kind = 'percent'; value = 45; x = 114; y = 145 })
+    [void]$ol.events.Add([ordered]@{ id = $ol.nextEventId; at = $olNow - 1000; kind = 'objective'; text = 'Not for the overlay'; notify = $false }); $ol.nextEventId++
+    $olToasts = @(Get-PantheonOverlayToasts -Live $ol -Seen $olSeen -NowMs $olNow)
+    $olAgain = @(Get-PantheonOverlayToasts -Live $ol -Seen $olSeen -NowMs $olNow)
+    Test-Check 'Overlay toasts (s59, C6): the first look only marks where the events are; then the new notify events of the last 20 s, each once (an alert yes; a plain event or an older alert no)' {
+        $olFirst.Count -eq 0 -and $olToasts.Count -eq 1 -and $olToasts[0].text -eq 'Life support at 45%' -and $olToasts[0].kind -eq 'alert' -and $olAgain.Count -eq 0 }
+    $olSet = Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $setAuth -Body '{"liveOverlay":"off"}'
+    $olBad = Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $setAuth -Body '{"liveOverlay":"maybe"}'
+    $olRead = (Invoke-TestRequest -Path '/api/settings' -Headers $setAuth).Body | ConvertFrom-Json
+    [void](Invoke-TestRequest -Path '/api/settings' -Method 'POST' -Headers $setAuth -Body '{"liveOverlay":"on"}')
+    Test-Check 'Overlay setting (s59, C6): liveOverlay is on by default, can be turned off, and takes only on or off' {
+        $olSet.Status -eq 200 -and $olBad.Status -eq 400 -and $olRead.settings.liveOverlay -eq 'off' }
     # --- (s59) Trades with players and purchases from vendors, followed live ---
     $tl = New-PantheonLiveState -Path 'none'
     Add-PantheonLiveLines -Live $tl -Lines @(

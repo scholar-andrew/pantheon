@@ -274,6 +274,16 @@ namespace Pantheon
             catch { return IntPtr.Zero; }
         }
 
+        // (s59) The window's picture area on the screen (for the overlay's toasts); empty when it cannot be had.
+        public static Rectangle ClientArea(IntPtr window)
+        {
+            RECT r;
+            if (window == IntPtr.Zero || !GetClientRect(window, out r) || r.Right <= 0 || r.Bottom <= 0) return Rectangle.Empty;
+            var p = new POINT { X = 0, Y = 0 };
+            ClientToScreen(window, ref p);
+            return new Rectangle(p.X, p.Y, r.Right, r.Bottom);
+        }
+
         // A copy of the window's inside (no title bar), taken from the screen.
         public static Bitmap CaptureWindow(IntPtr window)
         {
