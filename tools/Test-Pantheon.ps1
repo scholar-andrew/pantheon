@@ -251,6 +251,9 @@ try {
     Test-Check 'status reports the fixture game build' { $data.gameBuild -eq '2026.11.01.00.00/PantheonTestBuild' -and $data.worldOk }
     $expectedVersion = (Get-Content (Join-Path $repoRoot 'version.json') -Raw | ConvertFrom-Json).version
     Test-Check "status reports the version in version.json ($expectedVersion)" { $data.version -eq $expectedVersion }
+# (s59) The README's version line says the same (0.1.35 and 0.1.36 were bumped by hand and it fell behind; use tools\Set-Version.ps1).
+$readmeVersion = [regex]::Match((Get-Content (Join-Path $repoRoot 'README.md') -Raw), '(?m)^Version: (\S+)').Groups[1].Value
+Test-Check "README's version line says $expectedVersion, as version.json does" { $readmeVersion -eq $expectedVersion }
     Test-Check 'world state cached in the scratch data folder' { Test-Path (Join-Path $env:PANTHEON_HOME 'cache\worldstate.json') }
     Test-Check 'outside request logged' { (Get-Content (Join-Path $env:PANTHEON_HOME 'logs\requests.jsonl') -Raw) -match '"ok":true' }
 
