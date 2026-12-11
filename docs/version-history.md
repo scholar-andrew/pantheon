@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.56
+- Portau: after 'Trade all & end turn', Heimdall keeps counting turns right (it read the next turns and hands wrong).
+
 ## 0.1.55
 - Portau: Heimdall no longer trades for a card that would only take back a Joker with nowhere left to go.
 

@@ -45,7 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Overlay.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.55'
+$script:PantheonVersion = '0.1.56'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -703,9 +703,10 @@ function Update-PantheonPortauAdvice {
         $g.mine = $mine; $g.theirs = $theirs; $g.seenAt = $NowMs
     }
     $st = Get-PantheonPortauState -Game $g
-    # Whose turn: who started (the log names it at once, with the game's settings), then one turn per placement seen.
-    $turns = [Math]::Max(0, [int]$g.screenFilled - 1) + [int]$g.placed
-    $turns = [Math]::Max($turns, @($g.moves).Count)
+    # Whose turn: who started (the log names it at once, with the game's settings), then one turn per placement seen
+    # and one per 'Trade all & end turn' (the log's DISCARD_CARD).
+    $turns = [Math]::Max(0, [int]$g.screenFilled - 1) + [int]$g.placed + [int]$g.passes
+    $turns = [Math]::Max($turns, @($g.moves).Count + [int]$g.passes)
     $myTurn = $(if ($g.first -eq 'me') { $turns % 2 -eq 0 } else { $turns % 2 -eq 1 })
     if ($steady) {
         if ($myTurn -and -not $g.wasMyTurn) { $g.turnHand = $mine }
@@ -728,7 +729,7 @@ function Update-PantheonPortauAdvice {
     $req = [ordered]@{ board = $board; mine = @($g.mine); theirs = @($g.theirs); myTurn = $myTurn; locked = $locked }
     # The scores, for the trades (the game refuses one at 0 points): from the log once it has caught up, and 0 for a
     # side that has not played yet.
-    if (@($g.moves).Count -ge $turns) { $req.score = [int]$st.me; $req.theirScore = [int]$st.them }
+    if (@($g.moves).Count + [int]$g.passes -ge $turns) { $req.score = [int]$st.me; $req.theirScore = [int]$st.them }
     elseif ($turns -le 1) {
         if ($g.first -eq 'me') { $req.theirScore = 0; if ($turns -eq 0) { $req.score = 0 } } elseif ($g.first) { $req.score = 0 }
     }
@@ -742,7 +743,7 @@ function Update-PantheonPortauAdvice {
         } catch { $g.advice = @(); Write-Host "Portau advice: $($_.Exception.Message)" }
     }
     # The score from the log, once the log has caught up with the table.
-    $score = $(if (@($g.moves).Count -ge $turns) { "$($st.me) - $($st.them)" } else { '(score catching up)' })
+    $score = $(if (@($g.moves).Count + [int]$g.passes -ge $turns) { "$($st.me) - $($st.them)" } else { '(score catching up)' })
     $lines = @("Portau  $score") + @($g.advice)
     if (-not @($g.mine).Count) { $lines = @("Portau  $score", 'Reading the table...') }
     Show-PantheonPortauPanel -State $State -Lines $lines -Window $Window

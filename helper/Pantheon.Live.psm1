@@ -510,18 +510,21 @@ function Add-PantheonLivePortauLine {
     $g = $Live.portau
     if ($Text -match '^Message: (In|Out): SETTINGS$') {
         $Live.portau = @{ on = $true; startedAt = $At; endedAt = [long]0; first = $null; start = -1; moves = (New-Object System.Collections.ArrayList)
-            trades = @{ me = 0; them = 0 }; turnTrades = 0; hover = @{ In = $null; Out = $null }; outcome = $null; mine = @(); theirs = @(); seenAt = [long]0; advice = @(); turnHand = $null; lastKey = $null; adviceFor = $null
+            trades = @{ me = 0; them = 0 }; turnTrades = 0; passes = 0; hover = @{ In = $null; Out = $null }; outcome = $null; mine = @(); theirs = @(); seenAt = [long]0; advice = @(); turnHand = $null; lastKey = $null; adviceFor = $null
             placed = 0; screenFilled = 0; wasMyTurn = $false; screenBoard = $null; screenTurn = $null }
         return
     }
     if (-not $g -or -not $g.on) { return }
     if ($File -eq 'NonDiegeticUI' -and $Text -match 'FORCE_END_GAME') { $g.on = $false; $g.endedAt = $At; $g.outcome = 'left'; return }
     if ($Text -match 'your turn is first') { if (-not $g.moves.Count) { $g.first = 'me' }; return }
-    $m = [regex]::Match($Text, '^Message: (?<dir>In|Out): (?<what>OPPONENT_CARD_HOVER card: (?<card>\d+) slot: (?<slot>\d+)|PLAY_CARD|EXCHANGE_CARD)')
+    $m = [regex]::Match($Text, '^Message: (?<dir>In|Out): (?<what>OPPONENT_CARD_HOVER card: (?<card>\d+) slot: (?<slot>\d+)|PLAY_CARD|EXCHANGE_CARD|DISCARD_CARD)')
     if (-not $m.Success) { return }
     $dir = $m.Groups['dir'].Value; $who = $(if ($dir -eq 'Out') { 'me' } else { 'them' })
     if ($m.Groups['card'].Success) { $g.hover[$dir] = @{ card = $m.Groups['card'].Value; slot = [int]$m.Groups['slot'].Value }; return }
     if ($m.Groups['what'].Value -eq 'EXCHANGE_CARD') { $g.trades[$who]++; if ($who -eq 'me') { $g.turnTrades++ }; return }
+    # 'Trade all & end turn' (DISCARD_CARD): a turn with no card placed. Uncounted, it put the turn out by one
+    # (House game 8 of 2026-12-11: the hand and the turn were read wrong after it).
+    if ($m.Groups['what'].Value -eq 'DISCARD_CARD') { $g.passes++; $g.hover[$dir] = $null; $g.turnTrades = 0; return }
     $h = $g.hover[$dir]
     if (-not $g.moves.Count -and -not $g.first) { $g.first = $who }
     $card = $(if ($h) { ConvertTo-PantheonPortauCard $h.card } else { $null })
