@@ -1,5 +1,22 @@
 # Version history
 
+## 0.1.35
+- Heimdall (menu Live) is new: while you play (with reading the game's log on), it follows the log and shows the mission or hub you are in,
+  the squad with its downs, revives and players who left, companions, the objective's progress, gear affinity,
+  fissure relics, bosses, Black Rain, the screens you opened and a timeline of what happened.
+- Each mode's progress from the log: Survival's clock and capsules, Defense waves, Mobile Defense terminals, Void
+  Cascade pillars, Disruption, Void Flood, Void Armageddon, Mirror Defense, Interception, Alchemy and the Netracell;
+  also the Doppelganger, Gruzzlings, enemy Necramechs, your Necramech's cooldown, Focus orbs and an Acolyte that gets
+  away.
+- While Warframe is in front, Heimdall also reads a few things from the game's screen, never keeping a picture: a boss's health bar (health left, shields, status damage still to come, and when it can't be hurt); the
+  objective panel's numbers (life support, a defense target's health, the exodampers, Interception's points,
+  Alchemy's conversion, the Netracell alert level); and in a fissure, your reactant and each teammate's.
+- Alerts when something you defend drops to 75%, 50% and 25% of its health, and a stronger one under 20%. In a
+  fissure, Heimdall tells you when a teammate is picking up reactant much faster than you ("... is where the
+  reactant is").
+- Trades with players and purchases from vendors are followed as they happen and listed in Heimdall (never a
+  partner's name).
+- Screen reading is taught at one screen size so far; at other sizes some numbers may not be read yet.
 ## 0.1.34
 - Bounties are read from the game's log (when reading it is on): the bounty, its syndicate, tier and hub, and each
   stage's objective, when it was given, how long its fight took, whether its bonus was earned and the standing so
