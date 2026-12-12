@@ -68,6 +68,9 @@ function New-PantheonLiveActivity {
         downs = New-Object System.Collections.ArrayList; left = New-Object System.Collections.ArrayList
         migrations = 0; jesters = 0; bypassKeys = 0; bypassUsed = 0; secondChances = 0; companionDeaths = 0
         used = New-Object System.Collections.ArrayList
+        # (2026-12-12) Endless missions: the squad's continue-or-leave votes at each reward stop (player numbers from
+        # CreatePlayerForClient), and the standing the game counted so far ('SyndicateXP base for mission').
+        ids = @{}; vote = $null; votes = 0; standing = $null; standingAt = [long]0
         babau = 0; scrubberWarnings = 0   # Hell-Scrubs overtaken (each a Techrot Babau), and Amir's warnings before
         forecastWarned = @{ boss = [long]0; rain = [long]0 }   # the window each 'is due' warning was given for (its start)
         gruzzlings = 0; focus = [long]0; mechReadyAt = [long]0   # (s59) Gruzzlings seen, Focus from orbs, when the Necramech console is ready again
@@ -279,6 +282,14 @@ $script:LiveRules = @(
     @{ key = 'TauPoker.lua: '; rx = '(?<f>\w*?)TauPoker\.lua: (?<t>.+?)\s*$'; name = 'portau' }
     @{ key = 'Mission name:'; rx = 'ThemedSquadOverlay\.lua: Mission name: (?<name>.+?)\s*$'; name = 'missionName' }
     @{ key = 'SyncAutoPopulatedConsumables'; rx = 'SyncAutoPopulatedConsumables for mission (?<mt>MT_\w+) with location (?<loc>\S+)'; name = 'sync' }
+    # (2026-12-12, the owner's squad survival on Ooid) At each reward stop every player's choice is written by number
+    # ('player 0' the host, then each as they joined), then the host's own ('Host wants to continue!' when the host goes on
+    # though others leave), then the squad's ('Everyone wants to continue playing!' or 'Everyone wants to cancel!').
+    # 'SyndicateXP base for mission' comes with each reward stop's 'Mission Succeeded' and at the end: the standing so far.
+    @{ key = 'Received continue response from player'; rx = 'Received continue response from player (?<id>\d+) wants to continue\? (?<v>[01])'; name = 'vote' }
+    @{ key = 'Host wants to continue'; rx = 'Host wants to continue(?<force>!)?'; name = 'voteHost' }
+    @{ key = 'Everyone wants to '; rx = 'Everyone wants to (?<w>continue|cancel)'; name = 'voteResult' }
+    @{ key = 'SyndicateXP base for mission'; rx = 'SyndicateXP base for mission: (?<n>\d+)'; name = 'standing' }
     @{ key = 'CreatePlayerForClient'; rx = 'CreatePlayerForClient\. id=(?<id>\d+), user name=(?<who>.+?)\s*$'; name = 'player' }
     @{ key = 'EndOfMatch.lua: Mission '; rx = 'EndOfMatch\.lua: Mission (?<res>Succeeded|Failed)'; name = 'result' }
     @{ key = 'MISSION_SCORE'; rx = 'Sys \[Info\]: MISSION_SCORE (?<node>\S+)'; name = 'score' }
@@ -788,10 +799,46 @@ function Add-PantheonLiveLines {
                 # One line per player the mission (or hub) makes a body for; the squad is how many names were seen.
                 if ($a) {
                     $who = ($m.Groups['who'].Value -replace ('[' + [char]0xE000 + '-' + [char]0xF8FF + ']'), '').Trim()   # the game adds a platform symbol (a private-use character) after the name
+                    if ($who -and $m.Groups['id'].Success) { $a.ids[$m.Groups['id'].Value] = $who }
                     if ($who -and -not ($a.players -contains $who)) {
                         [void]$a.players.Add($who); $a.squad = $a.players.Count
                         if ($a.kind -eq 'mission' -and $a.players.Count -gt 1) { Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text "$who joined" }
                     }
+                }
+            }
+            'vote' {
+                if ($a -and $a.kind -eq 'mission') {
+                    if (-not $a.vote -or $a.vote.closed) { $a.vote = @{ at = $at; choices = [ordered]@{}; result = $null; closed = $false; hostOn = $false }; $a.votes = [int]$a.votes + 1 }
+                    $id = $m.Groups['id'].Value; $who = $(if ($a.ids.ContainsKey($id)) { $a.ids[$id] } else { "Player $id" })
+                    $me = ([string]$Live.self -replace ('[' + [char]0xE000 + '-' + [char]0xF8FF + ']'), '').Trim()
+                    if ($me -and $who -eq $me) { $who = 'You' }
+                    $stay = $m.Groups['v'].Value -eq '1'
+                    $was = $(if ($a.vote.choices.Contains($who)) { $a.vote.choices[$who] } else { $null })
+                    $a.vote.choices[$who] = $stay
+                    if (-not $stay -and $was -ne $false -and $who -ne 'You') { Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text "$who votes to leave" -Notify }
+                    elseif ($stay -and $was -eq $false -and $who -ne 'You') { Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text "$who changed to stay" }
+                }
+            }
+            # 'Host wants to continue!' (with the '!') ends a stop where the host goes on and others leave: no 'Everyone' line follows.
+            'voteHost' {
+                if ($a -and $a.vote -and -not $a.vote.closed -and $m.Groups['force'].Success) {
+                    $a.vote.hostOn = $true; $a.vote.closed = $true; $a.vote.result = 'continue'
+                    $going = @($a.vote.choices.Keys | Where-Object { -not $a.vote.choices[$_] -and $_ -ne 'You' })
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text $(if ($going.Count) { 'You go on; ' + ($going -join ', ') + ' ' + $(if ($going.Count -eq 1) { 'leaves' } else { 'leave' }) } else { 'You go on' })
+                }
+            }
+            'voteResult' {
+                if ($a -and $a.vote -and -not $a.vote.closed) {
+                    $a.vote.closed = $true; $a.vote.result = $(if ($m.Groups['w'].Value -eq 'cancel') { 'leave' } else { 'continue' })
+                    $going = @($a.vote.choices.Keys | Where-Object { -not $a.vote.choices[$_] -and $_ -ne 'You' })
+                    $text = $(if ($a.vote.result -eq 'leave') { 'The squad votes to leave: extracting' } elseif ($a.vote.hostOn -and $going.Count) { 'You go on; ' + ($going -join ', ') + ' leave' + $(if ($going.Count -eq 1) { 's' } else { '' }) } else { 'The squad votes to go on' })
+                    if ($a.vote.result -eq 'leave') { Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text $text -Notify } else { Add-PantheonLiveEvent -Live $Live -At $at -Kind 'squad' -Text $text }
+                }
+            }
+            'standing' {
+                if ($a -and $a.kind -eq 'mission') {
+                    $n = [long]$m.Groups['n'].Value
+                    if ($n -ne $a.standing) { $a.standing = $n; $a.standingAt = $at; Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text ('Standing so far: ' + $n.ToString('N0', [Globalization.CultureInfo]::InvariantCulture)) }
                 }
             }
             'result' {
@@ -1421,6 +1468,8 @@ function Get-PantheonLiveView {
             state = $a.state; outcome = $a.outcome; startedAt = $a.startedAt; endedAt = $a.endedAt; squad = $a.squad; players = @($a.players)
             objective = [ordered]@{ mode = $a.objective.mode; wave = $a.objective.wave; waveTotal = $a.objective.waveTotal; tier = $a.objective.tier; tierAt = $a.objective.tierAt; clockAt = $a.objective.clockAt; capsules = $a.objective.capsules; capsuleAt = $a.objective.capsuleAt; stage = $a.objective.stage; stages = $a.objective.stages; stageSeconds = $a.objective.stageSeconds; stageAt = $a.objective.stageAt; stageDone = $a.objective.stageDone; targetHealth = $a.objective.targetHealth; targetHealthFirst = $a.objective.targetHealthFirst; pillars = $a.objective.pillars; detail = $a.objective.detail
                 panel = $(if ($a.objective.panel) { $pv = [ordered]@{}; foreach ($k in ($a.objective.panel.Keys | Sort-Object)) { $x = $a.objective.panel[$k]; $pv[$k] = [ordered]@{ value = $x.value; of = $x.of; at = $x.at; max = $a.objective.panelMax[$k] } }; $pv } else { $null }) }
+            vote = $(if ($a.vote) { [ordered]@{ at = $a.vote.at; result = $a.vote.result; hostOn = [bool]$a.vote.hostOn; choices = @($a.vote.choices.Keys | ForEach-Object { [ordered]@{ who = $_; stay = [bool]$a.vote.choices[$_] } }) } } else { $null }); votes = $a.votes
+            standing = $a.standing; standingAt = $a.standingAt
             relics = @($a.relics); relicRounds = $a.relicRounds; relicRolls = @($a.relicRolls); relicsOpened = $a.relicsOpened
             bosses = @($a.bosses | ForEach-Object { [ordered]@{ name = $_.name; level = $_.level; spawnedAt = $_.spawnedAt; killedAt = $_.killedAt; escaped = [bool]$_.escaped; bar = (Get-PantheonLiveBarFor -Activity $a -Boss $_) } })
             blackRain = [ordered]@{ possible = [bool]$a.blackRain.possible; starts = $a.blackRain.starts; lastStart = $a.blackRain.lastStart }

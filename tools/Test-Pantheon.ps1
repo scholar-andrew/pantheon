@@ -3312,6 +3312,36 @@ info={
         $d.commanders -eq 1 -and $d.medallions -eq 1 -and $d.capsulesIncoming -eq 1 -and $d.bonus -eq 'REWARD' -and
         @($ss.ev | Where-Object { $_ -like 'Round 1 done*' }).Count -eq 1 -and @($ss.notify | Where-Object { $_ -like 'Elite squad*' -or $_ -like 'Syndicate medallion*' }).Count -eq 2 -and
         -not (($ss.d | ConvertTo-Json -Depth 6) -match 'Tenno') }
+    # 2026-12-12: an endless mission's reward stops in a squad, in the lines of the owner's Ooid run (names and standing made up)
+    $vs = & $mode 'MT_SURVIVAL' @(
+        "21.500 Sys [Info]: Logged in SomeTenno`$sg"
+        "22.000 Game [Info]: CreatePlayerForClient. id=0, user name=SomeTenno`$sg"
+        '22.100 Game [Info]: CreatePlayerForClient. id=4, user name=OtherTenno'
+        '22.200 Game [Info]: CreatePlayerForClient. id=5, user name=ThirdTenno'
+        '30.000 Script [Info]: SurvivalMission.lua: Survival: State Change: ENDLESS'
+        '330.000 Script [Info]: EndOfMatch.lua: Mission Succeeded'
+        '330.001 Sys [Info]: SyndicateXP base for mission: 1000'
+        '333.000 Game [Info]: Received continue response from player 0 wants to continue? 1.'
+        '333.100 Game [Info]: Received continue response from player 4 wants to continue? 0.'
+        '333.200 Game [Info]: Received continue response from player 5 wants to continue? 1.'
+        '333.300 Game [Info]: Received continue response from player 4 wants to continue? 1.'
+        '333.400 Game [Info]: Host wants to continue.'
+        '333.401 Game [Info]: Everyone wants to continue playing!.'
+        '640.000 Game [Info]: Received continue response from player 0 wants to continue? 1.'
+        '640.100 Game [Info]: Received continue response from player 4 wants to continue? 0.'
+        '640.200 Game [Info]: Received continue response from player 5 wants to continue? 1.'
+        '650.000 Game [Info]: Host wants to continue.'
+        '650.000 Game [Info]: Host wants to continue!.'
+        '950.000 Game [Info]: Received continue response from player 0 wants to continue? 0.'
+        '950.100 Game [Info]: Received continue response from player 5 wants to continue? 0.'
+        '950.200 Game [Info]: Everyone wants to cancel!'
+        '950.300 Sys [Info]: SyndicateXP base for mission: 3000')
+    Test-Check 'Live (2026-12-12): reward stops in a squad: each player''s choice by name, the host going on alone, the squad leaving, and the standing so far' {
+        $a = $vs.a; $c = @($a.vote.choices); $a.votes -eq 3 -and $a.vote.result -eq 'leave' -and $a.standing -eq 3000 -and
+        $c.Count -eq 2 -and $c[0].who -eq 'You' -and -not $c[0].stay -and $c[1].who -eq 'ThirdTenno' -and
+        @($vs.ev | Where-Object { $_ -eq 'OtherTenno votes to leave' }).Count -eq 2 -and @($vs.ev | Where-Object { $_ -eq 'OtherTenno changed to stay' }).Count -eq 1 -and
+        @($vs.ev | Where-Object { $_ -eq 'The squad votes to go on' }).Count -eq 1 -and @($vs.ev | Where-Object { $_ -eq 'You go on; OtherTenno leaves' }).Count -eq 1 -and
+        @($vs.notify | Where-Object { $_ -eq 'The squad votes to leave: extracting' }).Count -eq 1 -and @($vs.ev | Where-Object { $_ -like 'Standing so far: *' }).Count -eq 2 }
     $ds = & $mode 'MT_ARTIFACT' @(
         '30.000 Script [Info]: SentientArtifactMission.lua: Disruption: State change: ARTIFACT_ROUND'
         '40.000 Script [Info]: SentientArtifactMission.lua: Disruption: Starting defense for artifact 1'

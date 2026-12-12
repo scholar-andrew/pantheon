@@ -56,6 +56,14 @@ function heimdallSpan(ms) {
   const s = Math.round(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
   return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(r).padStart(2, '0');
 }
+// (2026-12-12) An endless mission's reward stop: who chose to go on or leave, and what the squad decided.
+function heimdallVote(v, n) {
+  if (!v || !v.choices || !v.choices.length) return null;
+  const each = v.choices.map(c => c.who + ' ' + (c.who === 'You' ? (c.stay ? 'stay' : 'leave') : (c.stay ? 'stays' : 'leaves'))).join(', ');
+  const end = v.result === 'leave' ? ': the squad leaves' : v.result === 'continue' ? (v.hostOn ? ': you go on' : ': the squad goes on') : ' (still choosing)';
+  return 'Reward stop ' + (n || 1) + ' at ' + heimdallClock(v.at) + ': ' + each + end;
+}
+
 function heimdallCard(title, value, ...notes) {
   return el('div', { class: 'card' }, el('h2', {}, title), el('div', { class: 'value' }, value == null || value === '' ? '—' : value),
     ...notes.filter(n => n).map(n => el('div', { class: 'note' }, n)));
@@ -134,7 +142,8 @@ function heimdallActivityCards(a, now, live) {
     return who(n) + (bits.length ? ' · ' + bits.join(', ') : '');
   };
   cards.push(heimdallCard('Squad', a.squad ? String(a.squad) + (a.squad === 1 ? ' player' : ' players') : null, ...(a.players || []).map(playerLine),
-    a.migrations ? a.migrations + (a.migrations === 1 ? ' host migration' : ' host migrations') : null));
+    a.migrations ? a.migrations + (a.migrations === 1 ? ' host migration' : ' host migrations') : null,
+    heimdallVote(a.vote, a.votes)));
   const pets = downs.filter(d => d.what === 'companion');
   if (pets.length || a.companionDeaths) {
     const named = pets.map(d => /Avatar\d+$/.test(d.who) ? 'Companion' : d.who);
@@ -277,6 +286,7 @@ function heimdallActivityCards(a, now, live) {
     cards.push(heimdallCard('Objective', value, note, extra,
       screen.length ? 'On screen: ' + screen.join(' · ') : null,
       a.focus ?'Focus from orbs: ' + Number(a.focus).toLocaleString() : null,
+      a.standing ? 'Standing so far: ' + Number(a.standing).toLocaleString() + (a.standingAt ? ' (at ' + heimdallClock(a.standingAt) + ')' : '') : null,
       a.gruzzlings ? a.gruzzlings + (a.gruzzlings === 1 ? ' Gruzzling' : ' Gruzzlings') : null,
       a.mechReadyAt && !ended ? (a.mechReadyAt > now ? 'Necramech console ready in ' + heimdallSpan(a.mechReadyAt - now) : 'Necramech console ready') : null,
       a.jesters ? a.jesters + ' Jesters in the mission' : null,

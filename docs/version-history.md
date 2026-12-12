@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.77
+- Endless missions: each player's continue-or-leave choice at a reward stop, the squad's decision, and the standing so far
+
 ## 0.1.76
 - Sandstorm survival in a squad: your own trips into the storm are counted apart from the squad's
 
