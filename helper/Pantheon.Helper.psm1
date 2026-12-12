@@ -45,7 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Overlay.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.69'
+$script:PantheonVersion = '0.1.70'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -783,6 +783,9 @@ function Update-PantheonBossGauge {
     # not in front). The curve is worked out once per last boss.
     param($State)
     if (-not $State.Live -or [long]$State.Live.offset -lt [long]$State.Live.fileLength) { return }
+    # (2026-12-11, the owner's choice) Not over the Esc menu: the gauge sits where its items are. It comes back when the
+    # log says the controls are the player's again (the log is a few seconds late both ways).
+    if ($State.Live.escMenuAt) { return }
     if ((Get-PantheonUserSettings -Settings $State.Settings).liveOverlay -eq 'off' -or $env:PANTHEON_OVERLAY -eq 'off') { return }
     $f = Get-PantheonLiveForecast -Activity $State.Live.activity
     if (-not $f.boss -or -not $f.boss.gaps) { return }
@@ -1501,6 +1504,9 @@ function Invoke-PantheonApi {
                 current    = $user.account
                 accounts   = @(Get-PantheonAccounts -Settings $State.Settings)
                 alecaframe = [ordered]@{ setting = $user.alecaframe; found = [bool]$State.AlecaWatch.found; lastResult = $State.AlecaWatch.lastResult }
+                # (2026-12-11) The last screen where the inventory can change (Foundry, Market, Inventory, Void Relics, Mods),
+                # from the game's log: the page says the counts may be behind when it came after AlecaFrame's last save.
+                inventoryScreen = $(if ($State.Live -and $State.Live.inventoryScreen) { [ordered]@{ name = $State.Live.inventoryScreen.name; at = $State.Live.inventoryScreen.at } } else { $null })
                 job        = $job
             })
         }

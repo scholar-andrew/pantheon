@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.70
+- The boss chance gauge over the game steps aside while the Esc menu is open (it sits where the menu's items are) and comes back when you are playing again; the game's log tells both, a few seconds late. Muninn's account line says when you were in the Foundry, Market, Inventory, Void Relics or Mods after AlecaFrame last saved your inventory, so the counts may be out of date until it saves again.
+
 ## 0.1.69
 
 - The chance of a boss in the next 10 seconds is shown over the game too: a small gauge at the left edge with the percentage, a bar and how the chance rises since the last boss. It shows while a boss can come and Warframe is in front, and goes while a boss is announced or alive.

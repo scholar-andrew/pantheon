@@ -3310,6 +3310,18 @@ info={
         '42.000 Script [Info]: ZarimanSurvivalMission.lua: Zariman Survival (Void Cascade): Difficulty increasing to: 2')
     Test-Check 'Live modes (s59): Void Cascade on Fornax (MT_VOID_CASCADE) is Void Cascade from the start, with the pillars the Thrax corrupted' {
         $vc.a.objective.mode -eq 'voidcascade' -and $vc.d.corrupted -eq 2 }
+    $mn = New-PantheonLiveState -Path 'none'
+    Add-PantheonLiveLines -Live $mn -Lines @('0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
+        '10.000 Sys [Info]: Created /Lotus/Interface/StoreLite.swf'
+        '20.000 Sys [Info]: Executing command: /EE/Editor/ToolMenus/Commands/CmdShowPauseMenu'
+        '20.003 Input [Info]: ActivateActionSet: Menu')
+    $mn1 = Get-PantheonLiveView -Live $mn
+    Add-PantheonLiveLines -Live $mn -Lines @('25.000 Sys [Info]: Created /Lotus/Interface/DiegeticFoundry.swf'
+        '29.000 Input [Info]: ActivateActionSet: Warframe')
+    $mn2 = Get-PantheonLiveView -Live $mn
+    Test-Check 'Menus (2026-12-11, checked in the game): the Esc menu is open until the controls are the player''s again; the Foundry is a screen that changes the inventory, the ship''s StoreLite console is not' {
+        $mn1.escMenu -and $mn1.inputSet -eq 'Menu' -and $null -eq $mn1.inventoryScreen -and
+        -not $mn2.escMenu -and $mn2.inventoryScreen.name -eq 'Foundry' -and $mn2.inventoryScreen.at -eq ($mn.logStartMs + 25000) }
     Test-Check 'Live modes (2026-12-11): Void Cascade in the game''s words: its survival clock, exolizers retired, the rounds, and a reward round is not the end' {
         $vc.a.objective.clockAt -gt 0 -and $vc.a.objective.tier -eq 1 -and ($vc.ev -contains 'Exolizers retired: 4') -and ($vc.ev -contains 'Round 1 done (rewards given): round 2 begins') -and
         ($vc.ev -contains 'Rewards given: the mission goes on') -and -not ($vc.ev -contains 'Mission succeeded') }

@@ -1025,6 +1025,10 @@ function accountBar() {
   const last = aleca.lastResult || (job && job.result);
   if (last && last.ok === false) { line += ' The last read didn\'t work.'; status.title = 'Details: ' + last.problem; }
   // (An account on file that the page could not read: said here, with the reason on hover.)
+  // (2026-12-11) The game's log saw a screen where the inventory changes (building, buying, selling, refining, ranking
+  // up mods) after AlecaFrame's last save: the counts here may be behind until it saves again.
+  const touched = s.inventoryScreen, savedAt = meta ? Number(meta.sourceTime) || Number(meta.importedAt) || 0 : 0;
+  if (meta && touched && touched.at && savedAt && Number(touched.at) > savedAt + 5000) line += ' You were in the ' + touched.name + ' at ' + formatLocal(Number(touched.at)) + ', after AlecaFrame last saved your inventory (' + formatLocal(savedAt) + '): counts may be out of date until it saves again.';
   if (meta && !account && accountProblem) { line += ' Pantheon couldn\'t read this account\'s inventory; reading it again from AlecaFrame or loading a fresh file should fix it.'; status.title = 'Details: ' + accountProblem; }
   status.textContent = line;
 

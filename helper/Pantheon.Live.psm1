@@ -21,6 +21,9 @@ function New-PantheonLiveState {
         activity = $null; previous = $null; events = New-Object System.Collections.ArrayList; nextEventId = 1; lastStepKey = $null; lastStepAt = [long]0
         screen = $null; pendingRelics = New-Object System.Collections.ArrayList; self = $null
         relicEvent = $null; openEvent = $null   # the last 'Relic chosen' and 'Relic closed' events, for the lines just after them
+        # (2026-12-11) The Esc menu, open from its command until the game hands the controls back (input 'Warframe'), and
+        # the last screen that can change the inventory, @{ name; at } (warframe-eelog-menus: checked in the game).
+        escMenuAt = [long]0; inputSet = $null; inventoryScreen = $null
         # (s59) Trades with players and purchases from vendors this game session: the lines that tell them are kept
         # (in memory only) and read with the saved sessions' readers after each batch of lines.
         tradeText = New-Object System.Text.StringBuilder; tradeOpen = $false; tradeDirty = $false
@@ -394,11 +397,20 @@ $script:LiveRules = @(
     @{ key = 'summon console cooldown'; rx = 'NecramechSummonConsole\.lua: Starting summon console cooldown: (?<s>\d+) sec'; name = 'mode'; what = 'ownMech' }
     @{ key = 'persistent enemy wins'; rx = 'LotusGameRules\.lua: persistent enemy wins! leaving'; name = 'mode'; what = 'bossLeft' }
     @{ key = 'FocusBoost.lua: Awarding'; rx = 'FocusBoost\.lua: Awarding\s+(?<n>\d+)'; name = 'mode'; what = 'focus' }
+    # (2026-12-11, checked by opening every menu in the game) The Esc menu is 'CmdShowPauseMenu'; the controls going back
+    # to the player are 'ActivateActionSet: Warframe' (a Portau table and every screen are 'Menu', and a screen loading
+    # flickers Menu/Warframe/Menu in one moment, so the last one read counts). The screens where the inventory changes
+    # (building, buying, selling, refining relics, ranking up mods) each write 'Created /Lotus/Interface/<file>.swf', read
+    # by the 'screen' rule above (one rule per key: the first rule whose key a line has is the only one tried).
+    @{ key = 'CmdShowPauseMenu'; rx = 'Commands/CmdShowPauseMenu'; name = 'escMenu' }
+    @{ key = 'ActivateActionSet: '; rx = 'ActivateActionSet: (?<set>\w+)'; name = 'inputSet' }
 )
 
 # (s59) The names the screen gives Void Flood's conditions, where the log's own name differs (owner's gauntlet).
 # The rules' keys as plain strings, in the rules' order: looking them up in each rule's hashtable for every line was
 # most of the time a long log took to read (s59).
+# (2026-12-11) The screens where the inventory changes, by the file the log names, and what the game calls them.
+$script:LiveInventoryScreens = @{ DiegeticFoundry = 'Foundry'; StoreRedux = 'Market'; InventoryTest = 'Inventory'; ThemedProjectionManager = 'Void Relics'; DiegeticArtifactCards = 'Mods' }
 $script:LiveKeys = [string[]]@($script:LiveRules | ForEach-Object { $_.key })
 
 $script:LiveConditionNames = @{ Chaos = 'Chaotic Vitoplast'; RiotMoas = 'Riot Moas'; Damaging = 'Hazardous Vitoplast' }
@@ -798,6 +810,11 @@ function Add-PantheonLiveLines {
                 }
             }
             'bossComing' { if ($a) { $a.pendingBossLevel = [int]$m.Groups['lvl'].Value } }
+            'escMenu' { $Live.escMenuAt = $at }
+            'inputSet' {
+                $Live.inputSet = $m.Groups['set'].Value
+                if ($Live.inputSet -ne 'Menu') { $Live.escMenuAt = [long]0 }
+            }
             'bossSpawned' {
                 if ($a) {
                     $who = $(if ($a.node -match '^Tau' -or $a.name -match 'FORNAX|PERITA') { 'Hokra Brother' } else { 'Acolyte' })
@@ -1013,6 +1030,7 @@ function Add-PantheonLiveLines {
                 $swf = $m.Groups['swf'].Value
                 if ($swf -eq 'MatchResultTauPoker') { Close-PantheonLivePortau -Live $Live -At $at }
                 $Live.screen = @{ name = $swf; at = $at }
+                if ($script:LiveInventoryScreens.ContainsKey($swf)) { $Live.inventoryScreen = @{ name = $script:LiveInventoryScreens[$swf]; at = $at } }
                 if ($a) { if ($a.screens.ContainsKey($swf)) { $a.screens[$swf]++ } else { $a.screens[$swf] = 1 } }
                 # (The game builds SurvivalReward and EndOfMatch many times inside a mission, so screens are counted, not put on the timeline.)
             }
@@ -1370,7 +1388,7 @@ function Get-PantheonLiveView {
     $writing = ($Live.lastWriteMs -gt 0) -and (($NowMs - $Live.lastWriteMs) -lt 120000)
     return [ordered]@{
         found = [bool]($Live.fileLength -gt 0); self = $Live.self; writing = [bool]$writing; build = $Live.build; logStartMs = $Live.logStartMs
-        lastLineMs = $Live.lastLineMs; caughtUp = [bool]($Live.offset -ge $Live.fileLength)
+        lastLineMs = $Live.lastLineMs; caughtUp = [bool]($Live.offset -ge $Live.fileLength); escMenu = [bool]$Live.escMenuAt; inputSet = $Live.inputSet; inventoryScreen = $(if ($Live.inventoryScreen) { [ordered]@{ name = $Live.inventoryScreen.name; at = $Live.inventoryScreen.at } } else { $null })
         activity = (& $shape $Live.activity); previous = (& $shape $Live.previous)
         screen = $(if ($Live.screen) { [ordered]@{ name = $Live.screen.name; at = $Live.screen.at } } else { $null })
         # (s59) This game session's trades with players (never their names) and purchases from vendors.
