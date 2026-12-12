@@ -196,15 +196,22 @@ function renderSeshat() {
   // (2026-12-12, owner: "what did it contain and who was it with?") Trades with players, as the game's log wrote
   // them: who with, what each side gave, and the platinum in and out (finished trades only in the totals).
   if (bought) {
-    const tradeRows = (Array.isArray(accountPlay.trades) ? accountPlay.trades : []).filter(t => t && t.outcome !== 'open').slice().sort((a, b) => (b.doneAt || b.at) - (a.doneAt || a.at));
+    // (2026-12-12) each traded item matched to its game id from the catalogue (PantheonTrades), as AlecaFrame does: its picture shows beside it
+    const tradeRows = PantheonTrades.withTypes((Array.isArray(accountPlay.trades) ? accountPlay.trades : []).filter(t => t && t.outcome !== 'open'), typeof catalogue !== 'undefined' ? catalogue : []).sort((a, b) => (b.doneAt || b.at) - (a.doneAt || a.at));
     const tradeParts = [el('h2', {}, 'Traded with players')];
     if (!tradeRows.length) tradeParts.push(el('p', { class: 'dim' }, 'No trades with players in the game sessions Pantheon has kept.'));
     else {
       const when = ms => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-      const side = (arr, plat, credits) => [(arr || []).map(i => (i.count > 1 ? i.count + ' x ' : '') + i.name + (i.rank != null ? ' (rank ' + i.rank + ')' : '')).join(', '), plat ? Number(plat).toLocaleString() + ' Platinum' : '', credits ? Number(credits).toLocaleString() + ' Credits' : ''].filter(Boolean).join(', ') || 'nothing';
+      const side = (arr, plat, credits) => {
+        const bits = [];
+        for (const i of arr || []) bits.push(el('span', { class: 'trade-item', 'data-type': i.type || '' }, i.type ? pic(i.type) : '', ' ', (i.count > 1 ? i.count + ' x ' : '') + i.name + (i.rank != null ? ' (rank ' + i.rank + ')' : '')));
+        if (plat) bits.push(Number(plat).toLocaleString() + ' Platinum');
+        if (credits) bits.push(Number(credits).toLocaleString() + ' Credits');
+        return bits.length ? bits.flatMap((b, k) => (k ? [', ', b] : [b])) : ['nothing'];
+      };
       tradeParts.push(el('div', { class: 'table-wrap' }, el('table', { class: 'data', 'data-seshat-trades': String(tradeRows.length) }, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'With'), el('th', {}, 'You gave'), el('th', {}, 'You got')),
         ...tradeRows.map(t => el('tr', {}, el('td', {}, when(t.doneAt || t.at) + (t.outcome === 'done' ? '' : ' (' + t.outcome + ')')), el('td', {}, t.with || '?'),
-          el('td', {}, side(t.gave, t.platinumGave, t.creditsGave)), el('td', {}, side(t.got, t.platinumGot, t.creditsGot)))))));
+          el('td', {}, ...side(t.gave, t.platinumGave, t.creditsGave)), el('td', {}, ...side(t.got, t.platinumGot, t.creditsGot)))))));
       const done = tradeRows.filter(t => t.outcome === 'done');
       const sum = k => done.reduce((n, t) => n + (Number(t[k]) || 0), 0);
       const pin = sum('platinumGot'), pout = sum('platinumGave');

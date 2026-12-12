@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.74
+- Traded items matched to the game's own ids, as AlecaFrame does; Seshat shows each with its picture
+
 ## 0.1.73
 - Trades with players read as the game writes them (they were missed before), with who each was with; Seshat lists them with the platinum in and out
 
