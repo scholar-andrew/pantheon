@@ -81,7 +81,7 @@ function New-PantheonLiveActivity {
 # one start to the next 324-494 s, median about 390, and once 286 s (2026-12-11, 50 minutes into a survival); the first
 # 102-124 s on the survival clock.
 $script:LiveForecast = @{
-    bossAfterKill = @(230, 305, 530); bossFirstClock = @(165, 200, 235); bossFirstStart = @(190, 340, 400)
+    bossAfterKill = @(230, 312, 530); bossFirstClock = @(165, 200, 235); bossFirstStart = @(190, 340, 400)
     rainAfterStart = @(280, 390, 500); rainFirstClock = @(100, 115, 130)
 }
 
@@ -94,7 +94,8 @@ function Get-PantheonLiveForecast {
     $a = $Activity
     $out = @{ boss = $null; rain = $null }
     if (-not $a -or $a.kind -ne 'mission' -or $a.state -ne 'playing') { return $out }
-    $win = { param([long]$base, $s, [string]$after) @{ from = $base + 1000 * $s[0]; likely = $base + 1000 * $s[1]; to = $base + 1000 * $s[2]; after = $after } }
+    # likelyFrom..likelyTo: the one minute most come in (after a kill, 282-342 s: 11 of the 24 bosses seen).
+    $win = { param([long]$base, $s, [string]$after) @{ from = $base + 1000 * $s[0]; likely = $base + 1000 * $s[1]; to = $base + 1000 * $s[2]; likelyFrom = $base + 1000 * $s[1] - 30000; likelyTo = $base + 1000 * $s[1] + 30000; after = $after } }
     $alive = @($a.bosses | Where-Object { -not $_.killedAt }).Count -gt 0
     if (-not $alive -and $null -eq $a.pendingBossLevel) {
         $last = $(if ($a.bosses.Count) { $a.bosses[$a.bosses.Count - 1] } else { $null })
@@ -107,6 +108,7 @@ function Get-PantheonLiveForecast {
     if ($a.blackRain.possible) {
         if ($a.blackRain.lastStart) { $out.rain = & $win ([long]$a.blackRain.lastStart) $script:LiveForecast.rainAfterStart 'start' }
         elseif ($a.objective.clockAt) { $out.rain = & $win ([long]$a.objective.clockAt) $script:LiveForecast.rainFirstClock 'clock' }
+        if ($out.rain) { $out.rain.Remove('likelyFrom'); $out.rain.Remove('likelyTo') }   # rains are too spread out for one likely minute
     }
     return $out
 }
@@ -127,9 +129,9 @@ function Update-PantheonLiveForecast {
     $a = $Live.activity
     if (-not $a -or $a.kind -ne 'mission' -or $a.state -ne 'playing') { return }
     $f = Get-PantheonLiveForecast -Activity $a
-    if ($f.boss -and $NowMs -ge $f.boss.from -and $NowMs -lt $f.boss.to -and $a.forecastWarned.boss -ne $f.boss.from) {
+    if ($f.boss -and $NowMs -ge $f.boss.likelyFrom -and $NowMs -lt $f.boss.likelyTo -and $a.forecastWarned.boss -ne $f.boss.from) {
         $a.forecastWarned.boss = $f.boss.from
-        Add-PantheonLiveEvent -Live $Live -At $NowMs -Kind 'forecast' -Text "A boss is due: one usually comes within $(Format-PantheonLiveMinutes (($f.boss.to - $NowMs) / 1000))" -Notify
+        Add-PantheonLiveEvent -Live $Live -At $NowMs -Kind 'forecast' -Text 'A boss is most likely to spawn in the next minute' -Notify
     }
     if ($f.rain -and $NowMs -ge $f.rain.from -and $NowMs -lt $f.rain.to -and $a.forecastWarned.rain -ne $f.rain.from) {
         $a.forecastWarned.rain = $f.rain.from
@@ -785,7 +787,7 @@ function Add-PantheonLiveLines {
                         $secs = $(if ($b.spawnedAt -and $at) { [math]::Round(($at - $b.spawnedAt) / 1000) } else { $null })
                         Add-PantheonLiveEvent -Live $Live -At $at -Kind 'boss' -Text ("$($b.name) killed" + $(if ($null -ne $secs) { " after $secs s" } else { '' }))
                         $w = $script:LiveForecast.bossAfterKill
-                        Add-PantheonLiveEvent -Live $Live -At $at -Kind 'forecast' -Text "Next boss usually in about $(Format-PantheonLiveMinutes $w[1]) ($(Format-PantheonLiveMinutes $w[0]) to $(Format-PantheonLiveMinutes $w[2]))"
+                        Add-PantheonLiveEvent -Live $Live -At $at -Kind 'forecast' -Text "Next boss most likely in $(Format-PantheonLiveMinutes ($w[1] - 30)) to $(Format-PantheonLiveMinutes ($w[1] + 30)) (it can be $(Format-PantheonLiveMinutes $w[0]) to $(Format-PantheonLiveMinutes $w[2]))"
                     }
                 }
             }
@@ -867,8 +869,8 @@ function Add-PantheonLiveLines {
             }
             'relicBonus' {
                 $e = $Live.openEvent
-                $gear = @{ Primary = 'a primary weapon'; Secondary = 'a secondary weapon'; Melee = 'a melee weapon'; Warframe = 'an ability strength' }[$m.Groups['kind'].Value]
-                if ($e -and $gear -and ($at - $e.at) -lt 5000) { $e.text = $e.text -replace 'you got a buff$', "you got $gear buff" }
+                $gear = @{ Primary = 'you got a primary weapon buff'; Secondary = 'you got a secondary weapon buff'; Melee = 'you got a melee weapon buff'; Warframe = 'ability range and strength doubled' }[$m.Groups['kind'].Value]   # the Warframe one in the game's words
+                if ($e -and $gear -and ($at - $e.at) -lt 5000) { $e.text = $e.text -replace 'you got a buff$', $gear }
             }
             'self' { $Live.self = $m.Groups['who'].Value }
             'down' {

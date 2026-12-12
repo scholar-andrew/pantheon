@@ -304,6 +304,13 @@ function heimdallActivityCards(a, now, live) {
 // The window the next boss or Black Rain usually comes in (from the helper's forecast, times in ms): before it opens,
 // when it is likely; while it is open, that it is due; after it, that it is later than usual.
 function heimdallDue(what, w, now) {
+  // A boss has its most likely minute too (likelyFrom..likelyTo).
+  if (w.likelyFrom) {
+    if (now < w.likelyFrom) return what + ': most likely ' + heimdallClock(w.likelyFrom) + ' to ' + heimdallClock(w.likelyTo) + ' (in ' + heimdallSpan(w.likelyFrom - now) + ')';
+    if (now < w.likelyTo) return what + ': most likely now, until ' + heimdallClock(w.likelyTo);
+    if (now < w.to) return what + ': not yet, it can still come for ' + heimdallSpan(w.to - now);
+    return what + ': later than usual';
+  }
   if (now < w.from) return what + ': likely in about ' + heimdallSpan(Math.max(0, w.likely - now)) + ' (' + heimdallSpan(w.from - now) + ' to ' + heimdallSpan(w.to - now) + ')';
   if (now < w.to) return what + ': due now, usually within ' + heimdallSpan(w.to - now);
   return what + ': later than usual';

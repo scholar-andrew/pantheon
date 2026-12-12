@@ -1,7 +1,11 @@
 # Version history
 
+## 0.1.67
+- Bosses: the forecast gives the one minute a boss most likely spawns in (after a kill, about 4½ to 5½ minutes later: 11 of the 24 bosses seen came in it), and the warning over the game comes when that minute starts. Heimdall's Bosses card shows the minute by the clock.
+- Fissures: the Warframe buff from closing a relic is told in the game's words, 'ability range and strength doubled'.
+
 ## 0.1.66
-- Fissures: the timeline says 'Relic closed' when all 10 reactant are in, with the buff it gave when the game's log names it (ability strength, or primary, secondary or melee weapon).
+- Fissures: the timeline says 'Relic closed' when all 10 reactant are in, with the buff it gave when the game's log names it (primary, secondary or melee weapon).
 - Black Rain's window opens at 4½ minutes after the last rain began, not 5½: one came after 4:46.
 
 ## 0.1.65

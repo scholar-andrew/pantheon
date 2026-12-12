@@ -2909,11 +2909,13 @@ info={
             '121.000 Sys [Info]: ResourceLoader 0x1 (/Lotus/Types/Game/Projections/T1VoidProjectionGyrePrimeDGold) Found 18 items to load (0ms)'
             '121.200 Sys [Info]: ResourceLoader 0x2 (/Lotus/Types/Game/Projections/T2VoidProjectionStyanaxPrimeBSilver) Found 18 items to load (0ms)'
             '121.300 Sys [Info]: ResourceLoader 0x3 (/Lotus/Types/Game/Projections/T2VoidProjectionStyanaxPrimeBSilver) Found 18 items to load (0ms)'
-            '200.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/TauVoidRelics/DVRCOpened0190TheGambler')
+            '200.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/TauVoidRelics/DVRCOpened0190TheGambler'
+            '200.010 Sys [Info]: Spot-building /Lotus/Types/PickUps/VoidTearSealerBuffWarframe'
+            '300.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/TauVoidRelics/DVRCOpened0190TheGambler')
         $t = @($rl.events | Where-Object { $_.kind -eq 'fissure' }).text
         ($t -contains 'Relic closed (1 this mission): you got a melee weapon buff') -and ($t -contains 'Your relic''s reward: Paris Prime Lower Limb') -and
-        ($t -contains 'Relic chosen: Meso V13 Relic (Exceptional)') -and ($t -contains 'Relic closed (2 this mission): you got a buff') -and
-        $rl.activity.relicsOpened -eq 2 -and @($rl.activity.relicRolls).Count -eq 1 -and (ConvertTo-PantheonLiveItemName 'LavosPrimeChassisBlueprint') -eq 'Lavos Prime Chassis Blueprint'
+        ($t -contains 'Relic chosen: Meso V13 Relic (Exceptional)') -and ($t -contains 'Relic closed (2 this mission): ability range and strength doubled') -and ($t -contains 'Relic closed (3 this mission): you got a buff') -and
+        $rl.activity.relicsOpened -eq 3 -and @($rl.activity.relicRolls).Count -eq 1 -and (ConvertTo-PantheonLiveItemName 'LavosPrimeChassisBlueprint') -eq 'Lavos Prime Chassis Blueprint'
     }
     Test-Check 'Forecast: the next boss and Black Rain windows from the survival clock, a kill and a rain start; a warning once per window' {
         $fc = New-PantheonLiveState -Path 'none'
@@ -2935,9 +2937,9 @@ info={
             '212.000 Script [Info]: LotusGameRules.lua: spawned persistent enemy!'
             '240.000 Script [Info]: LotusGameRules.lua: persistent enemy was killed!')
         $f2 = Get-PantheonLiveForecast -Activity $fc.activity
-        $after = $f2.boss.after -eq 'kill' -and $f2.boss.from -eq (& $ms 470) -and $f2.boss.likely -eq (& $ms 545) -and $f2.rain.after -eq 'start' -and $f2.rain.from -eq (& $ms 420)
+        $after = $f2.boss.after -eq 'kill' -and $f2.boss.from -eq (& $ms 470) -and $f2.boss.likely -eq (& $ms 552) -and $f2.boss.likelyFrom -eq (& $ms 522) -and $f2.boss.likelyTo -eq (& $ms 582) -and $f2.rain.after -eq 'start' -and $f2.rain.from -eq (& $ms 420)
         $lines = @($fc.events | Where-Object { $_.kind -eq 'forecast' }).text; $h = [char]0x00BD   # ½ (this file is read as ANSI)
-        $told = ($lines -contains 'Next boss usually in about 5 min (4 min to 9 min)') -and ($lines -contains ('Next Black Rain usually in about 6{0} min (4{0} min to 8{0} min)' -f $h))
+        $told = ($lines -contains ('Next boss most likely in 4{0} min to 5{0} min (it can be 4 min to 9 min)' -f $h)) -and ($lines -contains ('Next Black Rain usually in about 6{0} min (4{0} min to 8{0} min)' -f $h))
         Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 400)
         $early = @($fc.events | Where-Object { $_.notify -and $_.kind -eq 'forecast' }).Count -eq 0
         $fc.fileLength = [long]$fc.offset + 1000   # the log not read up to now: no warning yet
@@ -2945,8 +2947,10 @@ info={
         $early = $early -and @($fc.events | Where-Object { $_.notify -and $_.kind -eq 'forecast' }).Count -eq 0
         $fc.fileLength = [long]$fc.offset
         Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 480); Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 490)
+        $bossEarly = @($fc.events | Where-Object { $_.notify -and $_.text -like 'A boss*' }).Count -eq 0   # its likely minute is 522-582 s
+        Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 530); Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 540)
         $due = @($fc.events | Where-Object { $_.notify -and $_.kind -eq 'forecast' })
-        $first -and $coming -and $after -and $told -and $early -and $due.Count -eq 2 -and ($due.text -contains 'A boss is due: one usually comes within 5 min') -and ($due.text -contains ('Black Rain is due: it usually starts within 2{0} min' -f $h))
+        $first -and $coming -and $after -and $told -and $early -and $bossEarly -and $due.Count -eq 2 -and ($due.text -contains 'A boss is most likely to spawn in the next minute') -and ($due.text -contains ('Black Rain is due: it usually starts within 2{0} min' -f $h))
     }
     Test-Check 'Portau (s59): card ids (1-52 four suits of A..K, 53-56 Jokers) and the 2/4/7 scores' {
         (ConvertTo-PantheonPortauCard 39) -eq 'K' -and (ConvertTo-PantheonPortauCard 24) -eq 'J' -and (ConvertTo-PantheonPortauCard 49) -eq '10' -and
