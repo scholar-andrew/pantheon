@@ -1205,7 +1205,7 @@ function Get-PantheonLiveView {
             screens = @($a.screens.Keys | Sort-Object | ForEach-Object { [ordered]@{ name = $_; count = $a.screens[$_] } })
             downs = @($a.downs | ForEach-Object { [ordered]@{ who = $_.who; what = $_.what; how = $_.how; at = $_.at; by = $_.by; level = $_.level; with = $_.with; revivedAt = $_.revivedAt } })
             left = @($a.left); migrations = $a.migrations; jesters = $a.jesters; bypassKeys = $a.bypassKeys; bypassUsed = $a.bypassUsed
-            secondChances = $a.secondChances; companionDeaths = $a.companionDeaths; gruzzlings = $a.gruzzlings; focus = $a.focus; mechReadyAt = $a.mechReadyAt
+            secondChances = $a.secondChances; companionDeaths = $a.companionDeaths; gruzzlings = $a.gruzzlings; babau = $a.babau; scrubberWarnings = $a.scrubberWarnings; focus = $a.focus; mechReadyAt = $a.mechReadyAt
             used = @($a.used | ForEach-Object { [ordered]@{ slot = $_.slot; itemId = $_.itemId; xp = $_.xp } })
             challenges = @($a.challenges | ForEach-Object { [ordered]@{ key = $_.key; name = $_.name; target = $_.target; steps = $_.steps; lastStepAt = $_.lastStepAt; doneAt = $_.doneAt } })
             job = $(if ($a.job) { [ordered]@{ key = $a.job.key; name = $a.job.name; startedAt = $a.job.startedAt; doneAt = $a.job.doneAt } } else { $null })
