@@ -272,7 +272,9 @@ function heimdallActivityCards(a, now, live) {
       cards.push(heimdallCard('Void Fissure', last || 'Fissure', a.relicRounds ? a.relicRounds + (a.relicRounds === 1 ? ' relic round' : ' relic rounds') : null,
         (a.relics || []).length > 1 ? 'Relics used: ' + a.relics.join(', ') : null));
     }
+    const due = a.forecast || {};
     const bosses = a.bosses || [];
+    if (!bosses.length && due.boss) cards.push(heimdallCard('Bosses', 'None yet', heimdallDue('Next boss', due.boss, now)));
     if (bosses.length) {
       const alive = bosses.filter(b => !b.killedAt);
       const gone = bosses.filter(b => b.escaped).length;
@@ -284,17 +286,25 @@ function heimdallActivityCards(a, now, live) {
             + (r ? ' · ' + heimdallBig(r.pool) + ' health and shields, ' + heimdallBig(r.perSecond) + ' a second' : '')
             + heimdallBarLine(b, r);
         }),
-        heimdallBossNote(bosses, a.steelPath)));
+        heimdallBossNote(bosses, a.steelPath), due.boss ? heimdallDue('Next boss', due.boss, now) : null));
     }
     const r = a.blackRain || {};
     if (r.possible || r.starts) {
       const since = r.lastStart && a.state !== 'ended' ? now - r.lastStart : null;
       cards.push(heimdallCard('Black Rain', r.starts ? r.starts + (r.starts === 1 ? ' rain' : ' rains') + (a.state === 'ended' ? '' : ' so far') : 'Can fall here',
-        since != null ? 'Last began ' + heimdallSpan(since) + ' ago' : null, 'Rains have come about every 6 to 7 minutes'));
+        since != null ? 'Last began ' + heimdallSpan(since) + ' ago' : null, due.rain ? heimdallDue('Next rain', due.rain, now) : 'Rains have come about every 5½ to 8 minutes'));
     }
   }
   if (live.screen) cards.push(heimdallCard('Screen last opened', live.screen.name, heimdallClock(live.screen.at)));
   return cards;
+}
+
+// The window the next boss or Black Rain usually comes in (from the helper's forecast, times in ms): before it opens,
+// when it is likely; while it is open, that it is due; after it, that it is later than usual.
+function heimdallDue(what, w, now) {
+  if (now < w.from) return what + ': likely in about ' + heimdallSpan(Math.max(0, w.likely - now)) + ' (' + heimdallSpan(w.from - now) + ' to ' + heimdallSpan(w.to - now) + ')';
+  if (now < w.to) return what + ': due now, usually within ' + heimdallSpan(w.to - now);
+  return what + ': later than usual';
 }
 
 function renderHeimdall() {

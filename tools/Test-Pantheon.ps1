@@ -2895,6 +2895,35 @@ info={
         $hs.activity.babau -eq 2 -and $hs.activity.scrubberWarnings -eq 1 -and $warn.Count -eq 1 -and $warn[0].notify -and
         $over.Count -eq 2 -and $over[1].text -eq 'Hell-Scrub overtaken: a Techrot Babau spawned (2 this mission)' -and -not $over[0].notify
     }
+    Test-Check 'Forecast: the next boss and Black Rain windows from the survival clock, a kill and a rain start; a warning once per window' {
+        $fc = New-PantheonLiveState -Path 'none'
+        Add-PantheonLiveLines -Live $fc -Lines @(
+            '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
+            '10.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: SURVIVAL (FORNAX) - Test'
+            '12.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_SURVIVAL with location TauNode999'
+            '13.000 Game [Info]: SpawnWeatherEffect: /Lotus/Fx/Levels/Tau/SentientCity/Weather/TauBlackRainWeather'
+            '30.000 Script [Info]: SurvivalMission.lua: Survival: State Change: ENDLESS')
+        $t0 = [long]$fc.logStartMs
+        $ms = { param($s) $t0 + [long](1000 * $s) }
+        $f1 = Get-PantheonLiveForecast -Activity $fc.activity
+        $first = $f1.boss.after -eq 'clock' -and $f1.boss.from -eq (& $ms 195) -and $f1.boss.to -eq (& $ms 265) -and $f1.rain.after -eq 'clock' -and $f1.rain.likely -eq (& $ms 145)
+        Add-PantheonLiveLines -Live $fc -Lines @(
+            '140.000 Script [Info]: TauSentientCityEnemiesUtil.lua: Avatar TscSoldatoAvatar9 was destroyed during it''s enrage animation, exiting _RainCheck early'
+            '200.000 Script [Info]: LotusGameRules.lua: Spawning Stalker, Max Enemy Level: 210, ActiveJob: true, Recalculated Level: 210')
+        $coming = -not (Get-PantheonLiveForecast -Activity $fc.activity).boss
+        Add-PantheonLiveLines -Live $fc -Lines @(
+            '212.000 Script [Info]: LotusGameRules.lua: spawned persistent enemy!'
+            '240.000 Script [Info]: LotusGameRules.lua: persistent enemy was killed!')
+        $f2 = Get-PantheonLiveForecast -Activity $fc.activity
+        $after = $f2.boss.after -eq 'kill' -and $f2.boss.from -eq (& $ms 470) -and $f2.boss.likely -eq (& $ms 545) -and $f2.rain.after -eq 'start' -and $f2.rain.from -eq (& $ms 460)
+        $lines = @($fc.events | Where-Object { $_.kind -eq 'forecast' }).text; $h = [char]0x00BD   # ½ (this file is read as ANSI)
+        $told = ($lines -contains 'Next boss usually in about 5 min (4 min to 9 min)') -and ($lines -contains ('Next Black Rain usually in about 6{0} min (5{0} min to 8{0} min)' -f $h))
+        Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 400)
+        $early = @($fc.events | Where-Object { $_.notify -and $_.kind -eq 'forecast' }).Count -eq 0
+        Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 480); Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 490)
+        $due = @($fc.events | Where-Object { $_.notify -and $_.kind -eq 'forecast' })
+        $first -and $coming -and $after -and $told -and $early -and $due.Count -eq 2 -and ($due.text -contains 'A boss is due: one usually comes within 5 min') -and ($due.text -contains ('Black Rain is due: it usually starts within 2{0} min' -f $h))
+    }
     Test-Check 'Portau (s59): card ids (1-52 four suits of A..K, 53-56 Jokers) and the 2/4/7 scores' {
         (ConvertTo-PantheonPortauCard 39) -eq 'K' -and (ConvertTo-PantheonPortauCard 24) -eq 'J' -and (ConvertTo-PantheonPortauCard 49) -eq '10' -and
         (ConvertTo-PantheonPortauCard 54) -eq 'JK' -and $null -eq (ConvertTo-PantheonPortauCard 'nil') -and

@@ -63,11 +63,72 @@ function New-PantheonLiveActivity {
         migrations = 0; jesters = 0; bypassKeys = 0; bypassUsed = 0; secondChances = 0; companionDeaths = 0
         used = New-Object System.Collections.ArrayList
         babau = 0; scrubberWarnings = 0   # Hell-Scrubs overtaken (each a Techrot Babau), and Amir's warnings before
+        forecastWarned = @{ boss = [long]0; rain = [long]0 }   # the window each 'is due' warning was given for (its start)
         gruzzlings = 0; focus = [long]0; mechReadyAt = [long]0   # (s59) Gruzzlings seen, Focus from orbs, when the Necramech console is ready again
         barSpans = New-Object System.Collections.ArrayList   # (s59) the boss bar seen on screen: when it showed and went
         # (s59) Challenges: each step the game showed (Fornax node challenges, Nightwave), each finished one, and a
         # bounty's own challenge. The log gives no counts or targets, only that a step was reached.
         challenges = New-Object System.Collections.ArrayList; job = $null
+    }
+}
+
+# When the next boss (an Acolyte or a Hokra Brother) and the next Black Rain usually come, in seconds: the earliest,
+# the typical and the latest seen, from 9 missions' logs (2026-12-10 and 2026-12-11; 17 boss gaps, 8 rain gaps).
+# A boss: from the last one killed to the next announced ('Spawning Stalker', about 12 s before it appears), 230-528 s,
+# median 307; the first, from the survival clock 166-231 s, else from the mission's start 190-393 s. Black Rain: from
+# one start to the next 324-494 s, median about 390; the first 102-124 s on the survival clock.
+$script:LiveForecast = @{
+    bossAfterKill = @(230, 305, 530); bossFirstClock = @(165, 200, 235); bossFirstStart = @(190, 340, 400)
+    rainAfterStart = @(320, 390, 500); rainFirstClock = @(100, 115, 130)
+}
+
+function Get-PantheonLiveForecast {
+    # The windows for the next boss and the next Black Rain in a mission being played: @{ boss; rain }, each $null or
+    # @{ from; likely; to; after } (times in ms; after: 'kill', 'start', 'clock' or 'mission'). No boss window while one
+    # is announced or alive; none before the first boss unless the mission has them (Steel Path, Fornax). No rain
+    # window unless the mission can have rain.
+    param($Activity)
+    $a = $Activity
+    $out = @{ boss = $null; rain = $null }
+    if (-not $a -or $a.kind -ne 'mission' -or $a.state -ne 'playing') { return $out }
+    $win = { param([long]$base, $s, [string]$after) @{ from = $base + 1000 * $s[0]; likely = $base + 1000 * $s[1]; to = $base + 1000 * $s[2]; after = $after } }
+    $alive = @($a.bosses | Where-Object { -not $_.killedAt }).Count -gt 0
+    if (-not $alive -and $null -eq $a.pendingBossLevel) {
+        $last = $(if ($a.bosses.Count) { $a.bosses[$a.bosses.Count - 1] } else { $null })
+        if ($last) { $out.boss = & $win ([long]$last.killedAt) $script:LiveForecast.bossAfterKill 'kill' }
+        elseif ($a.steelPath -or $a.node -match '^Tau' -or $a.name -match 'FORNAX|PERITA') {
+            if ($a.objective.clockAt) { $out.boss = & $win ([long]$a.objective.clockAt) $script:LiveForecast.bossFirstClock 'clock' }
+            elseif ($a.startedAt) { $out.boss = & $win ([long]$a.startedAt) $script:LiveForecast.bossFirstStart 'mission' }
+        }
+    }
+    if ($a.blackRain.possible) {
+        if ($a.blackRain.lastStart) { $out.rain = & $win ([long]$a.blackRain.lastStart) $script:LiveForecast.rainAfterStart 'start' }
+        elseif ($a.objective.clockAt) { $out.rain = & $win ([long]$a.objective.clockAt) $script:LiveForecast.rainFirstClock 'clock' }
+    }
+    return $out
+}
+
+function Format-PantheonLiveMinutes {
+    # Seconds in words for the timeline: "40 s", "4 min", "6½ min".
+    param([double]$Seconds)
+    if ($Seconds -lt 90) { return "$([math]::Max(0, [math]::Round($Seconds))) s" }
+    $half = [math]::Round($Seconds / 30) / 2
+    return $(if ($half -ne [math]::Floor($half)) { "$([math]::Floor($half))$([char]0x00BD) min" } else { "$half min" })
+}
+
+function Update-PantheonLiveForecast {
+    # Once a window opens, a warning over the game (once per window): the next boss or Black Rain is due.
+    param($Live, [long]$NowMs)
+    $a = $Live.activity
+    if (-not $a -or $a.kind -ne 'mission' -or $a.state -ne 'playing') { return }
+    $f = Get-PantheonLiveForecast -Activity $a
+    if ($f.boss -and $NowMs -ge $f.boss.from -and $NowMs -lt $f.boss.to -and $a.forecastWarned.boss -ne $f.boss.from) {
+        $a.forecastWarned.boss = $f.boss.from
+        Add-PantheonLiveEvent -Live $Live -At $NowMs -Kind 'forecast' -Text "A boss is due: one usually comes within $(Format-PantheonLiveMinutes (($f.boss.to - $NowMs) / 1000))" -Notify
+    }
+    if ($f.rain -and $NowMs -ge $f.rain.from -and $NowMs -lt $f.rain.to -and $a.forecastWarned.rain -ne $f.rain.from) {
+        $a.forecastWarned.rain = $f.rain.from
+        Add-PantheonLiveEvent -Live $Live -At $NowMs -Kind 'forecast' -Text "Black Rain is due: it usually starts within $(Format-PantheonLiveMinutes (($f.rain.to - $NowMs) / 1000))" -Notify
     }
 }
 
@@ -703,6 +764,8 @@ function Add-PantheonLiveLines {
                         $b.killedAt = $at
                         $secs = $(if ($b.spawnedAt -and $at) { [math]::Round(($at - $b.spawnedAt) / 1000) } else { $null })
                         Add-PantheonLiveEvent -Live $Live -At $at -Kind 'boss' -Text ("$($b.name) killed" + $(if ($null -ne $secs) { " after $secs s" } else { '' }))
+                        $w = $script:LiveForecast.bossAfterKill
+                        Add-PantheonLiveEvent -Live $Live -At $at -Kind 'forecast' -Text "Next boss usually in about $(Format-PantheonLiveMinutes $w[1]) ($(Format-PantheonLiveMinutes $w[0]) to $(Format-PantheonLiveMinutes $w[2]))"
                     }
                 }
             }
@@ -747,6 +810,8 @@ function Add-PantheonLiveLines {
                 if ($a -and $a.kind -eq 'mission' -and $at -and ($at - $a.blackRain.lastStart) -gt 120000) {
                     $a.blackRain.starts++; $a.blackRain.lastStart = $at; $a.blackRain.possible = $true
                     Add-PantheonLiveEvent -Live $Live -At $at -Kind 'rain' -Text 'Black Rain is falling' -Notify
+                    $w = $script:LiveForecast.rainAfterStart
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'forecast' -Text "Next Black Rain usually in about $(Format-PantheonLiveMinutes $w[1]) ($(Format-PantheonLiveMinutes $w[0]) to $(Format-PantheonLiveMinutes $w[2]))"
                 }
             }
             'relic' {
@@ -1207,7 +1272,7 @@ function Get-PantheonLiveView {
             screens = @($a.screens.Keys | Sort-Object | ForEach-Object { [ordered]@{ name = $_; count = $a.screens[$_] } })
             downs = @($a.downs | ForEach-Object { [ordered]@{ who = $_.who; what = $_.what; how = $_.how; at = $_.at; by = $_.by; level = $_.level; with = $_.with; revivedAt = $_.revivedAt } })
             left = @($a.left); migrations = $a.migrations; jesters = $a.jesters; bypassKeys = $a.bypassKeys; bypassUsed = $a.bypassUsed
-            secondChances = $a.secondChances; companionDeaths = $a.companionDeaths; gruzzlings = $a.gruzzlings; babau = $a.babau; scrubberWarnings = $a.scrubberWarnings; focus = $a.focus; mechReadyAt = $a.mechReadyAt
+            secondChances = $a.secondChances; companionDeaths = $a.companionDeaths; gruzzlings = $a.gruzzlings; babau = $a.babau; scrubberWarnings = $a.scrubberWarnings; forecast = (Get-PantheonLiveForecast -Activity $a); focus = $a.focus; mechReadyAt = $a.mechReadyAt
             used = @($a.used | ForEach-Object { [ordered]@{ slot = $_.slot; itemId = $_.itemId; xp = $_.xp } })
             challenges = @($a.challenges | ForEach-Object { [ordered]@{ key = $_.key; name = $_.name; target = $_.target; steps = $_.steps; lastStepAt = $_.lastStepAt; doneAt = $_.doneAt } })
             job = $(if ($a.job) { [ordered]@{ key = $a.job.key; name = $a.job.name; startedAt = $a.job.startedAt; doneAt = $a.job.doneAt } } else { $null })
@@ -1232,4 +1297,4 @@ function Get-PantheonLiveView {
     }
 }
 
-Export-ModuleMember -Function New-PantheonLiveState, Get-PantheonPortauState, Get-PantheonPortauPoints, ConvertTo-PantheonPortauCard, ConvertTo-PantheonLiveMissionName, ConvertTo-PantheonLiveWeaponText, ConvertTo-PantheonLiveChallengeName, Get-PantheonLiveChallengeTarget, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample
+Export-ModuleMember -Function New-PantheonLiveState, Get-PantheonPortauState, Get-PantheonPortauPoints, ConvertTo-PantheonPortauCard, ConvertTo-PantheonLiveMissionName, ConvertTo-PantheonLiveWeaponText, ConvertTo-PantheonLiveChallengeName, Get-PantheonLiveChallengeTarget, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample, Get-PantheonLiveForecast, Update-PantheonLiveForecast, Format-PantheonLiveMinutes

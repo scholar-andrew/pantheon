@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.63
+- Missions: Heimdall estimates when the next boss (Acolyte or Hokra Brother) and the next Black Rain usually come, from the times seen in nine missions: a boss about 5 minutes after the last one dies (4 to 9), Black Rain about 6½ minutes after the last began (5½ to 8½), the first of each from the survival clock. The timeline says so after each kill and rain, the Bosses and Black Rain cards show the window, and a warning comes over the game once a window opens.
+
 ## 0.1.62
 - Fissures: the 'teammate is where the reactant is' hint only comes when your own reactant count was read (unread it counted as 0, so the hint came with your relic already full).
 - The live mission summary has the Hell-Scrub Babau count and warnings.
