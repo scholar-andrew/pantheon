@@ -2961,6 +2961,25 @@ info={
         $due = @($fc.events | Where-Object { $_.notify -and $_.kind -eq 'forecast' })
         $first -and $coming -and $after -and $told -and $early -and $bossEarly -and $due.Count -eq 2 -and ($due.text -contains 'A boss is most likely to spawn in the next minute') -and ($due.text -contains ('Black Rain is due: it usually starts within 2{0} min' -f $h))
     }
+    Test-Check 'Forecast (2026-12-12): a helper started again in the middle of a window (Pantheon restarted or updated) does not warn of it a second time; the next window it does' {
+        $rs = New-PantheonLiveState -Path 'none'
+        Add-PantheonLiveLines -Live $rs -Lines @(
+            '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
+            '10.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: SURVIVAL (FORNAX) - Test'
+            '12.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_SURVIVAL with location TauNode999'
+            '13.000 Game [Info]: SpawnWeatherEffect: /Lotus/Fx/Levels/Tau/SentientCity/Weather/TauBlackRainWeather'
+            '30.000 Script [Info]: SurvivalMission.lua: Survival: State Change: ENDLESS'
+            '140.000 Script [Info]: TauSentientCityEnemiesUtil.lua: Avatar TscSoldatoAvatar9 was destroyed during it''s enrage animation, exiting _RainCheck early'
+            '212.000 Script [Info]: LotusGameRules.lua: spawned persistent enemy!'
+            '240.000 Script [Info]: LotusGameRules.lua: persistent enemy was killed!')
+        $r0 = [long]$rs.logStartMs
+        Update-PantheonLiveForecast -Live $rs -NowMs ($r0 + 540000); Update-PantheonLiveForecast -Live $rs -NowMs ($r0 + 560000)
+        $quiet = @($rs.events | Where-Object { $_.notify -and $_.kind -eq 'forecast' }).Count -eq 0
+        Add-PantheonLiveLines -Live $rs -Lines @('600.000 Script [Info]: LotusGameRules.lua: spawned persistent enemy!', '620.000 Script [Info]: LotusGameRules.lua: persistent enemy was killed!')
+        $nb = (Get-PantheonLiveForecast -Activity $rs.activity).boss
+        Update-PantheonLiveForecast -Live $rs -NowMs ([long]$nb.likelyFrom + 5000)
+        $quiet -and @($rs.events | Where-Object { $_.notify -and $_.text -like 'A boss*' }).Count -eq 1
+    }
     Test-Check 'Portau (s59): card ids (1-52 four suits of A..K, 53-56 Jokers) and the 2/4/7 scores' {
         (ConvertTo-PantheonPortauCard 39) -eq 'K' -and (ConvertTo-PantheonPortauCard 24) -eq 'J' -and (ConvertTo-PantheonPortauCard 49) -eq '10' -and
         (ConvertTo-PantheonPortauCard 54) -eq 'JK' -and $null -eq (ConvertTo-PantheonPortauCard 'nil') -and

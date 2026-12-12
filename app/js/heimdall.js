@@ -175,6 +175,9 @@ function heimdallActivityCards(a, now, live) {
       const d = o.detail || {};
       value = (o.tier ? 'Round ' + (o.tier + 1) + ': ' : '') + (o.pillars ? o.pillars + (o.pillars === 1 ? ' exolizer retired' : ' exolizers retired') : 'Void Cascade');
       note = d.corrupted ? d.corrupted + (d.corrupted === 1 ? ' exolizer' : ' exolizers') + ' came in (one every 30 s)' : null;
+      // (2026-12-12) A new round every 4 exolizers retired (the owner's cascade of 2026-12-11: round 2 at 4, round 3 at 8).
+      const round = (o.tier || 0) + 1, more = 4 * round - (o.pillars || 0);
+      if (more > 0 && more <= 4) extra = more + (more === 1 ? ' more exolizer' : ' more exolizers') + ' to retire for round ' + (round + 1);
     }
     // (s59) Fornax's own modes (Pantheon.Live.psm1: rkState/rkDeposit, mhLevel/mhSquad/mhState).
     else if (o.mode === 'racket') {

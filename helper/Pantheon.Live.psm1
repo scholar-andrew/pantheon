@@ -24,6 +24,7 @@ function New-PantheonLiveState {
         # (2026-12-11) The Esc menu, open from its command until the game hands the controls back (input 'Warframe'), and
         # the last screen that can change the inventory, @{ name; at } (warframe-eelog-menus: checked in the game).
         escMenuAt = [long]0; inputSet = $null; inventoryScreen = $null
+        caughtUpAt = [long]0   # (2026-12-12) when this helper first had the log read up to now
         # (s59) Trades with players and purchases from vendors this game session: the lines that tell them are kept
         # (in memory only) and read with the saved sessions' readers after each batch of lines.
         tradeText = New-Object System.Text.StringBuilder; tradeOpen = $false; tradeDirty = $false
@@ -154,9 +155,14 @@ function Update-PantheonLiveForecast {
     # the log is read up to now: while an old log is read, a window that seems open is long past.
     param($Live, [long]$NowMs)
     if ([long]$Live.offset -lt [long]$Live.fileLength) { return }
+    if (-not $Live.caughtUpAt) { $Live.caughtUpAt = $NowMs }
     $a = $Live.activity
     if (-not $a -or $a.kind -ne 'mission' -or $a.state -ne 'playing') { return }
     $f = Get-PantheonLiveForecast -Activity $a
+    # (2026-12-12) A window already open when this helper caught up was warned of by the helper before it (Pantheon
+    # restarted, or updated, mid-mission): it is not warned of again. Like the toasts, nothing from before is shown.
+    if ($f.boss -and $f.boss.likelyFrom -lt $Live.caughtUpAt) { $a.forecastWarned.boss = $f.boss.from }
+    if ($f.rain -and $f.rain.from -lt $Live.caughtUpAt) { $a.forecastWarned.rain = $f.rain.from }
     if ($f.boss -and $NowMs -ge $f.boss.likelyFrom -and $NowMs -lt $f.boss.likelyTo -and $a.forecastWarned.boss -ne $f.boss.from) {
         $a.forecastWarned.boss = $f.boss.from
         Add-PantheonLiveEvent -Live $Live -At $NowMs -Kind 'forecast' -Text 'A boss is most likely to spawn in the next minute' -Notify

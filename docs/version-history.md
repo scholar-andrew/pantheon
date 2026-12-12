@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.71
+- Boss and Black Rain warnings are not given again when Pantheon restarts or updates in the middle of a mission. Heimdall's Void Cascade card says how many more exolizers to retire for the next round (a new round every 4).
+
 ## 0.1.70
 - The boss chance gauge over the game steps aside while the Esc menu is open (it sits where the menu's items are) and comes back when you are playing again; the game's log tells both, a few seconds late. Muninn's account line says when you were in the Foundry, Market, Inventory, Void Relics or Mods after AlecaFrame last saved your inventory, so the counts may be out of date until it saves again.
 
