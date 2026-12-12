@@ -3342,6 +3342,16 @@ info={
         @($vs.ev | Where-Object { $_ -eq 'OtherTenno votes to leave' }).Count -eq 2 -and @($vs.ev | Where-Object { $_ -eq 'OtherTenno changed to stay' }).Count -eq 1 -and
         @($vs.ev | Where-Object { $_ -eq 'The squad votes to go on' }).Count -eq 1 -and @($vs.ev | Where-Object { $_ -eq 'You go on; OtherTenno leaves' }).Count -eq 1 -and
         @($vs.notify | Where-Object { $_ -eq 'The squad votes to leave: extracting' }).Count -eq 1 -and @($vs.ev | Where-Object { $_ -like 'Standing so far: *' }).Count -eq 2 }
+    # 2026-12-12: every creature a mission makes, by type, from the spawn lines (the names of the owner's Ooid run)
+    $en = & $mode 'MT_SURVIVAL' @(
+        '30.000 AI [Info]: OnAgentCreated /Npc/HMTauDaxArcherAgent45 Live 30 Spawned 31 Ticking 30 Paused 0'
+        '30.100 AI [Info]: OnAgentCreated /Npc/HMTauDaxArcherAgent46 Live 31 Spawned 32 Ticking 31 Paused 0'
+        '30.200 AI [Info]: OnAgentCreated /Npc/DaxHorseAgent Live 32 Spawned 33 Ticking 32 Paused 0'
+        '30.300 AI [Info]: OnAgentCreated /Npc/TscEsoptrolystAgentD Live 33 Spawned 34 Ticking 33 Paused 0'
+        '30.400 AI [Info]: OnAgentCreated /Npc/TscVulchieAgent12 Live 34 Spawned 35 Ticking 34 Paused 0')
+    Test-Check 'Live (2026-12-12): every creature the mission makes is counted by type, a lettered type under its base' {
+        $e = @($en.a.enemies); $c = @{}; foreach ($x in $e) { $c[$x.kind] = $x.count }
+        $e.Count -eq 4 -and $e[0].kind -eq 'HMTauDaxArcher' -and $c['HMTauDaxArcher'] -eq 2 -and $c['DaxHorse'] -eq 1 -and $c['TscEsoptrolyst'] -eq 1 -and $c['TscVulchie'] -eq 1 }
     $ds = & $mode 'MT_ARTIFACT' @(
         '30.000 Script [Info]: SentientArtifactMission.lua: Disruption: State change: ARTIFACT_ROUND'
         '40.000 Script [Info]: SentientArtifactMission.lua: Disruption: Starting defense for artifact 1'

@@ -1987,7 +1987,7 @@ button.gh-btn:hover { color: #fff; }
 /* (s57, the owner: "Fix the icons for the arcanes, they're missing their backgrounds") An arcane's picture anywhere
    (itemPicture) is its symbol on its rarity's device, as the game draws arcanes: the device fills the picture's width. */
 .pic-arcane { display: inline-grid; place-items: center; container-type: inline-size; overflow: visible; }
-.pic-arcane > .arcane-pic { --arc-w: 100cqw; }
+.pic-arcane > .arcane-pic { --arc-w: 100cqw !important; }   /* beats the 48px the picture is made with (2026-12-12: arcanes in table rows ran over their names) */
 .gs-mods { background: radial-gradient(at 50% 0px, rgb(31, 42, 56), rgb(17, 24, 33) 70%); color: rgb(233, 226, 208); padding: 14px 20px 12px; border-radius: 6px; font-family: "Pom Roboto", "Segoe UI", sans-serif; }
 .gm-title { font: 700 26px / 1 "Pom Roboto", "Segoe UI", sans-serif; letter-spacing: 0.32em; color: rgb(232, 161, 60); margin-bottom: 12px; }
 .gm-title b { color: rgb(255, 74, 28); font-weight: 700; }

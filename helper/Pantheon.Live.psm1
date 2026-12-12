@@ -71,6 +71,9 @@ function New-PantheonLiveActivity {
         # (2026-12-12) Endless missions: the squad's continue-or-leave votes at each reward stop (player numbers from
         # CreatePlayerForClient), and the standing the game counted so far ('SyndicateXP base for mission').
         ids = @{}; vote = $null; votes = 0; standing = $null; standingAt = [long]0
+        # (2026-12-12) Every creature the mission makes, by kind ("OnAgentCreated /Npc/HMTauDaxArcherAgent45": the host's
+        # log, so all of them when you host): kind -> how many. Companions and mounts are in it too; the page sorts them out.
+        enemies = @{}
         babau = 0; scrubberWarnings = 0   # Hell-Scrubs overtaken (each a Techrot Babau), and Amir's warnings before
         forecastWarned = @{ boss = [long]0; rain = [long]0 }   # the window each 'is due' warning was given for (its start)
         gruzzlings = 0; focus = [long]0; mechReadyAt = [long]0   # (s59) Gruzzlings seen, Focus from orbs, when the Necramech console is ready again
@@ -747,6 +750,13 @@ function Add-PantheonLiveLines {
             [void]$Live.tradeText.AppendLine($line); $Live.tradeDirty = $true
             if ($line.Contains('accept this trade')) { $Live.tradeOpen = -not $line.Contains('leftItem=') }
             elseif ($Live.tradeOpen -and $line.Contains('leftItem=')) { $Live.tradeOpen = $false }
+        }
+        if ($line.Contains('OnAgentCreated /Npc/')) {
+            $ag = $Live.activity
+            if ($ag -and $ag.kind -eq 'mission') {
+                $am = [regex]::Match($line, 'OnAgentCreated /Npc/(?<k>[A-Za-z_]+?)(?:Agent[A-Z]?)?\d*\s')
+                if ($am.Success) { $kk = $am.Groups['k'].Value; $ag.enemies[$kk] = [int]$ag.enemies[$kk] + 1 }
+            }
         }
         try {
         $rule = $null
@@ -1470,6 +1480,7 @@ function Get-PantheonLiveView {
                 panel = $(if ($a.objective.panel) { $pv = [ordered]@{}; foreach ($k in ($a.objective.panel.Keys | Sort-Object)) { $x = $a.objective.panel[$k]; $pv[$k] = [ordered]@{ value = $x.value; of = $x.of; at = $x.at; max = $a.objective.panelMax[$k] } }; $pv } else { $null }) }
             vote = $(if ($a.vote) { [ordered]@{ at = $a.vote.at; result = $a.vote.result; hostOn = [bool]$a.vote.hostOn; choices = @($a.vote.choices.Keys | ForEach-Object { [ordered]@{ who = $_; stay = [bool]$a.vote.choices[$_] } }) } } else { $null }); votes = $a.votes
             standing = $a.standing; standingAt = $a.standingAt
+            enemies = @($a.enemies.Keys | Sort-Object { -$a.enemies[$_] }, { $_ } | ForEach-Object { [ordered]@{ kind = $_; count = $a.enemies[$_] } })
             relics = @($a.relics); relicRounds = $a.relicRounds; relicRolls = @($a.relicRolls); relicsOpened = $a.relicsOpened
             bosses = @($a.bosses | ForEach-Object { [ordered]@{ name = $_.name; level = $_.level; spawnedAt = $_.spawnedAt; killedAt = $_.killedAt; escaped = [bool]$_.escaped; bar = (Get-PantheonLiveBarFor -Activity $a -Boss $_) } })
             blackRain = [ordered]@{ possible = [bool]$a.blackRain.possible; starts = $a.blackRain.starts; lastStart = $a.blackRain.lastStart }

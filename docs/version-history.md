@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.78
+- Heimdall page: the enemies each mission makes, matched to the drop tables, and what they can drop, rarest first
+
 ## 0.1.77
 - Endless missions: each player's continue-or-leave choice at a reward stop, the squad's decision, and the standing so far
 

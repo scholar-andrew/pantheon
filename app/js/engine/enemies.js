@@ -1,0 +1,138 @@
+// Pantheon engine: the enemies a mission made, read from the game's log, matched to the drop tables (pure functions).
+// The log names each creature by its type ("OnAgentCreated /Npc/HMTauDaxArcherAgent45": kind "HMTauDaxArcher"); the
+// drop tables name enemies as the game shows them ("Anarch Arcus"). The wiki's enemy records join the two: their
+// internal names end in the type ("/Lotus/Types/Enemies/Tau/Dax/TauDaxArcher/AnarchTauDaxArcherAgent").
+// (2026-12-12, the owner's Tau high moon runs) The log's types are often a variant of the wiki's ("HM" for the high
+// moon, "Anarch" in the wiki), so a type also matches the same family under one other leading word, and a type with an
+// extra word at the end ("...ArcherLustratus", "...SwordsmanFemale") matches its base, or the base's name with that
+// word when the drop tables have it ("Anarch Arcus Lustratus"). Chances are percentages per enemy killed.
+'use strict';
+
+(function (global) {
+  // Creatures that are not enemies to loot: companions, mounts, decoys and objectives.
+  const NOT_ENEMY = /ZanukaPet|SiriusOrion|VoidClone|Sentinel|Horse|GenericDisarmed|Charm|PickupGuide|Specterball|Kubrow|Kavat|Predasite|Vulpaphyla|Defense$/;
+
+  function tokens(s) { return String(s || '').match(/[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+/g) || []; }
+  function typeOf(internalName) { return String(internalName || '').split('/').pop().replace(/(Agent|Avatar)$/, ''); }
+  function nameKey(n) { return String(n || '').replace(/\s*\(Level[^)]*\)\s*$/, '').trim().toLowerCase(); }
+
+  // { type (lower case) -> [names] } from the wiki's enemy records.
+  function typeIndex(wikiEnemies) {
+    const by = new Map();
+    for (const [key, rec] of Object.entries(wikiEnemies || {})) {
+      const g = (rec && rec.General) || {};
+      if (!g.InternalName) continue;
+      const t = typeOf(g.InternalName).toLowerCase();
+      if (!by.has(t)) by.set(t, []);
+      const n = g.Name || key;
+      if (!by.get(t).includes(n)) by.get(t).push(n);
+    }
+    return by;
+  }
+
+  // { enemy name (lower case) -> { name, drops: [{ item, chance, table }] } } from the drop tables (WFCD's all.json).
+  function dropTable(all) {
+    const by = new Map();
+    const add = (enemy, item, chance, table) => {
+      const k = nameKey(enemy);
+      if (!k || !item || !(chance > 0)) return;
+      if (!by.has(k)) by.set(k, { name: String(enemy).replace(/\s*\(Level[^)]*\)\s*$/, '').trim(), drops: new Map() });
+      const d = by.get(k).drops, was = d.get(item);
+      if (!was || was.chance < chance) d.set(item, { item, chance, table });
+    };
+    for (const m of (all && all.modLocations) || []) for (const e of m.enemies || []) add(e.enemyName, m.modName, (Number(e.enemyModDropChance) || 0) * (Number(e.chance) || 0) / 100, 'mod');
+    for (const b of (all && all.blueprintLocations) || []) for (const e of b.enemies || []) add(e.enemyName, b.itemName || b.blueprintName, (Number(e.enemyItemDropChance || e.enemyBlueprintDropChance) || 100) * (Number(e.chance) || 0) / 100, 'item');
+    for (const t of ['resourceByAvatar', 'additionalItemByAvatar']) for (const m of (all && all[t]) || []) for (const r of m.items || []) add(m.source, r.item || r.itemName, Number(r.chance) || 0, t === 'resourceByAvatar' ? 'resource' : 'item');
+    for (const v of by.values()) v.drops = [...v.drops.values()];
+    return by;
+  }
+
+  function sameDrops(a, b) {
+    if (a.drops.length !== b.drops.length) return false;
+    const m = new Map(a.drops.map(d => [d.item, d.chance]));
+    return b.drops.every(d => m.get(d.item) === d.chance);
+  }
+
+  // A matcher: kind -> { name, names, how, variant } or null. how: 'type' (the wiki's own type), 'family' (the same
+  // family under another leading word), 'base' (an extra word at the end), 'word' (only the last word matched a name
+  // in the drop tables, and every such name drops the same things).
+  function matcher(wikiEnemies, all) {
+    const types = typeIndex(wikiEnemies), table = dropTable(all);
+    const typeKeys = [...types.keys()];
+    const one = names => names && names.length ? names : null;
+    const direct = k => {
+      const lk = k.toLowerCase();
+      if (types.has(lk)) return { names: types.get(lk), how: 'type' };
+      const t = tokens(k);
+      for (let i = 1; t.length - i >= 2; i++) {
+        const tail = t.slice(i).join('').toLowerCase();
+        const hits = typeKeys.filter(w => w.endsWith(tail) && tokens(w.slice(0, w.length - tail.length)).length === 1);
+        const names = [...new Set(hits.flatMap(w => types.get(w)))];
+        if (names.length) return { names, how: 'family', variant: t.slice(0, i).join('') };
+      }
+      return null;
+    };
+    const cache = new Map();
+    return function identify(kind) {
+      if (cache.has(kind)) return cache.get(kind);
+      // 'name:Hokra-Ruuv': a boss the log names (Heimdall's boss list), looked up in the drop tables by name.
+      if (String(kind).startsWith('name:')) {
+        const want = nameKey(kind.slice(5)).replace(/[^a-z0-9]/g, '');
+        const hit = [...table.values()].find(e => nameKey(e.name).replace(/[^a-z0-9]/g, '') === want);
+        const out = hit ? { name: hit.name, names: [hit.name], how: 'name', drops: hit.drops } : null;
+        cache.set(kind, out);
+        return out;
+      }
+      let r = direct(kind);
+      if (!r) {
+        const t = tokens(kind);
+        for (let cut = 1; !r && t.length - cut >= 2; cut++) {
+          const base = direct(t.slice(0, t.length - cut).join(''));
+          if (!base) continue;
+          const extra = t.slice(t.length - cut).join(' ');
+          const withExtra = base.names.map(n => n + ' ' + extra).filter(n => table.has(nameKey(n)));
+          r = withExtra.length ? { names: withExtra, how: 'base', variant: base.variant } : { names: base.names, how: 'base', variant: [base.variant, extra].filter(Boolean).join(', ') };
+        }
+      }
+      if (!r) {
+        const last = tokens(kind).pop();
+        const hits = last && last.length > 3 ? [...table.values()].filter(e => nameKey(e.name).split(' ').pop() === last.toLowerCase()) : [];
+        if (hits.length && hits.every(h => sameDrops(h, hits[0]))) r = { names: hits.map(h => h.name), how: 'word' };
+      }
+      const out = r ? Object.assign({ name: r.names.join(' or '), drops: (table.get(nameKey(r.names[0])) || { drops: [] }).drops }, r) : null;
+      cache.set(kind, out);
+      return out;
+    };
+  }
+
+  // The mission's creatures ([{ kind, count }]) as enemies and what they can drop. Returns { enemies: [{ kind, count,
+  // name, how, variant, drops }], others: [{ kind, count }] (companions and mounts), items: [{ item, chance (the best
+  // per kill), expected (if every one were killed), atLeastOne (0-1), from: [names] }] lowest chance first }.
+  function expectDrops(creatures, identify) {
+    const enemies = [], others = [];
+    for (const c of creatures || []) {
+      if (!c || !c.kind || !(c.count > 0)) continue;
+      if (NOT_ENEMY.test(c.kind)) { others.push({ kind: c.kind, count: c.count }); continue; }
+      const m = identify ? identify(c.kind) : null;
+      enemies.push(Object.assign({ kind: c.kind, count: c.count }, m ? { name: m.name, how: m.how, variant: m.variant || null, drops: m.drops } : { name: null, how: null, variant: null, drops: [] }));
+    }
+    const items = new Map();
+    for (const e of enemies) {
+      for (const d of e.drops) {
+        if (!items.has(d.item)) items.set(d.item, { item: d.item, table: d.table, chance: 0, expected: 0, none: 1, from: [] });
+        const it = items.get(d.item), p = d.chance / 100;
+        it.chance = Math.max(it.chance, d.chance);
+        it.expected += e.count * p;
+        it.none *= Math.pow(1 - p, e.count);
+        if (!it.from.includes(e.name)) it.from.push(e.name);
+      }
+    }
+    const list = [...items.values()].map(it => ({ item: it.item, table: it.table, chance: it.chance, expected: it.expected, atLeastOne: 1 - it.none, from: it.from }));
+    list.sort((a, b) => a.chance - b.chance || a.item.localeCompare(b.item));
+    return { enemies, others, items: list };
+  }
+
+  const api = { matcher, expectDrops, dropTable, typeIndex, tokens, NOT_ENEMY };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.PantheonEnemies = api;
+})(typeof window !== 'undefined' ? window : globalThis);
