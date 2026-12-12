@@ -26,27 +26,47 @@ function heimdallStart() {
 // (2026-12-12) The enemies the mission made (every creature, by type, from the host's log) and what they can drop,
 // lowest chance first: the drop tables' chance per kill, and if every one of them were killed, how many to expect
 // and the chance of at least one. Companions and mounts are counted apart. Bosses come from the boss list by name.
-function heimdallPct(p) { return p >= 10 ? p.toFixed(0) + '%' : p >= 1 ? p.toFixed(1) + '%' : p >= 0.1 ? p.toFixed(2) + '%' : p.toFixed(3) + '%'; }
+function heimdallPct(p) { return p >= 99.5 && p < 100 ? '>99%' : p >= 10 ? p.toFixed(0) + '%' : p >= 1 ? p.toFixed(1) + '%' : p >= 0.1 ? p.toFixed(2) + '%' : p.toFixed(3) + '%'; }
 function heimdallEnemies(a) {
   const creatures = (a.enemies || []).slice();
   for (const b of a.bosses || []) if (b && b.name) creatures.push({ kind: 'name:' + b.name, count: 1 });
-  if (!creatures.length || typeof PantheonEnemies === 'undefined') return [];
+  return enemyDropParts(creatures, { live: true });
+}
+
+// The drop tables and the wiki's enemies joined once (enemies.js); loads them when missing and calls back when ready.
+function enemyMatcher(onReady) {
   const drops = typeof communityDrops !== 'undefined' ? communityDrops : null, w = typeof wiki !== 'undefined' ? wiki : null;
-  if (!heimdallMatch && drops && w && w.enemies) heimdallMatch = PantheonEnemies.matcher(w.enemies, drops);
-  const r = PantheonEnemies.expectDrops(creatures, heimdallMatch);
+  if (!heimdallMatch && drops && w && w.enemies && typeof PantheonEnemies !== 'undefined') heimdallMatch = PantheonEnemies.matcher(w.enemies, drops);
+  if (!heimdallMatch && onReady && !enemyMatcher.loading) {
+    enemyMatcher.loading = true;
+    Promise.all([typeof loadWiki === 'function' && !w ? loadWiki() : null, typeof loadCatalogue === 'function' && !drops ? loadCatalogue() : null])
+      .then(() => { enemyMatcher.loading = false; if (enemyMatcher(null)) onReady(); }, () => { enemyMatcher.loading = false; });
+  }
+  return heimdallMatch;
+}
+
+// A mission's creatures ([{ kind, count }], or { kind: count } as a mission record keeps them) as two tables: the
+// enemies made and what they can drop, rarest first. opts: live (Heimdall: "so far"), h ('h2' or 'h3'), onReady.
+function enemyDropParts(creatures, opts) {
+  opts = opts || {};
+  const list = Array.isArray(creatures) ? creatures.slice() : Object.entries(creatures || {}).map(([kind, count]) => ({ kind, count })).sort((x, y) => y.count - x.count || x.kind.localeCompare(y.kind));
+  if (!list.length || typeof PantheonEnemies === 'undefined') return [];
+  const h = opts.h || 'h2', so = opts.live ? ' so far' : '';
+  const match = enemyMatcher(opts.onReady || null);
+  const r = PantheonEnemies.expectDrops(list, match);
   const total = r.enemies.reduce((n, e) => n + e.count, 0), others = r.others.reduce((n, e) => n + e.count, 0);
   const HOW = { type: 'the wiki\'s own type', family: 'same family', base: 'its base type', word: 'by name only', name: 'boss, by name' };
   const label = e => e.kind.startsWith('name:') ? e.kind.slice(5) : e.kind;
-  const out = [el('h2', {}, 'Enemies in this mission'),
-    el('p', { class: 'dim' }, total.toLocaleString() + ' enemies made so far' + (others ? ', and ' + others.toLocaleString() + ' companions, mounts and decoys' : '') +
+  const out = [el(h, {}, 'Enemies in this mission'),
+    el('p', { class: 'dim' }, total.toLocaleString() + ' enemies made' + so + (others ? ', and ' + others.toLocaleString() + ' companions, mounts and decoys' : '') +
       '. The game writes every creature it makes in the host\'s log, so when someone else hosts, fewer may show. Made is not killed: drops below assume every one is killed.'),
     el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Made'), el('th', {}, 'Enemy'), el('th', {}, 'Type in the log')),
-      ...r.enemies.map(e => el('tr', {}, el('td', {}, e.count.toLocaleString()), el('td', {}, e.name || el('span', { class: 'dim' }, heimdallMatch ? 'not in the drop tables' : '…')),
+      ...r.enemies.map(e => el('tr', {}, el('td', {}, e.count.toLocaleString()), el('td', {}, e.name || el('span', { class: 'dim' }, match ? 'not in the drop tables' : '…')),
         el('td', { class: 'dim' }, label(e) + (e.how ? ' (' + HOW[e.how] + (e.variant ? ', ' + e.variant : '') + ')' : '')))))];
-  if (!heimdallMatch) { out.push(el('p', { class: 'dim' }, 'Loading the drop tables…')); return out; }
+  if (!match) { out.push(el('p', { class: 'dim' }, 'Loading the drop tables…')); return out; }
   if (!r.items.length) return out;
-  out.push(el('h2', {}, 'What they can drop'),
-    el('p', { class: 'dim' }, 'Rarest first. The chance per kill is the drop tables\' (before boosters); the rest is if every enemy made so far is killed. "Region Resource" is the planet\'s own resource.'),
+  out.push(el(h, {}, 'What they can drop'),
+    el('p', { class: 'dim' }, 'Rarest first. The chance per kill is the drop tables\' (before boosters); the rest is if every enemy made' + so + ' is killed. "Region Resource" is the planet\'s own resource.'),
     el('table', { class: 'data' }, el('tr', {}, el('th', {}, 'Per kill'), el('th', {}, 'Item'), el('th', {}, 'Expected'), el('th', {}, 'At least one'), el('th', {}, 'From')),
       ...r.items.map(i => el('tr', {}, el('td', {}, heimdallPct(i.chance)), el('td', {}, i.item),
         el('td', {}, i.expected >= 10 ? Math.round(i.expected).toLocaleString() : i.expected.toFixed(2)), el('td', {}, heimdallPct(i.atLeastOne * 100)),

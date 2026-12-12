@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.79
+- Every mission record keeps the enemies it made; Lachesis shows them and what they can drop for any mission
+
 ## 0.1.78
 - Heimdall page: the enemies each mission makes, matched to the drop tables, and what they can drop, rarest first
 

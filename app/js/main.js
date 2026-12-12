@@ -933,7 +933,7 @@ let accountBaseline = null;   // /api/account/baseline: each value chosen across
 let accountEeApplied = null;   // (s59, plan 43) what the EE.log readings since the copy changed in the account (PantheonAccount.withEeLog)
 let accountPlay = null;       // /api/eelog: EE.log setting, status and play sessions for the current account
 let accountMissions = [];     // /api/missions: the mission ledger (P1), newest first
-let lachesisView = { period: 'all', steelPath: '', squad: '', type: '' };
+let lachesisView = { period: 'all', steelPath: '', squad: '', type: '', enemiesOf: '' };
 // Plan 22 rule 2: Lachesis back to every mission (no filter picked).
 function lachesisClear() { lachesisView = { period: 'all', steelPath: '', squad: '', type: '' }; if (current === 'lachesis') show('lachesis'); }
 if (typeof clearPlace === 'function') clearPlace({
@@ -2178,6 +2178,17 @@ function renderLachesis() {
     el('td', {}, m.confidence === 'full' ? (changeLines(m.changes, 3).gainedText || 'nothing') : m.confidence === 'shared-window' ? 'together with ' + ((m.windowMissions || 2) - 1) + ' other mission' + ((m.windowMissions || 2) > 2 ? 's' : '') : '—'),
     el('td', {}, missionBoostCell(m, 'icons') || '—')));
   parts.push(el('section', { class: 'card section' }, el('h2', {}, 'Missions' +(ms.length > 100 ? ' (newest 100 of ' + ms.length + ')' : '')), el('div', { class: 'table-wrap' }, mt)));
+  // (2026-12-12) The enemies each mission made (from the game's log, since 0.1.79) and what they can drop, for the
+  // mission picked (the newest by default); the same tables as Heimdall's (heimdall.js enemyDropParts).
+  const withEnemies = ms.filter(m => m.enemies && Object.keys(m.enemies).length).sort((x, y) => (y.startedAt || 0) - (x.startedAt || 0));
+  if (withEnemies.length && typeof enemyDropParts === 'function') {
+    const chosen = withEnemies.find(m => m.id === v.enemiesOf) || withEnemies[0];
+    const sel = el('select', { class: 'field', 'aria-label': 'Mission' }, ...withEnemies.slice(0, 200).map(m =>
+      el('option', Object.assign({ value: m.id }, m === chosen ? { selected: '' } : {}), formatLocal(m.startedAt) + ' · ' + missionPlace(m) + ' · ' + (missionTypeLabel(m.missionType) || '') + (m.steelPath ? ' (Steel Path)' : ''))));
+    sel.onchange = () => { lachesisView.enemiesOf = sel.value; show('lachesis'); };
+    parts.push(el('section', { class: 'card section' }, el('h2', {}, 'Enemies and drops'), el('label', { class: 'dim' }, 'Mission ', sel),
+      ...enemyDropParts(chosen.enemies, { h: 'h3', onReady: () => { if (current === 'lachesis') show('lachesis'); } })));
+  }
   // (s59) The bounties, stage by stage, from the game's log (app/js/bounty-records.js).
   const bountyCount = typeof PantheonBounties !== 'undefined' ? PantheonBounties.bountyRuns(ms).length : 0;
   if (typeof bountySections === 'function') parts.push(...bountySections(ms));
@@ -2189,6 +2200,7 @@ function renderLachesis() {
     { id: 'rewards', label: 'Rewards', titles: ['Summary', 'Rewards', 'How sure are these rewards?'] },
     { id: 'types', label: 'By mission type', titles: ['By mission type', /^Missions/], count: ms.length || null },
     { id: 'loadouts', label: 'Loadouts', titles: ['What you used most', 'Loadouts per mission type'] },
+    { id: 'enemies', label: 'Enemies and drops', titles: ['Enemies and drops'] },
     { id: 'explore', label: 'Explore', titles: ['Explore your missions'] },
     { id: 'bounties', label: 'Bounties', titles: ['Bounty records', /^Bounties played/, 'Bounty stages'], count: bountyCount || null },
     { id: 'adversaries', label: 'Adversaries', titles: ['Adversaries'], count: (account && account.adversaries && account.adversaries.length) || null }]) : parts;

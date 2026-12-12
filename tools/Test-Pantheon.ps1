@@ -2060,6 +2060,22 @@ Test-Check "README's version line says $expectedVersion, as version.json does" {
         }
         $ok
     }
+    # (2026-12-12, parser 18) Every creature a mission makes, by type, kept on the mission and its record; the extract keeps them.
+    $spLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "10.000 Script [Info]: ThemedSquadOverlay.lua: Cached mission name=Racket (FORNAX) - Easy Come, Easy Go (TauNode121)`n" +
+        "11.000 Sys [Info]: /Lotus/Levels/Proc/TauFornax/MadeUpRacket.lp(4294967295) finished loading resources, connect mode=0`n" +
+        "12.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_RACKET with location TauNode121`n" +
+        "20.000 AI [Info]: OnAgentCreated /Npc/TscSoldatoAgent12 Live 3 Spawned 4 Ticking 3 Paused 0`n" +
+        "21.000 AI [Info]: OnAgentCreated /Npc/TscSoldatoAgent13 Live 4 Spawned 5 Ticking 4 Paused 0`n" +
+        "22.000 AI [Info]: OnAgentCreated /Npc/TscEsoptrolystAgentB Live 5 Spawned 6 Ticking 5 Paused 0`n" +
+        "300.000 Script [Info]: EndOfMatch.lua: Mission Succeeded`n" +
+        "400.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeA1.lp(4294967295) finished loading resources, connect mode=0`n"
+    $spS = ConvertFrom-PantheonEeLog -Text $spLog; $spR = ConvertFrom-PantheonEeLog -Text (Get-PantheonEeEvidence -Text $spLog)
+    Test-Check 'EE.log (2026-12-12, parser 18): the creatures a mission makes are counted by type on the mission and its record; the extract keeps them' {
+        $ok = $true
+        foreach ($set in @($spS, $spR)) { $m = @($set.missions)[0]; $ok = $ok -and @($set.missions).Count -eq 1 -and $m['enemies']['TscSoldato'] -eq 2 -and $m['enemies']['TscEsoptrolyst'] -eq 1 -and $m['enemies'].Count -eq 2 }
+        $rec = & (Get-Module Pantheon.EeLog) { param($x) ConvertTo-PantheonMissionRecord -Session $x -Activity @($x.missions)[0] } $spS
+        $ok -and $rec.enemies['TscSoldato'] -eq 2 }
     # (s59, parser 17) Back in a Fornax hub after a mission: the log never names the hub (it is named only when picked on
     # the star chart), so the Tau table names it; the hub's "for mission MT_PVP" is not kept as its mission type.
     $backLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
