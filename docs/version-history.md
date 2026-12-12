@@ -1,5 +1,9 @@
 # Version history
 
+## 0.1.62
+- Fissures: the 'teammate is where the reactant is' hint only comes when your own reactant count was read (unread it counted as 0, so the hint came with your relic already full).
+- The live mission summary has the Hell-Scrub Babau count and warnings.
+
 ## 0.1.61
 - Hell-Scrub survival: a warning over the game when a Hell-Scrub is about to be overtaken (about 15 seconds before its Techrot Babau comes out), and each Babau that does on the mission's timeline, counted.
 

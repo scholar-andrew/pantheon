@@ -3104,6 +3104,15 @@ info={
         ($rv.mates | ForEach-Object { "$($_.name)=$($_.value)" }) -join ',' -eq 'Ann=7,Bo=1' -and
         $rHints.Count -eq 1 -and $rHints[0] -eq 'Ann is where the reactant is: +6 in the last minute, you +1' -and
         (Test-PantheonLiveSquadWindow -Live $rl) -and -not $(try { $ra.fissure = $false; Test-PantheonLiveSquadWindow -Live $rl } finally { $ra.fissure = $true }) }
+    Test-Check 'Reactant live: no "where the reactant is" hint while the player''s own count is not read (it was taken as 0, and the hint came with the relic full)' {
+        $ru = New-PantheonLiveState -Path 'none'
+        Add-PantheonLiveLines -Live $ru -Lines @('0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]', '20.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: TEST', '21.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_SURVIVAL with location TestNode')
+        $ru.self = 'Me'; $rua = $ru.activity; $rua.state = 'playing'; $rua.fissure = $true; $rua.objective.mode = 'survival'
+        [void]$rua.players.Clear(); foreach ($p in 'Me', 'Ann') { [void]$rua.players.Add($p) }; $rua.squad = 2
+        $ut = [long]$rua.startedAt + 5000
+        foreach ($s in @(@(0, '0'), @(2000, '0'), @(40000, '6'), @(42000, '6'))) { Add-PantheonLiveSquadSample -Live $ru -At ($ut + $s[0]) -Rows @(@{ y = 192; text = $s[1] }) -Own -1 }
+        @($ru.events | Where-Object { $_.kind -eq 'hint' }).Count -eq 0 -and (Get-PantheonLiveView -Live $ru).activity.reactant.mates[0].value -eq 6
+    }
     # --- (s59, plan 46 C6) Toasts over the game: only notify events, new since the last look, at most 20 s old ---
     Import-Module (Join-Path $repoRoot 'helper\Pantheon.Overlay.psm1') -Force
     $ol = New-PantheonLiveState -Path 'none'

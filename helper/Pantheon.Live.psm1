@@ -1097,7 +1097,9 @@ function Add-PantheonLiveSquadSample {
         $name = $(if ($k -lt $mates.Count) { $mates[$k] } else { 'A teammate' })
         $gain = { param($h) $now = $(if ($h.Count) { $h[$h.Count - 1].value } else { 0 }); $then = 0; foreach ($e in $h) { if ($e.at -le $At - 60000) { $then = $e.value } }; $now - $then }
         $mg = & $gain $row.hist; $og = & $gain $st.own
-        if ($mg -ge 3 -and $og -le $mg - 3 -and [int]$ownNow -lt 10 -and ($At - [long]$st.hinted[$name]) -ge 120000) {
+        # Only with the player's own count read: unread it counted as 0, and the hint came with the relic already full
+        # (the owner's Omnia survival of 2026-12-11: 'you +0' at 10 of 10).
+        if ($mg -ge 3 -and $og -le $mg - 3 -and $null -ne $ownNow -and [int]$ownNow -lt 10 -and ($At - [long]$st.hinted[$name]) -ge 120000) {
             $st.hinted[$name] = $At
             Add-PantheonLiveEvent -Live $Live -At $At -Kind 'hint' -Text "$name is where the reactant is: +$mg in the last minute, you +$og" -Notify
         }
