@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.65
+- Fissures: Heimdall's timeline has your own relic's reward each round, the chosen relic's refinement, and each relic opened with the gear its bonus pickup is for (primary, secondary, melee or Warframe) when the game's log names it. The log names a bonus only the first time its kind appears in a game session, and never its effect. The Void Fissure card lists your rewards.
+
 ## 0.1.64
 - Fixes 0.1.63, where the helper's check for an open boss or Black Rain window failed on every pass and stopped the screen reads after it (the boss bar, the objective and squad panels, Portau's advice over the game). The 'is due' warnings now come too.
 

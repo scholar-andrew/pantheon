@@ -270,7 +270,9 @@ function heimdallActivityCards(a, now, live) {
     if (a.fissure || (a.relics || []).length) {
       const last = (a.relics || []).slice(-1)[0];
       cards.push(heimdallCard('Void Fissure', last || 'Fissure', a.relicRounds ? a.relicRounds + (a.relicRounds === 1 ? ' relic round' : ' relic rounds') : null,
-        (a.relics || []).length > 1 ? 'Relics used: ' + a.relics.join(', ') : null));
+        (a.relics || []).length > 1 ? 'Relics used: ' + a.relics.join(', ') : null,
+        (a.relicRolls || []).length ? 'Your relic\'s rewards: ' + a.relicRolls.join(', ') : null,
+        a.relicsOpened ? a.relicsOpened + (a.relicsOpened === 1 ? ' relic opened' : ' relics opened') : null));
     }
     const due = a.forecast || {};
     const bosses = a.bosses || [];

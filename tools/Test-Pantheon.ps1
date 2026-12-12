@@ -2895,6 +2895,26 @@ info={
         $hs.activity.babau -eq 2 -and $hs.activity.scrubberWarnings -eq 1 -and $warn.Count -eq 1 -and $warn[0].notify -and
         $over.Count -eq 2 -and $over[1].text -eq 'Hell-Scrub overtaken: a Techrot Babau spawned (2 this mission)' -and -not $over[0].notify
     }
+    Test-Check 'Fissures: the own relic''s reward each round in words, the chosen relic''s refinement (its era, not another player''s), each relic opened and its bonus''s gear when named' {
+        $rl = New-PantheonLiveState -Path 'none'
+        Add-PantheonLiveLines -Live $rl -Lines @(
+            '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
+            '10.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: SURVIVAL (FORNAX) - Test'
+            '12.000 Sys [Info]: SyncAutoPopulatedConsumables for mission MT_SURVIVAL with location TauNode999'
+            '60.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/TauVoidRelics/DVRCOpened0190TheGambler'
+            '60.010 Sys [Info]: Spot-building /Lotus/Types/PickUps/VoidTearSealerBuffMelee'
+            '100.000 Sys [Info]: VoidProjections: local player gets reward /Lotus/StoreItems/Types/Recipes/Weapons/WeaponParts/PrimeBowLowerLimb'
+            '100.300 Script [Info]: ProjectionRewardChoice.lua: Got rewards'
+            '120.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to equip Meso V13 Relic for this mission? It will be consumed, title=x)'
+            '121.000 Sys [Info]: ResourceLoader 0x1 (/Lotus/Types/Game/Projections/T1VoidProjectionGyrePrimeDGold) Found 18 items to load (0ms)'
+            '121.200 Sys [Info]: ResourceLoader 0x2 (/Lotus/Types/Game/Projections/T2VoidProjectionStyanaxPrimeBSilver) Found 18 items to load (0ms)'
+            '121.300 Sys [Info]: ResourceLoader 0x3 (/Lotus/Types/Game/Projections/T2VoidProjectionStyanaxPrimeBSilver) Found 18 items to load (0ms)'
+            '200.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/TauVoidRelics/DVRCOpened0190TheGambler')
+        $t = @($rl.events | Where-Object { $_.kind -eq 'fissure' }).text
+        ($t -contains 'Relic opened (1 this mission): a melee weapon bonus pickup is out') -and ($t -contains 'Your relic''s reward: Paris Prime Lower Limb') -and
+        ($t -contains 'Relic chosen: Meso V13 Relic (Exceptional)') -and ($t -contains 'Relic opened (2 this mission): its bonus pickup is out') -and
+        $rl.activity.relicsOpened -eq 2 -and @($rl.activity.relicRolls).Count -eq 1 -and (ConvertTo-PantheonLiveItemName 'LavosPrimeChassisBlueprint') -eq 'Lavos Prime Chassis Blueprint'
+    }
     Test-Check 'Forecast: the next boss and Black Rain windows from the survival clock, a kill and a rain start; a warning once per window' {
         $fc = New-PantheonLiveState -Path 'none'
         Add-PantheonLiveLines -Live $fc -Lines @(

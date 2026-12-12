@@ -20,6 +20,7 @@ function New-PantheonLiveState {
         logStartMs = [long]0; build = $null; lastLineMs = [long]0
         activity = $null; previous = $null; events = New-Object System.Collections.ArrayList; nextEventId = 1; lastStepKey = $null; lastStepAt = [long]0
         screen = $null; pendingRelics = New-Object System.Collections.ArrayList; self = $null
+        relicEvent = $null; openEvent = $null   # the last 'Relic chosen' and 'Relic opened' events, for the lines just after them
         # (s59) Trades with players and purchases from vendors this game session: the lines that tell them are kept
         # (in memory only) and read with the saved sessions' readers after each batch of lines.
         tradeText = New-Object System.Text.StringBuilder; tradeOpen = $false; tradeDirty = $false
@@ -54,6 +55,7 @@ function New-PantheonLiveActivity {
         startedAt = $At; endedAt = [long]0; state = 'loading'; outcome = $null; squad = 0; players = New-Object System.Collections.ArrayList
         objective = @{ mode = $null; wave = $null; waveTotal = $null; tier = $null; tierAt = $null; clockAt = [long]0; capsules = 0; capsuleAt = $null; stage = 0; stages = 0; stageSeconds = 0; stageAt = [long]0; stageDone = 0; targetHealth = $null; targetHealthFirst = $null; pillars = 0; detail = @{} }
         relics = New-Object System.Collections.ArrayList; relicRounds = 0
+        relicRolls = New-Object System.Collections.ArrayList; relicsOpened = 0   # the player's own relic's reward each round; relics opened
         bosses = New-Object System.Collections.ArrayList; pendingBossLevel = $null; lastBark = $null
         blackRain = @{ possible = $false; starts = 0; lastStart = [long]0 }
         screens = @{}; eventCount = 0
@@ -194,6 +196,14 @@ function Get-PantheonLiveChallengeTarget {
     if ($script:LiveAnteTasks.ContainsKey($Key)) { return [long]$script:LiveAnteTasks[$Key][1] }
     return $null
 }
+function ConvertTo-PantheonLiveItemName {
+    # A reward's store name in words: "BurstonPrimeBarrel" -> "Burston Prime Barrel". The Paris Prime's parts are
+    # stored as "PrimeBow...".
+    param([string]$Key)
+    $k = $Key -replace '^PrimeBow', 'ParisPrime'
+    return (($k -creplace '(?<=[a-z0-9])(?=[A-Z])', ' ') -creplace '(?<=[A-Z])(?=[A-Z][a-z])', ' ').Trim()
+}
+
 function ConvertTo-PantheonLiveChallengeName {
     param([string]$Key)
     $words = { param($s) ($s -creplace '([a-z0-9])([A-Z])', '$1 $2').Trim() }
@@ -260,6 +270,13 @@ $script:LiveRules = @(
     @{ key = 'TscVulchieAgent'; rx = 'OnAgentCreated /Npc/TscVulchieAgent'; name = 'rainSign' }
     @{ key = 'Relic for this mission'; rx = 'want to equip (?<relic>.+? Relic) for this mission'; name = 'relic' }
     @{ key = 'ProjectionRewardChoice.lua: Got rewards'; rx = 'ProjectionRewardChoice\.lua: Got rewards'; name = 'relicRound' }
+    # The player's own relic's reward each round (the others' come only as account ids), the relic's refinement as it
+    # loads after it is chosen, each relic opened (the Gambler's line), and the bonus pickup it drops. The bonus is named
+    # only the first time its kind loads in a game session, and only by the gear it is for, never by its effect.
+    @{ key = 'local player gets reward'; rx = 'VoidProjections: local player gets reward \S*/(?<item>\w+)\s*$'; name = 'relicRoll' }
+    @{ key = '/Lotus/Types/Game/Projections/T'; rx = 'ResourceLoader \S+ \(/Lotus/Types/Game/Projections/T(?<tier>\d)\w*?(?<ref>Bronze|Silver|Gold|Platinum)\)'; name = 'relicRefine' }
+    @{ key = 'DVRCOpened'; rx = 'Received Transmission: \S*/DVRCOpened'; name = 'relicOpened' }
+    @{ key = 'PickUps/VoidTearSealerBuff'; rx = 'Spot-building /Lotus/Types/PickUps/VoidTearSealerBuff(?<kind>[A-Za-z]+)'; name = 'relicBonus' }
     @{ key = 'Revive completed on '; rx = 'Revive completed on (?<avatar>\w+?)\d*$'; name = 'revive' }
     @{ key = 'Logged in '; rx = 'Sys \[Info\]: Logged in (?<who>\S+)'; name = 'self' }
     # "<who> was downed by 315 / 314 damage from a level 155 Entropic using a DarkKuvaEximusGuidedProj" (the "from"
@@ -821,9 +838,36 @@ function Add-PantheonLiveLines {
                 $relic = $m.Groups['relic'].Value
                 if ($a -and $a.kind -eq 'mission') { $a.fissure = $true; [void]$a.relics.Add($relic) } else { [void]$Live.pendingRelics.Add($relic) }
                 Add-PantheonLiveEvent -Live $Live -At $at -Kind 'fissure' -Text "Relic chosen: $relic"
+                $Live.relicEvent = $Live.events[$Live.events.Count - 1]
             }
             'relicRound' {
                 if ($a) { $a.fissure = $true; $a.relicRounds++; Add-PantheonLiveEvent -Live $Live -At $at -Kind 'fissure' -Text "Relic round $($a.relicRounds): rewards shown" }
+            }
+            'relicRoll' {
+                $item = ConvertTo-PantheonLiveItemName -Key $m.Groups['item'].Value
+                if ($a -and $a.kind -eq 'mission') { [void]$a.relicRolls.Add($item) }
+                Add-PantheonLiveEvent -Live $Live -At $at -Kind 'fissure' -Text "Your relic's reward: $item"
+            }
+            'relicRefine' {
+                # The chosen relic loads within a few seconds of the choice; a later load is another player's.
+                # The era must match too (T1 Lith .. T4 Axi): the others' relics load at the same time.
+                $e = $Live.relicEvent
+                $era = @('', 'Lith', 'Meso', 'Neo', 'Axi')[[int]$m.Groups['tier'].Value % 5]
+                if ($e -and ($at - $e.at) -lt 15000 -and $e.text -notmatch '\)$' -and $era -and $e.text -like "Relic chosen: $era *") {
+                    $e.text += ' (' + @{ Bronze = 'Intact'; Silver = 'Exceptional'; Gold = 'Flawless'; Platinum = 'Radiant' }[$m.Groups['ref'].Value] + ')'
+                }
+            }
+            'relicOpened' {
+                if ($a -and $a.kind -eq 'mission') {
+                    $a.relicsOpened++
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'fissure' -Text "Relic opened ($($a.relicsOpened) this mission): its bonus pickup is out"
+                    $Live.openEvent = $Live.events[$Live.events.Count - 1]
+                }
+            }
+            'relicBonus' {
+                $e = $Live.openEvent
+                $gear = @{ Primary = 'primary weapon'; Secondary = 'secondary weapon'; Melee = 'melee weapon'; Warframe = 'Warframe' }[$m.Groups['kind'].Value]
+                if ($e -and $gear -and ($at - $e.at) -lt 5000) { $e.text = $e.text -replace 'its bonus pickup is out$', "a $gear bonus pickup is out" }
             }
             'self' { $Live.self = $m.Groups['who'].Value }
             'down' {
@@ -1268,7 +1312,7 @@ function Get-PantheonLiveView {
             state = $a.state; outcome = $a.outcome; startedAt = $a.startedAt; endedAt = $a.endedAt; squad = $a.squad; players = @($a.players)
             objective = [ordered]@{ mode = $a.objective.mode; wave = $a.objective.wave; waveTotal = $a.objective.waveTotal; tier = $a.objective.tier; tierAt = $a.objective.tierAt; clockAt = $a.objective.clockAt; capsules = $a.objective.capsules; capsuleAt = $a.objective.capsuleAt; stage = $a.objective.stage; stages = $a.objective.stages; stageSeconds = $a.objective.stageSeconds; stageAt = $a.objective.stageAt; stageDone = $a.objective.stageDone; targetHealth = $a.objective.targetHealth; targetHealthFirst = $a.objective.targetHealthFirst; pillars = $a.objective.pillars; detail = $a.objective.detail
                 panel = $(if ($a.objective.panel) { $pv = [ordered]@{}; foreach ($k in ($a.objective.panel.Keys | Sort-Object)) { $x = $a.objective.panel[$k]; $pv[$k] = [ordered]@{ value = $x.value; of = $x.of; at = $x.at; max = $a.objective.panelMax[$k] } }; $pv } else { $null }) }
-            relics = @($a.relics); relicRounds = $a.relicRounds
+            relics = @($a.relics); relicRounds = $a.relicRounds; relicRolls = @($a.relicRolls); relicsOpened = $a.relicsOpened
             bosses = @($a.bosses | ForEach-Object { [ordered]@{ name = $_.name; level = $_.level; spawnedAt = $_.spawnedAt; killedAt = $_.killedAt; escaped = [bool]$_.escaped; bar = (Get-PantheonLiveBarFor -Activity $a -Boss $_) } })
             blackRain = [ordered]@{ possible = [bool]$a.blackRain.possible; starts = $a.blackRain.starts; lastStart = $a.blackRain.lastStart }
             screens = @($a.screens.Keys | Sort-Object | ForEach-Object { [ordered]@{ name = $_; count = $a.screens[$_] } })
@@ -1299,4 +1343,4 @@ function Get-PantheonLiveView {
     }
 }
 
-Export-ModuleMember -Function New-PantheonLiveState, Get-PantheonPortauState, Get-PantheonPortauPoints, ConvertTo-PantheonPortauCard, ConvertTo-PantheonLiveMissionName, ConvertTo-PantheonLiveWeaponText, ConvertTo-PantheonLiveChallengeName, Get-PantheonLiveChallengeTarget, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample, Get-PantheonLiveForecast, Update-PantheonLiveForecast, Format-PantheonLiveMinutes
+Export-ModuleMember -Function New-PantheonLiveState, Get-PantheonPortauState, Get-PantheonPortauPoints, ConvertTo-PantheonPortauCard, ConvertTo-PantheonLiveMissionName, ConvertTo-PantheonLiveWeaponText, ConvertTo-PantheonLiveChallengeName, Get-PantheonLiveChallengeTarget, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample, Get-PantheonLiveForecast, Update-PantheonLiveForecast, Format-PantheonLiveMinutes, ConvertTo-PantheonLiveItemName
