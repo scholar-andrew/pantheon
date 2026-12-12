@@ -20,7 +20,7 @@ function New-PantheonLiveState {
         logStartMs = [long]0; build = $null; lastLineMs = [long]0
         activity = $null; previous = $null; events = New-Object System.Collections.ArrayList; nextEventId = 1; lastStepKey = $null; lastStepAt = [long]0
         screen = $null; pendingRelics = New-Object System.Collections.ArrayList; self = $null
-        relicEvent = $null; openEvent = $null   # the last 'Relic chosen' and 'Relic opened' events, for the lines just after them
+        relicEvent = $null; openEvent = $null   # the last 'Relic chosen' and 'Relic closed' events, for the lines just after them
         # (s59) Trades with players and purchases from vendors this game session: the lines that tell them are kept
         # (in memory only) and read with the saved sessions' readers after each batch of lines.
         tradeText = New-Object System.Text.StringBuilder; tradeOpen = $false; tradeDirty = $false
@@ -78,10 +78,11 @@ function New-PantheonLiveActivity {
 # the typical and the latest seen, from 9 missions' logs (2026-12-10 and 2026-12-11; 17 boss gaps, 8 rain gaps).
 # A boss: from the last one killed to the next announced ('Spawning Stalker', about 12 s before it appears), 230-528 s,
 # median 307; the first, from the survival clock 166-231 s, else from the mission's start 190-393 s. Black Rain: from
-# one start to the next 324-494 s, median about 390; the first 102-124 s on the survival clock.
+# one start to the next 324-494 s, median about 390, and once 286 s (2026-12-11, 50 minutes into a survival); the first
+# 102-124 s on the survival clock.
 $script:LiveForecast = @{
     bossAfterKill = @(230, 305, 530); bossFirstClock = @(165, 200, 235); bossFirstStart = @(190, 340, 400)
-    rainAfterStart = @(320, 390, 500); rainFirstClock = @(100, 115, 130)
+    rainAfterStart = @(280, 390, 500); rainFirstClock = @(100, 115, 130)
 }
 
 function Get-PantheonLiveForecast {
@@ -271,7 +272,7 @@ $script:LiveRules = @(
     @{ key = 'Relic for this mission'; rx = 'want to equip (?<relic>.+? Relic) for this mission'; name = 'relic' }
     @{ key = 'ProjectionRewardChoice.lua: Got rewards'; rx = 'ProjectionRewardChoice\.lua: Got rewards'; name = 'relicRound' }
     # The player's own relic's reward each round (the others' come only as account ids), the relic's refinement as it
-    # loads after it is chosen, each relic opened (the Gambler's line), and the bonus pickup it drops. The bonus is named
+    # loads after it is chosen, each relic closed (all 10 reactant in: the Gambler's line), and the buff it gives. The buff is named
     # only the first time its kind loads in a game session, and only by the gear it is for, never by its effect.
     @{ key = 'local player gets reward'; rx = 'VoidProjections: local player gets reward \S*/(?<item>\w+)\s*$'; name = 'relicRoll' }
     @{ key = '/Lotus/Types/Game/Projections/T'; rx = 'ResourceLoader \S+ \(/Lotus/Types/Game/Projections/T(?<tier>\d)\w*?(?<ref>Bronze|Silver|Gold|Platinum)\)'; name = 'relicRefine' }
@@ -860,14 +861,14 @@ function Add-PantheonLiveLines {
             'relicOpened' {
                 if ($a -and $a.kind -eq 'mission') {
                     $a.relicsOpened++
-                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'fissure' -Text "Relic opened ($($a.relicsOpened) this mission): its bonus pickup is out"
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'fissure' -Text "Relic closed ($($a.relicsOpened) this mission): you got a buff"
                     $Live.openEvent = $Live.events[$Live.events.Count - 1]
                 }
             }
             'relicBonus' {
                 $e = $Live.openEvent
-                $gear = @{ Primary = 'primary weapon'; Secondary = 'secondary weapon'; Melee = 'melee weapon'; Warframe = 'Warframe' }[$m.Groups['kind'].Value]
-                if ($e -and $gear -and ($at - $e.at) -lt 5000) { $e.text = $e.text -replace 'its bonus pickup is out$', "a $gear bonus pickup is out" }
+                $gear = @{ Primary = 'a primary weapon'; Secondary = 'a secondary weapon'; Melee = 'a melee weapon'; Warframe = 'an ability strength' }[$m.Groups['kind'].Value]
+                if ($e -and $gear -and ($at - $e.at) -lt 5000) { $e.text = $e.text -replace 'you got a buff$', "you got $gear buff" }
             }
             'self' { $Live.self = $m.Groups['who'].Value }
             'down' {

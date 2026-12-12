@@ -1,5 +1,9 @@
 # Version history
 
+## 0.1.66
+- Fissures: the timeline says 'Relic closed' when all 10 reactant are in, with the buff it gave when the game's log names it (ability strength, or primary, secondary or melee weapon).
+- Black Rain's window opens at 4½ minutes after the last rain began, not 5½: one came after 4:46.
+
 ## 0.1.65
 - Fissures: Heimdall's timeline has your own relic's reward each round, the chosen relic's refinement, and each relic opened with the gear its bonus pickup is for (primary, secondary, melee or Warframe) when the game's log names it. The log names a bonus only the first time its kind appears in a game session, and never its effect. The Void Fissure card lists your rewards.
 

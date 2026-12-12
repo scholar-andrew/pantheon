@@ -272,7 +272,7 @@ function heimdallActivityCards(a, now, live) {
       cards.push(heimdallCard('Void Fissure', last || 'Fissure', a.relicRounds ? a.relicRounds + (a.relicRounds === 1 ? ' relic round' : ' relic rounds') : null,
         (a.relics || []).length > 1 ? 'Relics used: ' + a.relics.join(', ') : null,
         (a.relicRolls || []).length ? 'Your relic\'s rewards: ' + a.relicRolls.join(', ') : null,
-        a.relicsOpened ? a.relicsOpened + (a.relicsOpened === 1 ? ' relic opened' : ' relics opened') : null));
+        a.relicsOpened ? a.relicsOpened + (a.relicsOpened === 1 ? ' relic closed' : ' relics closed') : null));
     }
     const due = a.forecast || {};
     const bosses = a.bosses || [];
@@ -294,7 +294,7 @@ function heimdallActivityCards(a, now, live) {
     if (r.possible || r.starts) {
       const since = r.lastStart && a.state !== 'ended' ? now - r.lastStart : null;
       cards.push(heimdallCard('Black Rain', r.starts ? r.starts + (r.starts === 1 ? ' rain' : ' rains') + (a.state === 'ended' ? '' : ' so far') : 'Can fall here',
-        since != null ? 'Last began ' + heimdallSpan(since) + ' ago' : null, due.rain ? heimdallDue('Next rain', due.rain, now) : 'Rains have come about every 5½ to 8 minutes'));
+        since != null ? 'Last began ' + heimdallSpan(since) + ' ago' : null, due.rain ? heimdallDue('Next rain', due.rain, now) : 'Rains have come about every 5 to 8 minutes'));
     }
   }
   if (live.screen) cards.push(heimdallCard('Screen last opened', live.screen.name, heimdallClock(live.screen.at)));

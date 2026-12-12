@@ -2895,7 +2895,7 @@ info={
         $hs.activity.babau -eq 2 -and $hs.activity.scrubberWarnings -eq 1 -and $warn.Count -eq 1 -and $warn[0].notify -and
         $over.Count -eq 2 -and $over[1].text -eq 'Hell-Scrub overtaken: a Techrot Babau spawned (2 this mission)' -and -not $over[0].notify
     }
-    Test-Check 'Fissures: the own relic''s reward each round in words, the chosen relic''s refinement (its era, not another player''s), each relic opened and its bonus''s gear when named' {
+    Test-Check 'Fissures: the own relic''s reward each round in words, the chosen relic''s refinement (its era, not another player''s), each relic closed and its buff when named' {
         $rl = New-PantheonLiveState -Path 'none'
         Add-PantheonLiveLines -Live $rl -Lines @(
             '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
@@ -2911,8 +2911,8 @@ info={
             '121.300 Sys [Info]: ResourceLoader 0x3 (/Lotus/Types/Game/Projections/T2VoidProjectionStyanaxPrimeBSilver) Found 18 items to load (0ms)'
             '200.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/TauVoidRelics/DVRCOpened0190TheGambler')
         $t = @($rl.events | Where-Object { $_.kind -eq 'fissure' }).text
-        ($t -contains 'Relic opened (1 this mission): a melee weapon bonus pickup is out') -and ($t -contains 'Your relic''s reward: Paris Prime Lower Limb') -and
-        ($t -contains 'Relic chosen: Meso V13 Relic (Exceptional)') -and ($t -contains 'Relic opened (2 this mission): its bonus pickup is out') -and
+        ($t -contains 'Relic closed (1 this mission): you got a melee weapon buff') -and ($t -contains 'Your relic''s reward: Paris Prime Lower Limb') -and
+        ($t -contains 'Relic chosen: Meso V13 Relic (Exceptional)') -and ($t -contains 'Relic closed (2 this mission): you got a buff') -and
         $rl.activity.relicsOpened -eq 2 -and @($rl.activity.relicRolls).Count -eq 1 -and (ConvertTo-PantheonLiveItemName 'LavosPrimeChassisBlueprint') -eq 'Lavos Prime Chassis Blueprint'
     }
     Test-Check 'Forecast: the next boss and Black Rain windows from the survival clock, a kill and a rain start; a warning once per window' {
@@ -2935,9 +2935,9 @@ info={
             '212.000 Script [Info]: LotusGameRules.lua: spawned persistent enemy!'
             '240.000 Script [Info]: LotusGameRules.lua: persistent enemy was killed!')
         $f2 = Get-PantheonLiveForecast -Activity $fc.activity
-        $after = $f2.boss.after -eq 'kill' -and $f2.boss.from -eq (& $ms 470) -and $f2.boss.likely -eq (& $ms 545) -and $f2.rain.after -eq 'start' -and $f2.rain.from -eq (& $ms 460)
+        $after = $f2.boss.after -eq 'kill' -and $f2.boss.from -eq (& $ms 470) -and $f2.boss.likely -eq (& $ms 545) -and $f2.rain.after -eq 'start' -and $f2.rain.from -eq (& $ms 420)
         $lines = @($fc.events | Where-Object { $_.kind -eq 'forecast' }).text; $h = [char]0x00BD   # ½ (this file is read as ANSI)
-        $told = ($lines -contains 'Next boss usually in about 5 min (4 min to 9 min)') -and ($lines -contains ('Next Black Rain usually in about 6{0} min (5{0} min to 8{0} min)' -f $h))
+        $told = ($lines -contains 'Next boss usually in about 5 min (4 min to 9 min)') -and ($lines -contains ('Next Black Rain usually in about 6{0} min (4{0} min to 8{0} min)' -f $h))
         Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 400)
         $early = @($fc.events | Where-Object { $_.notify -and $_.kind -eq 'forecast' }).Count -eq 0
         $fc.fileLength = [long]$fc.offset + 1000   # the log not read up to now: no warning yet
