@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.73
+- Trades with players read as the game writes them (they were missed before), with who each was with; Seshat lists them with the platinum in and out
+
 ## 0.1.72
 - Vendor prices from the game's own files (warframe-public-export-plus), the wiki as backup; prices in several currencies, rolled ranges and Loid's commission lists; each purchase checked against your inventory before and after it
 

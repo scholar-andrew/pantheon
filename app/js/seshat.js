@@ -193,6 +193,26 @@ function renderSeshat() {
     boughtParts.push(el('p', { class: 'dim' }, "From the game's log: what was bought, when, and at which shop. A pack's count is its card reveals. The shop window does not say what was paid, so the price comes from the game's own vendor lists, or the wiki's shop table for what they lack (a plain purchase question gives the game's price itself). When AlecaFrame saved your inventory shortly before and after a purchase, the line under its price says what your inventory shows was spent."));
   }
   tabsOf.flows.push(el('section', { class: 'section', 'data-seshat-purchases': '' }, ...boughtParts));
+  // (2026-12-12, owner: "what did it contain and who was it with?") Trades with players, as the game's log wrote
+  // them: who with, what each side gave, and the platinum in and out (finished trades only in the totals).
+  if (bought) {
+    const tradeRows = (Array.isArray(accountPlay.trades) ? accountPlay.trades : []).filter(t => t && t.outcome !== 'open').slice().sort((a, b) => (b.doneAt || b.at) - (a.doneAt || a.at));
+    const tradeParts = [el('h2', {}, 'Traded with players')];
+    if (!tradeRows.length) tradeParts.push(el('p', { class: 'dim' }, 'No trades with players in the game sessions Pantheon has kept.'));
+    else {
+      const when = ms => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+      const side = (arr, plat, credits) => [(arr || []).map(i => (i.count > 1 ? i.count + ' x ' : '') + i.name + (i.rank != null ? ' (rank ' + i.rank + ')' : '')).join(', '), plat ? Number(plat).toLocaleString() + ' Platinum' : '', credits ? Number(credits).toLocaleString() + ' Credits' : ''].filter(Boolean).join(', ') || 'nothing';
+      tradeParts.push(el('div', { class: 'table-wrap' }, el('table', { class: 'data', 'data-seshat-trades': String(tradeRows.length) }, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'With'), el('th', {}, 'You gave'), el('th', {}, 'You got')),
+        ...tradeRows.map(t => el('tr', {}, el('td', {}, when(t.doneAt || t.at) + (t.outcome === 'done' ? '' : ' (' + t.outcome + ')')), el('td', {}, t.with || '?'),
+          el('td', {}, side(t.gave, t.platinumGave, t.creditsGave)), el('td', {}, side(t.got, t.platinumGot, t.creditsGot)))))));
+      const done = tradeRows.filter(t => t.outcome === 'done');
+      const sum = k => done.reduce((n, t) => n + (Number(t[k]) || 0), 0);
+      const pin = sum('platinumGot'), pout = sum('platinumGave');
+      tradeParts.push(el('p', {}, done.length + (done.length === 1 ? ' trade' : ' trades') + ' went through: ' + pin.toLocaleString() + ' Platinum in, ' + pout.toLocaleString() + ' out' + (pin - pout ? ' (' + (pin > pout ? '+' : '') + (pin - pout).toLocaleString() + ')' : '') + '.'));
+    }
+    tradeParts.push(el('p', { class: 'dim' }, "From the game's log: the trade question names who it is with and what each side gives, and the game says whether it went through. Names stay on this PC."));
+    tabsOf.flows.push(el('section', { class: 'section', 'data-seshat-trades-section': '' }, ...tradeParts));
+  }
 
   // ---------- What you could sell (s52) ----------
   const reservedOf = new Map(marks.rows.map(r => [r.id, r.reserved]));

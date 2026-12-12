@@ -1918,6 +1918,15 @@ Test-Check "README's version line says $expectedVersion, as version.json does" {
     Test-Check 'EE.log trades: Credits are a currency, not an item; platinum still counts' { $tA.creditsGave -eq 4000 -and $tA.creditsGot -eq 0 -and $tA.platinumGot -eq 45 -and -not ($tA.gave | Where-Object { $_.name -match 'Credits' }) }
     Test-Check 'EE.log trades: a rank in brackets is read off the name; brackets without a number stay in it' { $e = @($tA.gave | Where-Object { $_.name -eq 'Arcane Energize' })[0]; $p = @($tB.gave | Where-Object { $_.name -eq 'Primed Flow' })[0]; $e['rank'] -eq 5 -and $p['rank'] -eq 10 -and @($tB.gave | Where-Object { $_.name -eq 'Ayatan Anasa Sculpture (A)' }).Length -eq 1 }
     Test-Check 'EE.log trades: platform glyphs (and their latin-1 form) are dropped; a cancelled trade is cancelled and moves nothing' { $names = @(@($tA.gave) + @($tB.gave) | ForEach-Object { $_['name'] }); $names.Length -eq 4 -and @($names | Where-Object { $_ -notmatch '^[\x20-\x7E]+$' }).Length -eq 0 -and $tA.outcome -eq 'done' -and $tB.outcome -eq 'cancelled' }
+    # 2026-12-12: a trade as the owner's log writes it (the name made up): "offering:", a blank line, the rank as
+    # "(UNCOMMON RANK 0)", the dialog closed by ", title= leftItem="; who it was with is kept. The live reader stops
+    # keeping lines once the question ends.
+    $rLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
+        "30.000 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=Are you sure you want to accept this trade? You are offering:`n" +
+        "Platinum x 10`n`nand will receive from SomeTrader the following:`nSensate Strike (UNCOMMON RANK 0), title= leftItem=/Menu/Confirm_Item_Ok, rightItem=/Menu/Confirm_Item_Cancel)`n" +
+        "35.000 Script [Info]: Dialog.lua: Dialog::CreateOk(description=The trade was successful!, title= leftItem=/Menu/Confirm_Item_Ok)`n"
+    $rT = @((ConvertFrom-PantheonEeLog -Text $rLog).trades)
+    Test-Check 'EE.log trades (2026-12-12): the real format is read, with who it was with' { $rT.Length -eq 1 -and $rT[0].outcome -eq 'done' -and $rT[0]['with'] -eq 'SomeTrader' -and $rT[0].platinumGave -eq 10 -and @($rT[0].gave).Length -eq 0 -and @($rT[0].got).Length -eq 1 -and $rT[0].got[0]['name'] -eq 'Sensate Strike' -and $rT[0].got[0]['rank'] -eq 0 }
     # s58: the menu's "Abort" ends a mission as aborted; leaving a hub the same way ("Abort: in hub", as on the
     # owner's log) does not; an outcome already written wins; the evidence extract keeps the line. A made-up log.
     $abLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
@@ -2394,7 +2403,7 @@ Test-Check "README's version line says $expectedVersion, as version.json does" {
             (@($nR.missions | ForEach-Object { ($_.objective, $_.endless, $_.fissure | ConvertTo-Json -Compress -Depth 5) }) -join '|') -eq (@($nS.missions | ForEach-Object { ($_.objective, $_.endless, $_.fissure | ConvertTo-Json -Compress -Depth 5) }) -join '|') -and
             ($nR.arbitration | ConvertTo-Json -Compress) -eq ($arb | ConvertTo-Json -Compress) -and
             $nEv -notmatch 'MadeUpTenno' -and $nEv -notmatch '0123456789abcdef01234567' -and (($nS | ConvertTo-Json -Depth 8) -notmatch 'MadeUpTenno|0123456789abcdef01234567')
-    }    Test-Check 'EE.log: no chat, trade partner or other player name is kept' { ($eeS | ConvertTo-Json -Depth 8) -notmatch 'SomeTrader|AnotherTrader|SomeOtherPlayer|hello there' }
+    }    Test-Check 'EE.log: no chat or other player name is kept; a trade keeps who it was with (2026-12-12)' { $j = ($eeS | ConvertTo-Json -Depth 8); $j -notmatch 'SomeOtherPlayer|hello there' -and $eeS.trades[0]['with'] -eq 'SomeTrader' -and $eeS.trades[1]['with'] -eq 'AnotherTrader' }
     # s58: the Deep and Temporal Archimedea setups (a made-up player, seed, items and week).
     $cLog = "0.436 Sys [Diag]: Current time: Sun Nov 22 22:34:41 2026 [UTC: Mon Nov 23 05:34:41 2026]`n" +
         "12.000 Sys [Info]: /Lotus/Levels/Proc/PlayerShip/AeAy.lp(4294967295) finished loading resources, connect mode=0`n" +
@@ -2722,7 +2731,7 @@ info={
     $eeOn = $null
     for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 250; $eeOn = (Invoke-TestRequest -Path "/api/eelog?key=$($profBody.key)" -Headers $auth).Body | ConvertFrom-Json; if (@($eeOn.sessions).Count -ge 1 -and -not $eeOn.reading) { break } }
     Test-Check 'EE.log on: the session is read in the background and belongs to the account by its display name' { $eeOn.setting -eq 'on' -and $eeOn.found -and @($eeOn.sessions).Count -eq 1 -and @($eeOn.sessions[0].activities).Count -eq 7 -and @($eeOn.sessions[0].trades).Count -eq 2 }
-    Test-Check 'EE.log: sessions are stored under the data folder, without other players'' names' { $sf = @(Get-ChildItem (Join-Path $env:PANTHEON_HOME 'eelog\sessions') -Filter '*.json'); $sf.Count -eq 1 -and ((Get-Content $sf[0].FullName -Raw) -notmatch 'SomeTrader|SomeOtherPlayer') }
+    Test-Check 'EE.log: sessions are stored under the data folder, without chat or other players'' names (a trade partner''s name is kept, 2026-12-12)' { $sf = @(Get-ChildItem (Join-Path $env:PANTHEON_HOME 'eelog\sessions') -Filter '*.json'); $raw = $(if ($sf.Count) { Get-Content $sf[0].FullName -Raw } else { '' }); $sf.Count -eq 1 -and $raw -notmatch 'SomeOtherPlayer|hello there' -and $raw -match 'SomeTrader' }
     Test-Check 'EE.log: another account (no matching display name) gets no sessions' { @(((Invoke-TestRequest -Path "/api/eelog?key=$key1" -Headers $auth).Body | ConvertFrom-Json).sessions).Count -eq 0 }
     Test-Check 'EE.log routes need the token' { (Invoke-TestRequest -Path '/api/eelog').Status -eq 401 -and (Invoke-TestRequest -Path '/api/eelog/read' -Method 'POST').Status -eq 401 }
 
@@ -3261,12 +3270,13 @@ info={
     Add-PantheonLiveLines -Live $tl -Lines @('22.200 Sys [Info]: Created /Lotus/Interface/PurchaseCelebration.swf', '30.000 Sys [Info]: Created /Lotus/Interface/PurchaseCelebration.swf')
     $tv = Get-PantheonLiveView -Live $tl
     $tEv = @($tv.events | Where-Object { $_.kind -in 'trade', 'purchase' } | ForEach-Object { $_.text })
-    Test-Check 'Live trades (s59): a trade question over several lines is read once it ends, its outcome from the next line; a vendor purchase once its purchased screen shows; each goes on the timeline once; no partner name' {
+    Test-Check 'Live trades (s59): a trade question over several lines is read once it ends, its outcome from the next line; a vendor purchase once its purchased screen shows; each goes on the timeline once; who it was with (2026-12-12)' {
         $tlOpen -eq 0 -and @($tlMid.trades).Count -eq 1 -and @($tlMid.purchases | Where-Object { $_.outcome -eq 'done' }).Count -eq 0 -and
         $tv.trades[0].outcome -eq 'done' -and $tv.trades[0].platinumGot -eq 45 -and $tv.trades[0].gave[0].count -eq 2 -and
         @($tv.purchases).Count -eq 1 -and $tv.purchases[0].outcome -eq 'done' -and $tv.purchases[0].via -eq '/Lotus/Language/CircleOfHell/BrowseCosmetics' -and
-        $tEv.Count -eq 2 -and $tEv[0] -eq 'Trade done: gave Vitus Essence x2; got 45 platinum' -and $tEv[1] -eq 'Bought Test Arena' -and
-        -not (($tv | ConvertTo-Json -Depth 8) -match 'Trader') }
+        $tEv.Count -eq 2 -and $tEv[0] -eq 'Trade done with Trader: gave Vitus Essence x2; got 45 platinum' -and $tEv[1] -eq 'Bought Test Arena' -and
+        $tv.trades[0].with -eq 'Trader' }
+    Test-Check 'EE.log trades (2026-12-12): the live reader closes the question at ", title= leftItem="' { $lv = New-PantheonLiveState -Path 'none'; Add-PantheonLiveLines -Live $lv -Lines @(($rLog -split "`n") | Select-Object -Skip 1); $lv.tradeOpen -eq $false }
     # --- (s59) Each mode's progress, in the lines the owner's gauntlet logged (2026-12-10) ---
     $mode = { param([string]$mt, [string[]]$body)
         $s = New-PantheonLiveState -Path 'none'

@@ -45,7 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Overlay.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.72'
+$script:PantheonVersion = '0.1.73'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -1577,6 +1577,8 @@ function Invoke-PantheonApi {
             $conquests = @($kept | ForEach-Object { if ($_.PSObject.Properties.Name -contains 'conquests') { @($_.conquests) } } | Where-Object { $_ })
             # (s59) purchases from vendors, from every kept session (the page prices them from the shop table).
             $purchases = @($kept | ForEach-Object { if ($_.PSObject.Properties.Name -contains 'purchases') { @($_.purchases) } } | Where-Object { $_ })
+            # (2026-12-12) trades with players, from every kept session, for Seshat
+            $trades = @($kept | ForEach-Object { if ($_.PSObject.Properties.Name -contains 'trades') { @($_.trades) } } | Where-Object { $_ })
             Send-PantheonJson -Response $response -Status 200 -Data ([ordered]@{
                 setting    = $user.eelog
                 found      = [bool]$State.EeWatch.found
@@ -1585,6 +1587,7 @@ function Invoke-PantheonApi {
                 sessions   = @($sessions)
                 conquests  = @($conquests)
                 purchases  = @($purchases)
+                trades     = @($trades)
             })
         }
         '/api/live' {

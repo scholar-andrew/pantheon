@@ -380,15 +380,15 @@ function renderHeimdall() {
       (pg.mine || []).length ? el('p', { class: 'dim' }, 'Your hand: ' + pg.mine.map(named).join(', ') + ' · Your opponent: ' + (pg.theirs || []).map(named).join(', ')) : null,
       pg.on && (pg.advice || []).length ? el('ul', {}, ...pg.advice.map(l => el('li', {}, l))) : null);
   }
-  // (s59) Trades with players and purchases from vendors this game session (the log names neither the partner nor,
-  // in a shop window, the price: that comes from the shop table, as in the mission records).
+  // (s59) Trades with players and purchases from vendors this game session (who with, since 2026-12-12; a shop
+  // window does not name the price: that comes from the price tables, as in the mission records).
   const trades = (live.trades || []).filter(t => t.outcome !== 'open'), buys = (live.purchases || []);
   if (trades.length || buys.length) {
     const side = (arr, plat, credits) => [(arr || []).map(i => i.name + (i.rank != null ? ' (rank ' + i.rank + ')' : '') + (i.count > 1 ? ' ×' + i.count : '')).join(', '), plat ? plat + ' platinum' : '', credits ? Number(credits).toLocaleString() + ' credits' : ''].filter(Boolean).join(', ') || 'nothing';
     const done = trades.filter(t => t.outcome === 'done');
     const platIn = done.reduce((n, t) => n + (Number(t.platinumGot) || 0), 0), platOut = done.reduce((n, t) => n + (Number(t.platinumGave) || 0), 0);
     const rows = [];
-    for (const t of trades) rows.push({ at: t.doneAt || t.at, text: 'Trade' + (t.outcome === 'done' ? '' : ' (' + t.outcome + ')') + ': gave ' + side(t.gave, t.platinumGave, t.creditsGave) + '; got ' + side(t.got, t.platinumGot, t.creditsGot) });
+    for (const t of trades) rows.push({ at: t.doneAt || t.at, text: 'Trade' + (t.with ? ' with ' + t.with : '') + (t.outcome === 'done' ? '' : ' (' + t.outcome + ')') + ': gave ' + side(t.gave, t.platinumGave, t.creditsGave) + '; got ' + side(t.got, t.platinumGot, t.creditsGot) });
     const priced = typeof pricedPurchases === 'function' ? pricedPurchases(buys).rows : [];
     for (const r of priced) rows.push({ at: r.at, text: 'Bought ' + (typeof purchaseText === 'function' ? purchaseText(r) : r.name) });
     rows.sort((x, y) => y.at - x.at);

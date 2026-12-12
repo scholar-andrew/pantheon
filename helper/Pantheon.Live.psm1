@@ -687,11 +687,11 @@ function Add-PantheonLiveLines {
     foreach ($line in $Lines) {
         if (-not $line) { continue }
         # (s59) Trade and shop lines are kept for Update-PantheonLiveTrades. A trade's question runs over several
-        # lines (what is given, then what is got) up to ", leftItem=".
+        # lines (what is given, then what is got) up to "leftItem=" (", title= leftItem=" on the owner's log, 2026-12-12).
         if ($Live.tradeOpen -or $line.Contains(' trade') -or $line.Contains('Purchase') -or $line.Contains('Conversation option') -or $line.Contains('Vendor.swf') -or $line.Contains('DialogWithCards') -or $line.Contains('Manifest) starting')) {
             [void]$Live.tradeText.AppendLine($line); $Live.tradeDirty = $true
-            if ($line.Contains('accept this trade')) { $Live.tradeOpen = -not $line.Contains(', leftItem=') }
-            elseif ($Live.tradeOpen -and $line.Contains(', leftItem=')) { $Live.tradeOpen = $false }
+            if ($line.Contains('accept this trade')) { $Live.tradeOpen = -not $line.Contains('leftItem=') }
+            elseif ($Live.tradeOpen -and $line.Contains('leftItem=')) { $Live.tradeOpen = $false }
         }
         try {
         $rule = $null
@@ -1072,7 +1072,7 @@ function Update-PantheonLiveTrades {
     }
     foreach ($tr in $Live.trades) {
         if ($tr.outcome -ne 'done' -or $before.ContainsKey((& $key $tr))) { continue }
-        Add-PantheonLiveEvent -Live $Live -At $(if ($tr.doneAt) { $tr.doneAt } else { $tr.at }) -Kind 'trade' -Text ('Trade done: gave ' + (& $side $tr.gave $tr.platinumGave $tr.creditsGave) + '; got ' + (& $side $tr.got $tr.platinumGot $tr.creditsGot))
+        Add-PantheonLiveEvent -Live $Live -At $(if ($tr.doneAt) { $tr.doneAt } else { $tr.at }) -Kind 'trade' -Text ('Trade done' + $(if ($tr['with']) { ' with ' + $tr['with'] } else { '' }) + ': gave ' + (& $side $tr.gave $tr.platinumGave $tr.creditsGave) + '; got ' + (& $side $tr.got $tr.platinumGot $tr.creditsGot))
     }
     foreach ($pu in $Live.purchases) {
         if ($pu.outcome -ne 'done' -or $before.ContainsKey((& $key $pu))) { continue }
@@ -1397,8 +1397,8 @@ function Get-PantheonLiveView {
         lastLineMs = $Live.lastLineMs; caughtUp = [bool]($Live.offset -ge $Live.fileLength); escMenu = [bool]$Live.escMenuAt; inputSet = $Live.inputSet; inventoryScreen = $(if ($Live.inventoryScreen) { [ordered]@{ name = $Live.inventoryScreen.name; at = $Live.inventoryScreen.at } } else { $null })
         activity = (& $shape $Live.activity); previous = (& $shape $Live.previous)
         screen = $(if ($Live.screen) { [ordered]@{ name = $Live.screen.name; at = $Live.screen.at } } else { $null })
-        # (s59) This game session's trades with players (never their names) and purchases from vendors.
-        trades = @($Live.trades | ForEach-Object { [ordered]@{ at = $_.at; doneAt = $_.doneAt; outcome = $_.outcome; gave = @($_.gave); got = @($_.got); platinumGave = $_.platinumGave; platinumGot = $_.platinumGot; creditsGave = $_.creditsGave; creditsGot = $_.creditsGot } })
+        # (s59) This game session's trades with players (who with, 2026-12-12) and purchases from vendors.
+        trades = @($Live.trades | ForEach-Object { [ordered]@{ at = $_.at; doneAt = $_.doneAt; outcome = $_.outcome; with = $_['with']; gave = @($_.gave); got = @($_.got); platinumGave = $_.platinumGave; platinumGot = $_.platinumGot; creditsGave = $_.creditsGave; creditsGot = $_.creditsGot } })
         purchases = @($Live.purchases | ForEach-Object { [ordered]@{ at = $_.at; item = $_.item; name = $_.name; priceCurrency = $_.priceCurrency; priceAmount = $_.priceAmount; count = $_.count; via = $_.via; outcome = $_.outcome } })
         # (s59) Portau: the game being played or the last one, with the advice the helper worked out from the screen.
         portau = $(if ($Live.portau) { $g = $Live.portau; $st = Get-PantheonPortauState -Game $g; [ordered]@{ on = [bool]$g.on; startedAt = $g.startedAt; endedAt = $g.endedAt; outcome = $g.outcome; me = $st.me; them = $st.them; myTurn = $(if ($null -ne $g.screenTurn) { [bool]$g.screenTurn } else { $st.myTurn })

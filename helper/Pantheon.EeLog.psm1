@@ -22,8 +22,9 @@
 # - Trades are written as the accept dialog ("Are you sure you want to accept this trade? You are offering
 #   ... and will receive from <name> the following: ...") then "The trade was successful!" (the two lines
 #   AlecaFrame's trade popup keys on). The item list format inside the dialog is the commonly documented one
-#   ("Name", "Name x N", "Platinum x N"), one item a line; not yet seen on the owner's log, but the same format
-#   other tools' parsers and their tests from real logs read (planning note 38, 2026-12-07).
+#   ("Name", "Name x N", "Platinum x N"), one item a line (planning note 38, 2026-12-07). Seen on the owner's log
+#   2026-12-12: "You are offering:", a blank line before "and will receive from <name> the following:", a mod's rank
+#   as "(UNCOMMON RANK 0)", and the dialog closed by ", title= leftItem=" (not ", leftItem=" as other tools' tests).
 # - Invasions (owner's three Telesto runs, 2026-11-24): the node carries "_InvasionDefender" or
 #   "_InvasionAttacker" (the side the player fights for), the mission name ends " - INVASION (Grineer)", and the
 #   settings carry "invasionId=<24 hex>", the world state's invasion id. The "Host loading {...}" line also has a
@@ -304,12 +305,14 @@ function ConvertFrom-PantheonEeTradeItems {
 }
 
 # (s59) Player trades in a stretch of the log (the whole log, or the lines Heimdall keeps while following it): when,
-# the outcome, the items and platinum or credits given and got. Never the partner's name.
+# the outcome, the items and platinum or credits given and got, and who with (`with`, the name the game shows; owner
+# 2026-12-12: "what did it contain and who was it with?"). The name stays in the session file on this PC: the
+# evidence extract keeps no trade lines, and nothing with a name is ever shipped.
 function ConvertFrom-PantheonEeTrades {
     param([string]$Text, [long]$StartMs)
     $at = { param([string]$secs) return ($StartMs + [long][Math]::Round([double]::Parse($secs, [Globalization.CultureInfo]::InvariantCulture) * 1000)) }
     $trades = New-Object System.Collections.ArrayList
-    $tradeRx = '(?ms)^\s*(\d+\.\d+)[^\r\n]*?Dialog::CreateOkCancel\(description=Are you sure you want to accept this trade\?\s*You are offering:?(.*?)and will receive from .*? the following:?(.*?), leftItem='
+    $tradeRx = '(?ms)^\s*(\d+\.\d+)[^\r\n]*?Dialog::CreateOkCancel\(description=Are you sure you want to accept this trade\?\s*You are offering:?(.*?)and will receive from (?<who>[^\r\n]*?) the following:?(.*?),\s*(?:title=[^\r\n,]*?\s*)?leftItem='
     $outRx = [regex]'(?m)^\s*(\d+\.\d+)[^\r\n]*?(The trade was successful|The trade failed|The trade was cancell?ed|accept this trade\?)'
     foreach ($m in [regex]::Matches($Text, $tradeRx)) {
         $gave = ConvertFrom-PantheonEeTradeItems -Block $m.Groups[2].Value
@@ -320,7 +323,8 @@ function ConvertFrom-PantheonEeTrades {
             $outcome = $(if ($next.Groups[2].Value -eq 'The trade was successful') { 'done' } elseif ($next.Groups[2].Value -match 'cancel') { 'cancelled' } else { 'failed' })
             $doneAt = & $at $next.Groups[1].Value
         }
-        [void]$trades.Add([ordered]@{ at = (& $at $m.Groups[1].Value); doneAt = $doneAt; outcome = $outcome; gave = @($gave.items); got = @($got.items); platinumGave = $gave.platinum; platinumGot = $got.platinum; creditsGave = $gave.credits; creditsGot = $got.credits })
+        $who = ($m.Groups['who'].Value -replace '[\uE000-\uF8FF]', '' -replace '\u00EE[\u0080-\u00BF][\u0080-\u00BF]', '').Trim()
+        [void]$trades.Add([ordered]@{ at = (& $at $m.Groups[1].Value); doneAt = $doneAt; outcome = $outcome; with = $(if ($who) { $who } else { $null }); gave = @($gave.items); got = @($got.items); platinumGave = $gave.platinum; platinumGot = $got.platinum; creditsGave = $gave.credits; creditsGot = $got.credits })
     }
     return @($trades)
 }
