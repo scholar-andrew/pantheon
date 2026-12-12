@@ -45,7 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Overlay.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.63'
+$script:PantheonVersion = '0.1.64'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -607,7 +607,7 @@ function Update-PantheonLiveWatch {
     $State.Live.checkedAt = $now
     [void](Update-PantheonLiveFile -Live $State.Live)
     # The next boss and Black Rain: a warning once their window opens (only once the log is read up to now).
-    if ($State.Live.caughtUp) { Update-PantheonLiveForecast -Live $State.Live -NowMs ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) }
+    Update-PantheonLiveForecast -Live $State.Live -NowMs ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
     Update-PantheonOverlay -State $State
     # (s59) The boss bar: only while the log says a boss is coming, alive or just killed, only with Warframe in
     # front, never with screen reading off. The frame is read in memory and thrown away at once.

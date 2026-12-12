@@ -117,8 +117,10 @@ function Format-PantheonLiveMinutes {
 }
 
 function Update-PantheonLiveForecast {
-    # Once a window opens, a warning over the game (once per window): the next boss or Black Rain is due.
+    # Once a window opens, a warning over the game (once per window): the next boss or Black Rain is due. Only once
+    # the log is read up to now: while an old log is read, a window that seems open is long past.
     param($Live, [long]$NowMs)
+    if ([long]$Live.offset -lt [long]$Live.fileLength) { return }
     $a = $Live.activity
     if (-not $a -or $a.kind -ne 'mission' -or $a.state -ne 'playing') { return }
     $f = Get-PantheonLiveForecast -Activity $a

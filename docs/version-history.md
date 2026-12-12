@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.64
+- Fixes 0.1.63, where the helper's check for an open boss or Black Rain window failed on every pass and stopped the screen reads after it (the boss bar, the objective and squad panels, Portau's advice over the game). The 'is due' warnings now come too.
+
 ## 0.1.63
 - Missions: Heimdall estimates when the next boss (Acolyte or Hokra Brother) and the next Black Rain usually come, from the times seen in nine missions: a boss about 5 minutes after the last one dies (4 to 9), Black Rain about 6½ minutes after the last began (5½ to 8½), the first of each from the survival clock. The timeline says so after each kill and rain, the Bosses and Black Rain cards show the window, and a warning comes over the game once a window opens.
 

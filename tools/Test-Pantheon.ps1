@@ -2920,6 +2920,10 @@ info={
         $told = ($lines -contains 'Next boss usually in about 5 min (4 min to 9 min)') -and ($lines -contains ('Next Black Rain usually in about 6{0} min (5{0} min to 8{0} min)' -f $h))
         Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 400)
         $early = @($fc.events | Where-Object { $_.notify -and $_.kind -eq 'forecast' }).Count -eq 0
+        $fc.fileLength = [long]$fc.offset + 1000   # the log not read up to now: no warning yet
+        Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 480)
+        $early = $early -and @($fc.events | Where-Object { $_.notify -and $_.kind -eq 'forecast' }).Count -eq 0
+        $fc.fileLength = [long]$fc.offset
         Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 480); Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 490)
         $due = @($fc.events | Where-Object { $_.notify -and $_.kind -eq 'forecast' })
         $first -and $coming -and $after -and $told -and $early -and $due.Count -eq 2 -and ($due.text -contains 'A boss is due: one usually comes within 5 min') -and ($due.text -contains ('Black Rain is due: it usually starts within 2{0} min' -f $h))
