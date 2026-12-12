@@ -62,6 +62,7 @@ function New-PantheonLiveActivity {
         downs = New-Object System.Collections.ArrayList; left = New-Object System.Collections.ArrayList
         migrations = 0; jesters = 0; bypassKeys = 0; bypassUsed = 0; secondChances = 0; companionDeaths = 0
         used = New-Object System.Collections.ArrayList
+        babau = 0; scrubberWarnings = 0   # Hell-Scrubs overtaken (each a Techrot Babau), and Amir's warnings before
         gruzzlings = 0; focus = [long]0; mechReadyAt = [long]0   # (s59) Gruzzlings seen, Focus from orbs, when the Necramech console is ready again
         barSpans = New-Object System.Collections.ArrayList   # (s59) the boss bar seen on screen: when it showed and went
         # (s59) Challenges: each step the game showed (Fornax node challenges, Nightwave), each finished one, and a
@@ -209,6 +210,9 @@ $script:LiveRules = @(
     @{ key = 'Spawned SecurityCredentialsPickup'; rx = 'Spawned SecurityCredentialsPickup'; name = 'bypassKey' }
     @{ key = 'TauSurvivalSecurityCredentialsAction'; rx = 'TauSurvivalSecurityCredentialsAction'; name = 'bypassUsed' }
     @{ key = 'has gained'; rx = 'Weapon in slot (?<slot>\w+) with ID (?<id>[0-9a-fA-F]{24}) has gained (?<xp>\d+) XP'; name = 'xp' }
+    # Hell-Scrub survival (Hollvania): Amir warns 'LastChance' about 15 s before a Hell-Scrub is overtaken; 'SpawnedEnemy'
+    # as it is, when a Techrot Babau comes out of it (the owner's mission of 2026-12-11: 14 of 14 Babau so).
+    @{ key = '/DScrubber'; rx = 'Received Transmission: \S*/DScrubber(?<what>LastChance|SpawnedEnemy)'; name = 'scrubber' }
     @{ key = 'Created /Lotus/Interface/'; rx = 'Created /Lotus/Interface/(?<swf>\w+)\.swf'; name = 'screen' }
     # (s59) Each mode's progress, as the owner's gauntlet logged it (2026-12-10; planning note 46). Read by
     # Add-PantheonLiveModeLine; `what` says which line it is. Keys are chosen so no rule above takes the line first.
@@ -830,6 +834,12 @@ function Add-PantheonLiveLines {
             }
             'jesters' {
                 if ($a) { $a.jesters = [int]$m.Groups['n'].Value; Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "$($a.jesters) Jesters in this mission" }
+            }
+            'scrubber' {
+                if ($a -and $a.kind -eq 'mission') {
+                    if ($m.Groups['what'].Value -eq 'LastChance') { $a.scrubberWarnings++; Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text 'A Hell-Scrub is about to be overtaken: a Techrot Babau in about 15 s' -Notify }
+                    else { $a.babau++; Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "Hell-Scrub overtaken: a Techrot Babau spawned ($($a.babau) this mission)" }
+                }
             }
             'bypassKey' {
                 if ($a) { $a.bypassKeys++; Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "Bypass key dropped ($($a.bypassKeys))" }

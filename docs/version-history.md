@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.61
+- Hell-Scrub survival: a warning over the game when a Hell-Scrub is about to be overtaken (about 15 seconds before its Techrot Babau comes out), and each Babau that does on the mission's timeline, counted.
+
 ## 0.1.60
 - Portau: a game left without the log saying so now closes when you choose a mission or load somewhere else, or after two minutes without the table. Heimdall kept looking for the table through a whole mission.
 

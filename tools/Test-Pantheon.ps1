@@ -2880,6 +2880,21 @@ info={
         Add-PantheonLiveLines -Live $pl -Lines @('90.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Hydron (Sedna)')
         $wasOn -and -not $pl.portau.on -and $pl.portau.outcome -eq 'left' -and $pl.activity.kind -eq 'mission'
     }
+    Test-Check 'Hell-Scrub survival: Amir''s last-chance warning is told over the game; each Hell-Scrub overtaken counts a Techrot Babau' {
+        $hs = New-PantheonLiveState -Path 'none'
+        Add-PantheonLiveLines -Live $hs -Lines @(
+            '0.500 Sys [Diag]: Current time: Thu Dec 10 11:00:00 2026 [UTC: Thu Dec 10 18:00:00 2026]'
+            '10.000 Script [Info]: ThemedSquadOverlay.lua: Mission name: Hell-Scrub: Test (Test)'
+            '20.000 Game [Info]: TRANSMISSION: Sending /Lotus/Sounds/Dialog/1999/ScaldraSurvival/DScrubberLastChance0360Amir to Tester'
+            '20.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/1999/ScaldraSurvival/DScrubberLastChance0360Amir'
+            '35.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/1999/ScaldraSurvival/DScrubberSpawnedEnemy0390Amir'
+            '35.002 AI [Info]: OnAgentCreated /Npc/InfestedBabau1999Agent89 Live 16 Spawned 84'
+            '60.000 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/1999/ScaldraSurvival/DScrubberSpawnedEnemy0390Amir')
+        $warn = @($hs.events | Where-Object { $_.text -like 'A Hell-Scrub is about to be overtaken*' })
+        $over = @($hs.events | Where-Object { $_.text -like 'Hell-Scrub overtaken*' })
+        $hs.activity.babau -eq 2 -and $hs.activity.scrubberWarnings -eq 1 -and $warn.Count -eq 1 -and $warn[0].notify -and
+        $over.Count -eq 2 -and $over[1].text -eq 'Hell-Scrub overtaken: a Techrot Babau spawned (2 this mission)' -and -not $over[0].notify
+    }
     Test-Check 'Portau (s59): card ids (1-52 four suits of A..K, 53-56 Jokers) and the 2/4/7 scores' {
         (ConvertTo-PantheonPortauCard 39) -eq 'K' -and (ConvertTo-PantheonPortauCard 24) -eq 'J' -and (ConvertTo-PantheonPortauCard 49) -eq '10' -and
         (ConvertTo-PantheonPortauCard 54) -eq 'JK' -and $null -eq (ConvertTo-PantheonPortauCard 'nil') -and
