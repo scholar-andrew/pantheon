@@ -45,7 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Pantheon.UpdaterPanel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.Overlay.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Pantheon.AppUpdate.psm1') -Force
 
-$script:PantheonVersion = '0.1.68'
+$script:PantheonVersion = '0.1.69'
 $script:MaxBodyBytes = 1048576
 $script:WorldStateMaxAgeMs = 20 * 60 * 1000
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -609,6 +609,7 @@ function Update-PantheonLiveWatch {
     # The next boss and Black Rain: a warning once their window opens (only once the log is read up to now).
     Update-PantheonLiveForecast -Live $State.Live -NowMs ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
     Update-PantheonOverlay -State $State
+    Update-PantheonBossGauge -State $State
     # (s59) The boss bar: only while the log says a boss is coming, alive or just killed, only with Warframe in
     # front, never with screen reading off. The frame is read in memory and thrown away at once.
     $user = Get-PantheonUserSettings -Settings $State.Settings
@@ -773,6 +774,30 @@ function Show-PantheonPortauPanel {
     $State.Overlay.Box.Area = [Pantheon.Vision]::ClientArea($Window)
     $State.Overlay.Box.Panel = $Lines
     $State.Overlay.Box.PanelAt = [DateTime]::UtcNow
+}
+
+function Update-PantheonBossGauge {
+    # (2026-12-11, the owner's ask) Over the game, while a boss can come (the forecast has a window with its gaps) and
+    # the log is read up to now: the chance of a boss in the next 10 seconds (Pantheon.Overlay.psm1 draws it). Refreshed
+    # about twice a second; it goes when it stops being refreshed (a boss announced or alive, the mission over, Warframe
+    # not in front). The curve is worked out once per last boss.
+    param($State)
+    if (-not $State.Live -or [long]$State.Live.offset -lt [long]$State.Live.fileLength) { return }
+    if ((Get-PantheonUserSettings -Settings $State.Settings).liveOverlay -eq 'off' -or $env:PANTHEON_OVERLAY -eq 'off') { return }
+    $f = Get-PantheonLiveForecast -Activity $State.Live.activity
+    if (-not $f.boss -or -not $f.boss.gaps) { return }
+    if (-not (Import-PantheonLiveVision)) { return }
+    $win = [Pantheon.Vision]::WarframeInFront()
+    if ($win -eq [IntPtr]::Zero) { return }
+    $cache = $State.GaugeCurve
+    $c = Get-PantheonLiveBossChance -Window $f.boss -NowMs ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) -Curve $(if ($cache -and $cache.base -eq $f.boss.base) { $cache.curve } else { $null })
+    if (-not $c) { return }
+    $State.GaugeCurve = @{ base = $f.boss.base; curve = $c.curve }
+    if ($State.Overlay -and $State.Overlay.Box.Ended) { $State.Overlay = $null }
+    if (-not $State.Overlay) { try { $State.Overlay = Start-PantheonOverlay } catch { Write-Host "No overlay: $($_.Exception.Message)"; return } }
+    $State.Overlay.Box.Area = [Pantheon.Vision]::ClientArea($win)
+    $State.Overlay.Box.Gauge = @{ pct = [int][Math]::Round(100 * $c.now); at = $c.at / $c.end; curve = $c.curve }
+    $State.Overlay.Box.GaugeAt = [DateTime]::UtcNow
 }
 
 function Update-PantheonOverlay {
@@ -2284,7 +2309,7 @@ function Start-PantheonHelper {
         DeDropsCheckedAt = [long](Get-PantheonNowMs)   # first daily check 10 minutes after start (Huginn N-D)
         # R143: the background watch (world state, new game builds, phone alerts) and the tray icon.
         UpdaterClock = [pscustomobject]@{ at = 0L }   # plan 32: when the game updater last took a step
-        Overlay = $null; OverlaySeen = @{ id = $null }   # s59, plan 46 C6: toasts over the game
+        Overlay = $null; OverlaySeen = @{ id = $null }; GaugeCurve = $null   # s59, plan 46 C6: toasts over the game; the boss chance curve (2026-12-11)
         UpdaterPanel = $null                           # plan 32: the window on top while an update is seen through
         Watch      = [pscustomobject]@{ checkedAt = 0L; trayAt = 0L; on = $false; worldAt = 0L; dataTriedAt = 0L; lastRound = 0L; lastFound = 0; lastSentAt = 0L; roundListAt = 0L; foundryAt = 0L; jobHandled = $true; failedSignature = ''; problem = '' }
         WatchJob   = $null

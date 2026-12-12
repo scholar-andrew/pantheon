@@ -1,5 +1,11 @@
 # Version history
 
+## 0.1.69
+
+- The chance of a boss in the next 10 seconds is shown over the game too: a small gauge at the left edge with the percentage, a bar and how the chance rises since the last boss. It shows while a boss can come and Warframe is in front, and goes while a boss is announced or alive.
+- Void Cascade in the game's words: exolizers retired (the log calls them pillars used), and each round as it ends (one every 4 exolizers). The cascade's own survival clock now counts for the first boss forecast.
+- A reward round in an endless mission no longer shows as 'Mission succeeded' on the timeline.
+
 ## 0.1.68
 - Heimdall's Bosses card shows the chance of a boss in the next 10 seconds, as a percentage and a bar, over a strip of how the chance rises from the last boss on, with a mark at now. It rises the longer a boss has not come and starts again when one does. It is worked out from every gap between bosses seen so far.
 

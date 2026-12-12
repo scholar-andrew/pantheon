@@ -10,6 +10,9 @@
 # (s59) The one other thing it draws: while the player is at a Portau table, the advice for the turn (Box.Panel, a
 # few lines the helper refreshes; Box.PanelAt when it last did) in a box at the top middle, above the other side's
 # cards. It goes when the helper stops refreshing it.
+# (2026-12-11, the owner's ask) And in a mission with bosses, a small gauge at the left edge: the chance of a boss in the
+# next 10 seconds (Box.Gauge: @{ pct; at; curve }, Box.GaugeAt), a bar and its percentage over a strip of how the
+# chance rises from the last boss on. It goes when the helper stops refreshing it.
 
 Set-StrictMode -Version 2.0
 
@@ -51,6 +54,15 @@ namespace Pantheon {
         $panel.TransparencyKey = $panel.BackColor
         $panel.Size = New-Object System.Drawing.Size 10, 10
         $panelBox = @{ text = ''; lines = @(); h = @() }
+        $gauge = New-Object Pantheon.ToastForm
+        $gauge.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+        $gauge.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
+        $gauge.ShowInTaskbar = $false
+        $gauge.TopMost = $true
+        $gauge.BackColor = [System.Drawing.Color]::FromArgb(255, 1, 2, 3)
+        $gauge.TransparencyKey = $gauge.BackColor
+        $gauge.Size = New-Object System.Drawing.Size 10, 10
+        $gaugeBox = @{ key = ''; data = $null; px = 0; small = $null; big = $null }
         $colours = @{ alert = @(232, 96, 64); boss = @(214, 170, 72); rain = @(150, 110, 220); squad = @(90, 170, 230); hint = @(64, 200, 220); objective = @(200, 200, 200); extra = @(140, 210, 120) }
         $fontBox = @{ px = 16; font = (New-Object System.Drawing.Font('Segoe UI', 16, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)) }
         $form.add_Paint({
@@ -88,10 +100,49 @@ namespace Pantheon {
             }
             $path.Dispose()
         })
+        $gauge.add_Paint({
+            param($s, $e)
+            $d = $gaugeBox.data; if (-not $d) { return }
+            $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = 'ClearTypeGridFit'
+            $w = $gauge.Width - 1; $h = $gauge.Height - 1; $rad = 8; $k = $gaugeBox.px / 14.0
+            $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+            $path.AddArc(0, 0, $rad * 2, $rad * 2, 180, 90); $path.AddArc($w - $rad * 2, 0, $rad * 2, $rad * 2, 270, 90)
+            $path.AddArc($w - $rad * 2, $h - $rad * 2, $rad * 2, $rad * 2, 0, 90); $path.AddArc(0, $h - $rad * 2, $rad * 2, $rad * 2, 90, 90); $path.CloseFigure()
+            $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 22, 24, 30))), $path)
+            $gold = [System.Drawing.Color]::FromArgb(255, 214, 170, 72)
+            $g.FillRectangle((New-Object System.Drawing.SolidBrush $gold), 0, 4, 4, $h - 8)
+            $pad = [int](12 * $k)
+            $g.DrawString('Boss in the next 10 s', $gaugeBox.small, (New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 200, 200, 208))), [single]$pad, [single](8 * $k))
+            $pctText = "$([int]$d.pct)%"
+            $pw = $g.MeasureString($pctText, $gaugeBox.big).Width
+            $g.DrawString($pctText, $gaugeBox.big, (New-Object System.Drawing.SolidBrush $gold), [single]($w - $pw - 6 * $k), [single](2 * $k))
+            # The bar.
+            $by = [int](34 * $k); $bw = $w - 2 * $pad; $bh = [int][Math]::Max(5, 7 * $k)
+            $g.FillRectangle((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 48, 52, 62))), $pad, $by, $bw, $bh)
+            $g.FillRectangle((New-Object System.Drawing.SolidBrush $gold), $pad, $by, [int]($bw * [Math]::Min(1, [double]$d.pct / 100)), $bh)
+            # The curve: how the chance rises from the last boss on, scaled to its top, and a mark at now.
+            $cy = $by + $bh + [int](8 * $k); $ch = $h - $cy - [int](8 * $k)
+            $curve = @($d.curve); $n = $curve.Count
+            if ($n -ge 2 -and $ch -gt 6) {
+                $top = 0.01; foreach ($v in $curve) { if ($v -gt $top) { $top = $v } }
+                $pts = New-Object 'System.Collections.Generic.List[System.Drawing.PointF]'
+                $pts.Add((New-Object System.Drawing.PointF ([single]$pad), ([single]($cy + $ch))))
+                for ($i = 0; $i -lt $n; $i++) { $pts.Add((New-Object System.Drawing.PointF ([single]($pad + $bw * $i / ($n - 1))), ([single]($cy + $ch - $ch * $curve[$i] / $top)))) }
+                $pts.Add((New-Object System.Drawing.PointF ([single]($pad + $bw)), ([single]($cy + $ch))))
+                $g.FillPolygon((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 48, 52, 62))), $pts.ToArray())
+                $line = $pts.GetRange(1, $n).ToArray()
+                $g.DrawLines((New-Object System.Drawing.Pen $gold, ([single][Math]::Max(1.5, 1.6 * $k))), $line)
+                $mx = [single]($pad + $bw * [Math]::Min(1, [Math]::Max(0, [double]$d.at)))
+                $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(255, 236, 236, 240)), 1
+                $pen.DashStyle = [System.Drawing.Drawing2D.DashStyle]::Dash
+                $g.DrawLine($pen, $mx, [single]$cy, $mx, [single]($cy + $ch))
+            }
+            $path.Dispose()
+        })
         $timer = New-Object System.Windows.Forms.Timer
         $timer.Interval = 200
         $timer.add_Tick({
-            if ($Box.Stop) { $timer.Stop(); $panel.Close(); $panel.Dispose(); $form.Close(); $form.Dispose(); [System.Windows.Forms.Application]::ExitThread(); return }
+            if ($Box.Stop) { $timer.Stop(); $gauge.Close(); $gauge.Dispose(); $panel.Close(); $panel.Dispose(); $form.Close(); $form.Dispose(); [System.Windows.Forms.Application]::ExitThread(); return }
             # (s59) The Portau panel: shown while the helper keeps it fresh (within 3 s).
             $lines = @($Box.Panel)
             $fresh = $lines.Count -gt 0 -and $Box.PanelAt -and ([DateTime]::UtcNow - [DateTime]$Box.PanelAt).TotalSeconds -lt 3
@@ -112,6 +163,29 @@ namespace Pantheon {
                     $panel.Bounds = New-Object System.Drawing.Rectangle ([int]($pa.X + ($pa.Width - $pw) / 2)), ([int]($pa.Y + $pa.Height * 0.015)), $pw, $ph
                     if (-not $panel.Visible) { $panel.Show() }
                     $panel.Invalidate()
+                }
+            }
+            # The boss chance gauge: shown while the helper keeps it fresh (within 3 s).
+            $gd = $Box.Gauge
+            $gFresh = $gd -and $Box.GaugeAt -and ([DateTime]::UtcNow - [DateTime]$Box.GaugeAt).TotalSeconds -lt 3
+            if (-not $gFresh) { if ($gauge.Visible) { $gauge.Hide() }; $gaugeBox.key = '' }
+            else {
+                $ga = $Box.Area
+                if (-not $ga -or $ga.Width -le 0) { $ga = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds }
+                $gkey = '{0}|{1:N3}|{2}|{3}' -f $gd.pct, $gd.at, $ga.Height, @($gd.curve).Count
+                if ($gkey -ne $gaugeBox.key) {
+                    $gaugeBox.key = $gkey; $gaugeBox.data = $gd
+                    $gpx = [int][Math]::Max(13, 14 * $ga.Height / 1080.0)
+                    if ($gpx -ne $gaugeBox.px) {
+                        if ($gaugeBox.small) { $gaugeBox.small.Dispose(); $gaugeBox.big.Dispose() }
+                        $gaugeBox.px = $gpx
+                        $gaugeBox.small = New-Object System.Drawing.Font('Segoe UI', [single]$gpx, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+                        $gaugeBox.big = New-Object System.Drawing.Font('Segoe UI', [single]($gpx * 1.6), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+                    }
+                    $gk = $gpx / 14.0
+                    $gauge.Bounds = New-Object System.Drawing.Rectangle ([int]($ga.X + $ga.Width * 0.012)), ([int]($ga.Y + $ga.Height * 0.40)), ([int](230 * $gk)), ([int](88 * $gk))
+                    if (-not $gauge.Visible) { $gauge.Show() }
+                    $gauge.Invalidate()
                 }
             }
             $now = [DateTime]::UtcNow
@@ -156,7 +230,7 @@ namespace Pantheon {
 function Start-PantheonOverlay {
     # Starts the toast window's thread (nothing shows until a toast is queued). Returns @{ Box; Shell; Runspace;
     # Handle } or throws when it did not come up.
-    $box = [hashtable]::Synchronized(@{ Ready = $false; Ended = $false; Error = ''; Stop = $false; Showing = 0; Area = $null; Panel = @(); PanelAt = $null
+    $box = [hashtable]::Synchronized(@{ Ready = $false; Ended = $false; Error = ''; Stop = $false; Showing = 0; Area = $null; Panel = @(); PanelAt = $null; Gauge = $null; GaugeAt = $null
         Queue = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList)) })
     $runspace = [runspacefactory]::CreateRunspace()
     $runspace.ApartmentState = [System.Threading.ApartmentState]::STA

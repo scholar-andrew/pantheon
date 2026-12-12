@@ -2917,6 +2917,15 @@ info={
         ($t -contains 'Relic chosen: Meso V13 Relic (Exceptional)') -and ($t -contains 'Relic closed (2 this mission): ability range and strength doubled') -and ($t -contains 'Relic closed (3 this mission): you got a buff') -and
         $rl.activity.relicsOpened -eq 3 -and @($rl.activity.relicRolls).Count -eq 1 -and (ConvertTo-PantheonLiveItemName 'LavosPrimeChassisBlueprint') -eq 'Lavos Prime Chassis Blueprint'
     }
+    Test-Check 'Boss chance in the next 10 s (the gauge over the game): none for 3 minutes after a kill, about 12% in the likely minute, only rising, the curve kept' {
+        $gw = @{ base = [long]1000000; gaps = @(230, 231, 242, 248, 268, 271, 281, 298, 301, 301, 302, 307, 307, 309, 314, 329, 342, 347, 356, 390, 393, 402, 413, 476, 528) }
+        $c1 = Get-PantheonLiveBossChance -Window $gw -NowMs (1000000 + 60000)
+        $c2 = Get-PantheonLiveBossChance -Window $gw -NowMs (1000000 + 310000) -Curve $c1.curve
+        $c3 = Get-PantheonLiveBossChance -Window $gw -NowMs (1000000 + 580000) -Curve $c1.curve
+        $rising = $true; for ($i = 1; $i -lt $c1.curve.Count; $i++) { if ($c1.curve[$i] -lt $c1.curve[$i - 1]) { $rising = $false } }
+        $c1.now -lt 0.01 -and $c2.now -gt 0.10 -and $c2.now -lt 0.15 -and $c3.now -gt 0.5 -and $rising -and $c1.end -eq 588 -and
+        $null -eq (Get-PantheonLiveBossChance -Window @{ base = [long]1; gaps = $null } -NowMs 5)
+    }
     Test-Check 'Forecast: the next boss and Black Rain windows from the survival clock, a kill and a rain start; a warning once per window' {
         $fc = New-PantheonLiveState -Path 'none'
         Add-PantheonLiveLines -Live $fc -Lines @(
@@ -2928,7 +2937,7 @@ info={
         $t0 = [long]$fc.logStartMs
         $ms = { param($s) $t0 + [long](1000 * $s) }
         $f1 = Get-PantheonLiveForecast -Activity $fc.activity
-        $first = $f1.boss.after -eq 'clock' -and $f1.boss.from -eq (& $ms 195) -and $f1.boss.to -eq (& $ms 265) -and $f1.rain.after -eq 'clock' -and $f1.rain.likely -eq (& $ms 145)
+        $first = $f1.boss.after -eq 'clock' -and $f1.boss.from -eq (& $ms 175) -and $f1.boss.to -eq (& $ms 265) -and $f1.rain.after -eq 'clock' -and $f1.rain.likely -eq (& $ms 145)
         Add-PantheonLiveLines -Live $fc -Lines @(
             '140.000 Script [Info]: TauSentientCityEnemiesUtil.lua: Avatar TscSoldatoAvatar9 was destroyed during it''s enrage animation, exiting _RainCheck early'
             '200.000 Script [Info]: LotusGameRules.lua: Spawning Stalker, Max Enemy Level: 210, ActiveJob: true, Recalculated Level: 210')
@@ -2937,7 +2946,7 @@ info={
             '212.000 Script [Info]: LotusGameRules.lua: spawned persistent enemy!'
             '240.000 Script [Info]: LotusGameRules.lua: persistent enemy was killed!')
         $f2 = Get-PantheonLiveForecast -Activity $fc.activity
-        $after = $f2.boss.after -eq 'kill' -and $f2.boss.from -eq (& $ms 470) -and $f2.boss.likely -eq (& $ms 552) -and $f2.boss.likelyFrom -eq (& $ms 522) -and $f2.boss.likelyTo -eq (& $ms 582) -and $f2.boss.base -eq (& $ms 240) -and @($f2.boss.gaps).Count -eq 25 -and @($f1.boss.gaps).Count -eq 4 -and $f2.rain.after -eq 'start' -and $f2.rain.from -eq (& $ms 420)
+        $after = $f2.boss.after -eq 'kill' -and $f2.boss.from -eq (& $ms 470) -and $f2.boss.likely -eq (& $ms 552) -and $f2.boss.likelyFrom -eq (& $ms 522) -and $f2.boss.likelyTo -eq (& $ms 582) -and $f2.boss.base -eq (& $ms 240) -and @($f2.boss.gaps).Count -eq 25 -and @($f1.boss.gaps).Count -eq 5 -and $f2.rain.after -eq 'start' -and $f2.rain.from -eq (& $ms 420)
         $lines = @($fc.events | Where-Object { $_.kind -eq 'forecast' }).text; $h = [char]0x00BD   # ½ (this file is read as ANSI)
         $told = ($lines -contains ('Next boss most likely in 4{0} min to 5{0} min (it can be 4 min to 9 min)' -f $h)) -and ($lines -contains ('Next Black Rain usually in about 6{0} min (4{0} min to 8{0} min)' -f $h))
         Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 400)
@@ -3294,9 +3303,16 @@ info={
         $mh.d.squadLevel -eq '205-210' -and $mh.d.state -eq 'EXTRACT' -and ($mh.notify -contains 'Danger level 2: a hit squad is coming') -and ($mh.ev -contains 'Hit squad killed: keep wrecking') -and
         ($mh.notify -contains 'Mayhem done: extract') }
     $vc = & $mode 'MT_VOID_CASCADE' @(
-        '30.000 Script [Info]: ZarimanSurvivalMission.lua: Zariman Survival (Void Cascade): Pillars corrupted increased to: 2')
+        '25.000 Script [Info]: ZarimanSurvivalMission.lua: Zariman Survival (Void Cascade): State Change: ENDLESS'
+        '30.000 Script [Info]: ZarimanSurvivalMission.lua: Zariman Survival (Void Cascade): Pillars corrupted increased to: 2'
+        '40.000 Script [Info]: ZarimanSurvivalMission.lua: Zariman Survival (Void Cascade): Pillars used increased to: 4'
+        '41.000 Script [Info]: EndOfMatch.lua: Mission Succeeded'
+        '42.000 Script [Info]: ZarimanSurvivalMission.lua: Zariman Survival (Void Cascade): Difficulty increasing to: 2')
     Test-Check 'Live modes (s59): Void Cascade on Fornax (MT_VOID_CASCADE) is Void Cascade from the start, with the pillars the Thrax corrupted' {
         $vc.a.objective.mode -eq 'voidcascade' -and $vc.d.corrupted -eq 2 }
+    Test-Check 'Live modes (2026-12-11): Void Cascade in the game''s words: its survival clock, exolizers retired, the rounds, and a reward round is not the end' {
+        $vc.a.objective.clockAt -gt 0 -and $vc.a.objective.tier -eq 1 -and ($vc.ev -contains 'Exolizers retired: 4') -and ($vc.ev -contains 'Round 1 done (rewards given): round 2 begins') -and
+        ($vc.ev -contains 'Rewards given: the mission goes on') -and -not ($vc.ev -contains 'Mission succeeded') }
     $vf = & $mode 'MT_CORRUPTION' @(
         '30.000 Script [Info]: ZarimanCorruptionMission.lua: |     Report Event: New round'
         '30.000 Script [Info]: ZarimanCorruptionMission.lua: |     Corruption Meter: 0% of 200'

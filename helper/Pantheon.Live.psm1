@@ -81,12 +81,12 @@ function New-PantheonLiveActivity {
 # one start to the next 324-494 s, median about 390, and once 286 s (2026-12-11, 50 minutes into a survival); the first
 # 102-124 s on the survival clock.
 $script:LiveForecast = @{
-    bossAfterKill = @(230, 312, 530); bossFirstClock = @(165, 200, 235); bossFirstStart = @(190, 340, 400)
+    bossAfterKill = @(230, 312, 530); bossFirstClock = @(145, 185, 235); bossFirstStart = @(190, 340, 400)
     rainAfterStart = @(280, 390, 500); rainFirstClock = @(100, 115, 130)
     # Every gap seen, in seconds, for the page's chance of a boss in the next 10 s: from a kill to the next announced
     # (25), and from the survival clock to the first (4).
     bossGapsAfterKill = @(230, 231, 242, 248, 268, 271, 281, 298, 301, 301, 302, 307, 307, 309, 314, 329, 342, 347, 356, 390, 393, 402, 413, 476, 528)
-    bossGapsFirstClock = @(166, 173, 219, 231)
+    bossGapsFirstClock = @(150, 166, 173, 219, 231)   # 150: the owner's Tau cascade, 2026-12-11
 }
 
 function Get-PantheonLiveForecast {
@@ -115,6 +115,27 @@ function Get-PantheonLiveForecast {
         if ($out.rain) { $out.rain.Remove('likelyFrom'); $out.rain.Remove('likelyTo') }   # rains are too spread out for one likely minute
     }
     return $out
+}
+
+function Get-PantheonLiveBossChance {
+    # The chance a boss comes in the next 10 seconds (as heimdall.js's heimdallBossChance): from the gaps seen (seconds
+    # from the window's base), each smoothed by 25 s, the share of those still to come that come within 10 s, kept
+    # rising. Returns @{ now (0..1); at (seconds since the base); end; curve (every 5 s) } or $null. Curve: a cached one
+    # (same base), as it only changes when a boss comes.
+    param($Window, [long]$NowMs, $Curve)
+    if (-not $Window -or -not $Window.gaps -or -not $Window.base) { return $null }
+    $gaps = @($Window.gaps); $bw = 25.0
+    $phi = { param([double]$z) $t = 1 / (1 + 0.3275911 * [Math]::Abs($z) / [Math]::Sqrt(2)); $y = 1 - (((((1.061405429 * $t - 1.453152027) * $t) + 1.421413741) * $t - 0.284496736) * $t + 0.254829592) * $t * [Math]::Exp(-$z * $z / 2); if ($z -ge 0) { (1 + $y) / 2 } else { (1 - $y) / 2 } }
+    $left = { param([double]$t) $s = 0.0; foreach ($x in $gaps) { $s += 1 - (& $phi (($t - $x) / $bw)) }; $s / $gaps.Count }
+    # (Max(0.0, ...): with an int 0, PowerShell picks the whole-number Max and every chance came out 0.)
+    $p = { param([double]$t) $l = & $left $t; if ($l -lt 1e-4) { 0.99 } else { [Math]::Min(0.99, [Math]::Max(0.0, ($l - (& $left ($t + 10))) / $l)) } }
+    $end = ($gaps | Measure-Object -Maximum).Maximum + 60
+    if (-not $Curve) {
+        $top = 0.0; $Curve = @(for ($t = 0; $t -le $end; $t += 5) { $top = [Math]::Max($top, (& $p $t)); $top })
+    }
+    $at = [Math]::Max(0, ($NowMs - [long]$Window.base) / 1000.0)
+    $i = [int][Math]::Min($Curve.Count - 1, [Math]::Floor($at / 5))
+    return @{ now = [Math]::Max([double]$Curve[$i], (& $p $at)); at = $at; end = $end; curve = $Curve }
 }
 
 function Format-PantheonLiveMinutes {
@@ -255,9 +276,12 @@ $script:LiveRules = @(
     @{ key = 'Survival: Gave reward tier'; rx = 'SurvivalMission\.lua: Survival: Gave reward tier (?<tier>\d+) at (?<el>[\d.]+)'; name = 'survivalTier' }
     # (s59) Survival's clock starts at ENDLESS; a capsule used is written with the clock's second. Mobile Defense
     # writes each terminal's stage with its length and the target's health then. Void Cascade counts pillars.
-    @{ key = 'State Change: ENDLESS'; rx = 'SurvivalMission\.lua: Survival: State Change: ENDLESS'; name = 'survivalClock' }
+    @{ key = 'State Change: ENDLESS'; rx = 'SurvivalMission\.lua: (?<vc>Zariman Survival \(Void Cascade\)|Survival): State Change: ENDLESS'; name = 'survivalClock' }
     @{ key = 'Capsule activated at'; rx = 'SurvivalMission\.lua: Survival: Capsule activated at (?<s>\d+) seconds'; name = 'capsule' }
     @{ key = 'Defense stage'; rx = 'MobileDefense\.lua: Mobile Defense: Defense stage (?<n>\d+) of (?<of>\d+) (?<what>started|done)(?:\. Time: (?<t>\d+) Health: (?<hp>[\d.]+))?'; name = 'mdStage' }
+    # (2026-12-11, the owner's cascade on Tau) The game's panel reads 'Round: 2 | Exolizers retired: 5': 'Pillars used' is the
+    # exolizers retired, and 'Difficulty increasing to: N' is round N beginning (with 'Gave reward tier N-1' just before).
+    @{ key = 'Difficulty increasing to'; rx = 'Void Cascade\): Difficulty increasing to: (?<n>\d+)'; name = 'cascadeRound' }
     @{ key = 'Pillars used increased'; rx = 'Void Cascade\): Pillars used increased to: (?<n>\d+)'; name = 'pillars' }
     @{ key = 'Starting wave'; rx = 'WaveDefend\.lua: Starting wave (?<wave>\d+(?:\.\d+)?), spawning a total of (?<total>\d+)'; name = 'wave' }
     @{ key = 'Spawning Stalker'; rx = 'LotusGameRules\.lua: Spawning Stalker, Max Enemy Level: (?<lvl>\d+)'; name = 'bossComing' }
@@ -519,7 +543,8 @@ function Add-PantheonLiveModeLine {
             elseif ($s -eq 'MISSION_START' -and $prev -eq 'KILL_HIT_SQUAD') { $d.squadsKilled = [int]$d.squadsKilled + 1; $d.squadAt = $null; & $ev 'objective' 'Hit squad killed: keep wrecking' }
             elseif ($s -eq 'EXTRACT') { $d.squadAt = $null; & $ev 'objective' 'Mayhem done: extract' -Notify }
         }
-        # --- Void Cascade: pillars the Thrax corrupted (the used ones are counted by the 'pillars' rule)
+        # --- Void Cascade: exolizers come in (one every 30 s, each held by the Thrax until cleansed); the retired ones are
+        # counted by the 'pillars' rule
         'vcCorrupted' { & $set 'voidcascade'; $d.corrupted = $n }
         # --- Extras
         'dpSpawned' { [void]$A.bosses.Add(@{ name = 'Doppelganger'; level = $null; spawnedAt = $At; killedAt = [long]0 }); & $ev 'boss' 'Doppelganger spawned' -Notify }
@@ -711,7 +736,10 @@ function Add-PantheonLiveLines {
                 if ($a -and $a.kind -eq 'mission' -and -not $a.outcome) {
                     # Endless missions write this at each rotation too: it is the outcome so far; the mission ends at MISSION_SCORE.
                     $a.outcome = $(if ($m.Groups['res'].Value -eq 'Succeeded') { 'succeeded' } else { 'failed' })
-                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'result' -Text "Mission $($a.outcome)"
+                    # An endless mission's clock has started: this is a reward round, not the end (it read 'Mission succeeded'
+                    # in the middle of the owner's cascade, 2026-12-11).
+                    if ($a.objective.clockAt -and $a.outcome -eq 'succeeded') { Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text 'Rewards given: the mission goes on' }
+                    else { Add-PantheonLiveEvent -Live $Live -At $at -Kind 'result' -Text "Mission $($a.outcome)" }
                 }
             }
             'score' {
@@ -730,7 +758,13 @@ function Add-PantheonLiveLines {
                 }
             }
             'mode' { if ($a -and $a.kind -eq 'mission') { Add-PantheonLiveModeLine -Live $Live -A $a -M $m -What $rule.what -At $at } }
-            'survivalClock' { if ($a) { $a.objective.mode = 'survival'; if (-not $a.objective.clockAt) { $a.objective.clockAt = $at } } }
+            'survivalClock' { if ($a) { $a.objective.mode = $(if ($m.Groups['vc'].Value -ne 'Survival') { 'voidcascade' } else { 'survival' }); if (-not $a.objective.clockAt) { $a.objective.clockAt = $at } } }
+            'cascadeRound' {
+                if ($a) {
+                    $a.objective.mode = 'voidcascade'; $n = [int]$m.Groups['n'].Value; $a.objective.tier = $n - 1
+                    Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "Round $($n - 1) done (rewards given): round $n begins"
+                }
+            }
             'capsule' {
                 if ($a) {
                     $o = $a.objective; $o.capsules++; $o.capsuleAt = [int]$m.Groups['s'].Value
@@ -755,7 +789,7 @@ function Add-PantheonLiveLines {
                 }
             }
             'pillars' {
-                if ($a) { $a.objective.mode = 'voidcascade'; $a.objective.pillars = [int]$m.Groups['n'].Value; Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "Pillars used: $($a.objective.pillars)" }
+                if ($a) { $a.objective.mode = 'voidcascade'; $a.objective.pillars = [int]$m.Groups['n'].Value; Add-PantheonLiveEvent -Live $Live -At $at -Kind 'objective' -Text "Exolizers retired: $($a.objective.pillars)" }
             }
             'wave' {
                 if ($a) {
@@ -1350,4 +1384,4 @@ function Get-PantheonLiveView {
     }
 }
 
-Export-ModuleMember -Function New-PantheonLiveState, Get-PantheonPortauState, Get-PantheonPortauPoints, ConvertTo-PantheonPortauCard, ConvertTo-PantheonLiveMissionName, ConvertTo-PantheonLiveWeaponText, ConvertTo-PantheonLiveChallengeName, Get-PantheonLiveChallengeTarget, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample, Get-PantheonLiveForecast, Update-PantheonLiveForecast, Format-PantheonLiveMinutes, ConvertTo-PantheonLiveItemName
+Export-ModuleMember -Function New-PantheonLiveState, Get-PantheonPortauState, Get-PantheonPortauPoints, ConvertTo-PantheonPortauCard, ConvertTo-PantheonLiveMissionName, ConvertTo-PantheonLiveWeaponText, ConvertTo-PantheonLiveChallengeName, Get-PantheonLiveChallengeTarget, Add-PantheonLiveLines, Update-PantheonLiveFile, Get-PantheonLiveView, Test-PantheonLiveBossWindow, Add-PantheonLiveBarSample, Test-PantheonLivePanelWindow, Add-PantheonLivePanelSample, ConvertTo-PantheonPanelValues, Test-PantheonLiveSquadWindow, Add-PantheonLiveSquadSample, Get-PantheonLiveForecast, Update-PantheonLiveForecast, Format-PantheonLiveMinutes, ConvertTo-PantheonLiveItemName, Get-PantheonLiveBossChance
