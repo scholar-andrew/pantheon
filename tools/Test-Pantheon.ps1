@@ -2937,7 +2937,7 @@ info={
             '212.000 Script [Info]: LotusGameRules.lua: spawned persistent enemy!'
             '240.000 Script [Info]: LotusGameRules.lua: persistent enemy was killed!')
         $f2 = Get-PantheonLiveForecast -Activity $fc.activity
-        $after = $f2.boss.after -eq 'kill' -and $f2.boss.from -eq (& $ms 470) -and $f2.boss.likely -eq (& $ms 552) -and $f2.boss.likelyFrom -eq (& $ms 522) -and $f2.boss.likelyTo -eq (& $ms 582) -and $f2.rain.after -eq 'start' -and $f2.rain.from -eq (& $ms 420)
+        $after = $f2.boss.after -eq 'kill' -and $f2.boss.from -eq (& $ms 470) -and $f2.boss.likely -eq (& $ms 552) -and $f2.boss.likelyFrom -eq (& $ms 522) -and $f2.boss.likelyTo -eq (& $ms 582) -and $f2.boss.base -eq (& $ms 240) -and @($f2.boss.gaps).Count -eq 25 -and @($f1.boss.gaps).Count -eq 4 -and $f2.rain.after -eq 'start' -and $f2.rain.from -eq (& $ms 420)
         $lines = @($fc.events | Where-Object { $_.kind -eq 'forecast' }).text; $h = [char]0x00BD   # ½ (this file is read as ANSI)
         $told = ($lines -contains ('Next boss most likely in 4{0} min to 5{0} min (it can be 4 min to 9 min)' -f $h)) -and ($lines -contains ('Next Black Rain usually in about 6{0} min (4{0} min to 8{0} min)' -f $h))
         Update-PantheonLiveForecast -Live $fc -NowMs (& $ms 400)

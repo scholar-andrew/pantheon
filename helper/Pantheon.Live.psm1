@@ -83,6 +83,10 @@ function New-PantheonLiveActivity {
 $script:LiveForecast = @{
     bossAfterKill = @(230, 312, 530); bossFirstClock = @(165, 200, 235); bossFirstStart = @(190, 340, 400)
     rainAfterStart = @(280, 390, 500); rainFirstClock = @(100, 115, 130)
+    # Every gap seen, in seconds, for the page's chance of a boss in the next 10 s: from a kill to the next announced
+    # (25), and from the survival clock to the first (4).
+    bossGapsAfterKill = @(230, 231, 242, 248, 268, 271, 281, 298, 301, 301, 302, 307, 307, 309, 314, 329, 342, 347, 356, 390, 393, 402, 413, 476, 528)
+    bossGapsFirstClock = @(166, 173, 219, 231)
 }
 
 function Get-PantheonLiveForecast {
@@ -99,9 +103,9 @@ function Get-PantheonLiveForecast {
     $alive = @($a.bosses | Where-Object { -not $_.killedAt }).Count -gt 0
     if (-not $alive -and $null -eq $a.pendingBossLevel) {
         $last = $(if ($a.bosses.Count) { $a.bosses[$a.bosses.Count - 1] } else { $null })
-        if ($last) { $out.boss = & $win ([long]$last.killedAt) $script:LiveForecast.bossAfterKill 'kill' }
+        if ($last) { $out.boss = & $win ([long]$last.killedAt) $script:LiveForecast.bossAfterKill 'kill'; $out.boss.base = [long]$last.killedAt; $out.boss.gaps = $script:LiveForecast.bossGapsAfterKill }
         elseif ($a.steelPath -or $a.node -match '^Tau' -or $a.name -match 'FORNAX|PERITA') {
-            if ($a.objective.clockAt) { $out.boss = & $win ([long]$a.objective.clockAt) $script:LiveForecast.bossFirstClock 'clock' }
+            if ($a.objective.clockAt) { $out.boss = & $win ([long]$a.objective.clockAt) $script:LiveForecast.bossFirstClock 'clock'; $out.boss.base = [long]$a.objective.clockAt; $out.boss.gaps = $script:LiveForecast.bossGapsFirstClock }
             elseif ($a.startedAt) { $out.boss = & $win ([long]$a.startedAt) $script:LiveForecast.bossFirstStart 'mission' }
         }
     }

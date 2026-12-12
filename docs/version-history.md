@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.68
+- Heimdall's Bosses card shows the chance of a boss in the next 10 seconds, as a percentage and a bar, over a strip of how the chance rises from the last boss on, with a mark at now. It rises the longer a boss has not come and starts again when one does. It is worked out from every gap between bosses seen so far.
+
 ## 0.1.67
 - Bosses: the forecast gives the one minute a boss most likely spawns in (after a kill, about 4½ to 5½ minutes later: 11 of the 24 bosses seen came in it), and the warning over the game comes when that minute starts. Heimdall's Bosses card shows the minute by the clock.
 - Fissures: the Warframe buff from closing a relic is told in the game's words, 'ability range and strength doubled'.

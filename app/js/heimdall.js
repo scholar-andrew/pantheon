@@ -276,7 +276,7 @@ function heimdallActivityCards(a, now, live) {
     }
     const due = a.forecast || {};
     const bosses = a.bosses || [];
-    if (!bosses.length && due.boss) cards.push(heimdallCard('Bosses', 'None yet', heimdallDue('Next boss', due.boss, now)));
+    if (!bosses.length && due.boss) cards.push(heimdallCard('Bosses', 'None yet', heimdallDue('Next boss', due.boss, now), heimdallChanceView(heimdallBossChance(due.boss, now))));
     if (bosses.length) {
       const alive = bosses.filter(b => !b.killedAt);
       const gone = bosses.filter(b => b.escaped).length;
@@ -288,7 +288,7 @@ function heimdallActivityCards(a, now, live) {
             + (r ? ' · ' + heimdallBig(r.pool) + ' health and shields, ' + heimdallBig(r.perSecond) + ' a second' : '')
             + heimdallBarLine(b, r);
         }),
-        heimdallBossNote(bosses, a.steelPath), due.boss ? heimdallDue('Next boss', due.boss, now) : null));
+        heimdallBossNote(bosses, a.steelPath), due.boss ? heimdallDue('Next boss', due.boss, now) : null, due.boss ? heimdallChanceView(heimdallBossChance(due.boss, now)) : null));
     }
     const r = a.blackRain || {};
     if (r.possible || r.starts) {
@@ -303,6 +303,38 @@ function heimdallActivityCards(a, now, live) {
 
 // The window the next boss or Black Rain usually comes in (from the helper's forecast, times in ms): before it opens,
 // when it is likely; while it is open, that it is due; after it, that it is later than usual.
+// The chance a boss comes in the next 10 seconds, from the gaps seen (w.gaps, seconds from w.base): each gap smoothed
+// by 25 s, the share of those still to come that come within 10 s, kept rising (25 gaps are too few for its dips to
+// mean anything). It starts again when a boss comes. Returns { now: 0..1, at, end, curve: [{ t, p }] every 5 s }.
+function heimdallBossChance(w, now) {
+  const g = w && w.gaps, bw = 25;
+  if (!g || !g.length || !w.base) return null;
+  const phi = z => { const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z / 2); return z >= 0 ? (1 + y) / 2 : (1 - y) / 2; };
+  const left = t => g.reduce((s, x) => s + 1 - phi((t - x) / bw), 0) / g.length;
+  const p = t => { const l = left(t); return l < 1e-4 ? 0.99 : Math.min(0.99, Math.max(0, (l - left(t + 10)) / l)); };
+  const end = Math.max(...g) + 60, curve = [], at = Math.max(0, (now - w.base) / 1000);
+  let top = 0, nowP = 0;
+  for (let t = 0; t <= end; t += 5) { top = Math.max(top, p(t)); curve.push({ t, p: top }); }
+  for (let t = 0; t <= at; t += 5) nowP = Math.max(nowP, p(t));
+  return { now: Math.max(nowP, p(at)), at, end, curve };
+}
+
+// The chance as a bar with its percentage, over a strip of how it rises from the last boss on, with a mark at now.
+function heimdallChanceView(c) {
+  if (!c) return null;
+  const pct = Math.round(c.now * 100), NS = 'http://www.w3.org/2000/svg', W = 300, H = 40;
+  const mk = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+  const top = Math.max(0.01, ...c.curve.map(q => q.p)), x = t => Math.min(W, (t / c.end) * W), y = v => H - 1 - (v / top) * (H - 4);
+  const line = c.curve.map((q, i) => (i ? 'L' : 'M') + x(q.t).toFixed(1) + ' ' + y(q.p).toFixed(1)).join(' ');
+  const svg = mk('svg', { class: 'chance-curve', viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', role: 'img', 'aria-label': 'How the chance rises over the ' + Math.round(c.end / 60) + ' minutes after the last boss' });
+  svg.append(mk('path', { class: 'chance-area', d: line + ' L' + W + ' ' + H + ' L0 ' + H + ' Z' }), mk('path', { class: 'chance-line', d: line }),
+    mk('line', { class: 'chance-now', x1: x(c.at).toFixed(1), x2: x(c.at).toFixed(1), y1: '0', y2: String(H) }));
+  return el('div', { class: 'chance' },
+    el('div', { class: 'chance-head' }, el('span', {}, 'Chance of a boss in the next 10 s'), el('b', {}, pct + '%')),
+    el('div', { class: 'chance-bar', role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) }, el('div', { class: 'chance-fill', style: 'width:' + pct + '%' })),
+    svg, el('div', { class: 'chance-foot' }, el('span', {}, 'last boss'), el('span', {}, Math.round(c.end / 60) + ' min')));
+}
+
 function heimdallDue(what, w, now) {
   // A boss has its most likely minute too (likelyFrom..likelyTo).
   if (w.likelyFrom) {
