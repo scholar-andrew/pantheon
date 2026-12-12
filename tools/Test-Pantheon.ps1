@@ -3284,14 +3284,16 @@ info={
         $v = Get-PantheonLiveView -Live $s
         return @{ a = $v.activity; d = $v.activity.objective.detail; ev = @($v.events | ForEach-Object { $_.text }); notify = @($v.events | Where-Object { $_.notify } | ForEach-Object { $_.text }) } }
     # 2026-12-12: the sandstorm survival of Tau's high moon, in the lines of the owner's Ooid run (the player's name made up)
+    $sg = [string][char]0xE000   # the platform glyph the game writes after a name
     $ss = & $mode 'MT_SURVIVAL' @(
+        "21.500 Sys [Info]: Logged in SomeTenno`$sg"
         '22.000 Script [Info]: SurvivalMissionSandstormManager.lua: SandstormManager Init'
         '30.000 Script [Info]: SurvivalMission.lua: Survival: State Change: ENDLESS'
         '30.010 Script [Info]: SurvivalMissionTornadoManager.lua: Active Tornado Count: 1'
         '31.000 Script [Info]: SurvivalMissionBonusObjective.lua: Bonus Objective State Changed: WAIT_FOR_CRYSTAL'
         '40.000 Script [Info]: SurvivalMissionBonusObjective.lua: Bonus Objective State Changed: WAIT_FOR_PICK_UP'
         '50.000 Script [Info]: SurvivalMissionSandstormManager.lua: Host ApplySandstormDebuff script running on: /Layer2/Layer38/Prefab1/ScriptTrigger0'
-        '50.001 Script [Info]: SurvivalMissionSandstormManager.lua: Host ApplySandstormDebuff instigator Avatar: player Name: SomeTenno player Instance: 1'
+        "50.001 Script [Info]: SurvivalMissionSandstormManager.lua: Host ApplySandstormDebuff instigator Avatar: player Name: SomeTenno`$sg player Instance: 1"
         '60.000 Script [Info]: SurvivalMissionSandstormManager.lua: Host RemoveSandstormDebuff script running on: /Layer2/Layer38/Prefab1/ScriptTrigger0'
         '61.000 Script [Info]: SurvivalMissionBonusObjective.lua: Bonus Objective State Changed: WAIT_FOR_DEPOSIT'
         '62.000 Script [Info]: SurvivalMissionBonusObjective.lua: Bonus Objective State Changed: COMBAT'
@@ -3302,13 +3304,14 @@ info={
         '80.000 Script [Info]: SurvivalMissionTornadoManager.lua: Active Tornado Count: 3'
         '320.000 Script [Info]: SurvivalMissionSandstormManager.lua: Round Completed, mCurrentTimeElapsed: 1'
         '320.001 Script [Info]: SurvivalMissionBonusObjective.lua: Round Completed, mCurrentTimeElapsed: 1'
-        '321.000 Script [Info]: SurvivalMissionSandstormManager.lua: Host ApplySandstormDebuff script running on: /Layer2/Layer38/Prefab13/ScriptTrigger0')
-    Test-Check 'Live modes (2026-12-12): sandstorm survival: rounds as rewards, in and out of the storm, tornadoes, the crystal, its squad and medallion, capsules sent' {
+        '321.000 Script [Info]: SurvivalMissionSandstormManager.lua: Host ApplySandstormDebuff script running on: /Layer2/Layer38/Prefab13/ScriptTrigger0'
+        '321.001 Script [Info]: SurvivalMissionSandstormManager.lua: Host ApplySandstormDebuff instigator Avatar: player Name: OtherTenno player Instance: 2')
+    Test-Check 'Live modes (2026-12-12): sandstorm survival: rounds as rewards, in and out of the storm, tornadoes, the crystal, its squad and medallion, capsules sent; only your own entries counted as yours' {
         $d = $ss.d; $ss.a.objective.mode -eq 'survival' -and $d.sandstorm -and $d.rounds -eq 1 -and $ss.a.objective.tier -eq 1 -and $ss.a.objective.tierAt -eq 290 -and
-        $d.inStorm -and $d.stormEntries -eq 2 -and $d.stormMs -eq 10000 -and $d.tornadoes -eq 3 -and $d.tornadoesMax -eq 3 -and $d.crystals -eq 1 -and $d.squads -eq 1 -and
+        $d.inStorm -and $d.stormEntries -eq 2 -and $d.myEntries -eq 1 -and $d.stormMs -eq 10000 -and $d.tornadoes -eq 3 -and $d.tornadoesMax -eq 3 -and $d.crystals -eq 1 -and $d.squads -eq 1 -and
         $d.commanders -eq 1 -and $d.medallions -eq 1 -and $d.capsulesIncoming -eq 1 -and $d.bonus -eq 'REWARD' -and
         @($ss.ev | Where-Object { $_ -like 'Round 1 done*' }).Count -eq 1 -and @($ss.notify | Where-Object { $_ -like 'Elite squad*' -or $_ -like 'Syndicate medallion*' }).Count -eq 2 -and
-        -not (($ss | ConvertTo-Json -Depth 6) -match 'SomeTenno') }
+        -not (($ss.d | ConvertTo-Json -Depth 6) -match 'Tenno') }
     $ds = & $mode 'MT_ARTIFACT' @(
         '30.000 Script [Info]: SentientArtifactMission.lua: Disruption: State change: ARTIFACT_ROUND'
         '40.000 Script [Info]: SentientArtifactMission.lua: Disruption: Starting defense for artifact 1'

@@ -167,10 +167,13 @@ function heimdallActivityCards(a, now, live) {
       const d = o.detail || {};
       if (d.sandstorm) {
         const BONUS = { WAIT_FOR_CRYSTAL: 'waiting for the next crystal', WAIT_FOR_PICK_UP: 'crystal out: pick it up', WAIT_FOR_DEPOSIT: 'carrying the crystal: deposit it', COMBAT: 'elite squad: kill the commander', REWARD: 'medallion dropped' };
-        const stormMs = (d.stormMs || 0) + (d.inStorm && d.stormAt && !ended ? now - d.stormAt : 0);
+        // The log says who goes into the storm but not who leaves it: in a squad only your entries are told apart.
+        const solo = (a.squad || 1) <= 1, stormMs = (d.stormMs || 0) + (d.inStorm && d.stormAt && !ended ? now - d.stormAt : 0);
+        const mine = d.myEntries != null ? d.myEntries : d.stormEntries || 0;
         extra = [
-          d.inStorm && !ended ? 'In the sandstorm' + (d.stormAt ? ' for ' + heimdallSpan(now - d.stormAt) : '') : 'Out of the sandstorm',
-          stormMs >= 1000 ? heimdallSpan(stormMs) + ' in it in all' : null,
+          solo ? (d.inStorm && !ended ? 'In the sandstorm' + (d.stormAt ? ' for ' + heimdallSpan(now - d.stormAt) : '') : 'Out of the sandstorm') : null,
+          solo && stormMs >= 1000 ? heimdallSpan(stormMs) + ' in it in all' : null,
+          !solo && d.stormEntries ? 'Into the sandstorm: you ' + mine + (mine === 1 ? ' time' : ' times') + ', the squad ' + d.stormEntries : null,
           d.tornadoes != null ? d.tornadoes + (d.tornadoes === 1 ? ' tornado' : ' tornadoes') + ' active' : null,
           d.bonus && !ended ? 'Bonus: ' + (BONUS[d.bonus] || d.bonus.toLowerCase().replace(/_/g, ' ')) : null,
           (d.medallions || 0) + (d.medallions === 1 ? ' medallion' : ' medallions') + ' from ' + (d.commanders || 0) + (d.commanders === 1 ? ' commander' : ' commanders'),

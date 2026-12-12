@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.76
+- Sandstorm survival in a squad: your own trips into the storm are counted apart from the squad's
+
 ## 0.1.75
 - Heimdall follows Tau's sandstorm survival: rounds and the next one, time in the storm, tornadoes, the bonus crystal, its squad and medallions, life support sent
 

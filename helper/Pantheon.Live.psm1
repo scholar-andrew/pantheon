@@ -302,6 +302,9 @@ $script:LiveRules = @(
     @{ key = 'SandstormManager.lua: Round Completed'; rx = 'SurvivalMissionSandstormManager\.lua: Round Completed'; name = 'mode'; what = 'ssRound' }
     @{ key = 'Host ApplySandstormDebuff script'; rx = 'Host ApplySandstormDebuff script running'; name = 'mode'; what = 'ssIn' }
     @{ key = 'Host RemoveSandstormDebuff script'; rx = 'Host RemoveSandstormDebuff script running'; name = 'mode'; what = 'ssOut' }
+    # (2026-12-12, the owner's squad run on Ooid) Each entry is followed by who went in (the name with its platform glyph):
+    # the leaving line names no one, so in a squad only the entries can be told apart; yours are counted by name.
+    @{ key = 'ApplySandstormDebuff instigator'; rx = 'ApplySandstormDebuff instigator Avatar: player Name: (?<who>\S+)'; name = 'mode'; what = 'ssWho' }
     @{ key = 'Active Tornado Count:'; rx = 'SurvivalMissionTornadoManager\.lua: Active Tornado Count: (?<n>\d+)'; name = 'mode'; what = 'ssTornado' }
     @{ key = 'Bonus Objective State Changed:'; rx = 'SurvivalMissionBonusObjective\.lua: Bonus Objective State Changed: (?<s>[A-Z_]+)'; name = 'mode'; what = 'ssBonus' }
     @{ key = 'Enemy Squad Commander Killed'; rx = 'SurvivalMissionBonusObjective\.lua: Enemy Squad Commander Killed'; name = 'mode'; what = 'ssCommander' }
@@ -585,6 +588,11 @@ function Add-PantheonLiveModeLine {
         }
         'ssIn' { & $set 'survival'; $d.sandstorm = $true; $d.inStorm = $true; $d.stormAt = $At; $d.stormEntries = [int]$d.stormEntries + 1 }
         'ssOut' { & $set 'survival'; if ($d.inStorm -and $d.stormAt) { $d.stormMs = [long]$d.stormMs + ($At - [long]$d.stormAt) }; $d.inStorm = $false; $d.stormAt = $null }
+        'ssWho' {
+            $strip = { param([string]$s) ($s -replace '[\uE000-\uF8FF]', '' -replace '\u00EE[\u0080-\u00BF][\u0080-\u00BF]', '').Trim() }
+            $me = $(if ($Live.self) { & $strip ([string]$Live.self) } else { '' })
+            if ($me -and (& $strip $M.Groups['who'].Value) -eq $me) { $d.myEntries = [int]$d.myEntries + 1 }
+        }
         'ssTornado' { & $set 'survival'; $d.sandstorm = $true; $d.tornadoes = $n; if ($n -gt [int]$d.tornadoesMax) { $d.tornadoesMax = $n } }
         'ssBonus' {
             & $set 'survival'; $d.sandstorm = $true; $s = $M.Groups['s'].Value; $d.bonus = $s; $d.bonusAt = $At
