@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.72
+- Vendor prices from the game's own files (warframe-public-export-plus), the wiki as backup; prices in several currencies, rolled ranges and Loid's commission lists; each purchase checked against your inventory before and after it
+
 ## 0.1.71
 - Boss and Black Rain warnings are not given again when Pantheon restarts or updates in the middle of a mission. Heimdall's Void Cascade card says how many more exolizers to retire for the next round (a new round every 4).
 

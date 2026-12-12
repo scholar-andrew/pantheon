@@ -187,9 +187,10 @@ function renderSeshat() {
     const when = ms => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
     boughtParts.push(el('div', { class: 'table-wrap' }, el('table', { class: 'data', 'data-seshat-bought': String(bought.rows.length) }, el('tr', {}, el('th', {}, 'When'), el('th', {}, 'What'), el('th', {}, 'Where'), el('th', {}, 'Price')),
       ...bought.rows.map(r => el('tr', {}, el('td', {}, when(r.at)), el('td', {}, r.item ? pic(PantheonPurchases.typeOf(r.item)) : '', ' ', (r.count > 1 ? r.count + ' x ' : '') + r.name + (r.outcome === 'done' ? '' : ' (not seen to finish)')),
-        el('td', {}, r.shopName || '?'), el('td', {}, PantheonPurchases.priceText(r) ? PantheonPurchases.priceText(r) + (r.sure ? '' : ' ?') + (r.fromLog ? " (the game's price)" : '') : r.choices.length ? 'one of ' + r.choices.length + ' prices' : 'not known'))))));
+        el('td', {}, r.shopName || '?'), el('td', {}, PantheonPurchases.priceText(r) ? PantheonPurchases.priceText(r) + (r.sure ? '' : ' ?') + (r.fromLog ? " (the game's price)" : '') : r.choices.length ? 'one of ' + r.choices.length + ' prices' : r.extra || 'not known',
+          purchaseInventory(r) ? el('div', { class: 'dim', 'data-bought-inventory': r.inventory.check || 'seen' }, purchaseInventory(r)) : ''))))));
     if (bought.totals.length) boughtParts.push(el('p', {}, 'In all: ' + bought.totals.map(t => PantheonPurchases.priceText(t)).join(', ') + '.'));
-    boughtParts.push(el('p', { class: 'dim' }, "From the game's log: what was bought, when, and at which shop. A pack's count is its card reveals. The shop window does not say what was paid, so the price is the shop table's (a plain purchase question gives the game's own). AlecaFrame's next copy shows what actually came in and went out."));
+    boughtParts.push(el('p', { class: 'dim' }, "From the game's log: what was bought, when, and at which shop. A pack's count is its card reveals. The shop window does not say what was paid, so the price comes from the game's own vendor lists, or the wiki's shop table for what they lack (a plain purchase question gives the game's price itself). When AlecaFrame saved your inventory shortly before and after a purchase, the line under its price says what your inventory shows was spent."));
   }
   tabsOf.flows.push(el('section', { class: 'section', 'data-seshat-purchases': '' }, ...boughtParts));
 

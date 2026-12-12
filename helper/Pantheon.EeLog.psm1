@@ -335,7 +335,7 @@ function ConvertFrom-PantheonEePurchases {
     #  - a plain question names the item, the price and its currency ("Dialog::CreateOkCancel(description=Purchase <item>
     #    for <currency> x <amount>?", as Eleanor's Coda weapons): kept as name, priceCurrency, priceAmount.
     # Either is confirmed ("PurchaseInProgress") and followed by the game's purchased screen, or for packs by their card
-    # reveals (DialogWithCards), one screen a pack (checked against the packs bought, 2026-12-09): outcome 'done', and
+    # reveals (DialogWithCards), one screen a pack (checked against the packs bought, 2026-12-09, and Loid's arcane packs bought 10 at a time: one confirmation, 10 screens, 2026-12-10): outcome 'done', and
     # `count` is the number of card screens (1 otherwise). Confirmed but never followed by it (the next window opened,
     # or the log ended): 'unconfirmed' (a failed purchase is not seen in the log yet [?]). A window closed without
     # confirming is no purchase. The vendor (`via`) is whichever came last before it: a conversation option (a game

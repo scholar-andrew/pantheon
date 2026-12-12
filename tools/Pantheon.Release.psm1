@@ -11,7 +11,8 @@ $script:ShipFolders = @('helper', 'app', 'trainer')
 $script:ShipExtensions = @('.cmd', '.ps1', '.psm1', '.cs', '.html', '.css', '.js', '.json', '.md', '.svg', '.png', '.jpg', '.webp', '.ico', '.woff2')   # .woff2: Roboto for the 1999 calendar (s57)
 # Plan 25: the two Microsoft files Pantheon's own window needs, with their licence and notice. Named one by one, so no
 # other .dll or .txt can ever ship by accident.
-$script:ShipExact = @('helper/webview2/Microsoft.Web.WebView2.Core.dll', 'helper/webview2/WebView2Loader.dll', 'helper/webview2/LICENSE.txt', 'helper/webview2/NOTICE.txt')
+$script:ShipExact = @('helper/webview2/Microsoft.Web.WebView2.Core.dll', 'helper/webview2/WebView2Loader.dll', 'helper/webview2/LICENSE.txt', 'helper/webview2/NOTICE.txt',
+    'app/data/game/LICENSE-public-export-plus.txt')   # (2026-12-12) the MIT notice of the game prices' source
 
 function Get-PantheonShippingFiles {
     # Returns repo-relative paths with forward slashes, sorted, for every file that ships.

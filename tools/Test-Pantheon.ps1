@@ -5317,11 +5317,11 @@ info={
         Remove-Item -LiteralPath (Join-Path $ws.ConfigRoot 'window.json') -Confirm:$false
         $place.width -eq 1000 -and $size -eq 110 -and $box.ZoomUser -eq 0 -and $stillRunning -and $asked -eq 'window' -and $box.Show -eq $true -and $fake.WindowShows -eq 1 -and -not $fake.Running
     }
-    Test-Check 'Plan 25: the release ships the two Microsoft files with their licence and notice, and no other .dll or .txt' {
+    Test-Check 'Plan 25: the release ships the two Microsoft files with their licence and notice, and (2026-12-12) the game prices source''s MIT notice; no other .dll or .txt' {
         Import-Module (Join-Path $PSScriptRoot 'Pantheon.Release.psm1') -Force
         $ship = @(Get-PantheonShippingFiles -RepoRoot $repoRoot)
         $odd = @($ship | Where-Object { $_ -match '\.(dll|txt|exe)$' } | Sort-Object)
-        ($odd -join '|') -eq 'helper/webview2/LICENSE.txt|helper/webview2/Microsoft.Web.WebView2.Core.dll|helper/webview2/NOTICE.txt|helper/webview2/WebView2Loader.dll' -and $ship -contains 'helper/Pantheon.Window.psm1'
+        ($odd -join '|') -eq 'app/data/game/LICENSE-public-export-plus.txt|helper/webview2/LICENSE.txt|helper/webview2/Microsoft.Web.WebView2.Core.dll|helper/webview2/NOTICE.txt|helper/webview2/WebView2Loader.dll' -and $ship -contains 'helper/Pantheon.Window.psm1'
     }
     Test-Check 'every file kept under app\ ships (the Focus tree backgrounds and other .jpg pictures included)' {
         Import-Module (Join-Path $PSScriptRoot 'Pantheon.Release.psm1') -Force

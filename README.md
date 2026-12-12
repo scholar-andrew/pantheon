@@ -1,6 +1,6 @@
 # Pantheon
 
-Version: 0.1.71 (in development)
+Version: 0.1.72 (in development)
 
 A free companion planner for Warframe on Windows. Pantheon reads what you own, shows how strong your builds are against each enemy faction, works out what any build or goal would cost and how long it would take, tracks your account's progress, and keeps your daily and weekly to-dos in one place.
 
@@ -51,4 +51,4 @@ Windows will warn on the first start, because Pantheon is plain scripts and not 
 `AGENTS.md` holds the rules for changing the code, where Pantheon writes its files, and how to run the tests (`tools\Test-Pantheon.ps1` for the helper, `tests/js/engine-tests.html` for the page's maths).
 
 ## Credits
-Game data comes from Digital Extremes' Public Export and world state, drop tables parsed by the WFCD community (warframe-drop-data, from Digital Extremes' official drop tables), and the WARFRAME Wiki (CC BY-NC-SA; enemy and damage tables, see `app/data/wiki/README.md`). Pantheon is free and non-commercial. Warframe and related assets are property of Digital Extremes Ltd; Pantheon is not affiliated with or endorsed by them. AlecaFrame's inventory file format: thanks to AlecaFrame and to the WFHelper project, whose open-source reader showed how it is stored.
+Game data comes from Digital Extremes' Public Export and world state, drop tables parsed by the WFCD community (warframe-drop-data, from Digital Extremes' official drop tables), and the WARFRAME Wiki (CC BY-NC-SA; enemy and damage tables, see `app/data/wiki/README.md`). Vendor prices are read from the game's files by warframe-public-export-plus (Calamity, Inc. and contributors, MIT licence; see `app/data/game/LICENSE-public-export-plus.txt`). Pantheon is free and non-commercial. Warframe and related assets are property of Digital Extremes Ltd; Pantheon is not affiliated with or endorsed by them. AlecaFrame's inventory file format: thanks to AlecaFrame and to the WFHelper project, whose open-source reader showed how it is stored.

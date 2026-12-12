@@ -118,7 +118,7 @@ function relicAdditionsPanel(batches, seenAt, nameOf, redraw) {
   if (!batches.length) return el('p', { class: 'gsr-none' }, 'Nothing new between AlecaFrame\'s recent copies. Relics show here once a copy after they came in is read.');
   const when = ms => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
   const buyText = p => (Number(p.count) > 1 ? p.count + ' x ' : '') + (p.name || (typeof purchaseName === 'function' && p.item ? purchaseName(p.item.replace('/StoreItems/', '/')) : null) || String(p.item || '').split('/').pop().replace(/([a-z])([A-Z])/g, '$1 $2'))
-    + (typeof PantheonPurchases !== 'undefined' && typeof purchaseShops === 'function' ? (n => n ? ' at ' + n : '')(PantheonPurchases.price(p, purchaseShops(), null).shopName) : '');
+    + (typeof PantheonPurchases !== 'undefined' && typeof purchaseShops === 'function' ? (n => n ? ' at ' + n : '')(PantheonPurchases.price(p, purchaseShops(), null, typeof purchaseGame === 'function' ? purchaseGame() : null).shopName) : '');
   const rows = batches.map(b => el('div', { class: 'gsr-batch' + (b.at > seenAt ? ' unseen' : ''), role: 'listitem' },
     el('div', { class: 'gsr-batch-head' }, el('b', {}, when(b.at)), ' · ', relicSourceName(b.source).toUpperCase(),
       ' · ' + b.relicCount + ' relic' + (b.relicCount === 1 ? '' : 's') + (b.aya ? ', ' + b.aya + ' Aya' : ''),

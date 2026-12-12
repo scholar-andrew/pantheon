@@ -1167,12 +1167,28 @@ function purchaseShops() {
   return ebisuShops || null;
 }
 function purchaseName(id) { const n = typeof kairosItemName === 'function' ? kairosItemName(id) : null; return n && String(n).indexOf('/') < 0 ? n : null; }
-function pricedPurchases(list) { return PantheonPurchases.priceAll(list, purchaseShops(), purchaseName); }
+// (2026-12-12) The game's own vendor prices (app/data/game/vendor-prices.json, from warframe-public-export-plus), read
+// once when first needed; the page that asked is drawn again when they are in. null until then: the shop table prices.
+let purchaseGameData = null, purchaseGameAsked = false;
+function purchaseGame() {
+  if (!purchaseGameAsked) {
+    purchaseGameAsked = true;
+    fetch('/data/game/vendor-prices.json').then(r => r.ok ? r.json() : null).then(d => { purchaseGameData = d; if (d && (current === 'muninn' || current === 'seshat')) show(current); }).catch(() => {});
+  }
+  return purchaseGameData;
+}
+// (2026-12-12) Each purchase checked against AlecaFrame's copies before and after it (the account history).
+function pricedPurchases(list) {
+  const out = PantheonPurchases.priceAll(list, purchaseShops(), purchaseName, purchaseGame());
+  PantheonPurchases.checkInventory(out.rows, typeof accountHistory !== 'undefined' ? accountHistory : [], typeof accountMissions !== 'undefined' ? accountMissions : []);
+  return out;
+}
+function purchaseInventory(r) { return PantheonPurchases.inventoryText(r, purchaseName, purchaseShops()); }
 // A priced purchase in words: "2 x Syndicate Relic Pack, 40,000 Red Veil standing" (or "price not known").
 function purchaseText(r) {
   const p = PantheonPurchases.priceText(r);
-  return (r.count > 1 ? r.count + ' x ' : '') + r.name + (p ? ', ' + p + (r.sure ? '' : " (if it was this shop's)") : r.choices && r.choices.length ? ', one of ' + r.choices.map(c => PantheonPurchases.priceText(Object.assign({}, c, { shopName: c.shopName }))).join(' or ') : ', price not known')
-    + (r.outcome === 'done' ? '' : ' (not seen to finish)');
+  return (r.count > 1 ? r.count + ' x ' : '') + r.name + (p ? ', ' + p + (r.sure ? '' : " (if it was this shop's)") : r.choices && r.choices.length ? ', one of ' + r.choices.map(c => PantheonPurchases.priceText(Object.assign({}, c, { shopName: c.shopName }))).join(' or ') : r.extra ? ', ' + r.extra.charAt(0).toLowerCase() + r.extra.slice(1) : ', price not known')
+    + (r.outcome === 'done' ? '' : ' (not seen to finish)') + (purchaseInventory(r) ? '. ' + purchaseInventory(r) : '');
 }
 // (s59, plan 43) The tooltip of a rank that includes affinity the game logged since AlecaFrame's copy.
 function logTip(a) { return a && a.xpFromLog > 0 ? 'Includes ' + a.xpFromLog.toLocaleString() + " affinity the game logged since AlecaFrame's copy (an estimate until its next copy)" : null; }
