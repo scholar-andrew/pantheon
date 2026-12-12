@@ -292,6 +292,21 @@ $script:LiveRules = @(
     # exolizers retired, and 'Difficulty increasing to: N' is round N beginning (with 'Gave reward tier N-1' just before).
     @{ key = 'Difficulty increasing to'; rx = 'Void Cascade\): Difficulty increasing to: (?<n>\d+)'; name = 'cascadeRound' }
     @{ key = 'Pillars used increased'; rx = 'Void Cascade\): Pillars used increased to: (?<n>\d+)'; name = 'pillars' }
+    # (2026-12-12, the owner's Steel Path survival on Ooid, Perita) The sandstorm survival of Tau's high moon: no 'Gave reward
+    # tier' line; every 5 minutes the sandstorm manager writes 'Round Completed' and pushes the storm back (the reward screen
+    # follows), then names the next storm. 'Host ApplySandstormDebuff script' / 'RemoveSandstormDebuff script' come in pairs as
+    # the player goes in and out of the storm (written by the host: in a squad, anyone's). Tornadoes come and go with a running
+    # count. Each round's bonus: a crystal spawns, is picked up and deposited, an elite squad comes, its commander killed drops
+    # a syndicate medallion. Life support capsules are written as 'incoming' when one is on its way.
+    @{ key = 'SandstormManager Init'; rx = 'SurvivalMissionSandstormManager\.lua: SandstormManager Init'; name = 'mode'; what = 'ssInit' }
+    @{ key = 'SandstormManager.lua: Round Completed'; rx = 'SurvivalMissionSandstormManager\.lua: Round Completed'; name = 'mode'; what = 'ssRound' }
+    @{ key = 'Host ApplySandstormDebuff script'; rx = 'Host ApplySandstormDebuff script running'; name = 'mode'; what = 'ssIn' }
+    @{ key = 'Host RemoveSandstormDebuff script'; rx = 'Host RemoveSandstormDebuff script running'; name = 'mode'; what = 'ssOut' }
+    @{ key = 'Active Tornado Count:'; rx = 'SurvivalMissionTornadoManager\.lua: Active Tornado Count: (?<n>\d+)'; name = 'mode'; what = 'ssTornado' }
+    @{ key = 'Bonus Objective State Changed:'; rx = 'SurvivalMissionBonusObjective\.lua: Bonus Objective State Changed: (?<s>[A-Z_]+)'; name = 'mode'; what = 'ssBonus' }
+    @{ key = 'Enemy Squad Commander Killed'; rx = 'SurvivalMissionBonusObjective\.lua: Enemy Squad Commander Killed'; name = 'mode'; what = 'ssCommander' }
+    @{ key = 'Syndicate Medallion Spawned'; rx = 'SurvivalMissionBonusObjective\.lua: Syndicate Medallion Spawned'; name = 'mode'; what = 'ssMedallion' }
+    @{ key = 'Spawned incoming life support capsule'; rx = 'SurvivalMission\.lua: Survival: Spawned incoming life support capsule'; name = 'mode'; what = 'ssCapsule' }
     @{ key = 'Starting wave'; rx = 'WaveDefend\.lua: Starting wave (?<wave>\d+(?:\.\d+)?), spawning a total of (?<total>\d+)'; name = 'wave' }
     @{ key = 'Spawning Stalker'; rx = 'LotusGameRules\.lua: Spawning Stalker, Max Enemy Level: (?<lvl>\d+)'; name = 'bossComing' }
     @{ key = 'spawned persistent enemy'; rx = 'LotusGameRules\.lua: spawned persistent enemy'; name = 'bossSpawned' }
@@ -561,6 +576,27 @@ function Add-PantheonLiveModeLine {
             elseif ($s -eq 'MISSION_START' -and $prev -eq 'KILL_HIT_SQUAD') { $d.squadsKilled = [int]$d.squadsKilled + 1; $d.squadAt = $null; & $ev 'objective' 'Hit squad killed: keep wrecking' }
             elseif ($s -eq 'EXTRACT') { $d.squadAt = $null; & $ev 'objective' 'Mayhem done: extract' -Notify }
         }
+        # --- (2026-12-12) Sandstorm survival (Tau's high moon): rounds, the storm, tornadoes, the bonus crystal and its squad
+        'ssInit' { & $set 'survival'; $d.sandstorm = $true }
+        'ssRound' {
+            & $set 'survival'; $d.sandstorm = $true; $d.rounds = [int]$d.rounds + 1; $d.roundAt = $At
+            if ([int]$o.tier -lt $d.rounds) { $o.tier = $d.rounds; $o.tierAt = $(if ($o.clockAt) { [math]::Round(($At - $o.clockAt) / 1000) } else { $null }) }
+            & $ev 'objective' ("Round $($d.rounds) done: reward, and the sandstorm is pushed back")
+        }
+        'ssIn' { & $set 'survival'; $d.sandstorm = $true; $d.inStorm = $true; $d.stormAt = $At; $d.stormEntries = [int]$d.stormEntries + 1 }
+        'ssOut' { & $set 'survival'; if ($d.inStorm -and $d.stormAt) { $d.stormMs = [long]$d.stormMs + ($At - [long]$d.stormAt) }; $d.inStorm = $false; $d.stormAt = $null }
+        'ssTornado' { & $set 'survival'; $d.sandstorm = $true; $d.tornadoes = $n; if ($n -gt [int]$d.tornadoesMax) { $d.tornadoesMax = $n } }
+        'ssBonus' {
+            & $set 'survival'; $d.sandstorm = $true; $s = $M.Groups['s'].Value; $d.bonus = $s; $d.bonusAt = $At
+            switch ($s) {
+                'WAIT_FOR_PICK_UP' { $d.crystals = [int]$d.crystals + 1; & $ev 'objective' 'Bonus crystal spawned: pick it up' }
+                'WAIT_FOR_DEPOSIT' { & $ev 'objective' 'Crystal picked up: take it to the deposit' }
+                'COMBAT' { $d.squads = [int]$d.squads + 1; & $ev 'objective' 'Elite squad: kill its mounted commander' -Notify }
+            }
+        }
+        'ssCommander' { & $set 'survival'; $d.commanders = [int]$d.commanders + 1; & $ev 'objective' 'Squad commander killed' }
+        'ssMedallion' { & $set 'survival'; $d.medallions = [int]$d.medallions + 1; & $ev 'objective' ("Syndicate medallion dropped ($($d.medallions) so far): pick it up") -Notify }
+        'ssCapsule' { & $set 'survival'; $d.capsulesIncoming = [int]$d.capsulesIncoming + 1; $d.capsuleIncomingAt = $At }
         # --- Void Cascade: exolizers come in (one every 30 s, each held by the Thrax until cleansed); the retired ones are
         # counted by the 'pillars' rule
         'vcCorrupted' { & $set 'voidcascade'; $d.corrupted = $n }

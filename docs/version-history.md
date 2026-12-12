@@ -1,5 +1,8 @@
 # Version history
 
+## 0.1.75
+- Heimdall follows Tau's sandstorm survival: rounds and the next one, time in the storm, tornadoes, the bonus crystal, its squad and medallions, life support sent
+
 ## 0.1.74
 - Traded items matched to the game's own ids, as AlecaFrame does; Seshat shows each with its picture
 

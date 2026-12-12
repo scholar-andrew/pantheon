@@ -158,9 +158,25 @@ function heimdallActivityCards(a, now, live) {
       // (s59) The survival clock starts when the game says ENDLESS; a reward comes every 5 minutes of it.
       const clock = o.clockAt ? until - o.clockAt : 0;
       value = clock ? heimdallSpan(clock) : o.tier ? 'Reward ' + o.tier : 'Surviving';
-      note = (o.tier ? 'Reward ' + o.tier + (o.tierAt ? ' at ' + heimdallSpan(o.tierAt * 1000) : '') : 'No reward yet')
-        + (clock && !ended ? ', next at ' + heimdallSpan((Math.floor(clock / 300000) + 1) * 300000) : '');
+      // (2026-12-12) A sandstorm round ends about every 4 min 50 s (the owner's Ooid run: 276 to 307 s), counted from the last.
+      const sd = o.detail || {}, nextRound = sd.sandstorm && sd.roundAt && !ended ? Math.max(0, sd.roundAt + 290000 - now) : null;
+      note = (o.tier ? (sd.sandstorm ? 'Round ' : 'Reward ') + o.tier + (sd.sandstorm ? ' done' : '') + (o.tierAt ? ' at ' + heimdallSpan(o.tierAt * 1000) : '') : 'No reward yet')
+        + (nextRound != null ? ', next in about ' + heimdallSpan(nextRound) : clock && !ended ? ', next at ' + heimdallSpan((Math.floor(clock / 300000) + 1) * 300000) : '');
       extra = o.capsules ? 'Life support capsules used: ' + o.capsules + (o.capsuleAt != null ? ' (last at ' + heimdallSpan(o.capsuleAt * 1000) + ')' : '') : null;
+      // (2026-12-12) The sandstorm survival of Tau's high moon (Pantheon.Live.psm1: ss* rules): the storm, tornadoes, the bonus.
+      const d = o.detail || {};
+      if (d.sandstorm) {
+        const BONUS = { WAIT_FOR_CRYSTAL: 'waiting for the next crystal', WAIT_FOR_PICK_UP: 'crystal out: pick it up', WAIT_FOR_DEPOSIT: 'carrying the crystal: deposit it', COMBAT: 'elite squad: kill the commander', REWARD: 'medallion dropped' };
+        const stormMs = (d.stormMs || 0) + (d.inStorm && d.stormAt && !ended ? now - d.stormAt : 0);
+        extra = [
+          d.inStorm && !ended ? 'In the sandstorm' + (d.stormAt ? ' for ' + heimdallSpan(now - d.stormAt) : '') : 'Out of the sandstorm',
+          stormMs >= 1000 ? heimdallSpan(stormMs) + ' in it in all' : null,
+          d.tornadoes != null ? d.tornadoes + (d.tornadoes === 1 ? ' tornado' : ' tornadoes') + ' active' : null,
+          d.bonus && !ended ? 'Bonus: ' + (BONUS[d.bonus] || d.bonus.toLowerCase().replace(/_/g, ' ')) : null,
+          (d.medallions || 0) + (d.medallions === 1 ? ' medallion' : ' medallions') + ' from ' + (d.commanders || 0) + (d.commanders === 1 ? ' commander' : ' commanders'),
+          d.capsulesIncoming ? d.capsulesIncoming + ' life support ' + (d.capsulesIncoming === 1 ? 'capsule' : 'capsules') + ' sent' : null,
+          extra].filter(Boolean).join(' · ');
+      }
     }
     else if (o.mode === 'defense') { value = o.wave ? 'Wave ' + o.wave : 'Defending'; note = o.waveTotal ? o.waveTotal + ' enemies this wave' : null; }
     else if (o.mode === 'mobiledefense') {
